@@ -1,6 +1,6 @@
 # Rust byte codecs
 
-Encode TIFF/PSD PackBits and decode TIFF PackBits, encode and decode TIFF/PDF LZW, decode GIF LZW, and decode PDF ASCIIHex, ASCII85 and RunLength
+Encode TIFF/PSD PackBits and decode TIFF PackBits, encode and decode TIFF/PDF LZW, decode GIF LZW, and decode PDF ASCIIHex and ASCII85, and encode/decode PDF RunLength
 with shared Rust implementations, usable through WebAssembly in Node, browsers
 and Workers, or directly from Rust.
 
@@ -41,7 +41,9 @@ when finished.
 `encodePackBits(input)` encodes one TIFF/PSD row segment. Exhaust the returned
 iterator before reusing input. Output chunks own their bytes and are at most
 64 KiB; the codec uses fixed Wasm buffers and has no session to close. Row and
-caller chunk boundaries remain the caller's responsibility.
+caller chunk boundaries remain the caller's responsibility. Set the second argument
+`repeatPairs` to `true` for PDF RunLength packet choices; append PDF's `128` end marker
+after all chunks.
 
 Workers use a statically imported Wasm module. Other environments compile the
 embedded module on first use. Neither path reads host files or accesses the network.

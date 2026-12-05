@@ -1,4 +1,4 @@
-import {RustLzwEncoder, CodecFormat} from "safe-bash-byte-codec-engine";
+import {RustLzwEncoder, CodecFormat, encodePackBits} from "safe-bash-byte-codec-engine";
 import {createPdfByteFilterDecoder} from "./byte-filter.js";
 import { validateFlateDistances } from "./flate-stream.js";
 import { decodeCcittFax } from "./ccitt.js";
@@ -246,30 +246,12 @@ export function encodeAscii85(bytes: Uint8Array): Uint8Array {
 export const decodeAscii85 = createPdfByteFilterDecoder(CodecFormat.Ascii85);
 
 export function encodeRunLength(bytes: Uint8Array): Uint8Array {
-  const out: number[] = [];
-  let i = 0;
-  while (i < bytes.length) {
-    let runLen = 1;
-    while (i + runLen < bytes.length && bytes[i + runLen] === bytes[i] && runLen < 128) {
-      runLen++;
-    }
-    if (runLen > 1) {
-      out.push(257 - runLen, bytes[i]!);
-      i += runLen;
-    } else {
-      const start = i;
-      let litLen = 0;
-      while (i < bytes.length && litLen < 128) {
-        if (i + 2 < bytes.length && bytes[i] === bytes[i + 1] && bytes[i] === bytes[i + 2]) break;
-        i++;
-        litLen++;
-      }
-      out.push(litLen - 1);
-      for (let j = 0; j < litLen; j++) out.push(bytes[start + j]!);
-    }
-  }
-  out.push(128);
-  return Uint8Array.from(out);
+  const chunks = [...encodePackBits(bytes, true)];
+  const output = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 1));
+  let offset = 0;
+  for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.length; }
+  output[offset] = 128;
+  return output;
 }
 
 export const decodeRunLength = createPdfByteFilterDecoder(CodecFormat.RunLength);

@@ -67,7 +67,7 @@ pub(super) fn encode(
                 let mut output = [0; 4096];
                 let mut at = 0;
                 while at < row.len() {
-                    let step = safe_bash_byte_codec_engine::packbits::encode(&row[at..], &mut output, true);
+                    let step = safe_bash_byte_codec_engine::packbits::encode(&row[at..], &mut output, true, false);
                     if step.written > limit - raw.len() { return None; }
                     raw.extend_from_slice(&output[..step.written]);
                     at += step.read;

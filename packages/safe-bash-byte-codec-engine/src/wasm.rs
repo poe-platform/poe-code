@@ -5,11 +5,11 @@ static mut OUTPUT: [u8; 65536] = [0; 65536];
 static mut PACKBITS_WRITTEN: usize = 0;
 
 #[unsafe(no_mangle)]
-pub extern "C" fn packbits_encode(length: usize, final_chunk: bool) -> usize {
+pub extern "C" fn packbits_encode(length: usize, final_chunk: bool, repeat_pairs: bool) -> usize {
     assert!(length <= 65536);
     let input = unsafe { std::slice::from_raw_parts(lzw_input(), length) };
     let output = unsafe { std::slice::from_raw_parts_mut(codec_decode_output(), 65536) };
-    let step = crate::packbits::encode(input, output, final_chunk);
+    let step = crate::packbits::encode(input, output, final_chunk, repeat_pairs);
     unsafe {
         PACKBITS_WRITTEN = step.written;
     }

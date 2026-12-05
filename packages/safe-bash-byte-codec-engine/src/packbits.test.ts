@@ -27,3 +27,9 @@ test("PackBits output survives interleaving and memory growth without native ses
   assert.deepEqual([...encodePackBits(new Uint8Array())], []);
   assert.throws(() => encodePackBits(new Uint16Array() as unknown as Uint8Array).next(), /Uint8Array/);
 });
+
+
+test("PDF RunLength encodes pairs at packet starts while retaining pairs within literals", () => {
+  assert.deepEqual([...encodePackBits(Uint8Array.of(7, 7), true)], [Uint8Array.of(255, 7)]);
+  assert.deepEqual([...encodePackBits(Uint8Array.of(1, 2, 2), true)], [Uint8Array.of(2, 1, 2, 2)]);
+});

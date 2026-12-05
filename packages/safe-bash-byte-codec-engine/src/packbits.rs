@@ -1,8 +1,8 @@
 use crate::{Status, Step};
 
-/// Encode complete TIFF/PSD PackBits packets without retaining input or output.
+/// Encode complete TIFF/PSD PackBits or PDF RunLength packets without retaining input or output.
 /// Nonfinal input needs 130 bytes of lookahead; retain any unread suffix.
-pub fn encode(input: &[u8], output: &mut [u8], final_chunk: bool) -> Step {
+pub fn encode(input: &[u8], output: &mut [u8], final_chunk: bool, repeat_pairs: bool) -> Step {
     let mut step = Step {
         read: 0,
         written: 0,
@@ -18,7 +18,7 @@ pub fn encode(input: &[u8], output: &mut [u8], final_chunk: bool) -> Step {
             .take(128)
             .take_while(|&&byte| byte == bytes[0])
             .count();
-        let repeated = run >= 3;
+        let repeated = run >= if repeat_pairs { 2 } else { 3 };
         let count = if repeated {
             run
         } else {

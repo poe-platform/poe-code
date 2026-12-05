@@ -17,7 +17,7 @@ fn preserves_literal_repeat_and_packet_boundaries() {
     ];
     for (input, expected) in cases {
         let mut output = [0; 256];
-        let step = packbits::encode(&input, &mut output, true);
+        let step = packbits::encode(&input, &mut output, true, false);
         assert_eq!(step.status, Status::End);
         assert_eq!(step.read, input.len());
         assert_eq!(&output[..step.written], expected);
@@ -27,17 +27,17 @@ fn preserves_literal_repeat_and_packet_boundaries() {
 #[test]
 fn waits_for_lookahead_and_complete_packet_capacity() {
     let mut output = [0; 129];
-    let step = packbits::encode(&[3; 129], &mut output, false);
+    let step = packbits::encode(&[3; 129], &mut output, false, false);
     assert_eq!(
         (step.read, step.written, step.status),
         (0, 0, Status::Input)
     );
-    let step = packbits::encode(&[3; 130], &mut output[..1], false);
+    let step = packbits::encode(&[3; 130], &mut output[..1], false, false);
     assert_eq!(
         (step.read, step.written, step.status),
         (0, 0, Status::Output)
     );
-    let step = packbits::encode(&[3; 130], &mut output, false);
+    let step = packbits::encode(&[3; 130], &mut output, false, false);
     assert_eq!(
         (step.read, step.written, step.status),
         (128, 2, Status::Input)
@@ -51,7 +51,7 @@ fn bounded_windows_preserve_packets() {
         .map(|index| if index % 499 < 255 { 19 } else { index as u8 })
         .collect();
     let mut expected = vec![0; input.len() * 2];
-    let step = packbits::encode(&input, &mut expected, true);
+    let step = packbits::encode(&input, &mut expected, true, false);
     assert_eq!(step.status, Status::End);
     expected.truncate(step.written);
     for window in [130, 131, 1024, 65536] {
@@ -61,7 +61,8 @@ fn bounded_windows_preserve_packets() {
             let mut at = 0;
             while at < input.len() {
                 let end = (at + window).min(input.len());
-                let step = packbits::encode(&input[at..end], &mut output, end == input.len());
+                let step =
+                    packbits::encode(&input[at..end], &mut output, end == input.len(), false);
                 assert!(step.read > 0);
                 at += step.read;
                 result.extend_from_slice(&output[..step.written]);

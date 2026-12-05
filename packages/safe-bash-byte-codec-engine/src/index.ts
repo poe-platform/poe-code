@@ -6,15 +6,15 @@ const decodeCleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer =
 export enum CodecStatus { Input, Output, End, Invalid, InvalidHex, InvalidAscii85, MisplacedZero, SingleDigit, Finalize, TruncatedLiteral, TruncatedRepeat }
 export enum CodecFormat { Lzw, Hex, Ascii85, RunLength, Gif, PackBits }
 
-/** Encode one TIFF/PSD row segment as owned chunks, using bounded Wasm windows. */
-export function* encodePackBits(input: Uint8Array): Generator<Uint8Array> {
+/** Encode PackBits packets as owned chunks; repeatPairs preserves PDF RunLength choices. */
+export function* encodePackBits(input: Uint8Array, repeatPairs = false): Generator<Uint8Array> {
   if (!ArrayBuffer.isView(input) || Object.prototype.toString.call(input) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
   if (!input.length) return;
   const wasm = byteCodecRuntime();
   for (let offset = 0; offset < input.length;) {
     const bytes = input.subarray(offset, offset + 65536);
     new Uint8Array(wasm.memory.buffer, wasm.lzw_input(), bytes.length).set(bytes);
-    offset += wasm.packbits_encode(bytes.length, offset + bytes.length === input.length);
+    offset += wasm.packbits_encode(bytes.length, offset + bytes.length === input.length, repeatPairs);
     const length = wasm.packbits_written();
     yield new Uint8Array(new Uint8Array(wasm.memory.buffer, wasm.codec_decode_output(), length));
   }

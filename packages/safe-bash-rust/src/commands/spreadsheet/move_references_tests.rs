@@ -143,30 +143,73 @@ fn text_structured_external_and_unresolved_references_remain_literal() {
     );
 }
 
+// Adapted from LibreOffice testTokenArrayRefUpdateMove and extended with
+// intersecting moves: core d5c36526e8cd74b16bcb9964d3ecd69d13b9e32a,
+// sc/qa/unit/ucalc_formula.cxx and ScTokenArray::AdjustReferenceOnMove
+// in sc/source/core/tool/token.cxx (MPL-2.0).
 #[test]
-fn three_dimensional_edits_fail_only_when_the_bound_range_would_move() {
-    for source in [
+fn three_dimensional_ranges_keep_coordinates_when_one_member_sheet_moves() {
+    for formula in ["B1*C1", "SUM(B1:C1)", "Data!B1", "SUM(Data:Other!B1)"] {
+        assert_eq!(
+            moved(formula, (0, 0), (0, [2, 2, 2, 2]), (1, [2, 2])),
+            formula
+        );
+    }
+    for formula in [
         "SUM(Data:Other!A1:B2)",
         "SUM(Other:Data!D4:E5)",
         "SUM(Data:Other!A1)",
+        "SUM('Data:Q1''s plan'!$B$2:$A1)",
+        "SUM('Q1''s plan:Data'!D4:E5)",
+        "SUM(Data:Other!A10:B11)",
     ] {
-        assert!(
-            move_formula_references(
-                source,
-                &sheets(),
-                (0, 0),
-                (0, [0, 0, 1, 1]),
-                (0, [3, 3]),
-                &mut { LIMIT }
-            )
-            .unwrap_err()
-            .contains("3D")
-        );
+        for from_sheet in 0..3 {
+            for to_sheet in 0..3 {
+                for scope in [(0, 0), (from_sheet, to_sheet)] {
+                    assert_eq!(
+                        moved(
+                            formula,
+                            scope,
+                            (from_sheet, [0, 0, 1, 1]),
+                            (to_sheet, [3, 3])
+                        ),
+                        formula,
+                        "{formula}: {from_sheet} -> {to_sheet}, scope {scope:?}"
+                    );
+                }
+            }
+        }
     }
-    let unaffected = "SUM(Data:Other!A10:B11)";
     assert_eq!(
-        moved(unaffected, (0, 1), (0, [0, 0, 1, 1]), (1, [3, 3])),
-        unaffected
+        moved(
+            "SUM(Data:Other!A1:B2)+SUM(Other:Data!D4:E5)+A1+C1+Other!D4",
+            (0, 1),
+            (0, [0, 0, 1, 1]),
+            (1, [3, 3])
+        ),
+        "SUM(Data:Other!A1:B2)+SUM(Other:Data!D4:E5)+D4+Data!C1+#REF!"
+    );
+}
+
+#[test]
+fn repeated_sheet_endpoints_still_follow_single_sheet_moves() {
+    assert_eq!(
+        moved(
+            "SUM(Data:Data!A1:B2)",
+            (0, 0),
+            (0, [0, 0, 1, 1]),
+            (1, [3, 3])
+        ),
+        "SUM(Other!D4:E5)"
+    );
+    assert_eq!(
+        moved(
+            "SUM(Other:Other!D4:E5)",
+            (0, 0),
+            (0, [0, 0, 1, 1]),
+            (1, [3, 3])
+        ),
+        "SUM(#REF!)"
     );
 }
 
@@ -278,14 +321,7 @@ fn three_dimensional_whole_axes_are_never_mistaken_for_single_sheet_references()
         ("SUM('Data:Other'!$A:$B)", [0, 0, 1_048_575, 1], [0, 2]),
         ("SUM(Other:Data!1:2)", [0, 0, 1, 16_383], [2, 0]),
     ] {
-        assert!(
-            move_formula_references(formula, &sheets(), (0, 0), (0, area), (1, to), &mut {
-                LIMIT
-            })
-            .unwrap_err()
-            .contains("3D"),
-            "{formula}"
-        );
+        assert_eq!(moved(formula, (0, 1), (0, area), (1, to)), formula);
     }
     for formula in [
         "SUM(Missing:Other!A:A)",

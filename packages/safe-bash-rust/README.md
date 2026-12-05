@@ -8,7 +8,7 @@ Excel pivot imports retain localized row/column and grand-total captions and the
 
 `BAHTTEXT` writes Thai baht and satang amounts with cent rounding and carry; `NUMBERSTRING` writes ordinary, financial, or digit-by-digit Chinese numerals. Both support arrays, typed errors and JSON/Excel roundtrips with bounded work. `format_chinese_integer` supplies the ordinary Chinese spelling used by spreadsheet autofill.
 
-`move_formula_references` tracks cell identities through rectangular cuts, including absolute, reversed, cross-sheet and whole-axis references. Overwritten bindings become `#REF!`, overlapping moves preserve source identities, and formulas moved across sheets keep references to cells left behind. Text and external workbook tokens stay intact; affected 3D references return a bounded error.
+`move_formula_references` tracks cell identities through rectangular cuts, including absolute, reversed, cross-sheet and whole-axis references. Overwritten bindings become `#REF!`, overlapping moves preserve source identities, and formulas moved across sheets keep references to cells left behind. Text and external workbook tokens stay intact. Multi-sheet references keep their written range when a cut moves cells on one sheet, including moves into a referenced destination and formulas moved between sheets; repeated endpoints naming the same sheet retain single-sheet move rules.
 
 `CONCATENATE` joins ranges and arrays in row order like Google Sheets. JSON keeps the authored expression; Excel downloads use `CONCAT`. Imported Excel formulas keep their original array behavior.
 

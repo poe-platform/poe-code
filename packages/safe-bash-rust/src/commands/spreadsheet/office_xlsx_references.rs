@@ -664,8 +664,10 @@ fn map_grid_references_in_scope(
 /// A formula moved to another worksheet keeps references to cells left behind
 /// on its original worksheet. Contained source references follow the source;
 /// overwritten destination references become #REF!. Partial rectangles retain
-/// their written extent, matching Univer's handleMoveRange rules. The caller
-/// preserves named and structured bindings before moving a formula's scope.
+/// their written extent, matching Univer's handleMoveRange rules. Multi-sheet
+/// ranges retain their coordinates when cells move on a single member sheet,
+/// matching LibreOffice's ScTokenArray::AdjustReferenceOnMove containment rule.
+/// The caller preserves named and structured bindings before moving a formula's scope.
 pub fn move_formula_references(
     source: &str,
     sheets: &[String],
@@ -711,17 +713,12 @@ pub fn move_formula_references(
                 return Ok(original);
             }
             let [a, b] = reference.sheets;
-            let moved = contains(from_area, reference.area);
-            let overwritten = contains(to_area, reference.area);
+            // One worksheet cannot contain a multi-sheet source or destination.
             if a != b {
-                let span = a.min(b)..=a.max(b);
-                if moved && span.contains(&from_sheet) || overwritten && span.contains(&to_sheet) {
-                    return Err(
-                        "Moving cells through a 3D formula reference is not supported yet".into(),
-                    );
-                }
                 return Ok(original);
             }
+            let moved = contains(from_area, reference.area);
+            let overwritten = contains(to_area, reference.area);
             // Source wins in an overlapping move: each original cell is moved once.
             if a == from_sheet && moved {
                 let mut area = reference.area;

@@ -1,6 +1,91 @@
 // RFC 1951 encoding with the match selection, block boundaries, and tree tie breaks
 // of zlib's compression levels (the production JavaScript codec uses pako).
-use super::{DIST_BASE, DIST_EXTRA, DeflateWriter, LEN_BASE, LEN_EXTRA};
+pub const LEN_BASE: [u16; 29] = [
+    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131,
+    163, 195, 227, 258,
+];
+pub const LEN_EXTRA: [u8; 29] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+];
+pub const DIST_BASE: [u16; 30] = [
+    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
+    2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
+];
+pub const DIST_EXTRA: [u8; 30] = [
+    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13,
+    13,
+];
+
+// RFC 1951: pack fields least-significant bit first, Huffman codes most-significant bit first.
+struct DeflateWriter {
+    bytes: Vec<u8>,
+    pending: u32,
+    bits: u8,
+}
+
+impl DeflateWriter {
+    fn bits(&mut self, value: u16, count: u8) {
+        self.pending |= (value as u32) << self.bits;
+        self.bits += count;
+        while self.bits >= 8 {
+            self.bytes.push(self.pending as u8);
+            self.pending >>= 8;
+            self.bits -= 8;
+        }
+    }
+
+    fn symbol(&mut self, symbol: u16) {
+        let (code, count) = match symbol {
+            0..=143 => (0x30 + symbol, 8),
+            144..=255 => (0x190 + symbol - 144, 9),
+            256..=279 => (symbol - 256, 7),
+            _ => (0xc0 + symbol - 280, 8),
+        };
+        self.bits(code.reverse_bits() >> (16 - count), count);
+    }
+}
+
+// Mermaid writes one fixed Huffman block, matching runs at distances 1 and 4.
+pub fn pixel_runs(data: &[u8], header: Vec<u8>) -> Vec<u8> {
+    let mut w = DeflateWriter {
+        bytes: header,
+        bits: 0,
+        pending: 0,
+    };
+    w.bits(3, 3);
+    let mut i = 0;
+    while i < data.len() {
+        let mut matched = 0;
+        for distance in [1usize, 4] {
+            if i < distance {
+                continue;
+            }
+            let mut n = 0;
+            while n < (data.len() - i).min(258) && data[i + n] == data[i + n - distance] {
+                n += 1;
+            }
+            if n >= distance.max(3) {
+                let l = LEN_BASE.partition_point(|&b| usize::from(b) <= n) - 1;
+                w.symbol(257 + l as u16);
+                w.bits(n as u16 - LEN_BASE[l], LEN_EXTRA[l]);
+                w.bits(((distance - 1) as u16).reverse_bits() >> 11, 5);
+                matched = n;
+                break;
+            }
+        }
+        if matched == 0 {
+            w.symbol(data[i].into());
+            i += 1;
+        } else {
+            i += matched;
+        }
+    }
+    w.symbol(256);
+    if w.bits != 0 {
+        w.bytes.push(w.pending as u8);
+    }
+    w.bytes
+}
 
 type Code = (u16, u8); // reversed canonical code and bit length
 
@@ -285,12 +370,7 @@ fn block(w: &mut DeflateWriter, tokens: &[Token], raw: Option<&[u8]>, last: bool
     false
 }
 
-pub(super) fn deflate(
-    data: &[u8],
-    level: u8,
-    header: Vec<u8>,
-    mut emit: impl FnMut(&[u8]),
-) -> Vec<u8> {
+pub fn deflate(data: &[u8], level: u8, header: Vec<u8>, mut emit: impl FnMut(&[u8])) -> Vec<u8> {
     let mut w = DeflateWriter {
         bytes: header,
         pending: 0,

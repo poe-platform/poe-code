@@ -58,6 +58,12 @@ header. `reset()` starts another stream with the same framing, and `close()`
 releases the state. Callers control member handling, truncation recovery and
 output limits.
 
+Rust callers use `deflate::deflate(input, level, header, emit)` for the shell's
+legacy-hash DEFLATE output at levels 1–9. The returned bytes include the supplied
+header; `emit` receives completed block prefixes with the existing PNG flush
+boundaries. `deflate::pixel_runs(input, header)` encodes fixed-Huffman pixel runs.
+Both accept whole input buffers and leave wrapper checksums to the caller.
+
 `encodePackBits(input)` encodes one TIFF/PSD row segment. Exhaust the returned
 iterator before reusing input. Output chunks own their bytes and are at most
 64 KiB; the codec uses fixed Wasm buffers and has no session to close. Row and

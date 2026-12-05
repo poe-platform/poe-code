@@ -114,37 +114,8 @@ pub fn xxh64(data: &[u8], seed: u64) -> u64 {
 // RFC 1951 DEFLATE / INFLATE & RFC 1952 GZIP
 // ============================================================================
 
-use terminal_png_rust::inflate::{DIST_BASE, DIST_EXTRA, LEN_BASE, LEN_EXTRA};
+use safe_bash_byte_codec_engine::deflate::{deflate, pixel_runs};
 pub use terminal_png_rust::inflate::{deflate_member, inflate_raw, inflate_raw_bounded};
-
-// RFC 1951: pack fields least-significant bit first, Huffman codes most-significant bit first.
-struct DeflateWriter {
-    bytes: Vec<u8>,
-    pending: u32,
-    bits: u8,
-}
-
-impl DeflateWriter {
-    fn bits(&mut self, value: u16, count: u8) {
-        self.pending |= (value as u32) << self.bits;
-        self.bits += count;
-        while self.bits >= 8 {
-            self.bytes.push(self.pending as u8);
-            self.pending >>= 8;
-            self.bits -= 8;
-        }
-    }
-
-    fn symbol(&mut self, symbol: u16) {
-        let (code, count) = match symbol {
-            0..=143 => (0x30 + symbol, 8),
-            144..=255 => (0x190 + symbol - 144, 9),
-            256..=279 => (symbol - 256, 7),
-            _ => (0xc0 + symbol - 280, 8),
-        };
-        self.bits(code.reverse_bits() >> (16 - count), count);
-    }
-}
 
 pub fn gzip_compress(data: &[u8]) -> Vec<u8> {
     gzip_compress_level(data, 6)
@@ -167,10 +138,6 @@ pub fn gzip_compress_level(data: &[u8], level: u8) -> Vec<u8> {
     out.extend_from_slice(&(data.len() as u32).to_le_bytes());
     out
 }
-
-#[path = "deflate.rs"]
-mod deflate_encoder;
-use deflate_encoder::deflate;
 
 pub(super) fn zlib_compress(data: &[u8]) -> Vec<u8> {
     let mut out = deflate(data, 6, vec![0x78, 0x9c], |_| {});
@@ -195,47 +162,10 @@ pub(super) fn png_zlib_chunks(data: &[u8], mut emit: impl FnMut(&[u8])) {
     }
 }
 
-// Mermaid writes one fixed Huffman block, matching runs at distances 1 and 4.
 pub(super) fn zlib_pixel_runs(data: &[u8]) -> Vec<u8> {
-    let mut w = DeflateWriter {
-        bytes: vec![0x78, 1],
-        bits: 0,
-        pending: 0,
-    };
-    w.bits(3, 3);
-    let mut i = 0;
-    while i < data.len() {
-        let mut matched = 0;
-        for distance in [1usize, 4] {
-            if i < distance {
-                continue;
-            }
-            let mut n = 0;
-            while n < (data.len() - i).min(258) && data[i + n] == data[i + n - distance] {
-                n += 1;
-            }
-            if n >= distance.max(3) {
-                let l = LEN_BASE.partition_point(|&b| usize::from(b) <= n) - 1;
-                w.symbol(257 + l as u16);
-                w.bits(n as u16 - LEN_BASE[l], LEN_EXTRA[l]);
-                w.bits(((distance - 1) as u16).reverse_bits() >> 11, 5);
-                matched = n;
-                break;
-            }
-        }
-        if matched == 0 {
-            w.symbol(data[i].into());
-            i += 1;
-        } else {
-            i += matched;
-        }
-    }
-    w.symbol(256);
-    if w.bits != 0 {
-        w.bytes.push(w.pending as u8);
-    }
-    w.bytes.extend_from_slice(&adler32(data, 1).to_be_bytes());
-    w.bytes
+    let mut out = pixel_runs(data, vec![0x78, 1]);
+    out.extend_from_slice(&adler32(data, 1).to_be_bytes());
+    out
 }
 
 pub fn gzip_decompress(data: &[u8]) -> Result<Vec<u8>, String> {

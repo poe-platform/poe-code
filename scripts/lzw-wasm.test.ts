@@ -16,11 +16,16 @@ it("preserves conditional LZW loaders through the shared shell bundle", async ()
   expect(options.entryPoints["byte-codec/module.workerd"]).toContain("safe-bash-byte-codec-engine/dist/module.workerd.js");
 });
 
-it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF and TIFF in %s", async condition => {
-  const contents = `import {RustLzwEncoder, RustByteDecoder, CodecStatus} from 'safe-bash-byte-codec-engine';
+it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF, TIFF and GIF in %s", async condition => {
+  const contents = `import {RustLzwEncoder, RustByteDecoder, CodecStatus, CodecFormat} from 'safe-bash-byte-codec-engine';
     import {encodeLzw, decodePdfFilter} from './packages/pdf-ast/src/cos/filters.ts';
     import {createTiffCompressor} from './packages/image-ast/src/codecs/tiff-compression.ts';
     export function result() {
+      const gif = new RustByteDecoder(CodecFormat.Gif, 2);
+      try {
+        const pixels = new Uint8Array(3), step = gif.push(Uint8Array.of(0x8c, 0x0b), pixels);
+        if (step.status !== CodecStatus.End || step.written !== 3 || pixels.some(value => value !== 1)) throw Error('GIF LZW mismatch');
+      } finally {gif.close();}
       for (const [name, input, expected] of [
         ['ASCIIHexDecode', new TextEncoder().encode('41 F>ignored'), [65, 240]],
         ['ASCII85Decode', new TextEncoder().encode('z!!~>'), [0, 0, 0, 0, 0]],

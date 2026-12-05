@@ -1,6 +1,6 @@
 # Rust byte codecs
 
-Encode TIFF/PSD PackBits, encode and decode TIFF/PDF LZW, and decode PDF ASCIIHex, ASCII85 and RunLength
+Encode TIFF/PSD PackBits, encode and decode TIFF/PDF LZW, decode GIF LZW, and decode PDF ASCIIHex, ASCII85 and RunLength
 with shared Rust implementations, usable through WebAssembly in Node, browsers
 and Workers, or directly from Rust.
 
@@ -24,7 +24,8 @@ capped at 64 KiB. Exhaust each push before starting another. Finishing or cancel
 a push closes the encoder; `close()` also releases an abandoned input stream.
 
 `RustByteDecoder` accepts `CodecFormat.Lzw` (default), `Hex`, `Ascii85` or
-`RunLength`. Its second argument is the LZW `EarlyChange` value (default `1`).
+`RunLength`, or `Gif`. Its second argument is the LZW `EarlyChange` value (default `1`),
+or the GIF minimum code size (default `8`).
 `push(input, output, final?)` writes into your output buffer and returns `read`,
 `written` and `status` (`CodecStatus.Input`, `Output`, `End`, `Finalize` or a format error).
 Both transfers are capped at 64 KiB per call. Keep unread input and call again

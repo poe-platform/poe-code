@@ -11,6 +11,9 @@ pub struct Decoder {
     buffer: u32,
     bits: u8,
     early_change: f64,
+    clear: u16,
+    initial_width: u8,
+    lsb: bool,
     ended: bool,
 }
 
@@ -27,7 +30,23 @@ impl Decoder {
             buffer: 0,
             bits: 0,
             early_change,
+            clear: 256,
+            initial_width: 9,
+            lsb: false,
             ended: false,
+        }
+    }
+
+    /// GIF uses least-significant-bit codes and no early width change.
+    pub fn gif(minimum: u8) -> Self {
+        assert!(minimum <= 8, "Invalid GIF LZW minimum code size");
+        Self {
+            clear: 1 << minimum,
+            next: (1 << minimum) + 2,
+            width: minimum + 1,
+            initial_width: minimum + 1,
+            lsb: true,
+            ..Self::new(0.0)
         }
     }
 
@@ -61,28 +80,35 @@ impl Decoder {
                         status: Status::Input,
                     };
                 }
-                self.buffer = (self.buffer << 8) | u32::from(input[read]);
+                if self.lsb {
+                    self.buffer |= u32::from(input[read]) << self.bits;
+                } else {
+                    self.buffer = (self.buffer << 8) | u32::from(input[read]);
+                }
                 read += 1;
                 self.bits += 8;
             }
             self.bits -= self.width;
-            let code = ((self.buffer >> self.bits) & ((1 << self.width) - 1)) as u16;
-            match code {
-                256 => {
-                    self.next = 258;
-                    self.previous = None;
-                    self.width = 9;
-                    continue;
-                }
-                257 => {
-                    self.ended = true;
-                    return Step {
-                        read,
-                        written,
-                        status: Status::End,
-                    };
-                }
-                _ => {}
+            let code = if self.lsb {
+                let code = (self.buffer & ((1 << self.width) - 1)) as u16;
+                self.buffer >>= self.width;
+                code
+            } else {
+                ((self.buffer >> self.bits) & ((1 << self.width) - 1)) as u16
+            };
+            if code == self.clear {
+                self.next = self.clear + 2;
+                self.previous = None;
+                self.width = self.initial_width;
+                continue;
+            }
+            if code == self.clear + 1 {
+                self.ended = true;
+                return Step {
+                    read,
+                    written,
+                    status: Status::End,
+                };
             }
             let special = code == self.next && self.previous.is_some() && self.next < 4096;
             if code >= self.next && !special {
@@ -99,13 +125,13 @@ impl Decoder {
             };
             if special {
                 let mut first = phrase;
-                while first >= 258 {
+                while first >= self.clear + 2 {
                     first = self.prefix[usize::from(first)];
                 }
                 self.stack[0] = first as u8;
                 self.pending = 1;
             }
-            while phrase >= 258 {
+            while phrase >= self.clear + 2 {
                 self.stack[self.pending] = self.suffix[usize::from(phrase)];
                 self.pending += 1;
                 phrase = self.prefix[usize::from(phrase)];

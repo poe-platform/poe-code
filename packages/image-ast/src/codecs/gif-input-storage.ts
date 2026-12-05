@@ -1,3 +1,4 @@
+import {RustByteDecoder,CodecFormat,CodecStatus} from "safe-bash-byte-codec-engine";
 import {createImageDelayReader} from "./stored-delay.js";
 import {scanGifAnimation} from "./gif-metadata-storage.js";
 import { defaultRuntime } from "@poe-code/compression";
@@ -7,7 +8,7 @@ import type { ImageByteSource, ImageByteStorage, StoredRgbaImage } from "./png-s
 import { SourceBytes } from "./storage-source.js";
 import { isGifBytes } from "./gif.js";
 
-/** Decode GIF subblocks with fixed 12-bit dictionary state. */
+/** Decode GIF subblocks with the shared bounded Rust dictionary. */
 async function* indices(
   reader: SourceBytes,
   start: number,
@@ -15,90 +16,26 @@ async function* indices(
   minimum: number,
   count: number
 ) {
-  const clear = 1 << minimum,
-    eoi = clear + 1,
-    prefix = new Int32Array(4096),
-    suffix = new Uint8Array(4096),
-    stack = new Uint8Array(4096);
-  for (let i = 0; i < Math.min(clear, 4096); i++) {
-    prefix[i] = -1;
-    suffix[i] = i;
-  }
-  let position = start,
-    left = 0,
-    ended = false,
-    buffer = 0,
-    bits = 0,
-    width = minimum + 1,
-    next = eoi + 1,
-    old = -1,
-    first = 0,
-    written = 0;
-  const byte = async () => {
-    if (ended) return undefined;
-    if (left === 0) {
-      left = (await reader.at(position++)) ?? 0;
-      if (left === 0) {
-        ended = true;
-        return undefined;
+  const decoder = new RustByteDecoder(CodecFormat.Gif, minimum), output = new Uint8Array(4096);
+  let position = start, written = 0, used = 0, ended = false, input = new Uint8Array(0);
+  try {
+    while (written < count) {
+      if (used === input.length && !ended) {
+        const length = (await reader.at(position++)) ?? 0;
+        ended = length === 0 || position >= size;
+        input = new Uint8Array(ended ? 0 : Math.min(length, size - position));
+        for (let i = 0; i < input.length; i++) input[i] = (await reader.at(position++))!;
+        used = 0;
       }
+      const step = decoder.push(input.subarray(used), output.subarray(0, Math.min(output.length, count - written)));
+      used += step.read; written += step.written;
+      for (let i = 0; i < step.written; i++) yield output[i]!;
+      if (written === count) break;
+      if (step.status === CodecStatus.Invalid) throw new Error("Invalid GIF LZW dictionary");
+      if (step.status === CodecStatus.End || step.status === CodecStatus.Input && ended) break;
     }
-    if (position >= size) {
-      ended = true;
-      return undefined;
-    }
-    left--;
-    return reader.at(position++);
-  };
-  const code = async () => {
-    while (bits < width) {
-      const value = await byte();
-      if (value === undefined) return eoi;
-      buffer |= value << bits;
-      bits += 8;
-    }
-    const value = buffer & ((1 << width) - 1);
-    buffer >>>= width;
-    bits -= width;
-    return value;
-  };
-  while (written < count) {
-    const value = await code();
-    if (value === eoi) break;
-    if (value === clear) {
-      width = minimum + 1;
-      next = eoi + 1;
-      old = -1;
-      continue;
-    }
-    let current = value,
-      used = 0;
-    if (value >= next) {
-      if (value !== next || old === -1) throw new Error("Invalid GIF LZW dictionary");
-      stack[used++] = first;
-      current = old;
-    }
-    while (current >= clear && current >= 0) {
-      if (used >= 4096) throw new Error("Invalid GIF LZW dictionary");
-      stack[used++] = suffix[current]!;
-      current = prefix[current]!;
-    }
-    if (current < 0) break;
-    first = suffix[current]!;
-    stack[used++] = first;
-    while (used > 0 && written < count) {
-      yield stack[--used] ?? 0;
-      written++;
-    }
-    if (old !== -1 && next < 4096) {
-      prefix[next] = old;
-      suffix[next] = first;
-      next++;
-      if (next === 1 << width && width < 12) width++;
-    }
-    old = value;
-  }
-  if (written < count) throw new Error("Truncated GIF pixels");
+    if (written < count) throw new Error("Truncated GIF pixels");
+  } finally { decoder.close(); }
 }
 
 /** Retained GIF input uses bounded pages and reusable caller-backed canvases. */

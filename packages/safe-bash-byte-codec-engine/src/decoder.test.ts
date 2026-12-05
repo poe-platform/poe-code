@@ -1,7 +1,28 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {RustByteDecoder, RustLzwEncoder, CodecStatus} from "./index.js";
+import {RustByteDecoder, RustLzwEncoder, CodecStatus, CodecFormat} from "./index.js";
 import {byteCodecRuntime} from "./runtime.js";
+
+test("GIF phrases cross Wasm output windows without mixing MSB bit order", () => {
+  // Independent 3-bit codes: clear=4, literal=1, next=6, end=5.
+  const decoder = new RustByteDecoder(CodecFormat.Gif, 2), output = new Uint8Array(2);
+  try {
+    const first = decoder.push(Uint8Array.of(0x8c, 0x0b), output);
+    assert.equal(first.status, CodecStatus.Output);
+    assert.equal(first.written, 2);
+    assert.deepEqual(output, Uint8Array.of(1, 1));
+    const last = decoder.push(new Uint8Array(), output);
+    assert.equal(last.status, CodecStatus.End);
+    assert.equal(last.written, 1);
+    assert.equal(output[0], 1);
+  } finally {decoder.close();}
+});
+
+test("GIF rejects code sizes that cannot fit its byte alphabet", () => {
+  for (const minimum of [-1, 2.5, 9, 12, 31, 255, NaN, Infinity]) {
+    assert.throws(() => new RustByteDecoder(CodecFormat.Gif, minimum), /Invalid GIF LZW dictionary/);
+  }
+});
 
 test("decoding writes only the available output and preserves a split phrase", () => {
   const input = new Uint8Array(65536).fill(65);

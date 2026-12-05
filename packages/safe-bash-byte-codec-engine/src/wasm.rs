@@ -32,13 +32,17 @@ enum DecodeState {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn codec_decode_create(format: u32, early_change: f64) -> *mut DecodeSession {
+pub extern "C" fn codec_decode_create(format: u32, parameter: f64) -> *mut DecodeSession {
     Box::into_raw(Box::new(DecodeSession {
         decoder: match format {
-            0 => DecodeState::Lzw(Box::new(Decoder::new(early_change))),
+            0 => DecodeState::Lzw(Box::new(Decoder::new(parameter))),
             1 => DecodeState::Pdf(pdf::Decoder::new(pdf::Format::Hex)),
             2 => DecodeState::Pdf(pdf::Decoder::new(pdf::Format::Ascii85)),
             3 => DecodeState::Pdf(pdf::Decoder::new(pdf::Format::RunLength)),
+            4 => {
+                assert!((0.0..=8.0).contains(&parameter) && parameter.fract() == 0.0);
+                DecodeState::Lzw(Box::new(Decoder::gif(parameter as u8)))
+            }
             _ => panic!("Invalid byte codec"),
         },
         step: Step {

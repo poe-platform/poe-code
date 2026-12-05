@@ -1,3 +1,4 @@
+import {RustByteDecoder,CodecFormat,CodecStatus} from "safe-bash-byte-codec-engine";
 import {GifCodes,GifPalette,gifRows,gifLayout,gifHeader,gifFrameHeader,type GifOptions} from "./gif-output-parts.js";
 import { checkLimitInputPixels } from "../limits.js";
 import type { SharpInputOptions, ImageMetadata, RgbaImage } from "../ast.js";
@@ -13,78 +14,19 @@ export function readGifMetadata(bytes:Uint8Array,options?:Pick<SharpInputOptions
 }
 
 function lzwDecode(minCodeSize: number, data: Uint8Array, pixelCount: number): Uint8Array {
-  const clearCode = 1 << minCodeSize;
-  const eoiCode = clearCode + 1;
-  let codeSize = minCodeSize + 1;
-  let nextCode = eoiCode + 1;
-
-  const prefix = new Int32Array(4096);
-  const suffix = new Uint8Array(4096);
-  const stack = new Uint8Array(4096);
-
-  for (let i = 0; i < clearCode; i++) {
-    prefix[i] = -1;
-    suffix[i] = i;
-  }
-
-  const out = new Uint8Array(pixelCount);
-  let outPos = 0;
-  let bitPos = 0;
-  let oldCode = -1;
-  let firstChar = 0;
-
-  const readCode = (): number => {
-    let code = 0;
-    for (let i = 0; i < codeSize; i++) {
-      const byteIdx = (bitPos + i) >>> 3;
-      if (byteIdx >= data.length) return eoiCode;
-      const bit = (data[byteIdx]! >>> ((bitPos + i) & 7)) & 1;
-      code |= bit << i;
+  const output = new Uint8Array(pixelCount), decoder = new RustByteDecoder(CodecFormat.Gif, minCodeSize);
+  let at = 0, written = 0;
+  try {
+    while (written < pixelCount) {
+      const step = decoder.push(data.subarray(at), output.subarray(written));
+      at += step.read; written += step.written;
+      if (written === pixelCount) break;
+      if (step.status === CodecStatus.Invalid) throw new Error("Invalid GIF LZW dictionary");
+      if (step.status === CodecStatus.End || step.status === CodecStatus.Input && at === data.length) break;
     }
-    bitPos += codeSize;
-    return code;
-  };
-
-  while (outPos < pixelCount) {
-    const code = readCode();
-    if (code === eoiCode) break;
-    if (code === clearCode) {
-      codeSize = minCodeSize + 1;
-      nextCode = eoiCode + 1;
-      oldCode = -1;
-      continue;
-    }
-    let inCode = code;
-    let sp = 0;
-    if (code >= nextCode) {
-      if (code !== nextCode || oldCode === -1) throw new Error("Invalid GIF LZW dictionary");
-      stack[sp++] = firstChar;
-      inCode = oldCode;
-    }
-    while (inCode >= clearCode && inCode >= 0) {
-      stack[sp++] = suffix[inCode]!;
-      inCode = prefix[inCode]!;
-    }
-    if (inCode < 0) break;
-    firstChar = suffix[inCode]!;
-    stack[sp++] = firstChar;
-
-    while (sp > 0 && outPos < pixelCount) {
-      out[outPos++] = stack[--sp]!;
-    }
-
-    if (oldCode !== -1 && nextCode < 4096) {
-      prefix[nextCode] = oldCode;
-      suffix[nextCode] = firstChar;
-      nextCode++;
-      if (nextCode === 1 << codeSize && codeSize < 12) {
-        codeSize++;
-      }
-    }
-    oldCode = code;
-  }
-  if (outPos < pixelCount) throw new Error("Truncated GIF pixels");
-  return out;
+    if (written < pixelCount) throw new Error("Truncated GIF pixels");
+    return output;
+  } finally { decoder.close(); }
 }
 
 export function decodeGifImage(

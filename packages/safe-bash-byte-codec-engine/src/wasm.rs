@@ -1,4 +1,4 @@
-use crate::{Decoder, Encoder, Step, pdf};
+use crate::{Decoder, Encoder, Step, base, pdf};
 
 static mut INPUT: [u8; 65536] = [0; 65536];
 static mut OUTPUT: [u8; 65536] = [0; 65536];
@@ -29,6 +29,7 @@ pub struct DecodeSession {
 enum DecodeState {
     Lzw(Box<Decoder>),
     Pdf(pdf::Decoder),
+    Base(Box<base::Decoder>),
 }
 
 #[unsafe(no_mangle)]
@@ -44,6 +45,21 @@ pub extern "C" fn codec_decode_create(format: u32, parameter: f64) -> *mut Decod
                 DecodeState::Lzw(Box::new(Decoder::gif(parameter as u8)))
             }
             5 => DecodeState::Pdf(pdf::Decoder::new(pdf::Format::PackBits)),
+            6..=12 => DecodeState::Base(Box::new(
+                base::Decoder::new(
+                    [
+                        "base64",
+                        "base64url",
+                        "base32",
+                        "base32hex",
+                        "base16",
+                        "base2msbf",
+                        "base2lsbf",
+                    ][(format - 6) as usize],
+                    parameter != 0.0,
+                )
+                .unwrap(),
+            )),
             _ => panic!("Invalid byte codec"),
         },
         step: Step {
@@ -68,6 +84,7 @@ pub unsafe extern "C" fn codec_decode_push(
     session.step = match &mut session.decoder {
         DecodeState::Lzw(decoder) => decoder.push(input, output),
         DecodeState::Pdf(decoder) => decoder.push(input, output, final_chunk),
+        DecodeState::Base(decoder) => decoder.push(input, output, final_chunk),
     };
     session.step.status as u32
 }

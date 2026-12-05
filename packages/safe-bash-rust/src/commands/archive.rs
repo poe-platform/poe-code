@@ -1162,93 +1162,31 @@ pub fn base64_encode(data: &[u8]) -> String {
     out
 }
 
-fn decode_base_quantum(
-    quantum: &[i16],
-    q_len: usize,
-    a_bits: u32,
-    a_quantum: usize,
-    valid_lengths: &[usize],
-    out: &mut Vec<u8>,
-) -> bool {
-    if a_bits == 5 && q_len < a_quantum {
-        return false;
-    }
-    let mut carry = 0u32;
-    let mut bits = 0u32;
-    let mut length = 0usize;
-    while length < q_len && quantum[length] >= 0 {
-        carry = (carry << a_bits) | (quantum[length] as u32);
-        length += 1;
-        bits += a_bits;
-        if bits >= 8 {
-            bits -= 8;
-            out.push(((carry >> bits) & 0xff) as u8);
-        }
-        carry &= (1 << bits) - 1;
-    }
-    let mut valid_tail = q_len == a_quantum && carry == 0 && valid_lengths.contains(&length);
-    if valid_tail {
-        for &sym in &quantum[length..q_len] {
-            if sym != -1 {
-                valid_tail = false;
-                break;
-            }
-        }
-    }
-    valid_tail
-}
-
-fn base_decoder(
-    alphabet: &[u8],
-    a_bits: u32,
-    a_quantum: usize,
-    valid_lengths: &'static [usize],
-    ignore_garbage: bool,
-) -> impl FnMut(&[u8], bool, &mut Vec<u8>) -> bool {
-    let mut lookup = [-2i16; 256];
-    for (idx, &b) in alphabet.iter().enumerate() {
-        lookup[b as usize] = idx as i16;
-    }
-    if a_bits >= 5 {
-        lookup[b'=' as usize] = -1;
-    }
-    if a_bits == 4 {
-        for digit in 10..16 {
-            lookup[b'a' as usize + digit - 10] = digit as i16;
-        }
-    }
-    let mut quantum = [0i16; 8];
-    let mut q_len = 0;
+fn base_decoder(name: &str, ignore_garbage: bool) -> impl FnMut(&[u8], bool, &mut Vec<u8>) -> bool {
+    use safe_bash_byte_codec_engine::{Status, base::Decoder};
+    let mut decoder = Decoder::new(name, ignore_garbage);
+    let mut output = [0; 4096];
     move |data, eof, out| {
-        for &byte in data {
-            let symbol = lookup[byte as usize];
-            if (ignore_garbage && symbol == -2) || byte == 10 {
-                continue;
-            }
-            quantum[q_len] = symbol;
-            q_len += 1;
-            if q_len == a_quantum {
-                q_len = 0;
-                if !decode_base_quantum(&quantum, a_quantum, a_bits, a_quantum, valid_lengths, out)
-                {
-                    return false;
-                }
+        let Some(decoder) = decoder.as_mut() else {
+            return false;
+        };
+        let mut at = 0;
+        loop {
+            let step = decoder.push(&data[at..], &mut output, eof);
+            at += step.read;
+            out.extend_from_slice(&output[..step.written]);
+            match step.status {
+                Status::Input | Status::End => return true,
+                Status::Output => {}
+                _ => return false,
             }
         }
-        if eof && q_len != 0 {
-            if a_bits >= 5 && quantum[q_len - 1] != -1 {
-                quantum[q_len..a_quantum].fill(-1);
-                q_len = a_quantum;
-            }
-            return decode_base_quantum(&quantum, q_len, a_bits, a_quantum, valid_lengths, out);
-        }
-        true
     }
 }
 
 fn base64_decode_strict(input: &str) -> Result<Vec<u8>, ()> {
     let mut out = Vec::new();
-    base_decoder(B64_CHARS, 6, 4, &[2, 3, 4], false)(input.as_bytes(), true, &mut out)
+    base_decoder("base64", false)(input.as_bytes(), true, &mut out)
         .then_some(out)
         .ok_or(())
 }
@@ -1437,21 +1375,21 @@ pub(super) fn run_base_cmd(
             usage_failure_code,
         );
     }
-    let (alphabet, a_bits, a_quantum, lengths): (&[u8], u32, usize, &[usize]) = match encoding {
-        "base64" => (B64_CHARS, 6, 4, &[2, 3, 4]),
-        "base64url" => (b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", 6, 4, &[2, 3, 4]),
-        "base32" => (B32_CHARS, 5, 8, &[2, 4, 5, 7, 8]),
-        "base32hex" => (b"0123456789ABCDEFGHIJKLMNOPQRSTUV", 5, 8, &[2, 4, 5, 7, 8]),
-        "base16" => (b"0123456789ABCDEF", 4, 2, &[2]),
-        "base2msbf" | "base2lsbf" => (b"01", 1, 8, &[8]),
-        "z85" => (b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#", 0, 5, &[]),
+    let (alphabet, a_bits, a_quantum): (&[u8], u32, usize) = match encoding {
+        "base64" => (B64_CHARS, 6, 4),
+        "base64url" => (b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", 6, 4),
+        "base32" => (B32_CHARS, 5, 8),
+        "base32hex" => (b"0123456789ABCDEFGHIJKLMNOPQRSTUV", 5, 8),
+        "base16" => (b"0123456789ABCDEF", 4, 2),
+        "base2msbf" | "base2lsbf" => (b"01", 1, 8),
+        "z85" => (b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#", 0, 5),
         _ => unreachable!(),
     };
     let limit = fs.max_input_bytes();
     let mut left = limit;
     let mut result = ok_out("");
     let mut bytes = Vec::new();
-    let mut decoder = base_decoder(alphabet, a_bits, a_quantum, lengths, ignore_garbage);
+    let mut decoder = base_decoder(encoding, ignore_garbage);
     let (mut bits, mut carry, mut symbols, mut column) = (0u32, 0u32, 0usize, 0u64);
     let mask = (1 << a_bits) - 1;
     let mut valid = true;
@@ -1525,11 +1463,6 @@ pub(super) fn run_base_cmd(
             }
         } else if decode {
             valid = decoder(data, eof, &mut bytes);
-            if encoding == "base2lsbf" {
-                for byte in &mut bytes {
-                    *byte = byte.reverse_bits();
-                }
-            }
         } else {
             let emit = |byte, bytes: &mut Vec<u8>, symbols: &mut usize, column: &mut u64| {
                 bytes.push(byte);

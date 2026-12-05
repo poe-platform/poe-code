@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+pub mod base;
 mod lzw;
 pub mod packbits;
 pub mod pdf;

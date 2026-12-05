@@ -90,3 +90,22 @@ test("PackBits validates fragmented literals before writing and ignores no-op pa
     assert.deepEqual(decoder.push(Uint8Array.of(255), output, true), {read: 1, written: 0, status: CodecStatus.TruncatedRepeat});
   } finally {decoder.close();}
 });
+
+
+test("base decoding retains partial bytes before invalid padding across output windows", () => {
+  const decoder = new RustByteDecoder(CodecFormat.Base64), output = new Uint8Array(1);
+  try {
+    const first = decoder.push(new TextEncoder().encode("Zm9vZh=="), output, true);
+    assert.deepEqual(first, {read: 4, written: 1, status: CodecStatus.Output});
+    assert.equal(output[0], 102);
+    const second = decoder.push(new TextEncoder().encode("Zh=="), output, true);
+    assert.deepEqual(second, {read: 0, written: 1, status: CodecStatus.Output});
+    assert.equal(output[0], 111);
+    const third = decoder.push(new TextEncoder().encode("Zh=="), output, true);
+    assert.equal(third.status, CodecStatus.Output);
+    assert.equal(third.read, 4);
+    assert.equal(output[0], 111);
+    assert.deepEqual(decoder.push(new Uint8Array(), output, true), {read: 0, written: 1, status: CodecStatus.Invalid});
+    assert.equal(output[0], 102);
+  } finally {decoder.close();}
+});

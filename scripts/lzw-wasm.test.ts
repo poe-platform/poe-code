@@ -22,6 +22,11 @@ it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF, TIFF and 
     import {createTiffCompressor} from './packages/image-ast/src/codecs/tiff-compression.ts';
     export function result() {
       if (encodeRunLength(Uint8Array.of(7, 7, 8)).join() !== '255,7,0,8,128') throw Error('PDF RunLength encoding mismatch');
+      const base = new RustByteDecoder(CodecFormat.Base64, true);
+      try {
+        const bytes = new Uint8Array(5), step = base.push(new TextEncoder().encode('Zm\\r9vZh=='), bytes, true);
+        if (step.status !== CodecStatus.Invalid || step.written !== 4 || bytes.subarray(0, 4).join() !== '102,111,111,102') throw Error('Base64 mismatch');
+      } finally {base.close();}
       const gif = new RustByteDecoder(CodecFormat.Gif, 2);
       try {
         const pixels = new Uint8Array(3), step = gif.push(Uint8Array.of(0x8c, 0x0b), pixels);

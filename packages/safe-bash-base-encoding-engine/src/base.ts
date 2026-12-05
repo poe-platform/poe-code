@@ -1,3 +1,4 @@
+import {RustByteDecoder, CodecFormat, CodecStatus} from "safe-bash-byte-codec-engine";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import type { CommandContext, CommandDefinition } from "safe-bash-contracts";
 import { define, options, output, requireOperands, UsageError } from "safe-bash-io-engine/internal";
@@ -6,27 +7,26 @@ import { sources, validatedOption } from "./shared.js";
 import { z85 } from "./z85.js";
 
 interface Alphabet {
-  readonly symbols: string;
   readonly symbolBytes: Uint8Array;
   readonly bits: number;
   readonly quantum: number;
-  readonly lengths: readonly number[];
+  readonly format: CodecFormat;
 }
 
-function makeAlphabet(symbols: string, bits: number, quantum: number, lengths: readonly number[]): Alphabet {
+function makeAlphabet(symbols: string, bits: number, quantum: number, format: CodecFormat): Alphabet {
   const symbolBytes = new Uint8Array(symbols.length);
   for (let i = 0; i < symbols.length; i++) symbolBytes[i] = symbols.charCodeAt(i);
-  return { symbols, symbolBytes, bits, quantum, lengths };
+  return { symbolBytes, bits, quantum, format };
 }
 
 const alphabets: Record<string, Alphabet> = {
-  base64: makeAlphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", 6, 4, [2, 3, 4]),
-  base64url: makeAlphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", 6, 4, [2, 3, 4]),
-  base16: makeAlphabet("0123456789ABCDEF", 4, 2, [2]),
-  base32hex: makeAlphabet("0123456789ABCDEFGHIJKLMNOPQRSTUV", 5, 8, [2, 4, 5, 7, 8]),
-  base2msbf: makeAlphabet("01", 1, 8, [8]),
-  base2lsbf: makeAlphabet("01", 1, 8, [8]),
-  base32: makeAlphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 5, 8, [2, 4, 5, 7, 8]),
+  base64: makeAlphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", 6, 4, CodecFormat.Base64),
+  base64url: makeAlphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", 6, 4, CodecFormat.Base64Url),
+  base16: makeAlphabet("0123456789ABCDEF", 4, 2, CodecFormat.Base16),
+  base32hex: makeAlphabet("0123456789ABCDEFGHIJKLMNOPQRSTUV", 5, 8, CodecFormat.Base32Hex),
+  base2msbf: makeAlphabet("01", 1, 8, CodecFormat.Base2Msbf),
+  base2lsbf: makeAlphabet("01", 1, 8, CodecFormat.Base2Lsbf),
+  base32: makeAlphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 5, 8, CodecFormat.Base32),
 };
 
 function reverseByte(byte: number): number {
@@ -79,72 +79,26 @@ async function encode(context: CommandContext, files: readonly string[], alphabe
   if (outUsed > 0) await output(context, outBuf.slice(0, outUsed));
 }
 
-function decodeQuantumInto(quantum: Int16Array, qLen: number, alphabet: Alphabet, outBuf: Uint8Array, outUsed: number): { nextUsed: number; valid: boolean } {
-  if (alphabet.bits === 5 && qLen < alphabet.quantum) return { nextUsed: outUsed, valid: false };
-  let carry = 0;
-  let bits = 0;
-  let length = 0;
-  while (length < qLen && quantum[length]! >= 0) {
-    carry = (carry << alphabet.bits) | quantum[length++]!;
-    bits += alphabet.bits;
-    if (bits >= 8) {
-      bits -= 8;
-      const byte = (carry >> bits) & 255;
-      outBuf[outUsed++] = alphabet === alphabets.base2lsbf ? reverseByte(byte) : byte;
-    }
-    carry &= (1 << bits) - 1;
-  }
-  let validTail = qLen === alphabet.quantum && carry === 0 && alphabet.lengths.includes(length);
-  if (validTail) {
-    for (let i = length; i < qLen; i++) {
-      if (quantum[i] !== -1) { validTail = false; break; }
-    }
-  }
-  return { nextUsed: outUsed, valid: validTail };
-}
-
 async function decode(context: CommandContext, files: readonly string[], alphabet: Alphabet, ignore: boolean, maxInputBytes: number): Promise<void> {
-  const lookup = new Int16Array(256).fill(-2);
-  for (let index = 0; index < alphabet.symbols.length; index++) lookup[alphabet.symbols.charCodeAt(index)] = index;
-  if (alphabet === alphabets.base16) {
-    for (let digit = 10; digit < 16; digit++) lookup[97 + digit - 10] = digit;
-  }
-  if (alphabet.bits >= 5) lookup[61] = -1;
-  const aQuantum = alphabet.quantum;
-  const quantum = new Int16Array(8);
-  let qLen = 0;
-  let lastByte: number | undefined;
-  const outBuf = new Uint8Array(8192);
-  for await (const chunk of sources(context, files, maxInputBytes)) {
-    let outUsed = 0;
-    let invalid = false;
-    for (let i = 0; i < chunk.length; i++) {
-      const byte = chunk[i]!;
-      const symbol = lookup[byte]!;
-      if (ignore && symbol === -2) continue;
-      if (byte === 10) continue;
-      lastByte = byte;
-      quantum[qLen++] = symbol;
-      if (qLen === aQuantum) {
-        const res = decodeQuantumInto(quantum, qLen, alphabet, outBuf, outUsed);
-        outUsed = res.nextUsed;
-        qLen = 0;
-        if (!res.valid) { invalid = true; break; }
-        if (outUsed >= 8184) {
-          await output(context, outBuf.slice(0, outUsed));
-          outUsed = 0;
-        }
+  const decoder = new RustByteDecoder(alphabet.format, ignore), buffer = new Uint8Array(8192);
+  try {
+    for await (const chunk of sources(context, files, maxInputBytes)) {
+      let at = 0;
+      for (;;) {
+        const step = decoder.push(chunk.subarray(at), buffer);
+        at += step.read;
+        if (step.written) await output(context, buffer.slice(0, step.written));
+        if (step.status === CodecStatus.Invalid) throw new PublicDiagnostic("invalid input");
+        if (step.status === CodecStatus.Input) break;
       }
     }
-    if (outUsed > 0) await output(context, outBuf.slice(0, outUsed));
-    if (invalid) throw new PublicDiagnostic("invalid input");
-  }
-  if (qLen > 0) {
-    if (alphabet.bits >= 5 && lastByte !== 61) while (qLen < aQuantum) quantum[qLen++] = -1;
-    const res = decodeQuantumInto(quantum, qLen, alphabet, outBuf, 0);
-    if (res.nextUsed > 0) await output(context, outBuf.slice(0, res.nextUsed));
-    if (!res.valid) throw new PublicDiagnostic("invalid input");
-  }
+    for (;;) {
+      const step = decoder.push(new Uint8Array(), buffer, true);
+      if (step.written) await output(context, buffer.slice(0, step.written));
+      if (step.status === CodecStatus.Invalid) throw new PublicDiagnostic("invalid input");
+      if (step.status === CodecStatus.End) break;
+    }
+  } finally {decoder.close();}
 }
 
 function wrapWidth(text: string): number {
@@ -253,40 +207,14 @@ export function evalSyncBase32(
     if (wrap && column) out.push(10);
     return Uint8Array.from(out);
   } else {
-    const lookup = new Int16Array(256).fill(-2);
-    for (let index = 0; index < alphabet.symbols.length; index++) lookup[alphabet.symbols.charCodeAt(index)] = index;
-    lookup[61] = -1;
-    const aQuantum = alphabet.quantum;
-    const quantum = new Int16Array(8);
-    let qLen = 0;
-    let lastByte: number | undefined;
-    const outBuf = new Uint8Array(sourceBytes.byteLength);
-    let outUsed = 0;
-    for (let i = 0; i < sourceBytes.byteLength; i++) {
-      const byte = sourceBytes[i]!;
-      const symbol = lookup[byte]!;
-      if (ignoreGarbage && symbol === -2) continue;
-      if (byte === 10) continue;
-      lastByte = byte;
-      quantum[qLen++] = symbol;
-      if (qLen === aQuantum) {
-        const res = decodeQuantumInto(quantum, qLen, alphabet, outBuf, outUsed);
-        if (!res.valid) return undefined;
-        outUsed = res.nextUsed;
-        qLen = 0;
-      }
-    }
-    if (qLen > 0) {
-      if (lastByte !== 61) while (qLen < aQuantum) quantum[qLen++] = -1;
-      const res = decodeQuantumInto(quantum, qLen, alphabet, outBuf, outUsed);
-      if (!res.valid) return undefined;
-      outUsed = res.nextUsed;
-    }
-    const sliced = outBuf.subarray(0, outUsed);
-    for (let i = 0; i < sliced.byteLength; i++) {
-      if (sliced[i] === 0 || sliced[i]! >= 128) return undefined;
-    }
-    return sliced;
+    const decoder = new RustByteDecoder(CodecFormat.Base32, ignoreGarbage);
+    try {
+      const output = new Uint8Array(sourceBytes.length), step = decoder.push(sourceBytes, output, true);
+      if (step.status !== CodecStatus.End) return undefined;
+      const sliced = output.subarray(0, step.written);
+      for (const byte of sliced) if (byte === 0 || byte >= 128) return undefined;
+      return sliced;
+    } finally {decoder.close();}
   }
 }
 

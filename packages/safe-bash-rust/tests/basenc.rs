@@ -218,3 +218,22 @@ fn base_long_option_prefixes() {
         assert!(!result.used_typescript_bridge);
     }
 }
+
+#[test]
+fn checksum_base64_verification_keeps_canonical_padding_rules() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/input", b"abc").unwrap();
+    for (encoded, valid) in [
+        ("kAFQmDzST7DWlj99KOF/cg==", true),
+        ("kAFQmDzST7DWlj99KOF/cg", false),
+        ("kAFQmDzST7DWlj99KOF/ch==", false),
+        ("kAFQmDzST7DWlj99KOF/cg===", false),
+    ] {
+        fs.write_file("/sums", format!("MD5 (/input) = {encoded}\n").as_bytes())
+            .unwrap();
+        let result = shell.exec("cksum --check /sums").unwrap();
+        assert_eq!(result.exit_code, if valid { 0 } else { 1 }, "{result:?}");
+        assert_eq!(result.stdout, if valid { "/input: OK\n" } else { "" });
+        assert!(!result.used_typescript_bridge);
+    }
+}

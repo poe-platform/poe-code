@@ -33,7 +33,8 @@
     "safe-bash-query-engine": "*",
     "safe-bash-command-git": "*",
     "@poe-code/safe-fs": "*",
-    "safe-bash-checksum-engine": "*"
+    "safe-bash-checksum-engine": "*",
+    "safe-bash-byte-codec-engine": "*"
   },
   "sideEffects": false
 }

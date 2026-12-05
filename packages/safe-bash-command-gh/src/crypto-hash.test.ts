@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import {createHash, createHmac} from "node:crypto";
 import {test} from "node:test";
-import {hmacSha256Sync, sha1Sync, sha256Sync} from "./crypto-ssh.js";
+import {bytesToBase64, hmacSha256Sync, sha1Sync, sha256Sync} from "./crypto-ssh.js";
+
+test("SSH Base64 preserves binary views across padding and transfer boundaries", () => {
+  for (const length of [0, 1, 2, 3, 65535, 65536, 65537]) {
+    const bytes = Uint8Array.from({length: length + 7}, (_, index) => index * 197).subarray(7);
+    assert.equal(bytesToBase64(bytes), Buffer.from(bytes).toString("base64"));
+  }
+});
 
 test("Git object and SSH fingerprint hashes match Node across block boundaries", () => {
   for (const input of ["", "π😀", ...[55, 56, 63, 64, 65, 65537].map(length =>

@@ -1,3 +1,4 @@
+import { encodeBase64 as bytesToBase64 } from "safe-bash-byte-codec-engine";
 import {
   FsError,
   commandRuntimeIdentity,
@@ -63,27 +64,6 @@ function bytesToHex(bytes: Uint8Array): string {
     out += bytes[i]!.toString(16).padStart(2, "0");
   }
   return out;
-}
-
-function bytesToBase64(bytes: Uint8Array, wrapWidth = 0): string {
-  const table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let out = "";
-  for (let i = 0; i < bytes.byteLength; i += 3) {
-    const b0 = bytes[i]!;
-    const b1 = i + 1 < bytes.byteLength ? bytes[i + 1]! : 0;
-    const b2 = i + 2 < bytes.byteLength ? bytes[i + 2]! : 0;
-    const n = (b0 << 16) | (b1 << 8) | b2;
-    out += table[(n >> 18) & 63];
-    out += table[(n >> 12) & 63];
-    out += i + 1 < bytes.byteLength ? table[(n >> 6) & 63] : "=";
-    out += i + 2 < bytes.byteLength ? table[n & 63] : "=";
-  }
-  if (wrapWidth <= 0) return out;
-  const lines: string[] = [];
-  for (let i = 0; i < out.length; i += wrapWidth) {
-    lines.push(out.slice(i, i + wrapWidth));
-  }
-  return lines.join("\n");
 }
 
 function base64ToBytes(input: string): Uint8Array {

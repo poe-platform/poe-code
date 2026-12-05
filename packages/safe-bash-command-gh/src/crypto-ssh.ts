@@ -1,6 +1,8 @@
 import {sha1} from "safe-bash-checksum-engine/sha1";
 import {sha256} from "safe-bash-checksum-engine/sha256";
 import {hmac} from "safe-bash-checksum-engine";
+import {encodeBase64 as bytesToBase64} from "safe-bash-byte-codec-engine";
+export {bytesToBase64};
 import type { GhOpenSslProvider, GhSshKeyInfo, GhSshKeyPair, GhSshProvider } from "./types.js";
 
 const encoder = new TextEncoder();
@@ -28,28 +30,6 @@ export function hexToBytes(hex: string): Uint8Array {
 }
 
 const BASE64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-export function bytesToBase64(bytes: Uint8Array): string {
-  let result = "";
-  let i = 0;
-  for (; i + 2 < bytes.length; i += 3) {
-    const n = (bytes[i]! << 16) | (bytes[i + 1]! << 8) | bytes[i + 2]!;
-    result +=
-      BASE64_CHARS[(n >>> 18) & 63]! +
-      BASE64_CHARS[(n >>> 12) & 63]! +
-      BASE64_CHARS[(n >>> 6) & 63]! +
-      BASE64_CHARS[n & 63]!;
-  }
-  if (i < bytes.length) {
-    const remaining = bytes.length - i;
-    const n = (bytes[i]! << 16) | (remaining > 1 ? bytes[i + 1]! << 8 : 0);
-    result += BASE64_CHARS[(n >>> 18) & 63]!;
-    result += BASE64_CHARS[(n >>> 12) & 63]!;
-    result += remaining > 1 ? BASE64_CHARS[(n >>> 6) & 63]! : "=";
-    result += "=";
-  }
-  return result;
-}
 
 export function base64ToBytes(b64: string): Uint8Array {
   const cleaned = b64.replace(/[\r\n\s]/gu, "");

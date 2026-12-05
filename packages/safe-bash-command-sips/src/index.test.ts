@@ -253,7 +253,7 @@ describe("safe-bash-command-sips (sips & identify)", () => {
     expect(meta2.height).toBe(40);
   });
 
-  it("converts images to PDF via sips -s format pdf --out matching /usr/bin/sips (#70)", async () => {
+  it("preserves physical size when resizing 144 DPI images for PDF output", async () => {
     const png = await makeSamplePng(64, 48);
     const files = new Map<string, Uint8Array>([["/work/in.png", png]]);
     const res = await runSipsCli(
@@ -262,7 +262,9 @@ describe("safe-bash-command-sips (sips & identify)", () => {
     );
     expect(res.exitCode).toBe(0);
     expect(files.has("/work/out.pdf")).toBe(true);
-    const meta = await sharp(files.get("/work/out.pdf")!).metadata();
+    // PDF dimensions default to 72 DPI; the resized 32x24 image retains 144 DPI.
+    expect(await sharp(files.get("/work/out.pdf")!).metadata()).toMatchObject({width:16,height:12});
+    const meta = await sharp(files.get("/work/out.pdf")!, {density:144}).metadata();
     expect(meta.format).toBe("pdf");
     expect(meta.width).toBe(32);
     expect(meta.height).toBe(24);

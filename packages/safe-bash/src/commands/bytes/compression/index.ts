@@ -7,7 +7,7 @@ import { createZlessCommands } from "safe-bash-command-zless";
 import { createZmoreCommands } from "safe-bash-command-zmore";
 import { createZstdCommands } from "safe-bash-command-zstd";
 import { createGzipCommands } from "safe-bash-command-gzip";
-import { gzip as pakoGzip, ungzip as pakoUngzip } from "pako";
+import { transformBytes } from "@poe-code/compression";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
 import bz2Factory from "safe-bash-compression-engine/native/generated/bz2";
 import xzFactory from "safe-bash-compression-engine/native/generated/xz";
@@ -202,7 +202,7 @@ export function evalSyncCompression(
           for (let k = 10; k + 2 < srcBytes.byteLength; k++) {
             if (srcBytes[k] === 0x1f && srcBytes[k + 1] === 0x8b && srcBytes[k + 2] === 0x08) return undefined;
           }
-          outChunk = pakoUngzip(srcBytes);
+          outChunk = transformBytes(srcBytes, { direction: "decode", format: "gzip" });
           const trailerView = new DataView(srcBytes.buffer, srcBytes.byteOffset, srcBytes.byteLength);
           const expectedCrc = trailerView.getUint32(srcBytes.byteLength - 8, true);
           const expectedIsize = trailerView.getUint32(srcBytes.byteLength - 4, true);
@@ -210,7 +210,7 @@ export function evalSyncCompression(
             return undefined;
           }
         } else {
-          const gz = new Uint8Array(pakoGzip(srcBytes, { level: options.level as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 }));
+          const gz = transformBytes(srcBytes, { direction: "encode", format: "gzip", level: options.level });
           if (gz.byteLength >= 10) gz[9] = 0xff;
           outChunk = gz;
         }

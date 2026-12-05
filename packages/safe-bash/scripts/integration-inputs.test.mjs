@@ -959,6 +959,7 @@ function assertSource7Discovery(files) {
     "tests/commands/cp-remove-destination.test.ts",
     "tests/commands/cp-update.test.ts",
     "tests/commands/bytes/input-budget.test.ts",
+    "tests/commands/sync-gzip.test.ts",
     "tests/commands/node-safejs.test.ts",
     "tests/commands/node-source-maps.test.ts",
     "tests/commands/node-text-encoder.test.ts",

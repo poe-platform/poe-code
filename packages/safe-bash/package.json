@@ -4119,7 +4119,8 @@
     "safe-bash-command-zless": "*",
     "safe-bash-command-zmore": "*",
     "safe-bash-command-ls": "*",
-    "safe-bash-byte-codec-engine": "*"
+    "safe-bash-byte-codec-engine": "*",
+    "@poe-code/compression": "*"
   },
   "main": "./dist/index.js",
   "imports": {

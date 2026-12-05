@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { PagedStorage } from '@poe-code/safe-fs/storage';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { RetainedValues, literal, equal } from './retained-values.js';
-vi.mock('@noble/hashes/sha2.js', () => ({ sha256: { create: () => ({ update() {}, digest: () => new Uint8Array(32) }) } }));
+vi.mock('safe-bash-checksum-engine/sha256', () => ({ sha256: { create: () => ({ update() {}, digest: () => new Uint8Array(32), destroy() {} }) } }));
 it('resolves hash collisions through exact caller-backed keys and preserves namespaces', async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
   const pages = new PagedStorage({ fs, cwd: '/', env: {}, signal }, 1);

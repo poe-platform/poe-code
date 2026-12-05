@@ -37,11 +37,14 @@
   "dependencies": {
     "@poe-code/office-package": "*",
     "@poe-code/safe-fs": "*",
-    "@noble/hashes": "2.4.0"
+    "safe-bash-checksum-engine": "*"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/poe-platform/poe-code.git",
     "directory": "packages/office-xml"
+  },
+  "devDependencies": {
+    "@noble/hashes": "2.4.0"
   }
 }

@@ -1,6 +1,6 @@
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { ZipDirectoryIndex } from "@poe-code/office-package/zip";
-import { sha256 } from "@noble/hashes/sha2.js";
+import { sha256 } from "safe-bash-checksum-engine/sha256";
 import type { ByteSource } from "@poe-code/office-package";
 import type { XmlRange } from "./retained-xml.js";
 
@@ -33,8 +33,10 @@ export async function equal(left: ByteSource, right: ByteSource): Promise<boolea
 }
 export async function digest(...sources: ByteSource[]): Promise<string> {
   const hash = sha256.create();
-  for (const source of sources) for await (const bytes of source) hash.update(bytes);
-  return Array.from(hash.digest(), byte => byte.toString(16).padStart(2, "0")).join("");
+  try {
+    for (const source of sources) for await (const bytes of source) hash.update(bytes);
+    return Array.from(hash.digest(), byte => byte.toString(16).padStart(2, "0")).join("");
+  } finally { hash.destroy(); }
 }
 export async function* characters(source: ByteSource): AsyncGenerator<string> {
   const decoder = new TextDecoder('utf-8', { fatal: true });

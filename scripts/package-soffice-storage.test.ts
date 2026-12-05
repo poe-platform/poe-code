@@ -123,7 +123,16 @@ it("runs retained Soffice conversions from a portable bundle with no private run
       builder.onResolve({filter: /.*/}, args => {
         let target: string;
         if (args.path.startsWith(".") || args.path.startsWith("/")) target = path.resolve(args.resolveDir, args.path);
-        else if (args.path.startsWith("#safe-fs-")) target = path.resolve("/output/safe-fs", select(manifests["safe-fs"].imports[args.path], args.kind));
+        else if (args.path.startsWith("#")) {
+          let directory = args.resolveDir;
+          while (!volume.existsSync(path.join(directory, "package.json"))) {
+            const parent = path.dirname(directory);
+            if (parent === directory) throw new Error("Missing package for import: " + args.path);
+            directory = parent;
+          }
+          const manifest = JSON.parse(volume.readFileSync(path.join(directory, "package.json"), "utf8").toString());
+          target = path.resolve(directory, select(manifest.imports[args.path], args.kind));
+        }
         else {
           const segments = args.path.split("/");
           const name = segments.splice(0, args.path.startsWith("@") ? 2 : 1).join("/");
@@ -144,7 +153,12 @@ it("runs retained Soffice conversions from a portable bundle with no private run
         if (resolved === undefined) throw new Error("Missing installed package entry: " + args.path);
         return {path: resolved, namespace: "packed"};
       });
-      builder.onLoad({filter: /.*/, namespace: "packed"}, args => ({contents: volume.readFileSync(args.path, "utf8").toString(), resolveDir: path.dirname(args.path), loader: args.path.endsWith(".json") ? "json" : "js"}));
+      builder.onLoad({filter: /.*/, namespace: "packed"}, args => ({
+        contents: args.path.endsWith(".wasm")
+          ? `export default new WebAssembly.Module(Uint8Array.from(atob(${JSON.stringify(volume.readFileSync(args.path).toString("base64"))}), byte => byte.charCodeAt(0)));`
+          : volume.readFileSync(args.path, "utf8").toString(),
+        resolveDir: path.dirname(args.path), loader: args.path.endsWith(".json") ? "json" : "js"
+      }));
     }}]});
   expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
   const module = {exports: {} as {createStoredZipArchive: typeof import("../packages/safe-bash-command-soffice/src/index.js").createStoredZipArchive; runSofficeFileCli: typeof import("../packages/safe-bash-command-soffice/src/index.js").runSofficeFileCli; readZipArchiveEntries: typeof import("../packages/safe-bash-command-soffice/src/index.js").readZipArchiveEntries; MemoryFileSystem: typeof import("../packages/safe-fs/src/core.js").MemoryFileSystem}};

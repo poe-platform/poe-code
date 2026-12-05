@@ -2,23 +2,24 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
+import { workerdBundle } from "./workerd-bundle.fixture.js";
 
 it.each([false, true])("indexes shared XML using external Worker backing (cancel=%s)", async cancel => {
   const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
     export { openRetainedXmlDocument } from "@poe-code/office-xml";
     export { MemoryFileSystem } from "@poe-code/safe-fs/core";
     export { createR2PagedFixture } from "./scripts/pandoc-r2-storage.fixture.mjs";
-  ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "cjs", write: false, metafile: true });
-  expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
+  ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/office-xml",
+    loader: { ".wasm": "copy" }, write: false, metafile: true });
+  expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports).filter(item => item.external)).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).filter(path => path.includes("/src/") || path.startsWith("node:"))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path => path.includes("safe-bash-presentation-engine"))).toBe(false);
-  const runtime = new Miniflare({ modules: true, compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], script: `
-    const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+  const runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
     export default {async fetch(request,env){
       const namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');
       const {fs,events}=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController();
       const Native=Uint8Array;let largestAllocation=0,sourceClosed=0,length=0,hash=2166136261,cancelled=false;
-      globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value?.byteLength??value?.length??0;largestAllocation=Math.max(largestAllocation,length);if(length>65536)throw new Error('Unbounded allocation');return Reflect.construct(target,args);}});
+      globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value instanceof ArrayBuffer?(args[2]??value.byteLength-(args[1]??0)):value?.length??0;largestAllocation=Math.max(largestAllocation,length);if(length>65536)throw new Error('Unbounded allocation');return Reflect.construct(target,args);}});
       const source=(async function*(){try{const meta=await env.PAGES.head('input');for(let offset=0;offset<meta.size;offset+=16384){
         const part=await env.PAGES.get('input',{range:{offset,length:Math.min(16384,meta.size-offset)},onlyIf:{etagMatches:meta.etag}});
         if(!part?.body)throw new Error('Input identity changed');yield new Uint8Array(await part.arrayBuffer());
@@ -36,11 +37,11 @@ it.each([false, true])("indexes shared XML using external Worker backing (cancel
       await env.PAGES.delete('input');
       return Response.json({length,hash,cancelled,sourceClosed,largestAllocation,events,scratch:await namespace.readdir('/spill'),remaining:(await env.PAGES.list({limit:1})).objects.length,hostGlobals:[typeof process,typeof Buffer,typeof require]});
     }};
-  ` });
+  `) });
   try {
     const payload = "abcd".repeat(300000), bucket = await runtime.getR2Bucket("PAGES");
     await bucket.put("input", new TextEncoder().encode("<root>" + payload + "</root>"));
-    const response = await runtime.dispatchFetch("https://xml.test/" + (cancel ? "cancel" : "read")); expect(response.status).toBe(200);
+    const response = await runtime.dispatchFetch("https://xml.test/" + (cancel ? "cancel" : "read")); expect(response.status, response.status === 200 ? "" : await response.text()).toBe(200);
     const result = await response.json() as { length: number; hash: number; cancelled: boolean; sourceClosed: number; largestAllocation: number; events: { opened: number; closed: number; largestTransfer: number }; scratch: unknown[]; remaining: number; hostGlobals: string[] };
     expect(result.cancelled).toBe(cancel); expect(result.sourceClosed).toBe(1);
     if (!cancel) {

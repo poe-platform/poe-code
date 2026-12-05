@@ -964,7 +964,7 @@ impl Spreadsheet {
         let checkbox_budget = if self.sheets.iter().any(|s| s.legacy_drawing.is_some() || s.controls.is_some()) { limit / 2 } else { 0 };
         limit -= checkbox_budget;
         let checkbox_limit = checkbox_budget / self.sheets.len().max(1);
-        let checkboxes = (0..self.sheets.len()).map(|sheet| self.form_checkboxes(sheet, checkbox_limit)).collect::<Result<Vec<_>, _>>()?;
+        let checkboxes = (0..self.sheets.len()).map(|sheet| self.form_controls(sheet, checkbox_limit)).collect::<Result<Vec<_>, _>>()?;
         model::write_cells(
             model::Dialect::LibreOffice,
             &self.sheets,

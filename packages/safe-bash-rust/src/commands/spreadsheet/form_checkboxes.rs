@@ -1,4 +1,4 @@
-//! Floating Excel checkboxes. Package resources stay immutable; unlinked
+//! Floating Excel checkboxes and radio buttons. Package resources stay immutable; unlinked
 //! values are small independent overrides and linked values use the formula AST.
 use super::{
     ControlAnchor, Drawing, DrawingAnchor, DrawingMarker, Spreadsheet,
@@ -17,10 +17,13 @@ const EXCEL: &str = "urn:schemas-microsoft-com:office:excel";
 const PROPS: &str = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
 const LIMIT: &str = "Checkboxes exceed their calculation limit";
 
+#[path = "form_radios.rs"]
+mod radios;
 #[path = "form_checkbox_render.rs"]
 mod render;
 
-pub struct FormCheckbox {
+/// Resolved checkbox or radio button, without mutating retained package resources.
+pub struct FormControl {
     pub id: String,
     pub label: String,
     /// Left, top, width and height in worksheet pixels.
@@ -35,7 +38,19 @@ pub struct FormCheckbox {
     pub link: Option<String>,
     pub target: Option<(usize, usize, usize)>,
     pub error: Option<String>,
+    pub radio: Option<FormRadioGroup>,
     property: Option<String>,
+}
+
+/// Compatibility name for callers that only request checkboxes.
+pub type FormCheckbox = FormControl;
+
+pub struct FormRadioGroup {
+    /// Stable worksheet-local group identity; the group box shape or "default".
+    pub id: String,
+    /// Excel linked cells store the one-based member index.
+    pub index: usize,
+    pub label: String,
 }
 
 fn local(e: &Element) -> &str {
@@ -163,7 +178,10 @@ fn properties(
         }
         let property = parse(bytes, work)?;
         if property.namespace == PROPS
-            && attr(&property, "objectType") == Some("CheckBox")
+            && matches!(
+                attr(&property, "objectType"),
+                Some("CheckBox" | "Radio" | "GroupBox")
+            )
             && result
                 .insert(format!("_x0000_s{id}"), (path, property, control.clone()))
                 .is_some()
@@ -223,6 +241,14 @@ fn placement(
 
 impl Spreadsheet {
     pub fn form_checkboxes(&self, sheet: usize, limit: usize) -> Result<Vec<FormCheckbox>, String> {
+        Ok(self
+            .form_controls(sheet, limit)?
+            .into_iter()
+            .filter(|c| c.radio.is_none())
+            .collect())
+    }
+
+    pub fn form_controls(&self, sheet: usize, limit: usize) -> Result<Vec<FormControl>, String> {
         let source = self.sheets.get(sheet).ok_or("Unknown worksheet")?;
         let mut work = limit;
         let root = source
@@ -252,6 +278,7 @@ impl Spreadsheet {
         }
         let mut identities = BTreeSet::new();
         let mut result = Vec::new();
+        let mut groups = Vec::new();
         for shape in shapes {
             if shape.namespace != VML {
                 continue;
@@ -259,7 +286,7 @@ impl Spreadsheet {
             let Some(client) = children(shape).find(|c| {
                 c.namespace == EXCEL
                     && local(c) == "ClientData"
-                    && attr(c, "ObjectType") == Some("Checkbox")
+                    && matches!(attr(c, "ObjectType"), Some("Checkbox" | "Radio" | "GBox"))
             }) else {
                 continue;
             };
@@ -287,6 +314,11 @@ impl Spreadsheet {
                 .find(|a| a.vml && a.shape == id)
                 .ok_or("Missing checkbox anchor")?;
             let (bounds, placement) = placement(anchor, source)?;
+            let radio = (attr(client, "ObjectType") == Some("Radio")).then(|| FormRadioGroup {
+                id: String::new(),
+                index: 0,
+                label: String::new(),
+            });
             let textbox = children(shape).find(|e| e.namespace == VML && local(e) == "textbox");
             let label = textbox
                 .map(text)
@@ -294,6 +326,10 @@ impl Spreadsheet {
                 .split_whitespace()
                 .collect::<Vec<_>>()
                 .join(" ");
+            if attr(client, "ObjectType") == Some("GBox") {
+                groups.push((id.to_owned(), label, bounds));
+                continue;
+            }
             let linked = field("FmlaLink");
             let link = control_state
                 .formulas
@@ -355,7 +391,7 @@ impl Spreadsheet {
             work = work
                 .checked_sub(label.len() + id.len() + 512)
                 .ok_or(LIMIT)?;
-            result.push(FormCheckbox {
+            result.push(FormControl {
                 id: id.into(),
                 label,
                 bounds,
@@ -368,6 +404,7 @@ impl Spreadsheet {
                 target: None,
                 error: None,
                 property,
+                radio,
             });
         }
         if !props.is_empty() {
@@ -393,6 +430,20 @@ impl Spreadsheet {
                     .find(|a| !a.vml && !a.drawing && a.shape == shape_id)
                     .ok_or("Missing checkbox anchor")?;
                 let (bounds, anchor) = placement(anchor, source)?;
+                if attr(&property, "objectType") == Some("GroupBox") {
+                    groups.push((
+                        id,
+                        attr(&control, "name").unwrap_or("Options").to_owned(),
+                        bounds,
+                    ));
+                    continue;
+                }
+                let radio =
+                    (attr(&property, "objectType") == Some("Radio")).then(|| FormRadioGroup {
+                        id: String::new(),
+                        index: 0,
+                        label: String::new(),
+                    });
                 let caption = drawing
                     .as_ref()
                     .map(|root| render::matching_shape(root, &id, &mut work))
@@ -428,7 +479,7 @@ impl Spreadsheet {
                 work = work
                     .checked_sub(label.len() + id.len() + 512)
                     .ok_or(LIMIT)?;
-                result.push(FormCheckbox {
+                result.push(FormControl {
                     id,
                     label,
                     bounds,
@@ -441,9 +492,11 @@ impl Spreadsheet {
                     target: None,
                     error: None,
                     property: Some(path),
+                    radio,
                 });
             }
         }
+        let radio_groups = radios::group(&mut result, &groups, &mut work)?;
         let linked = result
             .iter()
             .enumerate()
@@ -475,16 +528,18 @@ impl Spreadsheet {
                 match range {
                     Ok((s, [r, c, bottom, right])) if r == bottom && c == right => {
                         control.target = Some((s, r, c));
-                        control.checked = match self
-                            .cell(s, r, c)
-                            .as_deref()
-                            .and_then(|cell| cell.value.as_ref())
-                        {
-                            None | Some(Value::Empty) => Some(false),
-                            Some(Value::Bool(value)) => Some(*value),
-                            Some(Value::Number(value)) => Some(*value != 0.),
-                            _ => None,
-                        };
+                        if control.radio.is_none() {
+                            control.checked = match self
+                                .cell(s, r, c)
+                                .as_deref()
+                                .and_then(|cell| cell.value.as_ref())
+                            {
+                                None | Some(Value::Empty) => Some(false),
+                                Some(Value::Bool(value)) => Some(*value),
+                                Some(Value::Number(value)) => Some(*value != 0.),
+                                _ => None,
+                            };
+                        }
                     }
                     Ok(_) => {
                         control.enabled = false;
@@ -498,6 +553,7 @@ impl Spreadsheet {
                 }
             }
         }
+        radios::resolve(self, sheet, &mut result, &radio_groups, &mut work)?;
         Ok(result)
     }
 

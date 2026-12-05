@@ -21,6 +21,8 @@ pub struct ControlState {
     pub formulas: Vec<ControlFormula>,
     /// Authored unlinked checkbox values, independent of retained package bytes.
     pub checks: std::collections::BTreeMap<String, bool>,
+    /// One selected shape per unlinked radio group, so concurrent edits stay exclusive.
+    pub radios: std::collections::BTreeMap<String, String>,
 }
 #[derive(Clone)]
 pub struct ControlFormula {
@@ -314,7 +316,13 @@ impl ControlAnchor {
 }
 impl ControlState {
     pub(super) fn valid(&self) -> bool {
-        self.anchors.iter().all(ControlAnchor::valid)
+        let has_shape = |id: &str| self.anchors.iter().any(|a| {
+            (a.vml && a.shape == id) || (!a.vml && !a.drawing
+                && id.strip_prefix("_x0000_s") == Some(a.shape.as_str()))
+        });
+        self.radios.iter().all(|(group, selected)|
+            (group == "default" || has_shape(group)) && has_shape(selected))
+            && self.anchors.iter().all(ControlAnchor::valid)
             && self.checks.keys().all(|id| {
                 self.anchors.iter().any(|a| {
                     (a.vml && &a.shape == id)

@@ -194,7 +194,7 @@ fn vml_caption(shape: Option<&Element>, work: &mut usize) -> Result<Element, Str
     ))
 }
 
-impl FormCheckbox {
+impl FormControl {
     /// Render a standalone SVG at the requested pixel extent. No package XML is
     /// embedded as markup, and checkbox state is taken from this resolved view.
     pub fn render(
@@ -282,16 +282,29 @@ impl FormCheckbox {
             0,
             &mut work,
         )?;
-        let mark = match self.checked {
-            Some(true) => {
-                r#"<path d="M3 6.5 5.5 9 10 3.5" fill="none" stroke="var(--check-ink)" stroke-width="1.5"/>"#
+        let outline = if self.radio.is_some() {
+            r#"<circle cx="6.5" cy="6.5" r="6" fill="var(--check-bg)" stroke="var(--check-ink)"/>"#
+        } else {
+            r#"<rect x="0.5" y="0.5" width="12" height="12" rx="1" fill="var(--check-bg)" stroke="var(--check-ink)"/>"#
+        };
+        let mark = if self.radio.is_some() {
+            if self.checked == Some(true) {
+                r#"<circle cx="6.5" cy="6.5" r="3" fill="var(--check-ink)"/>"#
+            } else {
+                ""
             }
-            None => r#"<path d="M3 6.5H10" stroke="var(--check-ink)" stroke-width="2"/>"#,
-            Some(false) => "",
+        } else {
+            match self.checked {
+                Some(true) => {
+                    r#"<path d="M3 6.5 5.5 9 10 3.5" fill="none" stroke="var(--check-ink)" stroke-width="1.5"/>"#
+                }
+                None => r#"<path d="M3 6.5H10" stroke="var(--check-ink)" stroke-width="2"/>"#,
+                Some(false) => "",
+            }
         };
         let opacity = if self.enabled { 1. } else { 0.5 };
         let svg = format!(
-            r##"<svg class="form-checkbox" xmlns="http://www.w3.org/2000/svg" width="{width:.3}" height="{height:.3}" viewBox="0 0 {width:.3} {height:.3}"><style>svg{{--check-ink:#333;--check-bg:#fff}}@media(prefers-color-scheme:dark){{svg{{--check-ink:#ddd;--check-bg:#222}}.form-checkbox text[fill="#000000"]{{fill:#ddd!important}}}}</style><g opacity="{opacity}"><g transform="translate(0 {y:.3}) scale({:.6})"><rect x="0.5" y="0.5" width="12" height="12" rx="1" fill="var(--check-bg)" stroke="var(--check-ink)"/>{mark}</g>{caption}</g></svg>"##,
+            r##"<svg class="form-checkbox" xmlns="http://www.w3.org/2000/svg" width="{width:.3}" height="{height:.3}" viewBox="0 0 {width:.3} {height:.3}"><style>svg{{--check-ink:#333;--check-bg:#fff}}@media(prefers-color-scheme:dark){{svg{{--check-ink:#ddd;--check-bg:#222}}.form-checkbox text[fill="#000000"]{{fill:#ddd!important}}}}</style><g opacity="{opacity}"><g transform="translate(0 {y:.3}) scale({:.6})">{outline}{mark}</g>{caption}</g></svg>"##,
             side / 13.
         );
         work.checked_sub(svg.len()).ok_or(LIMIT)?;

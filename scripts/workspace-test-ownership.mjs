@@ -50,15 +50,18 @@ export function workspaceUnitSelections(root, fileSystem = fs) {
       continue;
     }
     const tokens = parse(script, () => undefined);
-    if (tokens[0] === "node") {
+    if (tokens[0] === "node" || tokens[0] === "cargo") {
       const phases = [[]];
       for (const token of tokens) {
         if (token?.op === "&&") phases.push([]);
         else phases.at(-1).push(token);
       }
-      const phasePatterns = phases.map(nodeTestPatterns);
+      const phasePatterns = phases.map(phase => phase.length === 4
+        && ["cargo", "test", "--locked", "--tests"].every((token, index) => phase[index] === token)
+        ? [] : nodeTestPatterns(phase));
       if (phasePatterns.some(patterns => patterns === undefined)) continue;
       const patterns = phasePatterns.flat();
+      if (!patterns.length) continue;
       selections.push({
         path: prefix.slice(0, -1), selectors: [], exclusions: patterns.map(pattern => prefix + pattern),
         passWithNoTests: false,

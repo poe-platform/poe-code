@@ -40,6 +40,16 @@ describe("workspace test ownership", () => {
   });
 
   it.each([
+    "cargo test --locked --tests && node --import tsx --test src/*.test.ts",
+    "cargo test --locked --tests && node --import tsx --test --test-concurrency=1 src/*.test.ts"
+  ])("keeps Rust and Node suites in their declared native task: %s", script => {
+    expect(workspaceUnitSelections("/repo", fixture(script))).toEqual([{
+      path: "packages/example", selectors: [], exclusions: ["packages/example/src/*.test.ts"],
+      passWithNoTests: false, hasHooks: false, requiresNativePool: true
+    }]);
+  });
+
+  it.each([
     "node --test src/*.test.ts scripts/*.test.mjs",
     "node --expose-gc --test src/*.test.ts scripts/*.test.mjs",
     "node --expose-gc --import tsx --test src/*.test.ts scripts/*.test.mjs",
@@ -56,6 +66,9 @@ describe("workspace test ownership", () => {
 
   it.each([
     "node --test src/*.test.ts && node after.mjs",
+    "cargo test --locked --tests",
+    "cargo test --locked --tests && node --test src/*.test.ts && node after.mjs",
+    "cargo test --test selected && node --test src/*.test.ts",
     "node --test ../other/*.test.ts",
     "node --test /repo/packages/other/*.test.ts",
     "node --test ~/external.test.ts",

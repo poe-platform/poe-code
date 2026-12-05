@@ -4,6 +4,22 @@ use git_rust::utils::{
 };
 
 #[test]
+fn adler32_matches_independent_zlib_vectors_across_reduction_boundaries() {
+    // Python zlib.adler32 over the byte sequence below.
+    for (length, expected) in [
+        (0, 0x00000001),
+        (1, 0x00010001),
+        (5551, 0x8080bfd4),
+        (5552, 0x411bc08c),
+        (5553, 0x027fc155),
+        (65536, 0x01b90405),
+    ] {
+        let bytes: Vec<_> = (0..length).map(|i| ((i * 17 + i / 7) % 256) as u8).collect();
+        assert_eq!(adler32(&bytes), expected);
+    }
+}
+
+#[test]
 fn reads_independent_deflate_blocks_with_offsets_limits_and_unread_suffixes() {
     for line in include_str!("fixtures/deflate.txt")
         .lines()

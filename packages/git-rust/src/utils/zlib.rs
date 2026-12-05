@@ -3,20 +3,7 @@ use terminal_png_rust::inflate::{
     DIST_BASE, DIST_EXTRA, LEN_BASE as LENGTH_BASE, LEN_EXTRA as LENGTH_EXTRA,
 };
 
-pub fn adler32(data: &[u8]) -> u32 {
-    const MOD_ADLER: u32 = 65521;
-    let mut a: u32 = 1;
-    let mut b: u32 = 0;
-    for chunk in data.chunks(5552) {
-        for &byte in chunk {
-            a += byte as u32;
-            b += a;
-        }
-        a %= MOD_ADLER;
-        b %= MOD_ADLER;
-    }
-    (b << 16) | a
-}
+pub use terminal_png_rust::png::adler32;
 
 #[inline]
 fn reverse_bits(mut val: u16, len: u8) -> u16 {

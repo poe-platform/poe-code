@@ -2,11 +2,13 @@ import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { wasmVmFixture } from "../../../scripts/wasm-vm.fixture.js";
 
 it("runs a harness pair and cleans its journal on an injected portable filesystem", async () => {
+  const wasm = wasmVmFixture();
   const bundle = await build({ entryPoints: [fileURLToPath(new URL("./index.ts", import.meta.url))],
-    bundle: true, write: false, platform: "browser", conditions: ["workerd"], format: "iife", globalName: "harness", logLevel: "silent" });
-  const runtime = new Function(`${bundle.outputFiles[0].text}; return harness;`)();
+    bundle: true, write: false, platform: "browser", conditions: ["workerd"], plugins: [wasm.plugin], format: "iife", globalName: "harness", logLevel: "silent" });
+  const runtime = new Function("wasmModules", `${bundle.outputFiles[0].text}; return harness;`)(wasm.wasmModules);
   const fs = new MemoryFileSystem();
   await fs.mkdir("/repo/example", { recursive: true });
   await fs.writeFile("/repo/example/example.md", new TextEncoder().encode("---\nkind: portable\n---\n"));

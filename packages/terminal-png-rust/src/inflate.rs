@@ -74,6 +74,13 @@ impl HuffTree {
                 counts[l as usize] += 1;
             }
         }
+        let mut available = 1i32;
+        for &count in counts.iter().skip(1) {
+            available = available * 2 - i32::from(count);
+            if available < 0 {
+                return Err("invalid deflate Huffman tree".into());
+            }
+        }
         let mut offsets = [0u16; 16];
         let mut total = 0u16;
         for bits in 1..=15 {

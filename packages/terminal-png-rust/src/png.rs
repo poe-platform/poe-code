@@ -1,21 +1,10 @@
 //! Bounded RGBA PNG encoding with std-only RFC 1950/1951 compression.
+use crate::inflate::{
+    DIST_BASE as DISTANCE_BASE, DIST_EXTRA as DISTANCE_BITS, LEN_BASE as LENGTH_BASE,
+    LEN_EXTRA as LENGTH_BITS,
+};
 use mcp_protocol_rust::cooperate::{block_on, yield_now};
 const MAX_PIXELS: usize = 32 * 1024 * 1024;
-const LENGTH_BASE: [usize; 29] = [
-    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131,
-    163, 195, 227, 258,
-];
-const LENGTH_BITS: [u32; 29] = [
-    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
-];
-const DISTANCE_BASE: [usize; 30] = [
-    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
-    2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
-];
-const DISTANCE_BITS: [u32; 30] = [
-    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13,
-    13,
-];
 struct Bits {
     bytes: Vec<u8>,
     buffer: u64,
@@ -123,12 +112,24 @@ pub async fn deflate_async(input: &[u8]) -> Vec<u8> {
             }
         }
         let consumed = if length >= 3 {
-            let n = LENGTH_BASE.iter().rposition(|v| *v <= length).unwrap();
+            let n = LENGTH_BASE
+                .iter()
+                .rposition(|&v| usize::from(v) <= length)
+                .unwrap();
             bits.symbol(257 + n);
-            bits.push((length - LENGTH_BASE[n]) as u32, LENGTH_BITS[n]);
-            let n = DISTANCE_BASE.iter().rposition(|v| *v <= distance).unwrap();
+            bits.push(
+                (length - usize::from(LENGTH_BASE[n])) as u32,
+                u32::from(LENGTH_BITS[n]),
+            );
+            let n = DISTANCE_BASE
+                .iter()
+                .rposition(|&v| usize::from(v) <= distance)
+                .unwrap();
             bits.code(n as u32, 5);
-            bits.push((distance - DISTANCE_BASE[n]) as u32, DISTANCE_BITS[n]);
+            bits.push(
+                (distance - usize::from(DISTANCE_BASE[n])) as u32,
+                u32::from(DISTANCE_BITS[n]),
+            );
             length
         } else {
             bits.symbol(usize::from(input[i]));

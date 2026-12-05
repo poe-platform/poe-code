@@ -16,6 +16,7 @@ registration factories; they use the same Node-style arguments
 and support the same default runtime. They do not add shell aliases.
 Browser and workerd root and command-subpath exports provide the SafeJS-backed
 factories without the native provider implementation.
+SafeJS `crypto` and `node:crypto` digests and HMAC use shared Rust/WebAssembly.
 
 ```ts
 import { Shell, createMemoryFileSystem, nodeCommands } from "poe-code/safe-bash";

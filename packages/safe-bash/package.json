@@ -1788,8 +1788,8 @@
             "safe-bash-contracts": "*",
             "safe-bash-io-engine": "*",
             "safe-bash-query-engine": "*",
-            "@noble/hashes": "2.4.0",
-            "safe-bash-command-safejs": "*"
+            "safe-bash-command-safejs": "*",
+            "safe-bash-checksum-engine": "*"
           },
           "portable": true
         },

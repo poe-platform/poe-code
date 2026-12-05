@@ -1,7 +1,5 @@
 export const NODE_HELP_TEXT = "Usage: node [--check | -e SOURCE | -p EXPRESSION] [FILE | -] [ARG...]\nExecutes with the injected SafeJS interpreter; no native Node.js process.\nSupports --check/-c (inject parseSourceModule), --eval, --print, and --enable-source-maps.\nUse --input-type=module or --input-type=commonjs and -- before operands.\nNo source operand reads stdin. Files and inline source leave stdin for guest data.\nUse async imports from fs or require(\"node:fs/promises\").\nUse fs.readFileSync(path, encoding) for synchronous guest text reads.\nImport or require path or node:path for virtual POSIX path helpers.\nUse --require/-r to preload virtual .cjs, .js or .json modules.\nRequire explicit virtual module paths; native modules and package search are not supported.\n";
-import { hmac as nobleHmac } from "@noble/hashes/hmac.js";
-import { md5, sha1 } from "@noble/hashes/legacy.js";
-import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
+import { createHasher, hmac as rustHmac } from "safe-bash-checksum-engine";
 import { byteLength, decodeBytes, encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { dirname, resolvePath } from "safe-bash-contracts/path";
 import type { CommandDefinition } from "safe-bash-contracts/command";
@@ -234,11 +232,7 @@ ${selected.check ? body : `eval(${JSON.stringify(body)});`}
       };
       const selectHash = (algorithm: unknown) => {
         const alg = typeof algorithm === "string" ? algorithm.toLowerCase().replace("-", "") : "";
-        if (alg === "sha256") return sha256;
-        if (alg === "sha384") return sha384;
-        if (alg === "sha512") return sha512;
-        if (alg === "sha1") return sha1;
-        if (alg === "md5") return md5;
+        if (alg === "md5" || alg === "sha1" || alg === "sha256" || alg === "sha384" || alg === "sha512") return alg;
         throw new TypeError(`Unsupported hash algorithm: ${String(algorithm)}`);
       };
       const formatDigest = (digestBytes: Uint8Array, encoding?: unknown): string | number[] => {
@@ -262,7 +256,7 @@ ${selected.check ? body : `eval(${JSON.stringify(body)});`}
           return { type: "Buffer", data: Array.from(bytes), hex: decodeBytes(bytes, "hex"), base64: decodeBytes(bytes, "base64") };
         }, "read-side-effect"),
         createHash: options.runtime.declareHostOperation((algorithm: unknown) => {
-          const hashFn = selectHash(algorithm);
+          const hashFn = createHasher(selectHash(algorithm));
           const chunks: Uint8Array[] = [];
           const hasher: SafeJsModule = {
             update: options.runtime.declareHostOperation((data: unknown, encoding?: unknown) => {
@@ -274,7 +268,7 @@ ${selected.check ? body : `eval(${JSON.stringify(body)});`}
           return hasher;
         }, "read-side-effect"),
         createHmac: options.runtime.declareHostOperation((algorithm: unknown, key: unknown) => {
-          const hashFn = selectHash(algorithm);
+          const name = selectHash(algorithm);
           const keyBytes = toHostBytes(key);
           const chunks: Uint8Array[] = [];
           const hmac: SafeJsModule = {
@@ -282,7 +276,7 @@ ${selected.check ? body : `eval(${JSON.stringify(body)});`}
               chunks.push(toHostBytes(data, encoding));
               return hmac;
             }, "read-side-effect"),
-            digest: options.runtime.declareHostOperation((encoding?: unknown) => formatDigest(nobleHmac(hashFn, keyBytes, concatChunks(chunks)), encoding), "read-side-effect"),
+            digest: options.runtime.declareHostOperation((encoding?: unknown) => formatDigest(rustHmac(name, keyBytes, concatChunks(chunks)), encoding), "read-side-effect"),
           };
           return hmac;
         }, "read-side-effect"),

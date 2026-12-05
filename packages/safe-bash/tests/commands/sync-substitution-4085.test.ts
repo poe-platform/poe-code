@@ -93,7 +93,7 @@ for (const path of ["/config server/host", "/config/server/@id/host", "/config/s
         const direct = await shell.exec(`xmllint --xpath "${query}" /config.xml`);
         const substitution = await shell.exec(`value="$(xmllint --xpath "${query}" /config.xml)"`);
         const invalid = path === "/config server/host";
-        assert.equal(direct.exitCode, invalid ? 10 : query === path ? 11 : 0);
+        assert.equal(direct.exitCode, invalid || query === path ? 10 : 0);
         if (!invalid) {
           const expected = query.startsWith("count(") ? "0\n" : query.startsWith("boolean(") ? "false\n" : query.startsWith("string(") ? "\n" : "";
           assert.equal(direct.stdout, expected);

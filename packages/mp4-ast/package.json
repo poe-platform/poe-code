@@ -33,7 +33,6 @@
     "test:unit": "node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
-    "@noble/ciphers": "2.4.0",
     "htmlparser2": "^10.0.0"
   },
   "devDependencies": {

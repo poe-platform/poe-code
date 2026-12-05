@@ -1,8 +1,36 @@
 import assert from "node:assert/strict";
 import { createCipheriv } from "node:crypto";
 import { it } from "node:test";
-import { hlsAst, parseStreamingManifest } from "./index.js";
+import { RustAes } from "safe-bash-checksum-engine/aes";
+import { createSyntheticMp4, hlsAst, parseMp4, parseStreamingManifest } from "./index.js";
 import native from "../../../tests/fixtures/media/hls-missing.json" with { type: "json" };
+
+for (const damaged of [false, true]) {
+  it(`releases the Rust HLS key after ${damaged ? "invalid padding" : "large segment decryption"}`, t => {
+    const free = Buffer.alloc(65537);
+    free.writeUInt32BE(free.length);
+    free.write("free", 4);
+    const plain = Buffer.concat([createSyntheticMp4({ frameCount: 1 }), free]);
+    const key = Buffer.from("0123456789abcdef");
+    const iv = new Uint8Array(16);
+    const cipher = createCipheriv("aes-128-cbc", key, iv);
+    const encrypted = Buffer.concat([Buffer.alloc(3), cipher.update(plain), cipher.final()]).subarray(3);
+    // CBC changes the final plaintext byte from its padding value to zero.
+    if (damaged) encrypted[encrypted.length - 17] = encrypted[encrypted.length - 17]! ^ (16 - plain.length % 16);
+    const original = Buffer.from(encrypted), originalKey = Buffer.from(key);
+    const decrypt = t.mock.method(RustAes.prototype, "decryptCbc");
+    const manifest = new TextEncoder().encode('#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key",IV=0x00\n#EXTINF:1,\npart.mp4\n#EXT-X-ENDLIST\n');
+    const parse = () => hlsAst().parse(manifest, { resolveResource: uri => uri === "key" ? key : encrypted });
+    if (damaged) assert.throws(parse, /padding|decrypt/i);
+    else assert.deepEqual(parse().tracks.map(track => track.samples), parseMp4(new Uint8Array(plain)).tracks.map(track => track.samples));
+    assert.deepEqual(encrypted, original);
+    assert.deepEqual(key, originalKey);
+    assert.equal(decrypt.mock.callCount(), 1);
+    const aes = decrypt.mock.calls[0]!.this;
+    assert.ok(aes instanceof RustAes);
+    assert.throws(() => aes.xorZipCtr(new Uint8Array(), 0), /destroyed/);
+  });
+}
 
 for (const explicit of [true, false]) {
   it(`decrypts HLS fragments with ${explicit ? "explicit" : "sequence"} IVs and key rotation`, () => {

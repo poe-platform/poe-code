@@ -1,4 +1,4 @@
-import { cbc } from "@noble/ciphers/aes.js";
+import { RustAes } from "safe-bash-checksum-engine/aes";
 import { vp9CodecString } from "../vp9.js";
 import { parseXml, type XmlElement } from "@poe-code/xml-ast";
 import { concatBytes, decodeUtf8, encodeUtf8, gcd, makeBox } from "../binary.js";
@@ -333,7 +333,9 @@ export function parseStreamingDocument(bytes: Uint8Array, format: "hls" | "dash"
       if (segment.encryption) {
         const key = resolve(segment.encryption.uri);
         if (key.length !== 16) throw new Error("HLS AES-128 key must contain exactly 16 bytes");
-        data = cbc(key, segment.encryption.iv).decrypt(data);
+        const aes = new RustAes(key);
+        try { data = aes.decryptCbc(data, segment.encryption.iv); }
+        finally { aes.destroy(); }
       }
       if (segment.initialization) {
         if (currentInit !== segment.initialization ||

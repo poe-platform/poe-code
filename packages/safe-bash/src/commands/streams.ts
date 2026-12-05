@@ -1,5 +1,5 @@
 import { hasYieldCheckpoint, runYieldCheckpoint } from "../contracts/yield.js";
-import { collectBytes, createBufferedOutput, createOutputOperation, FsError, type ByteSource, type CommandContext, type CommandDefinition } from "../contracts/index.js";
+import { collectBytes, createBufferedOutput, createOutputOperation, FsError, type ByteSource, type CommandContext, type CommandDefinition, type FileStat } from "../contracts/index.js";
 import { openFileOutput, type FileOutput } from "../contracts/filesystem-output.js";
 import { outputFailure } from "../contracts/io.js";
 import { assertCommandRequirements, type CommandFileSystemRequirement } from "../contracts/command-requirements.js";
@@ -746,7 +746,14 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
   const reqPromise = assertInputRequirements(context, parsed.operands);
   if (reqPromise) await reqPromise;
   const outputFile = context.stdoutFile;
-  const outputStat = outputFile ? await context.fs.stat(outputFile.path, { signal: context.signal }) : undefined;
+  let outputStat: FileStat | undefined;
+  if (outputFile) {
+    try { outputStat = await context.fs.stat(outputFile.path, { signal: context.signal }); }
+    catch (error) {
+      context.signal.throwIfAborted();
+      if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
+    }
+  }
   const checkInput = async (name: string): Promise<void> => {
     if (outputStat?.type !== "file") return;
     const inputStat = await context.fs.stat(name === "-" ? "/dev/stdin" : pathOf(context, name), { signal: context.signal });

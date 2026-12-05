@@ -458,6 +458,39 @@ test("cat numbering, blank squeezing and visible bytes survive chunk boundaries"
   assert.equal((await run("cat", ["-n", "first", "second"], { fs })).stdout, "     1\tab\n");
 });
 
+for (const mode of ["missing", "denied", "cancelled", "same"] as const) {
+  test(`cat checks ${mode} output identity before reading input`, async () => {
+    const fs = await fixture({ input: "payload" });
+    const caller = new AbortController();
+    const failure = new FsError(mode === "denied" ? "EACCES" : "ENOENT", { syscall: "stat", path: "/output" });
+    const stat = fs.stat.bind(fs);
+    fs.stat = async (path, options) => {
+      if (path !== "/output") return stat(path, options);
+      if (mode === "same") return stat("/work/input", options);
+      if (mode === "cancelled") caller.abort(failure);
+      throw failure;
+    };
+    let reads = 0;
+    const read = fs.readStream.bind(fs);
+    fs.readStream = (...args) => { reads++; return read(...args); };
+    const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+    const result = streamCommands().find(command => command.name === "cat")!.execute({
+      command: "cat", args: ["input"], cwd: "/work", env: {}, fs, signal: caller.signal,
+      stdin: chunks(""), stdoutFile: { path: "/output" },
+      stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
+      stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
+    });
+    if (mode === "cancelled") await assert.rejects(async () => result, error => error === failure);
+    else {
+      assert.equal((await result).exitCode, mode === "missing" ? 0 : 1);
+      assert.equal(Buffer.concat(stdout).toString(), mode === "missing" ? "payload" : "");
+      if (mode === "same") assert.match(Buffer.concat(stderr).toString(), /input file is output file/u);
+      if (mode === "denied") assert.match(Buffer.concat(stderr).toString(), /EACCES/u);
+    }
+    assert.equal(reads, mode === "missing" ? 1 : 0);
+  });
+}
+
 test("head and tail support byte/line counts, origin counts, omission and unterminated lines", async () => {
   const stdin = "one\ntwo\nthree";
   assert.equal((await run("head", ["-n", "2"], { stdin: chunks(stdin) })).stdout, "one\ntwo\n");

@@ -2,6 +2,8 @@ mod aes;
 pub use aes::Aes;
 mod crc32;
 pub use crc32::crc32;
+mod zip_crypto;
+pub use zip_crypto::ZipCrypto;
 mod hmac;
 mod pbkdf2;
 #[cfg(all(target_arch = "wasm32", feature = "wasm"))]

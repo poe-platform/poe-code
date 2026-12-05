@@ -38,6 +38,10 @@
     "./aes": {
       "types": "./dist/aes.d.ts",
       "import": "./dist/aes.js"
+    },
+    "./zip-crypto": {
+      "types": "./dist/zip-crypto.d.ts",
+      "import": "./dist/zip-crypto.js"
     }
   },
   "files": [

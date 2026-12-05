@@ -930,6 +930,44 @@ mod tests {
     }
 
     #[test]
+    fn traditional_zip_decryption_matches_native_store_and_deflate_fixtures() {
+        use mcp_protocol_rust::json::{self, Value};
+        use std::borrow::Cow;
+        let fixture = json::parse(
+            include_bytes!("../../../safe-bash/tests/commands/fixtures/zip-crypto-infozip.json"),
+            Default::default(),
+        )
+        .unwrap();
+        let text = |value: &Value| match value {
+            Value::String(value) => String::from_utf16(value).unwrap(),
+            _ => panic!("expected fixture string"),
+        };
+        let Value::Array(entries) = fixture.get("entries").unwrap() else {
+            panic!("expected native ZIP fixtures");
+        };
+        for entry in entries {
+            let archive =
+                crate::commands::archive::base64_decode(&text(entry.get("archive").unwrap()))
+                    .unwrap();
+            let password =
+                crate::commands::archive::base64_decode(&text(entry.get("password").unwrap()))
+                    .unwrap();
+            let (members, _) =
+                zip_directory(archive.len(), |range| Ok(Cow::Borrowed(&archive[range]))).unwrap();
+            let member = &members[0];
+            let payload = Cow::Borrowed(&archive[member.payload.clone()]);
+            assert_eq!(
+                member.decode(payload.clone(), Some(&password)).unwrap().as_ref(),
+                text(fixture.get("payload").unwrap()).as_bytes()
+            );
+            assert_eq!(
+                member.decode(payload, Some(b"wrong")).unwrap_err(),
+                "ZIP incorrect password"
+            );
+        }
+    }
+
+    #[test]
     fn checksum_primitives_match_standard_vectors() {
         assert_eq!(crc32_ieee(b"123456789"), 0xCBF43926);
         assert_eq!(crc64_xz(b"123456789"), 0x995DC9BBDF1939FA);
@@ -3978,27 +4016,14 @@ impl ZipMember {
             )?)
         } else if let Some(verifier) = self.verifier {
             let password = password.ok_or("ZIP no-echo password capability is unavailable")?;
-            let update = |(a, b, c): (u32, u32, u32), byte: u8| {
-                let a = crc32_byte(a, byte);
-                let b = b
-                    .wrapping_add(a & 255)
-                    .wrapping_mul(134775813)
-                    .wrapping_add(1);
-                (a, b, crc32_byte(c, (b >> 24) as u8))
-            };
-            let mut keys = password
-                .iter()
-                .copied()
-                .fold((0x12345678, 0x23456789, 0x34567890), update);
+            let mut cipher = safe_bash_checksum_engine::ZipCrypto::new(password);
             let mut data = payload.into_owned();
-            for (i, byte) in data.iter_mut().enumerate() {
-                let t = (keys.2 & 0xffff) | 2;
-                *byte ^= (t.wrapping_mul(t ^ 1) >> 8) as u8;
-                if i == 11 && *byte != verifier {
-                    return Err("ZIP incorrect password".into());
-                }
-                keys = update(keys, *byte);
+            let (header, contents) = data.split_at_mut(12);
+            cipher.transform(header, true);
+            if header[11] != verifier {
+                return Err("ZIP incorrect password".into());
             }
+            cipher.transform(contents, true);
             data.drain(..12);
             Cow::Owned(data)
         } else {

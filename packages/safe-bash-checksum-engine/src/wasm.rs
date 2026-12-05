@@ -1,4 +1,4 @@
-use crate::{Aes, Digest, Hmac, crc32, pbkdf2_block};
+use crate::{Aes, Digest, Hmac, ZipCrypto, crc32, pbkdf2_block};
 
 #[derive(Clone)]
 pub struct Hash {
@@ -59,6 +59,31 @@ pub unsafe extern "C" fn aes_cbc(aes: *const Aes, length: usize, decrypt: bool) 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn aes_destroy(aes: *mut Aes) {
     drop(unsafe { Box::from_raw(aes) });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn zip_crypto_create() -> *mut ZipCrypto {
+    Box::into_raw(Box::new(ZipCrypto::new(&[])))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_crypto_key(cipher: *mut ZipCrypto, length: usize) {
+    assert!(length <= 65536);
+    let input = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), length) };
+    unsafe { (*cipher).update_key(input) };
+    input.fill(0);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_crypto_transform(cipher: *mut ZipCrypto, length: usize, decode: bool) {
+    assert!(length <= 65536);
+    let input = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), length) };
+    unsafe { (*cipher).transform(input, decode) };
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_crypto_destroy(cipher: *mut ZipCrypto) {
+    drop(unsafe { Box::from_raw(cipher) });
 }
 
 #[unsafe(no_mangle)]

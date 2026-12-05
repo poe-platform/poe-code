@@ -17,6 +17,10 @@ export interface Exports {
   aes_zip_ctr(pointer: number, length: number, position: bigint): void;
   aes_cbc(pointer: number, length: number, decrypt: boolean): void;
   aes_destroy(pointer: number): void;
+  zip_crypto_create(): number;
+  zip_crypto_key(pointer: number, length: number): void;
+  zip_crypto_transform(pointer: number, length: number, decode: boolean): void;
+  zip_crypto_destroy(pointer: number): void;
 }
 let wasm: Exports | undefined;
 

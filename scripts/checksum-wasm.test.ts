@@ -1,6 +1,7 @@
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
 import {createCipheriv, createHash, createHmac, pbkdf2Sync} from "node:crypto";
+import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {crc32} from "node:zlib";
 import {expect, it} from "vitest";
@@ -12,6 +13,34 @@ const source = 'export {sha1} from "safe-bash-checksum-engine/sha1"; export {sha
 const variantsSource = source + 'import {createHasher} from "safe-bash-checksum-engine"; export const sha512_224 = createHasher("sha512/224"), sha512_256 = createHasher("sha512/256");';
 const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine"; export const results = ["crc", "crc32b", "bsd", "sysv"].map(algorithm => evalSyncChecksum("cksum", new TextEncoder().encode("abc"), ["-a", algorithm]));';
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
+
+it("shares traditional ZIP encryption with native Rust in Workerd", async () => {
+  const vectors = readFileSync(new URL("../packages/safe-bash-checksum-engine/tests/fixtures/zip-crypto.txt", import.meta.url), "utf8")
+    .trim().split("\n").filter(line => !line.startsWith("#"))
+    .map(line => line.split(" ").map(hex => Array.from(Buffer.from(hex, "hex"))));
+  const contents = `import {zipCrypto} from './packages/safe-bash-zip-engine/src/zip/crypto.ts';
+    export async function results() {
+      const results = [];
+      for (const [password, plain, encrypted] of ${JSON.stringify(vectors)}) {
+        for (const decode of [false, true]) {
+          const source = (async function* () { for (const byte of decode ? encrypted : plain) yield Uint8Array.of(byte); })();
+          const bytes = [];
+          for await (const chunk of zipCrypto(source, new Uint8Array(password), decode, new AbortController().signal)) bytes.push(...chunk);
+          results.push(bytes);
+        }
+      }
+      return results;
+    }`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/zip-crypto",
+    loader: {".wasm": "copy"}, write: false});
+  const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+    ...workerdBundle(bundle, 'export default {async fetch() { return Response.json(await api.results()); }};')});
+  try {
+    const response = await runtime.dispatchFetch("https://zip-crypto.test");
+    expect(await response.json()).toEqual(vectors.flatMap(([, plain, encrypted]) => [encrypted, plain]));
+  } finally { await runtime.dispose(); }
+});
 
 it.each(["browser", "workerd"] as const)("shares seeded ZIP and office CRC32 through Rust in %s", async condition => {
   const contents = `import {crc32} from "safe-bash-checksum-engine/crc32";

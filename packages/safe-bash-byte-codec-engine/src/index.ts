@@ -3,8 +3,8 @@ import {byteCodecRuntime, type Exports} from "./runtime.js";
 const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byteCodecRuntime().lzw_destroy(pointer));
 const decodeCleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byteCodecRuntime().codec_decode_destroy(pointer));
 
-export enum CodecStatus { Input, Output, End, Invalid, InvalidHex, InvalidAscii85, MisplacedZero, SingleDigit, Finalize }
-export enum CodecFormat { Lzw, Hex, Ascii85, RunLength, Gif }
+export enum CodecStatus { Input, Output, End, Invalid, InvalidHex, InvalidAscii85, MisplacedZero, SingleDigit, Finalize, TruncatedLiteral, TruncatedRepeat }
+export enum CodecFormat { Lzw, Hex, Ascii85, RunLength, Gif, PackBits }
 
 /** Encode one TIFF/PSD row segment as owned chunks, using bounded Wasm windows. */
 export function* encodePackBits(input: Uint8Array): Generator<Uint8Array> {
@@ -26,7 +26,7 @@ export class RustByteDecoder {
   #pointer: number;
 
   constructor(format = CodecFormat.Lzw, parameter = format === CodecFormat.Gif ? 8 : 1) {
-    if (!Number.isInteger(format) || format < 0 || format > CodecFormat.Gif) throw new RangeError("Invalid byte codec");
+    if (!Number.isInteger(format) || format < 0 || format > CodecFormat.PackBits) throw new RangeError("Invalid byte codec");
     if (format === CodecFormat.Gif && (!Number.isInteger(parameter) || parameter < 0 || parameter > 8)) throw new RangeError("Invalid GIF LZW dictionary");
     this.#wasm = byteCodecRuntime();
     this.#pointer = this.#wasm.codec_decode_create(format, parameter);

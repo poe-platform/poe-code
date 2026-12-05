@@ -26,6 +26,11 @@ it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF, TIFF and 
         const pixels = new Uint8Array(3), step = gif.push(Uint8Array.of(0x8c, 0x0b), pixels);
         if (step.status !== CodecStatus.End || step.written !== 3 || pixels.some(value => value !== 1)) throw Error('GIF LZW mismatch');
       } finally {gif.close();}
+      const packbits = new RustByteDecoder(CodecFormat.PackBits);
+      try {
+        const pixels = new Uint8Array(4), step = packbits.push(Uint8Array.of(128, 1, 10, 20, 255, 30), pixels, true);
+        if (step.status !== CodecStatus.Output || step.written !== 4 || pixels.join() !== '10,20,30,30') throw Error('TIFF PackBits mismatch');
+      } finally {packbits.close();}
       for (const [name, input, expected] of [
         ['ASCIIHexDecode', new TextEncoder().encode('41 F>ignored'), [65, 240]],
         ['ASCII85Decode', new TextEncoder().encode('z!!~>'), [0, 0, 0, 0, 0]],

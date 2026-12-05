@@ -17,7 +17,7 @@ import {Output} from "../ops/storage-raster.js";
 import type {ImageByteSource,ImageByteStorage,StoredRgbaImage} from "./png-storage.js";
 import {SourceBytes} from "./storage-source.js";
 import {decodeJpegToStorage} from "./jpeg-input-storage.js";
-import {RustByteDecoder,CodecStatus} from "safe-bash-byte-codec-engine";
+import {RustByteDecoder,CodecStatus,CodecFormat} from "safe-bash-byte-codec-engine";
 
 interface Values {count:number;at(index:number):Promise<number|undefined>}
 const empty:Values={count:0,async at(){return undefined;}};
@@ -44,34 +44,24 @@ class Raster {
  async flush(){for(const [key,value] of this.pages)await this.flushPage(key,value);}
 }
 
-async function* lzw(readByte:(at:number)=>Promise<number>,start:number,length:number,expected:number) {
- const codec=new RustByteDecoder(),output=new Uint8Array(4096);
+async function* decodeBytes(readByte:(at:number)=>Promise<number>,start:number,length:number,expected:number,format:CodecFormat) {
+ const codec=new RustByteDecoder(format),output=new Uint8Array(4096),name=format===CodecFormat.PackBits?"PackBits":"LZW";
  let at=0,used=0,written=0,input=new Uint8Array(0);
  try {
   while(written<expected){
    if(used===input.length&&at<length){input=new Uint8Array(Math.min(4096,length-at));for(let i=0;i<input.length;i++)input[i]=await readByte(start+at+i);at+=input.length;used=0;}
-   const step=codec.push(input.subarray(used),output.subarray(0,Math.min(output.length,expected-written)));
+   const step=codec.push(input.subarray(used),output.subarray(0,Math.min(output.length,expected-written)),at===length);
    used+=step.read;written+=step.written;
    for(let i=0;i<step.written;i++)yield output[i]!;
    if(written===expected)break;
    if(step.status===CodecStatus.Invalid)throw new Error("Invalid TIFF LZW dictionary code");
+   if(step.status===CodecStatus.TruncatedLiteral)throw new Error("Truncated TIFF PackBits literal run");
+   if(step.status===CodecStatus.TruncatedRepeat)throw new Error("Truncated TIFF PackBits repeat run");
    if(step.status===CodecStatus.End||(step.status===CodecStatus.Input&&at===length&&used===input.length))break;
   }
-  if(written<expected)throw new Error("Truncated TIFF LZW pixels");
+  if(written<expected)throw new Error(`Truncated TIFF ${name} pixels`);
  }finally{codec.close();}
 }
-async function* packBits(readByte:(at:number)=>Promise<number>,start:number,length:number,expected:number) {
- let at=start,written=0;
- while(at<start+length&&written<expected){const n=await readByte(at++);
-  if(n<128){
-   if(n+1>start+length-at)throw new Error("Truncated TIFF PackBits literal run");
-   for(let i=0;i<=n&&written<expected;i++){yield await readByte(at++);written++;}
-  }
-  else if(n!==128){if(at>=start+length)throw new Error("Truncated TIFF PackBits repeat run");const value=await readByte(at++);for(let i=0;i<257-n&&written<expected;i++){yield value;written++;}}
- }
- if(written<expected)throw new Error("Truncated TIFF PackBits pixels");
-}
-
 /** Read and validate TIFF directories without allocating raster storage. */
 export async function readTiffHeaderFromSource(source:ImageByteSource,signal:AbortSignal,options?:SharpInputOptions) {
  signal.throwIfAborted();const reader=new SourceBytes(source,signal,"TIFF");
@@ -291,7 +281,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
    return {position,length};
   }
   if(compression===5||compression===32773){const buffer=new Uint8Array(4096);let used=0,work=0;
-   for await(const value of compression===5?lzw(stripByte,start,end-start,Math.trunc(expectedInput)):packBits(stripByte,start,end-start,Math.trunc(expectedInput))){
+   for await(const value of decodeBytes(stripByte,start,end-start,Math.trunc(expectedInput),compression===5?CodecFormat.Lzw:CodecFormat.PackBits)){
     signal.throwIfAborted();buffer[used++]=value;if(used===4096){await append(buffer);used=0;if(++work%16===0)await defaultRuntime.yieldTurn(signal);}
    }if(used)await append(buffer.subarray(0,used));return {position,length};
   }

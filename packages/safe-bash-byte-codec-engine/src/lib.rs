@@ -18,6 +18,8 @@ pub enum Status {
     SingleDigit,
     /// Input ended at a PDF delimiter; push with `final_chunk` to recover its tail.
     Finalize,
+    TruncatedLiteral,
+    TruncatedRepeat,
 }
 
 pub struct Step {

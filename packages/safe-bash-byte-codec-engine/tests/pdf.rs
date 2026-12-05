@@ -84,7 +84,10 @@ fn text_delimiters_defer_partial_groups_until_input_is_closed() {
         assert_eq!(step.status, Status::Finalize);
         assert_eq!(step.written, 0);
         let waiting = decoder.push(b"ignored", &mut output, false);
-        assert_eq!((waiting.read, waiting.written, waiting.status), (0, 0, Status::Finalize));
+        assert_eq!(
+            (waiting.read, waiting.written, waiting.status),
+            (0, 0, Status::Finalize)
+        );
         let step = decoder.push(&[], &mut output, true);
         assert_eq!(step.status, status);
         assert_eq!(&output[..step.written], expected);
@@ -111,4 +114,67 @@ fn zero_output_space_accepts_empty_streams_and_bounds_repeats() {
         (2, 10, Status::Output)
     );
     assert_eq!(output, [65; 10]);
+}
+
+#[test]
+fn packbits_reuses_run_length_packets_with_noop_instead_of_end() {
+    for input_size in [1, 7, 65536] {
+        for output_size in [1, 7, 65536] {
+            assert_eq!(
+                decode(
+                    Format::PackBits,
+                    &[128, 2, 1, 2, 3, 129, 9, 128, 255, 7],
+                    input_size,
+                    output_size
+                ),
+                Ok([vec![1, 2, 3], vec![9; 128], vec![7; 2]].concat())
+            );
+            assert_eq!(
+                decode(Format::PackBits, &[128], input_size, output_size),
+                Ok(vec![])
+            );
+            assert_eq!(
+                decode(Format::PackBits, &[2, 1, 2], input_size, output_size),
+                Err(Status::TruncatedLiteral)
+            );
+            assert_eq!(
+                decode(Format::PackBits, &[255], input_size, output_size),
+                Err(Status::TruncatedRepeat)
+            );
+        }
+    }
+}
+
+#[test]
+fn packbits_validates_a_whole_literal_before_publishing_pixels() {
+    let mut decoder = Decoder::new(Format::PackBits);
+    let mut output = [255; 2];
+    let step = decoder.push(&[2, 10, 20], &mut output, false);
+    assert_eq!(
+        (step.read, step.written, step.status),
+        (3, 0, Status::Input)
+    );
+    assert_eq!(output, [255; 2]);
+    let step = decoder.push(&[], &mut output, true);
+    assert_eq!(
+        (step.read, step.written, step.status),
+        (0, 0, Status::TruncatedLiteral)
+    );
+    assert_eq!(output, [255; 2]);
+}
+
+#[test]
+fn packbits_stops_at_output_boundary_before_malformed_following_packet() {
+    let mut decoder = Decoder::new(Format::PackBits);
+    let mut output = [0; 2];
+    let step = decoder.push(&[1, 10, 20, 255], &mut output, true);
+    assert_eq!(
+        (step.read, step.written, step.status),
+        (3, 2, Status::Output)
+    );
+    assert_eq!(output, [10, 20]);
+    assert_eq!(
+        decoder.push(&[255], &mut output, true).status,
+        Status::TruncatedRepeat
+    );
 }

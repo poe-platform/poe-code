@@ -43,6 +43,7 @@ pub extern "C" fn codec_decode_create(format: u32, parameter: f64) -> *mut Decod
                 assert!((0.0..=8.0).contains(&parameter) && parameter.fract() == 0.0);
                 DecodeState::Lzw(Box::new(Decoder::gif(parameter as u8)))
             }
+            5 => DecodeState::Pdf(pdf::Decoder::new(pdf::Format::PackBits)),
             _ => panic!("Invalid byte codec"),
         },
         step: Step {

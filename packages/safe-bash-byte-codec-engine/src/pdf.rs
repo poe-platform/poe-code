@@ -5,6 +5,7 @@ pub enum Format {
     Hex,
     Ascii85,
     RunLength,
+    PackBits,
 }
 
 pub struct Decoder {
@@ -51,6 +52,13 @@ impl Decoder {
                 self.pending[..4].copy_from_slice(&self.group.to_be_bytes());
                 self.count = usize::from(self.digits - 1);
             }
+            Format::PackBits if self.remaining != 0 => {
+                self.terminal = Some(if self.repeat {
+                    Status::TruncatedRepeat
+                } else {
+                    Status::TruncatedLiteral
+                });
+            }
             Format::RunLength if self.repeat => {
                 self.pending.fill(0);
                 self.count = usize::from(self.remaining);
@@ -85,6 +93,14 @@ impl Decoder {
                     read,
                     written,
                     status,
+                };
+            }
+            // TIFF callers may stop at the raster boundary without reading another packet.
+            if matches!(self.format, Format::PackBits) && written == output.len() {
+                return Step {
+                    read,
+                    written,
+                    status: Status::Output,
                 };
             }
             let Some(&byte) = input.get(read) else {
@@ -157,20 +173,31 @@ impl Decoder {
                         self.terminal = Some(Status::InvalidAscii85);
                     }
                 }
-                Format::RunLength => {
+                Format::RunLength | Format::PackBits => {
                     if self.remaining > 0 {
                         if self.repeat {
                             self.count = usize::from(self.remaining);
                             self.pending[..self.count].fill(byte);
                             self.remaining = 0;
                             self.repeat = false;
+                        } else if matches!(self.format, Format::PackBits) {
+                            // Validate the complete literal before making any pixels visible.
+                            self.pending[usize::from(self.digits)] = byte;
+                            self.digits += 1;
+                            self.remaining -= 1;
+                            if self.remaining == 0 {
+                                self.count = usize::from(self.digits);
+                                self.digits = 0;
+                            }
                         } else {
                             self.pending[0] = byte;
                             self.count = 1;
                             self.remaining -= 1;
                         }
                     } else if byte == 128 {
-                        self.terminal = Some(Status::End);
+                        if matches!(self.format, Format::RunLength) {
+                            self.terminal = Some(Status::End);
+                        }
                     } else {
                         self.repeat = byte > 128;
                         self.remaining = if self.repeat {

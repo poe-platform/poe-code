@@ -1,6 +1,6 @@
 # Rust byte codecs
 
-Encode TIFF/PSD PackBits, encode and decode TIFF/PDF LZW, decode GIF LZW, and decode PDF ASCIIHex, ASCII85 and RunLength
+Encode TIFF/PSD PackBits and decode TIFF PackBits, encode and decode TIFF/PDF LZW, decode GIF LZW, and decode PDF ASCIIHex, ASCII85 and RunLength
 with shared Rust implementations, usable through WebAssembly in Node, browsers
 and Workers, or directly from Rust.
 
@@ -24,7 +24,7 @@ capped at 64 KiB. Exhaust each push before starting another. Finishing or cancel
 a push closes the encoder; `close()` also releases an abandoned input stream.
 
 `RustByteDecoder` accepts `CodecFormat.Lzw` (default), `Hex`, `Ascii85` or
-`RunLength`, or `Gif`. Its second argument is the LZW `EarlyChange` value (default `1`),
+`RunLength`, `Gif` or `PackBits`. Its second argument is the LZW `EarlyChange` value (default `1`),
 or the GIF minimum code size (default `8`).
 `push(input, output, final?)` writes into your output buffer and returns `read`,
 `written` and `status` (`CodecStatus.Input`, `Output`, `End`, `Finalize` or a format error).
@@ -33,7 +33,8 @@ when output fills; an empty output buffer can still consume end markers.
 `Finalize` stops at a text delimiter before recovering a partial group. Close
 the input source, discard unread input and push empty input with `final: true`.
 Final input preserves PDF recovery for odd hex digits, partial ASCII85 groups
-and truncated runs. LZW callers choose whether missing end codes are recoverable.
+and truncated PDF runs. PackBits validates complete literal packets before emitting pixels,
+ignores no-op bytes and reports truncated literal/repeat packets. LZW callers choose whether missing end codes are recoverable.
 Decoder state stays bounded independently of output size. Always call `close()`
 when finished.
 

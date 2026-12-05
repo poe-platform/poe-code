@@ -1,4 +1,4 @@
-import {RustByteDecoder,CodecStatus} from "safe-bash-byte-codec-engine";
+import {RustByteDecoder,CodecStatus,CodecFormat} from "safe-bash-byte-codec-engine";
 import {tiffOldJpegHeader,tiffOldJpegTables,tiffOldJpegColor} from "./tiff-ojpeg.js";
 import {tiffSgiLogSteps,tiffLogLuvToRgb} from "./tiff-logluv.js";
 import {tiffExifSteps} from "./tiff-exif.js";
@@ -545,44 +545,22 @@ function readTiffTagValues(
   return values;
 }
 
-function decodePackBits(src: Uint8Array, expectedLen: number): Uint8Array {
-  const out = new Uint8Array(expectedLen);
-  let sp = 0;
-  let dp = 0;
-  while (sp < src.length && dp < expectedLen) {
-    const n = (src[sp++]! << 24) >> 24;
-    if (n >= 0) {
-      const count = n + 1;
-      if (count > src.length - sp) throw new Error("Truncated TIFF PackBits literal run");
-      for (let i = 0; i < count && dp < expectedLen; i++) {
-        out[dp++] = src[sp++]!;
-      }
-    } else if (n !== -128) {
-      const count = 1 - n;
-      if (sp >= src.length) throw new Error("Truncated TIFF PackBits repeat run");
-      const val = src[sp++]!;
-      for (let i = 0; i < count && dp < expectedLen; i++) {
-        out[dp++] = val;
-      }
-    }
-  }
-  if (dp < expectedLen) throw new Error("Truncated TIFF PackBits pixels");
-  return out;
-}
-
-function decodeTiffLzw(src: Uint8Array, expectedLen: number): Uint8Array {
-  const out = new Uint8Array(expectedLen), codec = new RustByteDecoder();
+function decodeTiffBytes(src: Uint8Array, expectedLen: number, format: CodecFormat): Uint8Array {
+  const out = new Uint8Array(expectedLen), codec = new RustByteDecoder(format);
+  const name = format === CodecFormat.PackBits ? "PackBits" : "LZW";
   let at = 0, written = 0;
   try {
     while (written < expectedLen) {
-      const step = codec.push(src.subarray(at), out.subarray(written));
+      const step = codec.push(src.subarray(at), out.subarray(written), true);
       at += step.read; written += step.written;
-      // TIFF stops at its declared pixels, even when later codes are missing or invalid.
+      // TIFF stops at its declared pixels, even when later packets are missing or invalid.
       if (written === expectedLen) break;
       if (step.status === CodecStatus.Invalid) throw new Error("Invalid TIFF LZW dictionary code");
+      if (step.status === CodecStatus.TruncatedLiteral) throw new Error("Truncated TIFF PackBits literal run");
+      if (step.status === CodecStatus.TruncatedRepeat) throw new Error("Truncated TIFF PackBits repeat run");
       if (step.status === CodecStatus.End || step.status === CodecStatus.Input && at === src.length) break;
     }
-    if (written < expectedLen) throw new Error("Truncated TIFF LZW pixels");
+    if (written < expectedLen) throw new Error(`Truncated TIFF ${name} pixels`);
     return out;
   } finally { codec.close(); }
 }
@@ -838,8 +816,8 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
     const expected = packedSamples ? packedStride * (expectedBytes / rowSamples) : expectedBytes;
     let decoded = rawSlice;
     if (compression === 8 || compression === 32946) decoded = transformBytes(rawSlice, { direction: "decode", format: "zlib-or-gzip" });
-    else if (compression === 5) decoded = decodeTiffLzw(rawSlice, expected);
-    else if (compression === 32773) decoded = decodePackBits(rawSlice, expected);
+    else if (compression === 5) decoded = decodeTiffBytes(rawSlice, expected, CodecFormat.Lzw);
+    else if (compression === 32773) decoded = decodeTiffBytes(rawSlice, expected, CodecFormat.PackBits);
     if (!packedSamples) return decoded;
     if (decoded.length < expected) throw new Error("Truncated TIFF strip or tile pixels");
     const unpacked = new Uint8Array(expectedBytes);

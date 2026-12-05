@@ -78,3 +78,15 @@ test("closed decoders release fixed dictionary state", () => {
   for (let i = 0; i < 500; i++) decode();
   assert.ok(memory.buffer.byteLength <= warmed + 65536);
 });
+
+
+test("PackBits validates fragmented literals before writing and ignores no-op packets", () => {
+  const decoder = new RustByteDecoder(CodecFormat.PackBits), output = new Uint8Array(3).fill(255);
+  try {
+    assert.deepEqual(decoder.push(Uint8Array.of(128, 2, 10, 20), output), {read: 4, written: 0, status: CodecStatus.Input});
+    assert.deepEqual(output, Uint8Array.of(255, 255, 255));
+    assert.deepEqual(decoder.push(Uint8Array.of(30, 255), output, true), {read: 1, written: 3, status: CodecStatus.Output});
+    assert.deepEqual(output, Uint8Array.of(10, 20, 30));
+    assert.deepEqual(decoder.push(Uint8Array.of(255), output, true), {read: 1, written: 0, status: CodecStatus.TruncatedRepeat});
+  } finally {decoder.close();}
+});

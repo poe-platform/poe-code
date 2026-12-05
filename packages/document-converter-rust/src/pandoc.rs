@@ -233,10 +233,10 @@ fn plain(nodes: &Value) -> Result<String> {
                 out.push(if single { '’' } else { '”' });
             }
             _ => {
-                if let Some(v) = c {
-                    if matches!(v, Value::Array(_)) {
-                        out.push_str(&plain(v)?);
-                    }
+                if let Some(v) = c
+                    && matches!(v, Value::Array(_))
+                {
+                    out.push_str(&plain(v)?);
                 }
             }
         }
@@ -717,15 +717,27 @@ impl Mapper<'_> {
                         for node in nodes {
                             document_ast_rust::cooperate::yield_now().await;
                             self.account_node()?;
-                            self.nodes = self.nodes.saturating_add(node.clip.as_ref().map_or(0, |p| p.segments.len()));
+                            self.nodes = self
+                                .nodes
+                                .saturating_add(node.clip.as_ref().map_or(0, |p| p.segments.len()));
                             match &node.kind {
-                                document_ast_rust::vector::NodeKind::Group(children) => pending.push((children, level + 1)),
-                                document_ast_rust::vector::NodeKind::Path { path, stroke, .. } => {
-                                    self.nodes = self.nodes.saturating_add(path.segments.len()).saturating_add(stroke.as_ref().map_or(0, |s| s.dash.len()));
+                                document_ast_rust::vector::NodeKind::Group(children) => {
+                                    pending.push((children, level + 1))
+                                }
+                                document_ast_rust::vector::NodeKind::Path {
+                                    path, stroke, ..
+                                } => {
+                                    self.nodes = self
+                                        .nodes
+                                        .saturating_add(path.segments.len())
+                                        .saturating_add(
+                                            stroke.as_ref().map_or(0, |s| s.dash.len()),
+                                        );
                                 }
                                 document_ast_rust::vector::NodeKind::Raster(image) => {
                                     self.account_image()?;
-                                    self.image_bytes = self.image_bytes.saturating_add(image.bytes.len());
+                                    self.image_bytes =
+                                        self.image_bytes.saturating_add(image.bytes.len());
                                     self.bound_image_memory()?;
                                 }
                                 document_ast_rust::vector::NodeKind::Text(_) => {}
@@ -856,12 +868,12 @@ impl Mapper<'_> {
                                         HtmlToken::Open(next) if !next.is_void() => {
                                             pending.push(next.tag())
                                         }
-                                        HtmlToken::Close(tag) => {
-                                            if pending.pop() != Some(tag.as_str()) {
-                                                return self.fail(format!(
-                                                    "Mismatched raw HTML closing tag: {tag}"
-                                                ));
-                                            }
+                                        HtmlToken::Close(tag)
+                                            if pending.pop() != Some(tag.as_str()) =>
+                                        {
+                                            return self.fail(format!(
+                                                "Mismatched raw HTML closing tag: {tag}"
+                                            ));
                                         }
                                         _ => {}
                                     }
@@ -925,7 +937,9 @@ impl Mapper<'_> {
                     };
                     let mut items = Vec::new();
                     for item in array(if ordered { at(c, 1)? } else { c })? {
-                        let mut content = Box::pin(self.blocks(item, style.clone(), child_depth, list_depth + 1)).await?;
+                        let mut content =
+                            Box::pin(self.blocks(item, style.clone(), child_depth, list_depth + 1))
+                                .await?;
                         crate::mark_task_item(&mut content);
                         items.push(content);
                     }
@@ -1099,6 +1113,7 @@ impl Mapper<'_> {
         }
         Ok(blocks)
     }
+    #[allow(clippy::too_many_arguments)]
     async fn rows(
         &mut self,
         input: &Value,
@@ -1107,7 +1122,7 @@ impl Mapper<'_> {
         group_direction: Option<Direction>,
         alignments: &[Align],
         rows: &mut Vec<TableRow>,
-        active: &mut Vec<usize>,
+        active: &mut [usize],
         pending: &mut Vec<String>,
         style: &TextStyle,
         depth: usize,
@@ -1281,26 +1296,27 @@ impl Mapper<'_> {
             ("mm", 96. / 25.4),
         ];
         for (suffix, multiplier) in units {
-            if let Some(number) = v.strip_suffix(suffix) {
-                if let Ok(n) = number.trim().parse::<f64>() {
-                    if n.is_finite() && n > 0. {
-                        return Ok(n * multiplier);
-                    }
-                }
+            if let Some(number) = v.strip_suffix(suffix)
+                && let Ok(n) = number.trim().parse::<f64>()
+                && n.is_finite()
+                && n > 0.
+            {
+                return Ok(n * multiplier);
             }
         }
         if self.format == Format::Pdf {
-            if let Some(p) = v.strip_suffix('%') {
-                if let Ok(n) = p.parse::<f64>() {
-                    if n.is_finite() && n > 0. {
-                        return Ok(n * self.page_width / 100. / 0.75);
-                    }
-                }
+            if let Some(p) = v.strip_suffix('%')
+                && let Ok(n) = p.parse::<f64>()
+                && n.is_finite()
+                && n > 0.
+            {
+                return Ok(n * self.page_width / 100. / 0.75);
             }
-            if let Ok(n) = v.parse::<f64>() {
-                if n.is_finite() && n > 0. {
-                    return Ok(n / 0.75);
-                }
+            if let Ok(n) = v.parse::<f64>()
+                && n.is_finite()
+                && n > 0.
+            {
+                return Ok(n / 0.75);
             }
         }
         Err(Error::new(
@@ -1389,8 +1405,7 @@ mod tests {
             "background-color:#123456",
         ] {
             let error = map_fixture(&source.replace("STYLE", style))
-                .err()
-                .expect("code silently lost inherited styling");
+                .expect_err("code silently lost inherited styling");
             assert!(
                 error
                     .message
@@ -1411,9 +1426,7 @@ mod tests {
         let inlines = r#"[{"t":"RawInline","c":["html","<span style='font-weight:normal'>"]},{"t":"Str","c":"NORMAL"},{"t":"RawInline","c":["html","</span>"]}]"#;
         let heading = r#"{"blocks":[{"t":"Header","c":[1,["",[],[]],INLINES]}],"metadata":{}}"#
             .replace("INLINES", inlines);
-        let error = map_fixture(&heading)
-            .err()
-            .expect("heading reset was silently ignored");
+        let error = map_fixture(&heading).expect_err("heading reset was silently ignored");
         assert!(
             error.message.contains("font-weight reset"),
             "{}",
@@ -1434,9 +1447,7 @@ mod tests {
                 .replace("HEAD", if head { &rows } else { "[]" })
                 .replace("BODY", if head { "[]" } else { &rows })
                 .replace("COUNT", &columns.to_string());
-            let error = map_fixture(&source)
-                .err()
-                .expect("header cell reset was silently ignored");
+            let error = map_fixture(&source).expect_err("header cell reset was silently ignored");
             assert!(
                 error.message.contains("font-weight reset"),
                 "{}",

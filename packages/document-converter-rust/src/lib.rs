@@ -1,8 +1,8 @@
 //! Bounded, host-independent conversion of Pandoc JSON or semantic HTML.
+pub mod drawing;
 pub mod html;
 mod pandoc;
 pub mod vector;
-pub mod drawing;
 pub use pandoc::{map as map_pandoc, visible_metadata};
 
 // Pandoc represents GFM tasks with a leading ballot-box character. HTML
@@ -410,13 +410,13 @@ pub async fn convert_async(input: &[u8], format: Format) -> Result<Output> {
     })
 }
 fn bound(limits: Option<&Value>, key: &str, amount: usize) -> Result<()> {
-    if let Some(value) = limits.and_then(|v| v.get(key)) {
-        if amount as f64 > number(value)? {
-            return Err(Error::new(
-                "E_LIMIT",
-                format!("{key}: document limit exceeded"),
-            ));
-        }
+    if let Some(value) = limits.and_then(|v| v.get(key))
+        && amount as f64 > number(value)?
+    {
+        return Err(Error::new(
+            "E_LIMIT",
+            format!("{key}: document limit exceeded"),
+        ));
     }
     Ok(())
 }

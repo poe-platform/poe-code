@@ -140,10 +140,7 @@ fn metadata_strings_and_lists_obey_node_and_depth_limits() {
                 if accepted {
                     assert!(result.is_ok());
                 } else {
-                    assert_eq!(
-                        result.err().expect("metadata bypassed limit").code,
-                        "E_LIMIT"
-                    );
+                    assert_eq!(result.expect_err("metadata bypassed limit").code, "E_LIMIT");
                 }
             }
         }
@@ -198,8 +195,7 @@ fn visible_metadata_images_share_body_limits_and_resources() {
                 Some(&limits),
                 &mut vec![],
             ))
-            .err()
-            .expect("metadata bypassed image budget");
+            .expect_err("metadata bypassed image budget");
             assert_eq!(error.code, "E_LIMIT");
         }
     }

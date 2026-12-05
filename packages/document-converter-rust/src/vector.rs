@@ -77,10 +77,10 @@ impl Budget {
         Ok(())
     }
     fn text(&mut self, value: &Value) -> Result<String> {
-        if let Value::String(units) = value {
-            if units.len() > MAX_BYTES.saturating_sub(self.bytes) {
-                return Err(Error::new("E_LIMIT", "Vector content exceeds 64 MiB"));
-            }
+        if let Value::String(units) = value
+            && units.len() > MAX_BYTES.saturating_sub(self.bytes)
+        {
+            return Err(Error::new("E_LIMIT", "Vector content exceeds 64 MiB"));
         }
         let s = string(value)?;
         self.bytes(s.len())?;

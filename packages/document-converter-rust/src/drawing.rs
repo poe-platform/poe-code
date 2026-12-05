@@ -29,32 +29,38 @@ pub async fn render_async(input: &[u8]) -> Result<Output> {
     }
     let config = match request.get("theme") {
         Some(theme) => diagram_renderer_rust::theme::Config::parse(
-            &Value::Object(vec![("theme".encode_utf16().collect(), theme.clone())]), false,
-        ).map_err(|e| Error::new("E_OPTION", e))?,
+            &Value::Object(vec![("theme".encode_utf16().collect(), theme.clone())]),
+            false,
+        )
+        .map_err(|e| Error::new("E_OPTION", e))?,
         None => diagram_renderer_rust::theme::Config::default(),
     };
     document_ast_rust::cooperate::yield_now().await;
     let drawing = match string(field(&request, "format")?)?.as_str() {
-        "mermaid" => diagram_renderer_rust::render_mermaid_with_config(&source, SVG_LIMIT, &config).map_err(|e| {
-            Error::new(
-                if e.contains("limit exceeded") {
-                    "E_LIMIT"
-                } else {
-                    "E_PARSE"
-                },
-                e,
-            )
-        })?,
-        "graphviz" => diagram_renderer_rust::render_graphviz_with_config(&source, SVG_LIMIT, &config).map_err(|e| {
-            Error::new(
-                if e.contains("limit exceeded") {
-                    "E_LIMIT"
-                } else {
-                    "E_PARSE"
-                },
-                e,
-            )
-        })?,
+        "mermaid" => diagram_renderer_rust::render_mermaid_with_config(&source, SVG_LIMIT, &config)
+            .map_err(|e| {
+                Error::new(
+                    if e.contains("limit exceeded") {
+                        "E_LIMIT"
+                    } else {
+                        "E_PARSE"
+                    },
+                    e,
+                )
+            })?,
+        "graphviz" => {
+            diagram_renderer_rust::render_graphviz_with_config(&source, SVG_LIMIT, &config)
+                .map_err(|e| {
+                    Error::new(
+                        if e.contains("limit exceeded") {
+                            "E_LIMIT"
+                        } else {
+                            "E_PARSE"
+                        },
+                        e,
+                    )
+                })?
+        }
         _ => return Err(Error::new("E_OPTION", "Unknown drawing format")),
     };
     let diagram_renderer_rust::RenderedDiagram { scene, svg } = drawing;

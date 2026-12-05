@@ -22,7 +22,7 @@ fn embedded_html_images_keep_existing_api_and_budget_repeated_decoding() {
 }
 #[test]
 fn supplied_html_images_are_validated_before_copy_and_keep_pixel_dimensions() {
-    let bytes = terminal_png_rust::png::encode(8, 6, &vec![200; 8 * 6 * 4]).unwrap();
+    let bytes = terminal_png_rust::png::encode(8, 6, &[200; 8 * 6 * 4]).unwrap();
     let resources = BTreeMap::from([("pixel.png".into(), bytes)]);
     let nodes = html::dom::bounded_html_dom("<p><img src='pixel.png'></p>").unwrap();
     let document = html::from_html_nodes(&nodes, &resources, 100, 1024 * 1024).unwrap();

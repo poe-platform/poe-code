@@ -25,15 +25,14 @@ pub(crate) fn css_property<'a>(source: &'a str, name: &str) -> Option<&'a str> {
 // Preserve explicit HTML isolation. Resolving auto and general CSS bidi modes
 // needs a Unicode bidi implementation; do not silently guess their direction.
 fn direction(e: &HtmlElement) -> Result<Option<Direction>, String> {
-    if let Some(value) = attr(e, "dir") {
-        if !["ltr", "rtl", "auto"]
+    if let Some(value) = attr(e, "dir")
+        && !["ltr", "rtl", "auto"]
             .iter()
             .any(|valid| value.eq_ignore_ascii_case(valid))
-        {
-            return Err(format!(
-                "Unsupported HTML direction {value:?}; use dir=ltr/rtl for export"
-            ));
-        }
+    {
+        return Err(format!(
+            "Unsupported HTML direction {value:?}; use dir=ltr/rtl for export"
+        ));
     }
     if attr(e, "dir").is_some_and(|value| value.eq_ignore_ascii_case("auto")) {
         return Err(
@@ -153,7 +152,7 @@ impl<'a> HtmlImages<'a> {
             .or_else(|| self.decoded.get(source))
             .map(Vec::as_slice)
     }
-    fn encoded<'s>(source: &'s str) -> Result<&'s str, String> {
+    fn encoded(source: &str) -> Result<&str, String> {
         let (header, encoded) = source.split_once(',').ok_or_else(|| {
             format!("Missing image resource: {source}; images must be embedded or supplied")
         })?;
@@ -718,11 +717,11 @@ pub fn append_html_text(
     boundary: Option<char>,
 ) {
     if style.code {
-        if let Some(Inline::Text { text, style: prior }) = out.last_mut() {
-            if prior == style {
-                text.push_str(raw);
-                return;
-            }
+        if let Some(Inline::Text { text, style: prior }) = out.last_mut()
+            && prior == style
+        {
+            text.push_str(raw);
+            return;
         }
         if !raw.is_empty() {
             out.push(Inline::Text {
@@ -755,11 +754,11 @@ pub fn append_html_text(
     if collapsed.is_empty() {
         return;
     }
-    if let Some(Inline::Text { text, style: prior }) = out.last_mut() {
-        if prior == style {
-            text.push_str(&collapsed);
-            return;
-        }
+    if let Some(Inline::Text { text, style: prior }) = out.last_mut()
+        && prior == style
+    {
+        text.push_str(&collapsed);
+        return;
     }
     out.push(Inline::Text {
         text: collapsed,
@@ -1137,41 +1136,41 @@ pub(crate) fn blocks(
                 };
                 let mut items = Vec::new();
                 for child in &e.children {
-                    if let HtmlNode::Element(li) = child {
-                        if li.tag == "li" {
-                            let value = if ordered {
-                                attr(li, "value")
-                                    .and_then(|v| v.trim().parse().ok())
-                                    .unwrap_or(next)
-                            } else {
-                                next
-                            };
-                            // The shared list model counts upwards. Preserve HTML
-                            // counter resets/reversal as consecutive ordered runs.
-                            if ordered && !items.is_empty() && (reversed || value != next) {
-                                out.push(Block::List {
-                                    start,
-                                    style,
-                                    delimiter,
-                                    items: std::mem::take(&mut items),
-                                });
-                            }
-                            if items.is_empty() {
-                                start = ordered.then_some(value);
-                            }
-                            let mut content = blocks(
-                                &li.children,
-                                &inline_style(li, &block_style),
-                                resources,
-                                notes,
-                                in_note,
-                            )?;
-                            crate::mark_task_item(&mut content);
-                            anchor_blocks(&mut content, 0, id(li));
-                            direction_blocks(li, &mut content, 0)?;
-                            items.push(content);
-                            next = value.saturating_add(if reversed { -1 } else { 1 });
+                    if let HtmlNode::Element(li) = child
+                        && li.tag == "li"
+                    {
+                        let value = if ordered {
+                            attr(li, "value")
+                                .and_then(|v| v.trim().parse().ok())
+                                .unwrap_or(next)
+                        } else {
+                            next
+                        };
+                        // The shared list model counts upwards. Preserve HTML
+                        // counter resets/reversal as consecutive ordered runs.
+                        if ordered && !items.is_empty() && (reversed || value != next) {
+                            out.push(Block::List {
+                                start,
+                                style,
+                                delimiter,
+                                items: std::mem::take(&mut items),
+                            });
                         }
+                        if items.is_empty() {
+                            start = ordered.then_some(value);
+                        }
+                        let mut content = blocks(
+                            &li.children,
+                            &inline_style(li, &block_style),
+                            resources,
+                            notes,
+                            in_note,
+                        )?;
+                        crate::mark_task_item(&mut content);
+                        anchor_blocks(&mut content, 0, id(li));
+                        direction_blocks(li, &mut content, 0)?;
+                        items.push(content);
+                        next = value.saturating_add(if reversed { -1 } else { 1 });
                     }
                 }
                 out.push(Block::List {
@@ -1187,24 +1186,24 @@ pub(crate) fn blocks(
             }
             "table" => {
                 for child in &e.children {
-                    if let HtmlNode::Element(caption) = child {
-                        if caption.tag == "caption" {
-                            let mut content = blocks(
-                                &caption.children,
-                                &inline_style(caption, &block_style),
-                                resources,
-                                notes,
-                                in_note,
-                            )?;
-                            for block in &mut content {
-                                if let Block::Paragraph(p) = block {
-                                    p.keep_with_next = true;
-                                }
+                    if let HtmlNode::Element(caption) = child
+                        && caption.tag == "caption"
+                    {
+                        let mut content = blocks(
+                            &caption.children,
+                            &inline_style(caption, &block_style),
+                            resources,
+                            notes,
+                            in_note,
+                        )?;
+                        for block in &mut content {
+                            if let Block::Paragraph(p) = block {
+                                p.keep_with_next = true;
                             }
-                            anchor_blocks(&mut content, 0, id(caption));
-                            direction_blocks(caption, &mut content, 0)?;
-                            out.extend(content);
                         }
+                        anchor_blocks(&mut content, 0, id(caption));
+                        direction_blocks(caption, &mut content, 0)?;
+                        out.extend(content);
                     }
                 }
 
@@ -1254,27 +1253,25 @@ pub(crate) fn blocks(
                     .and_then(percent);
                 let mut column_widths = Vec::new();
                 for node in &e.children {
-                    if let HtmlNode::Element(group) = node {
-                        if group.tag == "colgroup" {
-                            for node in &group.children {
-                                if let HtmlNode::Element(col) = node {
-                                    if col.tag == "col" {
-                                        let n = attr(col, "span")
-                                            .and_then(|v| v.parse::<usize>().ok())
-                                            .unwrap_or(1)
-                                            .clamp(1, 1000);
-                                        let width = css(col, "width")
-                                            .or_else(|| attr(col, "width"))
-                                            .and_then(percent)
-                                            .unwrap_or(0.);
-                                        if column_widths.len() + n > 1000 {
-                                            return Err(
-                                                "Document table column limit exceeded".into()
-                                            );
-                                        }
-                                        column_widths.extend(std::iter::repeat_n(width, n));
-                                    }
+                    if let HtmlNode::Element(group) = node
+                        && group.tag == "colgroup"
+                    {
+                        for node in &group.children {
+                            if let HtmlNode::Element(col) = node
+                                && col.tag == "col"
+                            {
+                                let n = attr(col, "span")
+                                    .and_then(|v| v.parse::<usize>().ok())
+                                    .unwrap_or(1)
+                                    .clamp(1, 1000);
+                                let width = css(col, "width")
+                                    .or_else(|| attr(col, "width"))
+                                    .and_then(percent)
+                                    .unwrap_or(0.);
+                                if column_widths.len() + n > 1000 {
+                                    return Err("Document table column limit exceeded".into());
                                 }
+                                column_widths.extend(std::iter::repeat_n(width, n));
                             }
                         }
                     }
@@ -1375,15 +1372,14 @@ fn quote(
         .filter(|node| {
             if kind.is_some()
                 && let HtmlNode::Element(title) = node
-            {
-                if attr(title, "class").is_some_and(|classes| {
+                && attr(title, "class").is_some_and(|classes| {
                     classes
                         .split_whitespace()
                         .any(|class| class == "md-alert-title")
-                }) {
-                    kind = Some(text(&title.children));
-                    return false;
-                }
+                })
+            {
+                kind = Some(text(&title.children));
+                return false;
             }
             true
         })
@@ -1404,6 +1400,7 @@ fn emphasize_inlines(inlines: &mut [Inline]) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn table_rows<'a>(
     nodes: impl Iterator<Item = &'a HtmlNode>,
     header: bool,
@@ -1422,11 +1419,11 @@ fn table_rows<'a>(
     // cannot spill past a group when such rows are omitted.
     let mut occupied_rows = vec![0usize];
     for node in &nodes {
-        if let HtmlNode::Element(row) = node {
-            if row.tag == "tr" {
-                let occupied = row.children.iter().any(|node| matches!(node, HtmlNode::Element(cell) if matches!(cell.tag.as_str(), "td" | "th")));
-                occupied_rows.push(occupied_rows.last().unwrap() + usize::from(occupied));
-            }
+        if let HtmlNode::Element(row) = node
+            && row.tag == "tr"
+        {
+            let occupied = row.children.iter().any(|node| matches!(node, HtmlNode::Element(cell) if matches!(cell.tag.as_str(), "td" | "th")));
+            occupied_rows.push(occupied_rows.last().unwrap() + usize::from(occupied));
         }
     }
     let mut row_index = 0;
@@ -2097,15 +2094,14 @@ pub(crate) async fn raw_html_nodes(
                     parent.unwrap_or("document")
                 ));
             }
-        } else if let HtmlToken::Text(text) = &token {
-            if !text.trim().is_empty()
-                && matches!(
-                    parent,
-                    Some("table" | "thead" | "tbody" | "tfoot" | "tr" | "colgroup" | "ul" | "ol")
-                )
-            {
-                return Err("Unsupported raw HTML text outside a table cell or list item".into());
-            }
+        } else if let HtmlToken::Text(text) = &token
+            && !text.trim().is_empty()
+            && matches!(
+                parent,
+                Some("table" | "thead" | "tbody" | "tfoot" | "tr" | "colgroup" | "ul" | "ol")
+            )
+        {
+            return Err("Unsupported raw HTML text outside a table cell or list item".into());
         }
         match token {
             HtmlToken::Open(scope) if !scope.is_void() => {
@@ -2114,10 +2110,10 @@ pub(crate) async fn raw_html_nodes(
                 }
                 stack.push(scope.clone());
             }
-            HtmlToken::Close(tag) => {
-                if stack.pop().as_ref().map(HtmlScope::tag) != Some(tag.as_str()) {
-                    return Err(format!("Unbalanced raw HTML closing tag </{tag}>"));
-                }
+            HtmlToken::Close(tag)
+                if stack.pop().as_ref().map(HtmlScope::tag) != Some(tag.as_str()) =>
+            {
+                return Err(format!("Unbalanced raw HTML closing tag </{tag}>"));
             }
             _ => {}
         }

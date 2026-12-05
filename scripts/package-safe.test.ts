@@ -853,7 +853,7 @@ describe("isolated private command consumers", () => {
       }
     }
     const portable = resolveBrowserShellBuild(repository, { external: ["safe-bash-contracts", "safe-bash-command-find", "safe-bash-command-xq", "safe-bash-command-expr", "@poe-platform/safe-fs"] });
-    const [privateBuild, shell, fs, csvgrepRegex, timezone] = await Promise.all([
+    const [privateBuild, shell, fs, csvgrepRegex, timezone, pdf] = await Promise.all([
       build({ entryPoints: privateEntries, outdir: "/repo/packages",
         bundle: false, write: false, format: "esm", target: "es2022" }),
       build({ ...portable, splitting: false, sourcemap: false, minify: true,
@@ -867,11 +867,15 @@ describe("isolated private command consumers", () => {
         bundle: true, write: false, platform: "browser", format: "esm", target: "es2022" }),
       build({ stdin: { contents: 'export { default } from "moment-timezone";', resolveDir: path.join(repository, "packages/safe-bash-calendar-engine") },
         bundle: true, write: false, platform: "browser", format: "esm", target: "es2022" }),
+      build({entryPoints: [path.join(repository, "packages/pdf-ast/src/index.ts")],
+        bundle: true, write: false, platform: "browser", format: "esm", target: "es2022",
+        external: ["@poe-code/safe-fs", "@poe-code/safe-fs/*"]}),
     ]);
     for (const output of privateBuild.outputFiles!) if (!volume.existsSync(output.path)) volume.writeFileSync(output.path, output.contents);
     // Stage the real portable helper used by the focused csvgrep consumer.
     volume.writeFileSync("/repo/packages/safe-bash-command-csvgrep/dist/csvkit-python-regex.js", csvgrepRegex.outputFiles[0]!.contents);
     volume.writeFileSync("/repo/packages/safe-bash-calendar-engine/dist/moment-timezone.js", timezone.outputFiles[0]!.contents);
+    volume.writeFileSync("/repo/packages/safe-bash-command-exiftool/dist/pdf-ast.js", pdf.outputFiles[0]!.contents);
     volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
     volume.mkdirSync("/repo/packages/safe-bash/browser", { recursive: true });
     for (const output of shell.outputFiles) {
@@ -883,7 +887,9 @@ describe("isolated private command consumers", () => {
     const fsManifest = JSON.parse(volume.readFileSync("/repo/packages/safe-fs/package.json", "utf8").toString());
     fsManifest.exports["./core"] = { types: "./dist/core.d.ts", import: "./dist/core.js" };
     fsManifest.exports["./runtime-core"] = fsManifest.exports["./core"];
+    fsManifest.exports["./contracts"] = fsManifest.exports["./core"];
     fsManifest.exports["./storage"] = fsManifest.exports["./core"];
+    fsManifest.exports["./xml"] = fsManifest.exports["./core"];
     volume.writeFileSync("/repo/packages/safe-fs/package.json", JSON.stringify(fsManifest));
     volume.writeFileSync("/repo/packages/safe-fs/dist/core.js", fs.outputFiles[0]!.contents);
     // The command type fixture models only its external filesystem contracts;
@@ -934,6 +940,8 @@ describe("isolated private command consumers", () => {
           filename = "/repo/packages/safe-bash-command-csvgrep/dist/csvkit-python-regex.js";
         } else if (specifier === "moment-timezone") {
           filename = "/repo/packages/safe-bash-calendar-engine/dist/moment-timezone.js";
+        } else if (specifier === "@poe-code/pdf-ast") {
+          filename = "/repo/packages/safe-bash-command-exiftool/dist/pdf-ast.js";
         } else if (specifier.startsWith("@poe-platform/")) {
           const [name, ...route] = specifier.slice("@poe-platform/".length).split("/");
           const pkg = JSON.parse(volume.readFileSync(`/output/${name}/package.json`, "utf8").toString());
@@ -1484,7 +1492,8 @@ it('publishes PDF vendor declaration dependencies and their full license notices
   volume.writeFileSync(directory + '/dist/image.d.ts', 'export * from "./index.js";');
   volume.writeFileSync(directory + '/dist/vendor/pdfjs-fonts.mjs', 'export class CFFParser {}');
   volume.writeFileSync(directory + '/dist/vendor/pdfjs-fonts.d.mts', 'export declare class CFFParser {}');
-  const notices = ['THIRD_PARTY_NOTICES.md', 'licenses/PDFJS-APACHE-2.0.txt', 'licenses/PDFIUM-BSD.txt', 'licenses/PYPDF-BSD.txt', 'licenses/AGG-2.3.txt', 'licenses/MIT.txt', 'licenses/V8-BSD.txt', 'licenses/PYTHON-PSF.txt'];
+  const notices: string[] = JSON.parse(readFileSync(new URL('package.json', source), 'utf8'))
+    .poeCode.safeLibraryNotices['safe-bash'].map((name: string) => name.slice(2));
   for (const filename of notices) {
     volume.mkdirSync(path.dirname(directory + '/' + filename), { recursive: true });
     volume.writeFileSync(directory + '/' + filename, readFileSync(new URL(filename, source)));

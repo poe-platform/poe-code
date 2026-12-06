@@ -12,7 +12,7 @@ use crate::shell::builtins::{
     path_targets, same_file, try_run_builtin,
 };
 use crate::shell::expand::{
-    apply_var_attributes, bash_quote_double, decimal_index, decode_ansi_c_escapes,
+    apply_var_attributes, bash_quote_value_mode, decimal_index, decode_ansi_c_escapes,
     decode_shell_escapes, effective_ifs, eval_arith, eval_arith_formatted,
     expand_double_quoted_at_expr, expand_globs_in_word_with_projection, expand_parameter_expr,
     expand_tilde_prefix, find_var_name_end, get_var_meta_info, glob_match_ext, glob_match_full,
@@ -8568,11 +8568,11 @@ impl<'a> EvalState<'a> {
                     let mut pairs = Vec::new();
                     for (k, v) in entries {
                         let qk = if is_arr_assoc {
-                            bash_quote_double(&k)
+                            bash_quote_value_mode(&k, true, self.is_current_byte_locale())
                         } else {
                             k
                         };
-                        pairs.push(format!("[{qk}]={}", bash_quote_double(&v)));
+                        pairs.push(format!("[{qk}]={}", bash_quote_value_mode(&v, true, self.is_current_byte_locale())));
                     }
                     stdout.push_str(&format!("{name}=({})\n", pairs.join(" ")));
                 } else if let Some(val) = self.env.get(&name) {
@@ -8582,7 +8582,7 @@ impl<'a> EvalState<'a> {
                     {
                         stdout.push_str(&format!("{name}={val}\n"));
                     } else {
-                        stdout.push_str(&format!("{name}={}\n", bash_quote_double(val)));
+                        stdout.push_str(&format!("{name}={}\n", bash_quote_value_mode(val, true, self.is_current_byte_locale())));
                     }
                 }
             }
@@ -9465,11 +9465,11 @@ impl<'a> EvalState<'a> {
                         let mut pairs = Vec::new();
                         for (k, v) in entries {
                             let qk = if is_arr_assoc {
-                                bash_quote_double(&k)
+                                bash_quote_value_mode(&k, true, self.is_current_byte_locale())
                             } else {
                                 k
                             };
-                            pairs.push(format!("[{qk}]={}", bash_quote_double(&v)));
+                            pairs.push(format!("[{qk}]={}", bash_quote_value_mode(&v, true, self.is_current_byte_locale())));
                         }
                         let prefix_fl = if is_arr_assoc { "Ar" } else { "ar" };
                         out.push_str(&format!(
@@ -9477,7 +9477,7 @@ impl<'a> EvalState<'a> {
                             pairs.join(" ")
                         ));
                     } else if let Some(val) = self.env.get(&name) {
-                        out.push_str(&format!("declare -r {name}={}\n", bash_quote_double(val)));
+                        out.push_str(&format!("declare -r {name}={}\n", bash_quote_value_mode(val, true, self.is_current_byte_locale())));
                     } else {
                         out.push_str(&format!("declare -r {name}\n"));
                     }
@@ -9486,7 +9486,7 @@ impl<'a> EvalState<'a> {
                         continue;
                     }
                     if let Some(val) = self.env.get(&name) {
-                        out.push_str(&format!("declare -x {name}={}\n", bash_quote_double(val)));
+                        out.push_str(&format!("declare -x {name}={}\n", bash_quote_value_mode(val, true, self.is_current_byte_locale())));
                     } else {
                         out.push_str(&format!("declare -x {name}\n"));
                     }
@@ -9541,11 +9541,11 @@ impl<'a> EvalState<'a> {
                     let mut pairs = Vec::with_capacity(entries.len());
                     for (k, v) in entries {
                         let qk = if is_arr_assoc {
-                            bash_quote_double(&k)
+                            bash_quote_value_mode(&k, true, self.is_current_byte_locale())
                         } else {
                             k
                         };
-                        let qv = bash_quote_double(&v);
+                        let qv = bash_quote_value_mode(&v, true, self.is_current_byte_locale());
                         pairs.push(format!("[{qk}]={qv}"));
                     }
                     out.push_str(&format!(
@@ -9555,7 +9555,7 @@ impl<'a> EvalState<'a> {
                 } else if let Some(val) = self.env.get(name) {
                     out.push_str(&format!(
                         "declare {flag_str} {name}={}\n",
-                        bash_quote_double(val)
+                        bash_quote_value_mode(val, true, self.is_current_byte_locale())
                     ));
                 } else {
                     out.push_str(&format!("declare {flag_str} {name}\n"));

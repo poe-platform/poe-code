@@ -6,7 +6,7 @@ pub use multibyte::quoted_number;
 mod wide;
 pub use wide::wide;
 mod quote;
-pub use quote::quote;
+pub use quote::{QuoteStyle, quote};
 #[cfg(all(target_arch = "wasm32", feature = "wasm"))]
 mod wasm;
 

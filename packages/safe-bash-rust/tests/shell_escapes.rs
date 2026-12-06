@@ -1,6 +1,75 @@
 use safe_bash_rust::{Shell, vfs::stream_string_to_bytes};
 
 #[test]
+fn parameter_quoting_preserves_raw_bytes_and_locale() {
+    for (locale, script, expected) in [
+        ("C.UTF-8", r#"value="'"; printf %s "${value@Q}""#, "\\'"),
+        (
+            "C.UTF-8",
+            r#"value=$'\377'; printf %s "${value@Q}""#,
+            "$'\\377'",
+        ),
+        (
+            "C.UTF-8",
+            r#"value=$'\u0378'; printf %s "${value@Q}""#,
+            "$'\\315\\270'",
+        ),
+        (
+            "C.UTF-8",
+            r#"value=$'\u200b\u2060'; printf %s "${value@Q}""#,
+            "'\u{200b}\u{2060}'",
+        ),
+        (
+            "C.UTF-8",
+            r#"value=$'\ue0bf'; printf %s "${value@Q}""#,
+            "'\u{e0bf}'",
+        ),
+        ("C", r#"value=é; printf %s "${value@Q}""#, "$'\\303\\251'"),
+        (
+            "C",
+            r#"values=(é); printf %s "${values[@]@Q}""#,
+            "$'\\303\\251'",
+        ),
+        (
+            "C",
+            r#"values=(é); printf %s "${values[@]@A}""#,
+            "declare -a values=([0]=$'\\303\\251')",
+        ),
+        (
+            "C",
+            r#"value=é; declare -p value"#,
+            "declare -- value=$'\\303\\251'\n",
+        ),
+    ] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        shell.exec(&format!("export LC_ALL={locale}")).unwrap();
+        let result = shell.exec(script).unwrap();
+        assert_eq!(
+            stream_string_to_bytes(&result.stdout),
+            expected.as_bytes(),
+            "{locale}: {script}"
+        );
+        assert_eq!(result.stderr, "");
+        assert_eq!(result.exit_code, 0);
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn declarations_quote_using_the_current_execution_locale() {
+    for (initial, current, expected) in [
+        ("C.UTF-8", "C", "declare -- value=$'\\303\\251'\n"),
+        ("C", "C.UTF-8", "declare -- value=\"é\"\n"),
+    ] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        shell.exec(&format!("export LC_ALL={initial}")).unwrap();
+        let result = shell.exec(&format!("export LC_ALL={current}; value=é; declare -p value")).unwrap();
+        assert_eq!(result.stdout, expected);
+        assert_eq!(result.exit_code, 0);
+    }
+}
+
+#[test]
 fn parameter_control_escapes_keep_the_next_backslash_for_decoding() {
     let (mut shell, _) = Shell::with_memory_fs();
     for (script, expected) in [

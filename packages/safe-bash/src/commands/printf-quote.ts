@@ -1,1 +1,1 @@
-export * from "safe-bash-command-printf/printf-quote";
+export { quotePrintf } from "safe-bash-command-printf/printf-quote";

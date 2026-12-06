@@ -1,1 +1,1 @@
-export { quotePrintf } from "./numeric.js";
+export { quotePrintf, RustQuoter } from "./numeric.js";

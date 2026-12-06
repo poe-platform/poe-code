@@ -1,4 +1,4 @@
-use safe_bash_command_printf::{quote, wide};
+use safe_bash_command_printf::{QuoteStyle, quote, wide};
 
 #[test]
 fn selects_bytes_by_character_count_and_validates_the_entire_wide_string() {
@@ -34,7 +34,7 @@ fn gnu_extended_multibyte_characters_are_wide_but_not_unicode_quote_units() {
                 .map(|byte| format!("\\{byte:03o}"))
                 .collect::<String>()
         );
-        assert_eq!(quote(bytes, true, false), expected);
+        assert_eq!(quote(bytes, true, QuoteStyle::Backslash), expected);
     }
     for bytes in [
         &b"\xf0\x80\x80\x80"[..],

@@ -1,7 +1,46 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
-import { quotePrintf } from "./printf-quote.js";
+import { quotePrintf, RustQuoter } from "./printf-quote.js";
+
+test("bounded quoting rewinds without losing its ANSI decision or retaining output views", () => {
+  for (const style of ["single", "double"] as const) {
+    const input = Buffer.concat([Buffer.from("$'é".repeat(400)), Buffer.from([255])]);
+    const quoter = new RustQuoter(true, style);
+    try {
+      for (let offset = 0; offset < input.length;) offset += quoter.scan(input.subarray(offset));
+      const outputs: Buffer[] = [];
+      for (let pass = 0; pass < 2; pass++) {
+        quoter.rewind();
+        const chunks: Uint8Array[] = [];
+        for (let offset = 0; offset < input.length;) {
+          const piece = quoter.render(input.subarray(offset));
+          assert.ok(piece.read > 0 && piece.read <= 1027);
+          chunks.push(piece.bytes);
+          offset += piece.read;
+        }
+        outputs.push(Buffer.concat(chunks));
+      }
+      assert.deepEqual(outputs[0], outputs[1]);
+      assert.equal(outputs[0]!.toString(), "$'" + "$\\'é".repeat(400) + "\\377'");
+    } finally { quoter.close(); }
+    quoter.close();
+    assert.throws(() => quoter.scan(input), /closed/);
+    assert.throws(() => quoter.render(input), /closed/);
+    assert.throws(() => quoter.rewind(), /closed/);
+  }
+});
+
+test("double quoting escapes expansion syntax without escaping apostrophes", () => {
+  for (const [input, expected] of [["", '""'], ["'\"$`\\é", "\"'\\\"\\$\\`\\\\é\""]] as const) {
+    const quoter = new RustQuoter(true, "double");
+    try {
+      const bytes = Buffer.from(input);
+      quoter.scan(bytes);
+      assert.equal(Buffer.from(quoter.render(bytes).bytes).toString(), expected);
+    } finally { quoter.close(); }
+  }
+});
 
 test("Wasm quoting preserves UTF-8 units and shell context across transfer boundaries", async () => {
   const signal = new AbortController().signal;
@@ -16,6 +55,7 @@ test("Wasm quoting preserves UTF-8 units and shell context across transfer bound
   assert.equal(Buffer.from(await quotePrintf(Buffer.from("'"), true, signal, true)).toString(), "\\'");
   assert.equal(Buffer.from(await quotePrintf(new Uint8Array(), true, signal)).toString(), "''");
   assert.equal(Buffer.from(await quotePrintf(Buffer.from("\u{1faea}"), true, signal)).toString(), "\u{1faea}");
+  assert.equal(Buffer.from(await quotePrintf(Buffer.from("\u2028\u2029"), true, signal)).toString(), "$'\\342\\200\\250\\342\\200\\251'");
 });
 
 test("Wasm quoting releases its request when cancelled during scanning or rendering", async () => {

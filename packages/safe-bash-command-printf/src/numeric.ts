@@ -14,7 +14,8 @@ interface Exports {
   printf_integer_value(request: number): bigint;
   printf_integer_error(request: number): number;
   printf_quoted_number(request: number, length: number, utf8: number): number;
-  printf_quote_start(request: number, utf8: number, alternate: number): void;
+  printf_quote_start(request: number, utf8: number, style: number): void;
+  printf_quote_rewind(request: number): void;
   printf_quote_scan(request: number, length: number): number;
   printf_quote_render(request: number, length: number, finalPiece: number): number;
   printf_wide_start(request: number, total: number, character: number, take: number): void;
@@ -60,34 +61,66 @@ export async function widePrintf(bytes: Uint8Array, character: boolean, precisio
   } finally { wasm.printf_destroy(request); }
 }
 
+export class RustQuoter {
+  readonly #wasm: Exports;
+  #request: number;
+
+  constructor(utf8: boolean, style: "backslash" | "single" | "double") {
+    this.#wasm = runtime ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
+    this.#request = this.#wasm.printf_new();
+    this.#wasm.printf_quote_start(this.#request, Number(utf8), {backslash: 0, single: 1, double: 2}[style]);
+  }
+
+  #input(bytes: Uint8Array): number {
+    if (!this.#request) throw new Error("Quoter is closed");
+    const piece = bytes.subarray(0, 1028);
+    new Uint8Array(this.#wasm.memory.buffer, this.#wasm.printf_input(this.#request), piece.length).set(piece);
+    return piece.length;
+  }
+
+  scan(bytes: Uint8Array): number {
+    return this.#wasm.printf_quote_scan(this.#request, this.#input(bytes));
+  }
+
+  render(bytes: Uint8Array): {read: number; bytes: Uint8Array} {
+    const length = this.#input(bytes);
+    const read = this.#wasm.printf_quote_render(this.#request, length, Number(length === bytes.length));
+    return {read, bytes: new Uint8Array(this.#wasm.memory.buffer, this.#wasm.printf_data(this.#request), this.#wasm.printf_length(this.#request)).slice()};
+  }
+
+  rewind(): void {
+    if (!this.#request) throw new Error("Quoter is closed");
+    this.#wasm.printf_quote_rewind(this.#request);
+  }
+
+  close(): void {
+    if (this.#request) this.#wasm.printf_destroy(this.#request);
+    this.#request = 0;
+  }
+}
+
 export async function quotePrintf(bytes: Uint8Array, utf8: boolean, signal: AbortSignal, alternate = false): Promise<Uint8Array> {
   signal.throwIfAborted();
-  const wasm = runtime ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
-  const request = wasm.printf_new();
+  const quoter = new RustQuoter(utf8, alternate ? "single" : "backslash");
   try {
-    wasm.printf_quote_start(request, Number(utf8), Number(alternate));
     for (let offset = 0; offset < bytes.length;) {
       if (offset) await yieldTurn(signal);
-      const piece = bytes.subarray(offset, offset + 1028);
-      new Uint8Array(wasm.memory.buffer, wasm.printf_input(request), 12300).set(piece);
-      offset += wasm.printf_quote_scan(request, piece.length);
+      offset += quoter.scan(bytes.subarray(offset));
     }
     const chunks: Uint8Array[] = [];
     let total = 0, offset = 0;
     do {
       if (offset) await yieldTurn(signal);
-      const piece = bytes.subarray(offset, offset + 1028);
-      new Uint8Array(wasm.memory.buffer, wasm.printf_input(request), 12300).set(piece);
-      offset += wasm.printf_quote_render(request, piece.length, Number(offset + piece.length === bytes.length));
-      const chunk = new Uint8Array(wasm.memory.buffer, wasm.printf_data(request), wasm.printf_length(request)).slice();
-      chunks.push(chunk);
-      total += chunk.length;
+      const result = quoter.render(bytes.subarray(offset));
+      offset += result.read;
+      chunks.push(result.bytes);
+      total += result.bytes.length;
     } while (offset < bytes.length);
     const output = new Uint8Array(total);
     offset = 0;
     for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.length; }
     return output;
-  } finally { wasm.printf_destroy(request); }
+  } finally { quoter.close(); }
 }
 
 export function formatInteger(value: bigint, conversion: string, precision: number | undefined, flags: string, width: number): string {

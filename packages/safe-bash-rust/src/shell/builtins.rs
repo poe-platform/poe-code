@@ -2017,7 +2017,11 @@ pub(super) fn format_printf(
                     } else {
                         &bytes
                     };
-                    let quoted = safe_bash_command_printf::quote(source, unicode, alt_form);
+                    let quoted = safe_bash_command_printf::quote(source, unicode, if alt_form {
+                        safe_bash_command_printf::QuoteStyle::Single
+                    } else {
+                        safe_bash_command_printf::QuoteStyle::Backslash
+                    });
                     let bytes = if conv == 'q' {
                         &quoted.as_bytes()[..precision.unwrap_or(quoted.len()).min(quoted.len())]
                     } else {

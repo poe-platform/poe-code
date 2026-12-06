@@ -9,24 +9,31 @@ fn unit(bytes: &[u8], utf8: bool) -> (usize, bool) {
         && let Some((size, point)) = crate::multibyte::decode(bytes)
         && let Some(character) = char::from_u32(point)
     {
-        return (size, !matches!(general_category(character), "Cc" | "Cn"));
+        return (size, !matches!(general_category(character), "Cc" | "Cn" | "Zl" | "Zp"));
     }
     (1, false)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum QuoteStyle {
+    Backslash,
+    Single,
+    Double,
+}
+
 pub struct Quoter {
     utf8: bool,
-    alternate: bool,
+    style: QuoteStyle,
     ansi: bool,
     started: bool,
     previous: Option<u8>,
 }
 
 impl Quoter {
-    pub fn new(utf8: bool, alternate: bool) -> Self {
+    pub fn new(utf8: bool, style: QuoteStyle) -> Self {
         Self {
             utf8,
-            alternate,
+            style,
             ansi: false,
             started: false,
             previous: None,
@@ -50,15 +57,25 @@ impl Quoter {
         if !self.started {
             self.started = true;
             if bytes.is_empty() && final_piece {
-                return (0, "''".into());
+                return (
+                    0,
+                    if self.style == QuoteStyle::Double {
+                        "\"\""
+                    } else {
+                        "''"
+                    }
+                    .into(),
+                );
             }
-            if self.alternate && final_piece && bytes == b"'" {
+            if self.style == QuoteStyle::Single && final_piece && bytes == b"'" {
                 return (1, "\\'".into());
             }
             if self.ansi {
                 out.push_str("$'");
-            } else if self.alternate {
+            } else if self.style == QuoteStyle::Single {
                 out.push('\'');
+            } else if self.style == QuoteStyle::Double {
+                out.push('"');
             }
         }
         let mut offset = 0;
@@ -97,9 +114,13 @@ impl Quoter {
                     if matches!(first, b'\'' | b'\\') {
                         out.push('\\');
                     }
-                } else if self.alternate {
+                } else if self.style == QuoteStyle::Single {
                     if first == b'\'' {
                         out.push_str("'\\'");
+                    }
+                } else if self.style == QuoteStyle::Double {
+                    if matches!(first, b'"' | b'$' | b'\\' | b'`') {
+                        out.push('\\');
                     }
                 } else {
                     let safe = size > 1
@@ -119,15 +140,25 @@ impl Quoter {
             offset += size;
             self.previous = Some(bytes[offset - 1]);
         }
-        if final_piece && offset == bytes.len() && (self.ansi || self.alternate) {
-            out.push('\'');
+        if final_piece && offset == bytes.len() {
+            if self.ansi || self.style == QuoteStyle::Single {
+                out.push('\'');
+            } else if self.style == QuoteStyle::Double {
+                out.push('"');
+            }
         }
         (offset, out)
     }
+
+    #[cfg(all(target_arch = "wasm32", feature = "wasm"))]
+    pub fn rewind(&mut self) {
+        self.started = false;
+        self.previous = None;
+    }
 }
 
-pub fn quote(bytes: &[u8], utf8: bool, alternate: bool) -> String {
-    let mut quoter = Quoter::new(utf8, alternate);
+pub fn quote(bytes: &[u8], utf8: bool, style: QuoteStyle) -> String {
+    let mut quoter = Quoter::new(utf8, style);
     let mut offset = 0;
     while offset < bytes.len() {
         offset += quoter.scan(&bytes[offset..]);

@@ -10,7 +10,7 @@ printf '%10s: %.2f\n' total 12.375
 
 Integer operands accept decimal, octal, hexadecimal, and binary prefixes, with signed or unsigned 64-bit bounds. Quoted numeric operands use the first byte in the C/POSIX locale and the first GNU multibyte character in UTF-8 locales.
 
-Shell quoting preserves raw bytes and uses Unicode 17 character categories in UTF-8 locales. `%Q` applies byte precision before quoting; `%q` applies it afterward.
+Shell quoting preserves raw bytes and uses Unicode 17 character categories in UTF-8 locales. `%Q` applies byte precision before quoting; `%q` applies it afterward. Shell parameter and declaration quoting use the same Rust implementation.
 
 Wide string and character formats (`%S`, `%C`, `%ls`, `%lc`) count characters in UTF-8 locales. Ordinary `%s` precision counts bytes.
 

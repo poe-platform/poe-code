@@ -1,4 +1,4 @@
-use safe_bash_command_printf::quote;
+use safe_bash_command_printf::{QuoteStyle, quote};
 
 #[test]
 fn quotes_bytes_with_locale_and_shell_metacharacter_rules() {
@@ -17,7 +17,12 @@ fn quotes_bytes_with_locale_and_shell_metacharacter_rules() {
         ("\u{1faea}".as_bytes(), true, false, "\u{1faea}"),
         (&b"\xed\xa0\x80"[..], true, false, "$'\\355\\240\\200'"),
     ] {
-        assert_eq!(quote(bytes, utf8, alternate), expected, "{bytes:?}");
+        let style = if alternate {
+            QuoteStyle::Single
+        } else {
+            QuoteStyle::Backslash
+        };
+        assert_eq!(quote(bytes, utf8, style), expected, "{bytes:?}");
     }
 }
 
@@ -27,13 +32,33 @@ fn quoting_preserves_utf8_units_and_tilde_context_across_bounded_pieces() {
         let prefix = "a".repeat(offset);
         let input = format!("{prefix}🦊:=~é\n");
         assert_eq!(
-            quote(input.as_bytes(), true, false),
+            quote(input.as_bytes(), true, QuoteStyle::Backslash),
             format!("$'{prefix}🦊:=~é\\n'")
         );
         let input = format!("{prefix}:~é");
         assert_eq!(
-            quote(input.as_bytes(), true, false),
+            quote(input.as_bytes(), true, QuoteStyle::Backslash),
             format!("{prefix}:\\~é")
         );
+    }
+}
+
+#[test]
+fn double_quoting_protects_expansion_and_preserves_raw_bytes() {
+    for (input, utf8, expected) in [
+        (&b""[..], true, "\"\""),
+        (&b"'\"$`\\"[..], true, "\"'\\\"\\$\\`\\\\\""),
+        (&b"\n\xff"[..], true, "$'\\n\\377'"),
+        ("é".as_bytes(), false, "$'\\303\\251'"),
+        ("é".as_bytes(), true, "\"é\""),
+    ] {
+        assert_eq!(quote(input, utf8, QuoteStyle::Double), expected);
+    }
+}
+
+#[test]
+fn unicode_line_and_paragraph_separators_are_not_printable() {
+    for style in [QuoteStyle::Backslash, QuoteStyle::Single, QuoteStyle::Double] {
+        assert_eq!(quote("\u{2028}\u{2029}".as_bytes(), true, style), "$'\\342\\200\\250\\342\\200\\251'");
     }
 }

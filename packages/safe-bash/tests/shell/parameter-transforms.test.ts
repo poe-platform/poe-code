@@ -251,6 +251,20 @@ test("quoting refuses oversized output before reserving or materializing its buf
   assert.deepEqual(reservations, [80], "only the admitted 16-byte input copy may exist");
 });
 
+for (const [input, expected] of [
+  ["'", "\\'"],
+  ["\u200b\u2060", "'\u200b\u2060'"],
+  ["\u2028\u2029", "$'\\342\\200\\250\\342\\200\\251'"],
+  ["\u{1faea}", "'\u{1faea}'"],
+] as const) test(`parameter quoting shares Bash 5.3 printf alternate rules for ${JSON.stringify(input)}`, async () => {
+  const allocation: ValueAllocation = { assertOpen() {}, reserve() { return { commit() {}, release() {} }; } };
+  const value = await transformParameter(input, "Q", {
+    maximumBytes: 100, byteLocale: false, allocation,
+    work: { remaining: 10_000, signal: new AbortController().signal, exhausted() { assert.fail("unexpected limit"); } },
+  });
+  assert.deepEqual(shellValueBytes(value), new TextEncoder().encode(expected));
+});
+
 test("escape decoding allocates exactly its measured output before publishing owned bytes", async () => {
   const reservations: number[] = [];
   const allocation: ValueAllocation = { assertOpen() {}, reserve(bytes) { reservations.push(bytes); return { commit() {}, release() {} }; } };

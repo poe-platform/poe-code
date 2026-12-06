@@ -2,6 +2,30 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { RustWasmBash } from "./index.js";
 
+test("native Wasm parameter and declaration quoting share printf byte rules", async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
+  try {
+    for (const locale of ["C", "C.UTF-8"]) {
+      for (const [script, byteExpected, utf8Expected] of [
+        ['value="\'"; printf %s "${value@Q}"', "\\'", "\\'"],
+        ['value=é; printf %s "${value@Q}"', "$'\\303\\251'", "'é'"],
+        ['value="\u2028\u2029"; printf %s "${value@Q}"', "$'\\342\\200\\250\\342\\200\\251'", "$'\\342\\200\\250\\342\\200\\251'"],
+        ['value="\u200b\u2060"; printf %s "${value@Q}"', "$'\\342\\200\\213\\342\\201\\240'", "'\u200b\u2060'"],
+        ['value=$\'\\377\'; printf %s "${value@Q}"', "$'\\377'", "$'\\377'"],
+        ['value="\ue0bf"; printf %s "${value@Q}"', "$'\\356\\202\\277'", "'\ue0bf'"],
+        ['values=(é); printf %s "${values[@]@A}"', "declare -a values=([0]=$'\\303\\251')", 'declare -a values=([0]="é")'],
+        ['export LC_ALL=C; value=é; declare -p value', "declare -- value=$'\\303\\251'\n", "declare -- value=$'\\303\\251'\n"],
+        ['export LC_ALL=C.UTF-8; value=é; declare -p value', 'declare -- value="é"\n', 'declare -- value="é"\n'],
+      ]) {
+        const result = await shell.exec(script, {env: {LC_ALL: locale}});
+        assert.deepEqual([result.exitCode, result.stdout, result.stderr],
+          [0, locale === "C" ? byteExpected : utf8Expected, ""], script);
+      }
+    }
+    assert.equal(shell._companion, null);
+  } finally { await shell.dispose(); }
+});
+
 test("native Wasm parameter escapes use the active locale", async () => {
   const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {

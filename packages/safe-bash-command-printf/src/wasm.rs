@@ -1,4 +1,4 @@
-use crate::quote::Quoter;
+use crate::quote::{QuoteStyle, Quoter};
 use crate::wide::WideScanner;
 use crate::{format_float, format_integer, integer::IntegerParser};
 
@@ -17,7 +17,7 @@ pub extern "C" fn printf_new() -> *mut Request {
         input: [0; 12300],
         output: String::new(),
         integer: IntegerParser::new(false),
-        quoter: Quoter::new(true, false),
+        quoter: Quoter::new(true, QuoteStyle::Backslash),
         wide: WideScanner::new(0, false, None),
     }))
 }
@@ -137,8 +137,19 @@ pub unsafe extern "C" fn printf_wide_characters(request: *const Request) -> usiz
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn printf_quote_start(request: *mut Request, utf8: u32, alternate: u32) {
-    unsafe { &mut *request }.quoter = Quoter::new(utf8 != 0, alternate != 0);
+pub unsafe extern "C" fn printf_quote_start(request: *mut Request, utf8: u32, style: u32) {
+    let style = match style {
+        0 => QuoteStyle::Backslash,
+        1 => QuoteStyle::Single,
+        2 => QuoteStyle::Double,
+        _ => panic!("invalid quote style"),
+    };
+    unsafe { &mut *request }.quoter = Quoter::new(utf8 != 0, style);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_quote_rewind(request: *mut Request) {
+    unsafe { &mut *request }.quoter.rewind();
 }
 
 #[unsafe(no_mangle)]

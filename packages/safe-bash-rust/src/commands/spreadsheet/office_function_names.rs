@@ -3,7 +3,8 @@
 // Recognition is independent of the evaluator's implemented functions.
 pub(in crate::commands) fn name(name: &str, excel: bool) -> Option<&str> {
     let exported = match name {
-        "SPARKLINE" | "TO_DOLLARS" | "TO_PERCENT" | "TO_PURE_NUMBER" | "TO_TEXT" => name,
+        "SPARKLINE" | "TO_DOLLARS" | "TO_PERCENT" | "TO_PURE_NUMBER" | "TO_TEXT"
+        | "IMPORTDATA" | "IMPORTFEED" | "IMPORTHTML" | "IMPORTRANGE" | "IMPORTXML" => name,
         "ADD" | "MINUS" | "DIVIDE" | "MULTIPLY" | "POW" | "EQ" | "NE" | "GT"
         | "GTE" | "LT" | "LTE" | "UMINUS" | "UPLUS" | "UNARY_PERCENT"
         | "ISBETWEEN" | "ARRAYFORMULA" | "EPOCHTODATE" | "TO_DATE" | "ISDATE" | "ISEMAIL" | "ISURL" | "COUNTUNIQUE" | "COUNTUNIQUEIFS" | "SPLIT" | "JOIN" | "SORTN" => name,

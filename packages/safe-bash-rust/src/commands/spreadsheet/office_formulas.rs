@@ -2921,8 +2921,17 @@ impl<'a> Calculation<'a> {
             return self.data_table(args, pos, depth);
         }
         if name == "QUERY" { return self.query(args, pos, depth); }
-        if name == "GOOGLEFINANCE" {
-            if !(1..=5).contains(&args.len()) {
+        let provider_arguments = match name {
+            "GOOGLEFINANCE" => Some(1..=5),
+            "IMPORTDATA" => Some(1..=1),
+            "IMPORTFEED" => Some(1..=4),
+            "IMPORTHTML" => Some(3..=3),
+            "IMPORTRANGE" => Some(2..=2),
+            "IMPORTXML" => Some(2..=3),
+            _ => None,
+        };
+        if let Some(count) = provider_arguments {
+            if !count.contains(&args.len()) {
                 return Some(Value::Error("#ERROR!"));
             }
             for arg in args {
@@ -2932,8 +2941,8 @@ impl<'a> Calculation<'a> {
                     return Some(Value::Error(error));
                 }
             }
-            // Finance data is unavailable in the local engine. Keep the formula
-            // and use a typed error that IFNA/IFERROR can handle normally.
+            // External providers are unavailable in the local engine. Keep the
+            // formula and use a typed error that IFNA/IFERROR can handle normally.
             return Some(Value::Error("#N/A"));
         }
         if matches!(name, "TODAY" | "NOW") {

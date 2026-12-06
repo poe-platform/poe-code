@@ -149,6 +149,7 @@ fn properties<'a>(
             && matches!(
                 local(e),
                 "delete"
+                    | "layout"
                     | "tx"
                     | "numFmt"
                     | "spPr"
@@ -728,9 +729,45 @@ impl<'a> Labels<'a> {
         } else {
             y
         };
+        // LibreOffice VDataSeries::getLabelPosition applies chart-relative
+        // offsets after automatic placement/rotation. ISO 29500 xMode/yMode
+        // "edge" instead positions the label's outer bounding edge directly.
+        let manual = point.and_then(|p| p.get("layout")).and_then(|e| children(e, "manualLayout").next());
+        let coordinate = |axis, mode, extent, edge, automatic| {
+            manual.and_then(|layout| {
+                let offset = children(layout, axis).next().and_then(|e| attribute(e, "val"))
+                    .and_then(|s| s.parse::<f64>().ok()).filter(|n| n.is_finite())? * extent;
+                let coordinate: f64 = match children(layout, mode).next().and_then(|e| attribute(e, "val")) {
+                    Some("edge") => offset - edge,
+                    Some("factor") | None => automatic + offset,
+                    _ => return None,
+                };
+                coordinate.is_finite().then_some(coordinate)
+            }).unwrap_or(automatic)
+        };
+        let placed_x = coordinate("x", "xMode", canvas[0], bounds.x, x);
+        let placed_y = coordinate("y", "yMode", canvas[1], bounds.y, y);
+        let (sin, cos) = rotation.to_radians().sin_cos();
+        let closest = |sx: f64, sy: f64| {
+            let (dx, dy) = (sx - placed_x, sy - placed_y);
+            let lx = (dx * cos + dy * sin).clamp(-width / 2., width / 2.);
+            let ly = (dy * cos - dx * sin).clamp(-height / 2., height / 2.);
+            (placed_x + lx * cos - ly * sin, placed_y + lx * sin + ly * cos)
+        };
+        let mut leader = leader;
+        if (placed_x != x || placed_y != y)
+            && let Position::Pie { center: [cx, cy], radius, angle, .. } = position
+        {
+            let (near_x, near_y) = closest(cx, cy);
+            leader = (enabled(property("showLeaderLines"))
+                && (near_x - cx).hypot(near_y - cy) > radius)
+                .then_some([cx + radius * angle.cos(), cy + radius * angle.sin()]);
+        }
+        let (x, y) = (placed_x, placed_y);
         write!(out, r#"<g data-label="{index}">"#).unwrap();
         if let Some([sx, sy]) = leader {
-            write!(out,r#"<path d="M{sx:.3} {sy:.3}L{:.3} {y:.3}" fill="none" stroke="var(--chart-ink)"/>"#,x+(sx-x).signum()*w/2.).unwrap();
+            let (tx, ty) = closest(sx, sy);
+            write!(out,r#"<path d="M{sx:.3} {sy:.3}L{tx:.3} {ty:.3}" fill="none" stroke="var(--chart-ink)"/>"#).unwrap();
         }
         write!(
             out,

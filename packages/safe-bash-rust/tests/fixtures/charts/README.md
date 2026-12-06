@@ -54,3 +54,13 @@ breaks exercise run inheritance and layout. The other ZIP entries are unchanged.
 `xl/charts/chart1.xml` changes: custom runs add double and wavy underlines,
 word-only underlines, strikethrough and explicit resets; the chart defaults add
 dotted underlines for data labels, axes and legend text.
+
+`testDataPointLabelCustomPos.xlsx`, `testTdf130032.xlsx`, `tdf134978.xlsx`, and
+`testCustomPosDataLabels.xlsx` are unchanged LibreOffice workbooks from
+`chart2/qa/extras/data/xlsx/`, revision
+`d5c36526e8cd74b16bcb9964d3ecd69d13b9e32a` (MPL-2.0;
+[LICENSE.LibreOffice](../../../src/commands/spreadsheet/LICENSE.LibreOffice)).
+The manual-label tests port their original coordinate assertions from
+`chart2/qa/extras/chart2import2.cxx` and `chart2export2.cxx`, including bar, line,
+and pie labels. The chart-relative offset calculation follows
+`chart2/source/view/main/VDataSeries.cxx::getLabelPosition` at that revision.

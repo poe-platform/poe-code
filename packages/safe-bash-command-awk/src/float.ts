@@ -52,7 +52,9 @@ export function parseNumber(value: string): {number: number; numeric: boolean} {
     const data = wasm.awk_data(pointer);
     const {written} = encoder.encodeInto(value, new Uint8Array(wasm.memory.buffer, data, capacity - 1));
     const number = wasm.awk_number(pointer, written, data + written);
-    return {number, numeric: new Uint8Array(wasm.memory.buffer, data + written, 1)[0] !== 0};
+    const numeric = new Uint8Array(wasm.memory.buffer, data + written, 1)[0] !== 0;
+    // Keep a NaN in a tagged closure slot so V8 preserves its sign.
+    return Number.isNaN(number) ? {get number() { return number; }, numeric} : {number, numeric};
   } finally { wasm.awk_destroy(pointer); }
 }
 

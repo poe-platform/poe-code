@@ -17,7 +17,7 @@ export const SCALAR_ONE: Scalar = SMALL_NUMERICS[2]!;
 export const numeric = (n: number): Scalar =>
   (n | 0) === n && n >= -1 && n <= 4096 && (n !== 0 || !Object.is(n, -0))
     ? SMALL_NUMERICS[n + 1]!
-    : { kind: "number", number: n };
+    : Number.isNaN(n) ? { kind: "number", get number() { return n; } } : { kind: "number", number: n };
 export const string = (text: string): Scalar => {
   if (text.length === 0) return EMPTY_STRING_SCALAR;
   // Detach short slices from their input record without retaining tenant data.
@@ -50,7 +50,11 @@ export function inputValue(text: string, start = 0, end = text.length): Scalar {
     return string(source);
   }
   const parsed = parseNumber(source);
-  return parsed.numeric ? { kind: "numeric", text: source, number: parsed.number } : string(source);
+  if (!parsed.numeric) return string(source);
+  // V8 can canonicalize NaNs in double object fields, discarding their sign.
+  return Number.isNaN(parsed.number)
+    ? { kind: "numeric", text: source, get number() { return parsed.number; } }
+    : { kind: "numeric", text: source, number: parsed.number };
 }
 
 export const inputValueFromSlice = inputValue;

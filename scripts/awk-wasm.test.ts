@@ -11,6 +11,11 @@ import {arithmetic, bitwise, strtonum} from "./packages/safe-bash-command-awk/sr
 export function run() {
   const order = compare(numeric(strtonum("+nan")), numeric(0), "%.6g");
   return {
+    initialNaNs: Array.from({length: 16}, (_, index) => index % 2 ? "+nan" : "-nan").map(spelling => [
+      formatted("%g", [numeric(strtonum(spelling))], text),
+      formatted("%g", [inputValue(spelling)], text),
+      formatted("%g", [numeric(number(string(spelling)))], text),
+    ]),
     formatting: [["%.0f", 2.5], ["%+.0f", -0], ["%.0f", 1e21], ["%.100g", .000125], ["%.1g", Number.MIN_VALUE]]
       .map(([format, value]) => formatted(format, [numeric(value)], text)),
     nonfinite: ["%010g", "%10.8d", "%#x", "%G", "%8s", "%.2s"]
@@ -44,6 +49,7 @@ it.each(["browser", "workerd"] as const)("shares AWK numeric behavior in %s", as
     finally {await runtime.dispose();}
   }
   expect(results).toEqual({
+    initialNaNs: Array.from({length: 16}, (_, index) => Array(3).fill(index % 2 ? "+nan" : "-nan")),
     formatting: ["2", "-0", "1000000000000000000000", "0.000125000000000000002602085213965210641617886722087860107421875", "5e-324"],
     nonfinite: ["      -nan", "      -nan", "-nan", "-NAN", "    -nan", "-n"],
     conversions: [511, 129, 18446744073709551616],

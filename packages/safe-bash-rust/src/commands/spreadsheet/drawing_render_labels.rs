@@ -6,6 +6,127 @@ use crate::commands::spreadsheet::drawing_package::render::shape::text::{family,
 
 type Properties<'a> = BTreeMap<&'a str, &'a Element>;
 
+pub(super) struct TextStyle<'a> {
+    pub size: f64,
+    pub attributes: String,
+    pub font: &'static terminal_png_rust::font::Font<'static>,
+    mask: String,
+    underline: &'static str,
+    strike: u8,
+    paint: String,
+    opacity: f64,
+    effects: Option<&'a Element>,
+}
+
+impl TextStyle<'_> {
+    pub(super) fn label(&self, out: &mut String, x: f64, y: f64, value: &str,
+        anchor: &str, rotation: f64, theme: &[Node], id: &str, work: &mut usize,
+    ) -> Result<(), String> {
+        let start = out.len();
+        label(out, x, y, value, anchor, 11, Some(&self.attributes));
+        if value.is_empty() || self.effects.is_none() && matches!(self.underline, "none" | "sng") && self.strike != 2 { return Ok(()); }
+        let width = shape::text::width(value, self.size, self.font);
+        let left = x - match anchor { "end" => width, "middle" => width / 2., _ => 0. };
+        self.decorations(out, value, [left, y, width], work)?;
+        if self.effects.is_none() { return Ok(()); }
+        let ascent = f64::from(self.font.ascent()) * self.size / f64::from(self.font.units_per_em());
+        let descent = f64::from(self.font.descent()) * self.size / f64::from(self.font.units_per_em());
+        self.decorate(out, start, [left, y-ascent, width, ascent-descent], rotation, theme, id, work)
+    }
+
+    fn decorations(&self, out: &mut String, value: &str, bounds: [f64; 3], work: &mut usize) -> Result<(), String> {
+        shape::text::Decoration { underline: self.underline, strike: self.strike, size: self.size,
+            font: self.font, paint: &self.paint, opacity: self.opacity }
+            .draw(shape::text::advances(value, self.size, self.font).map(|(c, width)| (c.is_whitespace(), width)),
+                bounds, out, work)
+    }
+
+    fn decorate(&self, out: &mut String, start: usize, bounds: [f64; 4], rotation: f64,
+        theme: &[Node], id: &str, work: &mut usize,
+    ) -> Result<(), String> {
+        let Some(effects) = self.effects.filter(|_| self.opacity > 0.) else { return Ok(()); };
+        let mut layers = String::new();
+        for kind in ["outerShdw", "glow"] {
+            let Some(effect) = main_child(effects, kind) else { continue };
+            let number = |key, default| -> Result<f64, String> {
+                let n = attribute(effect, key).map_or(Ok(default), |s| s.parse::<f64>())
+                    .map_err(|_| "Invalid chart text effect number")?;
+                if !n.is_finite() { return Err("Invalid chart text effect number".into()); }
+                Ok(n)
+            };
+            // Excel text effects grow nonlinearly with font size. Controlled
+            // 9/18/36/72pt PDF shadow offsets match this scale to bitmap
+            // precision; authored EMU lengths still scale independently.
+            let scale = (self.size / 100.).powf(0.7);
+            let radius = number(if kind == "glow" { "rad" } else { "blurRad" }, 0.)? / 9525. * scale;
+            if radius < 0. { return Err("Invalid chart text effect radius".into()); }
+            if kind == "glow" && radius == 0. { continue; }
+            let (color, alpha) = shape::color(effect, theme, None)?;
+            if alpha == 0. { continue; }
+            let mut matrix = [1., 0., 0., 1., 0., 0.];
+            if kind == "outerShdw" {
+                let distance = number("dist", 0.)? / 9525. * scale;
+                if distance < 0. { return Err("Invalid chart text shadow distance".into()); }
+                let angle = (number("dir", 0.)? / 60000.).to_radians();
+                let (sx, sy) = (number("sx", 100000.)? / 100000., number("sy", 100000.)? / 100000.);
+                let (kx, ky) = (number("kx", 0.)? / 60000., number("ky", 0.)? / 60000.);
+                if kx.abs() >= 90. || ky.abs() >= 90. { return Err("Invalid chart text shadow skew".into()); }
+                let (mut a, mut b, mut c, mut d) = (sx, ky.to_radians().tan()*sx, kx.to_radians().tan()*sy, sy);
+                let (mut dx, mut dy) = (distance*angle.cos(), distance*angle.sin());
+                if matches!(attribute(effect, "rotWithShape"), Some("0" | "false")) {
+                    // Keep the effect's direction and transform in page coordinates.
+                    let (s, r) = rotation.to_radians().sin_cos();
+                    (a, b, c, d) = (r*r*a+r*s*(b+c)+s*s*d,
+                        r*r*b+r*s*(d-a)-s*s*c, r*r*c+r*s*(d-a)-s*s*b,
+                        s*s*a-r*s*(b+c)+r*r*d);
+                    (dx, dy) = (r*dx+s*dy, -s*dx+r*dy);
+                }
+                let (ax, ay) = match attribute(effect, "algn").unwrap_or("b") {
+                    "tl" => (0.,0.), "t" => (0.5,0.), "tr" => (1.,0.),
+                    "l" => (0.,0.5), "ctr" => (0.5,0.5), "r" => (1.,0.5),
+                    "bl" => (0.,1.), "b" => (0.5,1.), "br" => (1.,1.),
+                    _ => return Err("Invalid chart text shadow alignment".into()),
+                };
+                let (x,y) = (bounds[0]+ax*bounds[2], bounds[1]+ay*bounds[3]);
+                matrix = [a,b,c,d,x-a*x-c*y+dx,y-b*x-d*y+dy];
+            }
+            let [a,b,c,d,e,f] = matrix;
+            let mut extent = [f64::INFINITY,f64::INFINITY,f64::NEG_INFINITY,f64::NEG_INFINITY];
+            for x in [bounds[0], bounds[0]+bounds[2]] {
+                for y in [bounds[1], bounds[1]+bounds[3]] {
+                    let (x,y) = (a*x+c*y+e,b*x+d*y+f);
+                    extent[0]=extent[0].min(x);extent[1]=extent[1].min(y);
+                    extent[2]=extent[2].max(x);extent[3]=extent[3].max(y);
+                }
+            }
+            // Include blur tails and font overhang beyond the measured advance.
+            let pad = radius*2. + self.size;
+            let (x,y,width,height) = (extent[0]-pad,extent[1]-pad,
+                extent[2]-extent[0]+2.*pad,extent[3]-extent[1]+2.*pad);
+            let pixels = width*height*4.;
+            if !pixels.is_finite() || pixels > 16_000_000. || width <= 0. || height <= 0. {
+                return Err("Chart text effect surface exceeds its limit".into());
+            }
+            pay(work, pixels.ceil() as usize)?;
+            pay(work, (out.len()-start).saturating_mul(3).saturating_add(id.len()*2+2048))?;
+            // These attributes are generated above, so replacement affects only
+            // this label's paint. Opacity applies once to the combined contour.
+            let mask = out[start..].replace(&self.attributes, &self.mask)
+                .replace(&format!(r#"stroke="{}" stroke-opacity="{:.6}""#, self.paint, self.opacity),
+                    r#"stroke="black" stroke-opacity="1""#);
+            let sigma = if kind == "glow" { radius/6. } else { radius/3. };
+            let stroke = if kind == "glow" { format!(r#" stroke="black" stroke-width="{radius:.6}" stroke-linejoin="round" stroke-linecap="round""#) } else { String::new() };
+            let filter = format!("{id}-text-{kind}-{start}");
+            write!(layers,r#"<defs><filter id="{filter}" filterUnits="userSpaceOnUse" x="{x:.6}" y="{y:.6}" width="{width:.6}" height="{height:.6}" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="{sigma:.6}" result="blur"/><feFlood flood-color="{color}" flood-opacity="{alpha:.6}"/><feComposite in2="blur" operator="in"/></filter></defs><g data-text-effect="{kind}" aria-hidden="true" filter="url(#{filter})"><g transform="matrix({a:.9} {b:.9} {c:.9} {d:.9} {e:.9} {f:.9})" opacity="{:.6}"{stroke}>{mask}</g></g>"#,self.opacity).unwrap();
+        }
+        if !layers.is_empty() {
+            let original = out.split_off(start);
+            out.push_str(&layers);out.push_str(&original);
+        }
+        Ok(())
+    }
+}
+
 pub(super) struct Labels<'a> {
     base: Properties<'a>,
     points: BTreeMap<usize, Properties<'a>>,
@@ -85,7 +206,7 @@ pub(super) fn text_style<'a>(
     theme: &[Node],
     font_scheme: Option<&Element>,
     work: &mut usize,
-) -> Result<(f64, String, &'static terminal_png_rust::font::Font<'static>), String> {
+) -> Result<TextStyle<'a>, String> {
     let mut fonts = Vec::new();
     for source in sources.into_iter().chain([global]).flatten() {
         for e in walk(&source.children) {
@@ -141,11 +262,24 @@ pub(super) fn text_style<'a>(
                 .and_then(|e| shape::color(e, theme, None).ok())
                 .unwrap_or_else(|| (if light { "#FFFFFF" } else { "#000000" }.into(), 1.))
         });
+    let underline = shape::text::underline(font_attr("u").unwrap_or("none"));
+    let strike = match font_attr("strike") { Some("dblStrike") => 2, Some("sngStrike") => 1, _ => 0 };
+    let decoration = match (underline == "sng", strike == 1) {
+        (true, true) => "underline line-through", (true, false) => "underline", (false, true) => "line-through", _ => "none",
+    };
+    let decoration = if decoration == "none" { String::new() } else { format!(r#" text-decoration="{decoration}""#) };
+    let opacity = if ink == "none" { 0. } else { ink_opacity };
     let ink_opacity = if ink_opacity < 1. {
         format!(r#" fill-opacity="{ink_opacity:.6}""#)
     } else { String::new() };
-    Ok((size, format!(r#"font-family="{}" font-size="{size:.3}" font-weight="{}" font-style="{}" fill="{ink}"{ink_opacity}"#,
-        escape(&font), if bold { "bold" } else { "normal" }, if italic { "italic" } else { "normal" }), metrics))
+    let font = format!(r#"font-family="{}" font-size="{size:.3}" font-weight="{}" font-style="{}"{decoration}"#,
+        escape(&font), if bold { "bold" } else { "normal" }, if italic { "italic" } else { "normal" });
+    Ok(TextStyle {
+        size, font: metrics, attributes: format!(r#"{font} fill="{ink}"{ink_opacity}"#),
+        mask: format!(r#"{font} fill="black""#), opacity,
+        underline, strike, paint: ink,
+        effects: fonts.iter().find_map(|e| main_child(e, "effectLst")),
+    })
 }
 
 struct RichLine {
@@ -155,8 +289,8 @@ struct RichLine {
     descent: f64,
 }
 
-struct RichText {
-    styles: Vec<(f64, String, &'static terminal_png_rust::font::Font<'static>)>,
+struct RichText<'a> {
+    styles: Vec<TextStyle<'a>>,
     lines: Vec<RichLine>,
 }
 
@@ -168,7 +302,7 @@ fn rich_text<'a>(
     theme: &[Node],
     font_scheme: Option<&Element>,
     work: &mut usize,
-) -> Result<RichText, String> {
+) -> Result<RichText<'a>, String> {
     let mut result = RichText { styles: Vec::new(), lines: Vec::new() };
     let list = main_child(rich, "lstStyle");
     for node in &rich.children {
@@ -181,7 +315,8 @@ fn rich_text<'a>(
         let level_name = format!("lvl{}pPr", level + 1);
         let sources = [properties, list.and_then(|e| main_child(e, &level_name)),
             list.and_then(|e| main_child(e, "defPPr")), inherited[0], inherited[1]];
-        let (size, _, font) = text_style(sources, defaults, colors, theme, font_scheme, work)?;
+        let style = text_style(sources, defaults, colors, theme, font_scheme, work)?;
+        let (size, font) = (style.size, style.font);
         let ascent = f64::from(font.ascent()) * size / f64::from(font.units_per_em());
         let descent = -f64::from(font.descent()) * size / f64::from(font.units_per_em());
         let new_line = || RichLine { runs: Vec::new(), width: 0., ascent, descent };
@@ -199,8 +334,8 @@ fn rich_text<'a>(
             if !matches!(local(run), "r" | "fld") { continue; }
             let style = text_style([Some(run)].into_iter().chain(sources), defaults,
                 colors, theme, font_scheme, work)?;
-            let run_ascent = f64::from(style.2.ascent()) * style.0 / f64::from(style.2.units_per_em());
-            let run_descent = -f64::from(style.2.descent()) * style.0 / f64::from(style.2.units_per_em());
+            let run_ascent = f64::from(style.font.ascent()) * style.size / f64::from(style.font.units_per_em());
+            let run_descent = -f64::from(style.font.descent()) * style.size / f64::from(style.font.units_per_em());
             pay(work, 128)?;
             let index = result.styles.len();
             result.styles.push(style);
@@ -228,7 +363,7 @@ fn rich_text<'a>(
                             line.descent = line.descent.max(run_descent);
                         }
                         pay(work, 128)?;
-                        let width = shape::text::width(value, result.styles[index].0, result.styles[index].2);
+                        let width = shape::text::width(value, result.styles[index].size, result.styles[index].font);
                         line.width += width;
                         line.runs.push((value.to_owned(), index, width));
                     }
@@ -436,11 +571,13 @@ impl<'a> Labels<'a> {
         let rich = tx.and_then(|e| children(e, "rich").next()).map(|e| rich_text(e,
             [point.and_then(|p| p.get("txPr")).copied(), self.base.get("txPr").copied()],
             text_defaults, colors, theme, font_scheme, work)).transpose()?;
-        let (size, text_style, _) = text_style([
+        let style = text_style([
             tx,
             point.and_then(|p| p.get("txPr")).copied(),
             self.base.get("txPr").copied(),
         ], text_defaults, colors, theme, font_scheme, work)?;
+        let size = style.size;
+        let text_style = &style.attributes;
         let body = property("txPr").and_then(|e| main_child(e, "bodyPr"));
         let rotation = body
             .and_then(|e| attribute(e, "rot"))
@@ -634,8 +771,15 @@ impl<'a> Labels<'a> {
                 let mut x = key_width / 2. - line.width / 2.;
                 let y = top + line.ascent;
                 for (value, style, width) in line.runs {
-                    let attributes = &rich.styles[style].1;
+                    let style = &rich.styles[style];
+                    let attributes = &style.attributes;
+                    let text_start = out.len();
                     write!(out, r#"<text {attributes} text-anchor="start" xml:space="preserve"><tspan x="{x:.3}" y="{y:.3}" textLength="{width:.3}" lengthAdjust="spacingAndGlyphs">{}</tspan></text>"#, escape(&value)).unwrap();
+                    style.decorations(out, &value, [x, y, width], work)?;
+                    let ascent = f64::from(style.font.ascent()) * style.size / f64::from(style.font.units_per_em());
+                    let descent = f64::from(style.font.descent()) * style.size / f64::from(style.font.units_per_em());
+                    style.decorate(out, text_start, [x, y-ascent, width, ascent-descent], rotation,
+                        theme, &format!("label-{index}-{text_start}"), work)?;
                     x += width;
                 }
                 top += line.ascent + line.descent;
@@ -643,6 +787,7 @@ impl<'a> Labels<'a> {
             out.push_str("</g></g>");
             return Ok(());
         }
+        let text_start = out.len();
         write!(out,r#"<text {text_style} text-anchor="middle" xml:space="preserve">"#).unwrap();
         for (i, line) in lines.iter().enumerate() {
             write!(
@@ -654,7 +799,15 @@ impl<'a> Labels<'a> {
             )
             .unwrap();
         }
-        out.push_str("</text></g></g>");
+        out.push_str("</text>");
+        for (i, line) in lines.iter().enumerate() {
+            let width = shape::text::width(line, size, style.font);
+            let y = (i as f64 - (lines.len() - 1) as f64 / 2.) * size * 1.2 + size * 0.35;
+            style.decorations(out, line, [key_width / 2. - width / 2., y, width], work)?;
+        }
+        style.decorate(out, text_start, [key_width/2.-width/2., -height/2., width, height], rotation,
+            theme, &format!("label-{index}-{text_start}"), work)?;
+        out.push_str("</g></g>");
         Ok(())
     }
 }

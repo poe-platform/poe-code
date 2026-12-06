@@ -75,7 +75,7 @@ fn linear(mut bounds: [f64; 2], mut fixed: [bool; 2], unit: Option<f64>, count: 
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn ticks(data: [f64; 2], node: Option<&Element>, length: f64, horizontal: bool,
-    style: &(f64, String, &'static terminal_png_rust::font::Font<'static>),
+    style: &labels::TextStyle<'_>,
     percent: bool, date1904: bool, work: &mut usize) -> Result<(f64, f64, f64), String> {
     let scaling = node.and_then(|n| child(n, "scaling"));
     let minimum = scaling.and_then(|s| number(s, "min"));
@@ -88,7 +88,7 @@ pub(super) fn ticks(data: [f64; 2], node: Option<&Element>, length: f64, horizon
     }
     let bounds = [minimum.unwrap_or(if percent { if data[0] < 0. { -1. } else { 0. } } else { data[0] }),
         maximum.unwrap_or(if percent { if data[1] > 0. { 1. } else { 0. } } else { data[1] })];
-    let (size, _, font) = style;
+    let (size, font) = (&style.size, style.font);
     let height = f64::from(font.ascent() - font.descent()) * size / f64::from(font.units_per_em());
     let mut count = if horizontal { 10 } else { (length / (height + 4.)) as usize }.clamp(2, 10);
     let format = node.and_then(|n| child(n, "numFmt")).and_then(|n| attribute(n, "formatCode"));

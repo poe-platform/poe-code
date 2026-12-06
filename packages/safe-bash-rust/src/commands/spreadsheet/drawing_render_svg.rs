@@ -84,11 +84,11 @@ fn label(out: &mut String, x: f64, y: f64, value: &str, anchor: &str, size: usiz
 }
 #[allow(clippy::too_many_arguments)]
 fn axis_label(out: &mut String, x: f64, y: f64, value: &str, anchor: &str,
-    axis: Option<&Element>, style: &(f64, String, &'static terminal_png_rust::font::Font<'static>), theme: &[Node], id: &str, work: &mut usize) -> Result<(), String> {
+    axis: Option<&Element>, style: &labels::TextStyle<'_>, theme: &[Node], id: &str, work: &mut usize) -> Result<(), String> {
     pay(work, value.len().saturating_mul(16).saturating_add(512))?;
     if let Some(paint) = axis.and_then(|e| child(e, "spPr")).and_then(shape::paint_source)
         && !value.is_empty() {
-        let (size, font) = (style.0, style.2);
+        let (size, font) = (style.size, style.font);
         let width = shape::text::width(value, size, font);
         let ascent = f64::from(font.ascent()) * size / f64::from(font.units_per_em());
         let descent = f64::from(font.descent()) * size / f64::from(font.units_per_em());
@@ -102,7 +102,7 @@ fn axis_label(out: &mut String, x: f64, y: f64, value: &str, anchor: &str,
             write!(out, r#"{defs}<rect data-axis-label-fill="true" x="{left:.3}" y="{top:.3}" width="{width:.3}" height="{height:.3}" fill="{paint}" fill-opacity="{opacity:.6}"/>"#).unwrap();
         }
     }
-    label(out, x, y, value, anchor, 11, Some(&style.1));
+    style.label(out, x, y, value, anchor, 0., theme, id, work)?;
     Ok(())
 }
 
@@ -555,8 +555,9 @@ pub(in crate::commands::spreadsheet) fn render(
     let legend_overlay = legend.is_some_and(|l| matches!(val(l, "overlay"), Some("1" | "true")));
     let legend_side = legend.is_some() && !matches!(legend_position, "b" | "t");
     let title_height = if title.is_empty() { 12. } else { 36. };
-    let (legend_font_size, legend_style, legend_font) = labels::text_style([legend.and_then(|e| child(e, "txPr"))],
+    let legend_style = labels::text_style([legend.and_then(|e| child(e, "txPr"))],
         text_defaults, &colors, &outline_theme, font_scheme, work)?;
+    let (legend_font_size, legend_font) = (legend_style.size, legend_style.font);
     let entries: Vec<_> = if legend.is_none() { Vec::new() } else if circular {
         series[0]
             .values
@@ -855,7 +856,7 @@ pub(in crate::commands::spreadsheet) fn render(
                 .unwrap();
             }
             for (line, text) in lines[index].iter().enumerate() {
-                label(&mut out, x + text_offset, y + line as f64 * line_height, text, "start", 11, Some(&legend_style));
+                legend_style.label(&mut out, x + text_offset, y + line as f64 * line_height, text, "start", 0., &outline_theme, id, work)?;
             }
         }
         out.push_str("</svg>");
@@ -1320,7 +1321,7 @@ fn cartesian(
                 let p = categories.map(i as f64 + 1.);
                 let name = name.chars().take(20).collect::<String>();
                 pay(work, name.len().saturating_mul(16))?;
-                let (size, _, font) = &category_style;
+                let (size, font) = (&category_style.size, category_style.font);
                 let extent = if horizontal {
                     f64::from(font.ascent() - font.descent()) * size / f64::from(font.units_per_em())
                 } else { shape::text::width(&name, *size, font) };

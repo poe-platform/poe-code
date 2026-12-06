@@ -49,3 +49,8 @@ checked after live edits, JSON reopening and Excel export/reimport.
 the first custom label’s rich text in `xl/charts/chart1.xml` changes: mixed
 fonts, sizes, colors and alpha, paragraph/list defaults, a field and line
 breaks exercise run inheritance and layout. The other ZIP entries are unchanged.
+
+`chart_decorated_labels.xlsx` derives from `chart_mixed_labels.xlsx`. Only
+`xl/charts/chart1.xml` changes: custom runs add double and wavy underlines,
+word-only underlines, strikethrough and explicit resets; the chart defaults add
+dotted underlines for data labels, axes and legend text.

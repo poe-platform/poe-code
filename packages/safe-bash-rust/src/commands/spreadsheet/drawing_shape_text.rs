@@ -60,30 +60,38 @@ pub(in crate::commands::spreadsheet) fn family<'a>(name: &'a str, fonts: Option<
 }
 
 pub(in crate::commands::spreadsheet) fn width(text: &str, size: f64, selected: &Font<'_>) -> f64 {
+    advances(text, size, selected).map(|(_, width)| width).sum()
+}
+
+// Put pair kerning on the preceding glyph so cumulative advances also locate
+// word starts correctly (for example Arial's space/A pair).
+pub(in crate::commands::spreadsheet) fn advances<'a>(
+    text: &'a str, size: f64, selected: &'a Font<'_>,
+) -> impl Iterator<Item = (char, f64)> + 'a {
     static FALLBACK: OnceLock<Font<'static>> = OnceLock::new();
-    let mut previous: Option<(&Font<'_>, u16)> = None;
-    text.chars()
-        .map(|c| {
-            let glyph = selected.glyph_index(c as u32);
-            let face = if glyph == 0 {
-                FALLBACK.get_or_init(|| {
-                    Font::new(pdf_ast_rust::FONT_DATA[11]).expect("bundled CJK font")
-                })
-            } else {
-                selected
-            };
-            let glyph = if glyph == 0 {
-                face.glyph_index(c as u32)
-            } else {
-                glyph
-            };
-            let adjustment = previous.filter(|(font, _)| std::ptr::eq(*font, face))
-                .and_then(|(_, glyph_before)| face.kerning(glyph_before, glyph)).unwrap_or(0);
-            previous = Some((face, glyph));
-            f64::from(i32::from(face.advance(glyph).unwrap_or(0)) + adjustment) * size
-                / f64::from(face.units_per_em())
-        })
-        .sum()
+    let mut glyphs = text.chars().map(move |c| {
+        let glyph = selected.glyph_index(c as u32);
+        let face = if glyph == 0 {
+            FALLBACK.get_or_init(|| Font::new(pdf_ast_rust::FONT_DATA[11]).expect("bundled CJK font"))
+        } else { selected };
+        (c, face, if glyph == 0 { face.glyph_index(c as u32) } else { glyph })
+    }).peekable();
+    std::iter::from_fn(move || {
+        let (c, face, glyph) = glyphs.next()?;
+        let adjustment = match glyphs.peek() {
+            Some((_, next_face, next)) if std::ptr::eq(*next_face, face) => face.kerning(glyph, *next).unwrap_or(0),
+            _ => 0,
+        };
+        Some((c, f64::from(i32::from(face.advance(glyph).unwrap_or(0)) + adjustment) * size
+            / f64::from(face.units_per_em())))
+    })
+}
+
+pub(in crate::commands::spreadsheet) fn underline(value: &str) -> &'static str {
+    ["none", "words", "sng", "dbl", "heavy", "dotted", "dottedHeavy",
+            "dash", "dashHeavy", "dashLong", "dashLongHeavy", "dotDash", "dotDashHeavy",
+            "dotDotDash", "dotDotDashHeavy", "wavy", "wavyHeavy", "wavyDbl"]
+            .into_iter().find(|known| *known == value).unwrap_or("sng")
 }
 
 fn styled(
@@ -113,10 +121,7 @@ fn styled(
         }
     }
     if let Some(value) = attr(node, "u") {
-        style.underline = ["none", "words", "sng", "dbl", "heavy", "dotted", "dottedHeavy",
-            "dash", "dashHeavy", "dashLong", "dashLongHeavy", "dotDash", "dotDashHeavy",
-            "dotDotDash", "dotDotDashHeavy", "wavy", "wavyHeavy", "wavyDbl"]
-            .into_iter().find(|known| *known == value).unwrap_or("sng");
+        style.underline = underline(value);
     }
     if let Some(value) = attr(node, "strike") {
         style.strike = match value { "noStrike" => 0, "dblStrike" => 2, _ => 1 };
@@ -145,140 +150,150 @@ struct Glyph {
 // Dash proportions follow LibreOffice vcl/source/outdev/textline.cxx at
 // d5c36526e8cd74b16bcb9964d3ecd69d13b9e32a (MPL-2.0; LICENSE.LibreOffice).
 // SVG paths keep underline and strike styles independent, including in exports.
-fn decorations(
-    style: &Style,
-    glyphs: &[Glyph],
-    x: f64,
-    baseline: f64,
-    width: f64,
-    svg: &mut String,
-    work: &mut usize,
-) -> Result<(), String> {
-    if width <= 0. || style.paint == "none" {
-        return Ok(());
-    }
-    let face = font(&style.family, style.bold, style.italic);
-    let scale = style.size / f64::from(face.units_per_em());
-    for strike in [false, true] {
-        let kind = if strike {
-            if style.strike != 2 {
-                continue;
-            }
-            "dbl"
-        } else {
-            if matches!(style.underline, "none" | "sng") {
-                continue;
-            }
-            style.underline
-        };
-        pay(work, 1024)?;
-        let metrics = if strike {
-            face.strikeout_metrics()
-        } else {
-            face.underline_metrics()
-        };
-        let (position, thin) = metrics
-            .map(|(position, thickness)| {
-                (
-                    f64::from(position) * scale,
-                    (f64::from(thickness) * scale).abs(),
-                )
-            })
-            .unwrap_or((
-                style.size * if strike { 0.3 } else { -0.1 },
-                style.size / 16.,
-            ));
-        let thin = thin.max(style.size / 64.);
-        let heavy = kind == "heavy" || kind.ends_with("Heavy");
-        let thickness = thin * if heavy { 2. } else { 1. };
-        let y = baseline - position;
-        let mut path = String::new();
-        let mut dash = String::new();
-        if kind == "words" {
-            pay(work, glyphs.len().saturating_mul(64))?;
-            let mut offset = x;
-            let mut start = None;
-            for glyph in glyphs {
-                if glyph.text.chars().all(char::is_whitespace) {
-                    if let Some(start) = start.take() {
-                        write!(path, "M{start:.3} {y:.3} H{offset:.3} ").unwrap();
-                    }
-                } else {
-                    start.get_or_insert(offset);
+pub(in crate::commands::spreadsheet) struct Decoration<'a> {
+    pub underline: &'a str,
+    pub strike: u8,
+    pub size: f64,
+    pub font: &'a Font<'a>,
+    pub paint: &'a str,
+    pub opacity: f64,
+}
+
+impl Decoration<'_> {
+    pub(in crate::commands::spreadsheet) fn draw(
+        &self,
+        glyphs: impl IntoIterator<Item = (bool, f64)>,
+        [x, baseline, width]: [f64; 3],
+        svg: &mut String,
+        work: &mut usize,
+    ) -> Result<(), String> {
+        if width <= 0. || self.paint == "none" {
+            return Ok(());
+        }
+        let face = self.font;
+        let mut glyphs = glyphs.into_iter();
+        let scale = self.size / f64::from(face.units_per_em());
+        for strike in [false, true] {
+            let kind = if strike {
+                if self.strike != 2 {
+                    continue;
                 }
-                offset += glyph.width;
-            }
-            if let Some(start) = start {
-                write!(path, "M{start:.3} {y:.3} H{offset:.3}").unwrap();
-            }
-        } else if kind.starts_with("wavy") {
-            let count = if kind == "wavyDbl" { 2 } else { 1 };
-            let half = thin * 2.;
-            let steps = (width / half).ceil() as usize;
-            pay(work, steps.saturating_mul(count).saturating_mul(128))?;
-            for line in 0..count {
-                let center = y + thin + line as f64 * thin * 3.;
-                write!(path, "M{x:.3} {center:.3} ").unwrap();
-                for step in 0..steps {
-                    let start = x + step as f64 * half;
-                    let end = (start + half).min(x + width);
-                    let fraction = (end - start) / half;
-                    let amplitude = thin * if step % 2 == 0 { 1. } else { -1. };
-                    // Truncate the final quadratic without changing its wavelength.
+                "dbl"
+            } else {
+                if matches!(self.underline, "none" | "sng") {
+                    continue;
+                }
+                self.underline
+            };
+            pay(work, 1024)?;
+            let metrics = if strike {
+                face.strikeout_metrics()
+            } else {
+                face.underline_metrics()
+            };
+            let (position, thin) = metrics
+                .map(|(position, thickness)| {
+                    (
+                        f64::from(position) * scale,
+                        (f64::from(thickness) * scale).abs(),
+                    )
+                })
+                .unwrap_or((
+                    self.size * if strike { 0.3 } else { -0.1 },
+                    self.size / 16.,
+                ));
+            let thin = thin.max(self.size / 64.);
+            let heavy = kind == "heavy" || kind.ends_with("Heavy");
+            let thickness = thin * if heavy { 2. } else { 1. };
+            let y = baseline - position;
+            let mut path = String::new();
+            let mut dash = String::new();
+            if kind == "words" {
+                let mut offset = x;
+                let mut start = None;
+                for (space, advance) in glyphs.by_ref() {
+                    pay(work, 64)?;
+                    if space {
+                        if let Some(start) = start.take() {
+                            write!(path, "M{start:.3} {y:.3} H{offset:.3} ").unwrap();
+                        }
+                    } else {
+                        start.get_or_insert(offset);
+                    }
+                    offset += advance;
+                }
+                if let Some(start) = start {
+                    write!(path, "M{start:.3} {y:.3} H{offset:.3}").unwrap();
+                }
+            } else if kind.starts_with("wavy") {
+                let count = if kind == "wavyDbl" { 2 } else { 1 };
+                let half = thin * 2.;
+                let steps = (width / half).ceil() as usize;
+                pay(work, steps.saturating_mul(count).saturating_mul(128))?;
+                for line in 0..count {
+                    let center = y + thin + line as f64 * thin * 3.;
+                    write!(path, "M{x:.3} {center:.3} ").unwrap();
+                    for step in 0..steps {
+                        let start = x + step as f64 * half;
+                        let end = (start + half).min(x + width);
+                        let fraction = (end - start) / half;
+                        let amplitude = thin * if step % 2 == 0 { 1. } else { -1. };
+                        // Truncate the final quadratic without changing its wavelength.
+                        write!(
+                            path,
+                            "Q{:.3} {:.3} {end:.3} {:.3} ",
+                            (start + end) / 2.,
+                            center + 2. * amplitude * fraction,
+                            center + 4. * amplitude * fraction * (1. - fraction)
+                        )
+                        .unwrap();
+                    }
+                }
+            } else {
+                if kind == "dbl" {
+                    // Strike lines straddle the font center; underlines stay below it.
+                    let first = if strike { y - thin } else { y };
                     write!(
                         path,
-                        "Q{:.3} {:.3} {end:.3} {:.3} ",
-                        (start + end) / 2.,
-                        center + 2. * amplitude * fraction,
-                        center + 4. * amplitude * fraction * (1. - fraction)
+                        "M{x:.3} {first:.3} H{:.3} M{x:.3} {:.3} H{:.3}",
+                        x + width,
+                        first + 2. * thin,
+                        x + width
                     )
                     .unwrap();
+                } else {
+                    write!(path, "M{x:.3} {y:.3} H{:.3}", x + width).unwrap();
                 }
+                let dot = thickness;
+                let short = (96. / 25.4_f64).max(dot * 4.);
+                dash = match kind {
+                    "dotted" | "dottedHeavy" => format!("{dot:.3} {dot:.3}"),
+                    "dash" | "dashHeavy" => {
+                        format!("{short:.3} {:.3}", (48. / 25.4_f64).max(dot * 1.5))
+                    }
+                    "dashLong" | "dashLongHeavy" => format!(
+                        "{:.3} {:.3}",
+                        (192. / 25.4_f64).max(dot * 6.),
+                        (96. / 25.4_f64).max(dot * 2.)
+                    ),
+                    "dotDash" | "dotDashHeavy" => format!("{dot:.3} {dot:.3} {short:.3} {dot:.3}"),
+                    "dotDotDash" | "dotDotDashHeavy" => {
+                        format!("{dot:.3} {dot:.3} {dot:.3} {dot:.3} {short:.3} {dot:.3}")
+                    }
+                    _ => String::new(),
+                };
             }
-        } else {
-            if kind == "dbl" {
-                // Strike lines straddle the font center; underlines stay below it.
-                let first = if strike { y - thin } else { y };
-                write!(
-                    path,
-                    "M{x:.3} {first:.3} H{:.3} M{x:.3} {:.3} H{:.3}",
-                    x + width,
-                    first + 2. * thin,
-                    x + width
-                )
-                .unwrap();
-            } else {
-                write!(path, "M{x:.3} {y:.3} H{:.3}", x + width).unwrap();
+            if !path.is_empty() {
+                let class = if strike {
+                    "drawing-strike"
+                } else {
+                    "drawing-underline"
+                };
+                write!(svg, r#"<path class="{class}" d="{path}" fill="none" stroke="{}" stroke-opacity="{:.6}" stroke-width="{thickness:.3}" stroke-dasharray="{dash}" stroke-linecap="butt"/>"#, self.paint, self.opacity).unwrap();
             }
-            let dot = thickness;
-            let short = (96. / 25.4_f64).max(dot * 4.);
-            dash = match kind {
-                "dotted" | "dottedHeavy" => format!("{dot:.3} {dot:.3}"),
-                "dash" | "dashHeavy" => {
-                    format!("{short:.3} {:.3}", (48. / 25.4_f64).max(dot * 1.5))
-                }
-                "dashLong" | "dashLongHeavy" => format!(
-                    "{:.3} {:.3}",
-                    (192. / 25.4_f64).max(dot * 6.),
-                    (96. / 25.4_f64).max(dot * 2.)
-                ),
-                "dotDash" | "dotDashHeavy" => format!("{dot:.3} {dot:.3} {short:.3} {dot:.3}"),
-                "dotDotDash" | "dotDotDashHeavy" => {
-                    format!("{dot:.3} {dot:.3} {dot:.3} {dot:.3} {short:.3} {dot:.3}")
-                }
-                _ => String::new(),
-            };
         }
-        if !path.is_empty() {
-            let class = if strike {
-                "drawing-strike"
-            } else {
-                "drawing-underline"
-            };
-            write!(svg, r#"<path class="{class}" d="{path}" fill="none" stroke="{}" stroke-opacity="{:.6}" stroke-width="{thickness:.3}" stroke-dasharray="{dash}" stroke-linecap="butt"/>"#, style.paint, style.opacity).unwrap();
-        }
+        Ok(())
     }
-    Ok(())
 }
 
 struct Line {
@@ -645,7 +660,10 @@ pub(in crate::commands::spreadsheet) fn render(
             // Inline fill also isolates the shape from a preview's grid text CSS.
             write!(svg, r#"<text style="fill:{}" x="{x:.3}" y="{baseline:.3}" xml:space="preserve" font-family="{},{}" font-size="{:.3}" font-weight="{}" font-style="{}" text-decoration="{decoration}" fill="{}" fill-opacity="{:.6}" textLength="{width:.3}" lengthAdjust="spacingAndGlyphs">{}</text>"#,
                 style.paint, xml_escape_text(&style.family), fallback(&style.family), style.size, if style.bold {700} else {400}, if style.italic {"italic"} else {"normal"}, style.paint, style.opacity, xml_escape_text(&value)).unwrap();
-            decorations(style, &line.glyphs[start..end], x, baseline, width, &mut svg, work)?;
+            Decoration { underline: style.underline, strike: style.strike, size: style.size,
+                font: font(&style.family, style.bold, style.italic), paint: &style.paint, opacity: style.opacity }
+                .draw(line.glyphs[start..end].iter().map(|g| (g.text.chars().all(char::is_whitespace), g.width)),
+                    [x, baseline, width], &mut svg, work)?;
             x += width;
             start = end;
         }

@@ -57,7 +57,8 @@ export function workspaceUnitSelections(root, fileSystem = fs) {
         else phases.at(-1).push(token);
       }
       const phasePatterns = phases.map(phase => phase.length === 4
-        && ["cargo", "test", "--locked", "--tests"].every((token, index) => phase[index] === token)
+        && ["cargo", "test", "--locked"].every((token, index) => phase[index] === token)
+        && ["--tests", "--lib"].includes(phase[3])
         ? [] : nodeTestPatterns(phase));
       if (phasePatterns.some(patterns => patterns === undefined)) continue;
       const patterns = phasePatterns.flat();

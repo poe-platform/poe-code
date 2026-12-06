@@ -41,6 +41,8 @@ describe("workspace test ownership", () => {
 
   it.each([
     "cargo test --locked --tests && node --import tsx --test src/*.test.ts",
+    "cargo test --locked --lib && node --import tsx --test src/*.test.ts",
+    "cargo test --locked --lib && node --import tsx --test --test-concurrency=1 src/*.test.ts",
     "cargo test --locked --tests && node --import tsx --test --test-concurrency=1 src/*.test.ts"
   ])("keeps Rust and Node suites in their declared native task: %s", script => {
     expect(workspaceUnitSelections("/repo", fixture(script))).toEqual([{
@@ -54,6 +56,7 @@ describe("workspace test ownership", () => {
     "node --expose-gc --test src/*.test.ts scripts/*.test.mjs",
     "node --expose-gc --import tsx --test src/*.test.ts scripts/*.test.mjs",
     "node --import tsx --test src/*.test.ts scripts/*.test.mjs",
+    "cargo test --locked --lib && node --import tsx --test --test-concurrency=1 src/*.test.ts scripts/*.test.mjs",
     'node --import tsx --test --test-concurrency=1 "src/*.test.ts" "scripts/*.test.mjs"'
   ])("keeps declared Node suites in their native workspace task: %s", script => {
     const fileSystem = fixture(script);

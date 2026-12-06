@@ -4,6 +4,16 @@ unsafe extern "C" {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn awk_input(length: usize) -> *mut String {
+    Box::into_raw(Box::new("\0".repeat(length)))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn awk_strtonum(value: *const String) -> f64 {
+    crate::strtonum(unsafe { &*value })
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn awk_format(
     value: f64,
     conversion: u8,

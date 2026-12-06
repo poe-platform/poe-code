@@ -4390,42 +4390,11 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
             Some(Scalar::Text(updated))
         }
         "strtonum" => {
-            let s = args
-                .first()
-                .map(|a| eval_awk_text(a, state))
-                .unwrap_or_default();
-            let trimmed = s.trim_start();
-            let (sign, rest) = if let Some(r) = trimmed.strip_prefix('-') {
-                (-1.0, r)
-            } else if let Some(r) = trimmed.strip_prefix('+') {
-                (1.0, r)
-            } else {
-                (1.0, trimmed)
-            };
-            let val = if let Some(hex_part) =
-                rest.strip_prefix("0x").or_else(|| rest.strip_prefix("0X"))
-            {
-                let hex_digits: String = hex_part
-                    .chars()
-                    .take_while(|c| c.is_ascii_hexdigit())
-                    .collect();
-                u64::from_str_radix(&hex_digits, 16).unwrap_or(0) as f64 * sign
-            } else if rest.starts_with('0')
-                && rest.len() > 1
-                && rest[1..]
-                    .chars()
-                    .next()
-                    .is_some_and(|c| ('0'..='7').contains(&c))
-            {
-                let oct_digits: String = rest
-                    .chars()
-                    .take_while(|c| ('0'..='7').contains(c))
-                    .collect();
-                u64::from_str_radix(&oct_digits, 8).unwrap_or(0) as f64 * sign
-            } else {
-                parse_awk_f64(trimmed)
-            };
-            Some(Scalar::Number(val))
+            let value = args.first().map(|arg| eval_awk_value(arg, state)).unwrap_or_default();
+            Some(Scalar::Number(match value {
+                Scalar::Text(text) => safe_bash_command_awk::strtonum(&text),
+                other => other.number(),
+            }))
         }
         "asort" | "asorti" => {
             if args.is_empty() {

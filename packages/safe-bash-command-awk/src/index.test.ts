@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {readFileSync} from "node:fs";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition, type ByteSource } from "safe-bash-contracts";
 import { createAwkCommand, createAwkCommands, awkCommands } from "./index.js";
+
+for (const entry of JSON.parse(readFileSync(new URL("../tests/strtonum.json", import.meta.url), "utf8")) as {name: string; program: string; stdin: string; stdout: string}[]) {
+  test(`strtonum follows GNU awk: ${entry.name}`, async () => {
+    const result = await run(createAwkCommand(), [entry.program], entry.stdin);
+    assert.deepEqual(result, {exitCode: 0, stdout: entry.stdout, stderr: ""});
+  });
+}
 
 async function run(command: CommandDefinition, args: string[], input: string | ByteSource = "", env: Record<string, string> = {}) {
   const values = createCommandArguments(args);

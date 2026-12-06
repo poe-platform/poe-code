@@ -1,6 +1,55 @@
 #[cfg(all(feature = "wasm", target_arch = "wasm32"))]
 mod wasm;
 
+pub fn strtonum(value: &str) -> f64 {
+    if let Some(hex) = value.strip_prefix("0x").or_else(|| value.strip_prefix("0X")) {
+        return hex.bytes().map_while(|byte| (byte as char).to_digit(16))
+            .fold(0.0, |number, digit| number * 16.0 + f64::from(digit));
+    }
+    if value.starts_with('0') {
+        let mut number = 0.0;
+        for byte in value.bytes() {
+            match byte {
+                b'0'..=b'7' => number = number * 8.0 + f64::from(byte - b'0'),
+                b'8' | b'9' | b'.' | b'e' | b'E' => return decimal(value),
+                _ => break,
+            }
+        }
+        return number;
+    }
+    decimal(value)
+}
+
+fn decimal(value: &str) -> f64 {
+    let value = value.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+    let sign = usize::from(value.starts_with(['+', '-']));
+    let tail = &value[sign..];
+    if tail.starts_with("0x") || tail.starts_with("0X") { return 0.0; }
+    if sign != 0 {
+        let special = tail.trim_end_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+        let negative = value.starts_with('-');
+        if special.eq_ignore_ascii_case("inf") {
+            return if negative { f64::NEG_INFINITY } else { f64::INFINITY };
+        }
+        if special.eq_ignore_ascii_case("nan") {
+            return f64::NAN.copysign(if negative { -1.0 } else { 1.0 });
+        }
+    }
+    let bytes = tail.as_bytes();
+    let mut end = bytes.iter().take_while(|byte| byte.is_ascii_digit()).count();
+    if bytes.get(end) == Some(&b'.') {
+        let fractional = bytes[end + 1..].iter().take_while(|byte| byte.is_ascii_digit()).count();
+        if end == 0 && fractional == 0 { return 0.0; }
+        end += 1 + fractional;
+    }
+    if end > 0 && matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let exponent = end + 1 + usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+        let digits = bytes[exponent..].iter().take_while(|byte| byte.is_ascii_digit()).count();
+        if digits != 0 { end = exponent + digits; }
+    }
+    value[..sign + end].parse().unwrap_or(0.0)
+}
+
 /// Format binary64 with decimal ties to even. Admit padding before allocating it.
 pub fn format(
     n: f64,

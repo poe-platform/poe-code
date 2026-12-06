@@ -7,16 +7,33 @@ interface Exports {
   awk_data(value: number): number;
   awk_length(value: number): number;
   awk_destroy(value: number): void;
+  awk_input(length: number): number;
+  awk_strtonum(value: number): number;
 }
 
-let runtime: Exports | undefined;
+let instance: Exports | undefined;
 let admission: ((length: number) => boolean) | undefined;
 const decoder = new TextDecoder();
+const encoder = new TextEncoder();
 
-export function preciseFloat(value: number, precision: number, conversion: string, alternate: boolean, admit: (length: number) => void): string {
-  const wasm = runtime ??= new WebAssembly.Instance(loadWasm(), {
+function runtime(): Exports {
+  return instance ??= new WebAssembly.Instance(loadWasm(), {
     env: {admit: (length: number) => admission?.(length >>> 0) ?? false},
   }).exports as unknown as Exports;
+}
+
+export function strtonum(value: string): number {
+  const wasm = runtime();
+  const bytes = encoder.encode(value);
+  const pointer = wasm.awk_input(bytes.length);
+  try {
+    new Uint8Array(wasm.memory.buffer, wasm.awk_data(pointer), bytes.length).set(bytes);
+    return wasm.awk_strtonum(pointer);
+  } finally { wasm.awk_destroy(pointer); }
+}
+
+export function preciseFloat(value: number, precision: number, conversion: string, alternate: boolean, admit: (length: number) => void): string {
+  const wasm = runtime();
   const previous = admission;
   let failure: {error: unknown} | undefined;
   // Return a failure to Rust so its owned buffers are released before rethrowing.

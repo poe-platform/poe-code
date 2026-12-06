@@ -16,6 +16,7 @@ import { BytePattern as Pattern,substitute } from "safe-bash-regex-engine/text/r
 import { TimeZone, nanosecondsPerSecond } from "safe-bash-calendar-engine/time-env/calendar";
 import { formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { AwkPipes } from "./awk-pipes.js";
+import { strtonum } from "./float.js";
 const textDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 function textSize(value: Value | undefined): number {
@@ -1343,13 +1344,7 @@ export class AwkRuntime {
     for (const argument of args) values.push(await this.scalarExpression(argument));
     const first = values[0] ?? unset;
     if (name === "strtonum") {
-      const raw = this.asText(first).trim();
-      const sign = raw.startsWith("-") ? -1 : 1;
-      const body = raw.startsWith("-") || raw.startsWith("+") ? raw.slice(1) : raw;
-      if (/^0[xX][0-9a-fA-F]+/.test(body)) return numeric(sign * parseInt(body.slice(2), 16));
-      if (/^0[0-7]+/.test(body)) return numeric(sign * parseInt(body, 8));
-      const num = parseFloat(raw);
-      return numeric(Number.isFinite(num) ? num : 0);
+      return numeric(first.kind === "string" ? strtonum(first.text) : number(first));
     }
     if (name === "systime") return numeric(Math.floor(Date.now() / 1000));
     if (name === "strftime" || name === "mktime") {

@@ -938,6 +938,13 @@ impl FdWriter<'_> {
     }
 }
 
+#[derive(Clone, Copy)]
+enum InputMode {
+    CommandString,
+    Script,
+    ParsedString,
+}
+
 pub struct EvalState<'a> {
     pub cwd: &'a mut String,
     pub env: &'a mut BTreeMap<String, String>,
@@ -1008,6 +1015,7 @@ pub struct EvalState<'a> {
     // Unwind the current parsed input unit, then resume at its reader.
     pub discard_requested: bool,
     subshell_environment: bool,
+    input_mode: InputMode,
     pub return_requested: Option<i32>,
     pub break_count: usize,
     pub continue_count: usize,
@@ -1136,6 +1144,7 @@ impl<'a> EvalState<'a> {
             exit_requested: None,
             discard_requested: false,
             subshell_environment: false,
+            input_mode: InputMode::CommandString,
             return_requested: None,
             break_count: 0,
             continue_count: 0,
@@ -1297,6 +1306,7 @@ impl<'a> EvalState<'a> {
             exit_requested: None,
             discard_requested: false,
             subshell_environment: true,
+            input_mode: self.input_mode,
             return_requested: None,
             break_count: 0,
             continue_count: 0,
@@ -1908,8 +1918,10 @@ impl<'a> EvalState<'a> {
         let arithmetic_expansion = msg.starts_with("__arith_expansion__");
         let msg = msg.strip_prefix("__arith_expansion__").unwrap_or(msg);
         let is_param_err = msg.starts_with("__param_err__");
+        let readonly_parameter = msg.starts_with("__param_ro__");
         let clean_msg = msg
             .strip_prefix("__param_err__")
+            .or_else(|| msg.strip_prefix("__param_ro__"))
             .or_else(|| msg.strip_prefix("__nounset__"))
             .unwrap_or(msg);
         let pfx = self.diag_prefix();
@@ -1924,10 +1936,19 @@ impl<'a> EvalState<'a> {
             .and_then(|s| s.parse::<u32>().ok())
             .unwrap_or(0)
             > 0;
-        let code = if is_param_err && !is_subshell { 127 } else { 1 };
+        let posix = self.env.get("\0set_posix").is_some_and(|value| value == "1");
+        let code = if readonly_parameter {
+            if self.errexit { 1 }
+            else if posix {
+                if matches!(self.input_mode, InputMode::CommandString) { 127 } else { 1 }
+            } else if !matches!(self.input_mode, InputMode::Script) { 1 }
+            else { 2 }
+        } else if is_param_err && !is_subshell { 127 } else { 1 };
         self.last_exit = code;
+        if readonly_parameter && self.isolated_inline_input { return code; }
         self.exit_requested = Some(code);
-        self.discard_requested = arithmetic_expansion && !self.subshell_environment;
+        self.discard_requested = (arithmetic_expansion || readonly_parameter && !self.errexit && !posix)
+            && !self.subshell_environment;
         code
     }
 
@@ -2000,6 +2021,10 @@ impl<'a> EvalState<'a> {
                 sub.async_default_stdin = true;
                 let mut fg_list = list.clone();
                 fg_list.background = false;
+                if !fg_list.rest.is_empty() || fg_list.first.commands.len() == 1
+                    && !matches!(fg_list.first.commands[0], CommandNode::Simple(_)) {
+                    sub.input_mode = InputMode::Script;
+                }
                 let cmd_display = format!(
                     "{} &",
                     format_script_node(
@@ -2403,6 +2428,7 @@ impl<'a> EvalState<'a> {
             let mut sub_cwd = self.cwd.clone();
             let mut sub_env = self.env.clone();
             let mut sub = self.make_child(&mut sub_cwd, &mut sub_env);
+            if !matches!(cmd_node, CommandNode::Simple(_)) { sub.input_mode = InputMode::Script; }
             if idx == 0 {
                 sub.async_default_stdin = self.async_default_stdin;
             } else {
@@ -2614,6 +2640,16 @@ impl<'a> EvalState<'a> {
         }
         self.stage_depth += 1;
         let mut res = self.eval_command_node(node, stdin, standalone);
+        if let Err(EvalError::Syntax(msg)) = &res
+            && msg.starts_with("__param_ro__")
+        {
+            res = self.take_pending_output().map(|(stdout, mut stderr)| {
+                let exit_code = self.fatal_expansion_error(msg, &mut stderr);
+                let mut out = BuiltinOutcome { stdout, stderr, exit_code };
+                self.route_outcome(&mut out);
+                out
+            });
+        }
         if let Ok(out) = &mut res
             && let Err(e) = self.finish_exclusive_outputs(out)
         {
@@ -2744,6 +2780,7 @@ impl<'a> EvalState<'a> {
                 let mut sub_cwd = self.cwd.clone();
                 let mut sub_env = self.env.clone();
                 let mut sub = self.make_child(&mut sub_cwd, &mut sub_env);
+                sub.input_mode = InputMode::Script;
                 let res = sub.eval_script(body, eff_stdin);
                 self.budget.leave_recursion();
                 let mut out = match res {
@@ -2832,6 +2869,11 @@ impl<'a> EvalState<'a> {
                     self.in_condition = prev_cond;
                     stdout.push_str(&cond_out.stdout);
                     stderr.push_str(&cond_out.stderr);
+                    if let Some(status) = self.exit_requested {
+                        code = status;
+                        executed = true;
+                        break;
+                    }
                     if cond_out.exit_code == 0 {
                         let body_out = self.eval_script(body, eff_stdin)?;
                         stdout.push_str(&body_out.stdout);
@@ -4350,7 +4392,7 @@ impl<'a> EvalState<'a> {
             }
         }
         cmd_parts.extend(simple.words.iter().cloned());
-        let (debug_out, skip_cmd) = self.fire_debug_trap(&cmd_parts.join(" "));
+        let (mut debug_out, skip_cmd) = self.fire_debug_trap(&cmd_parts.join(" "));
         if skip_cmd {
             return Ok(debug_out);
         }
@@ -4433,17 +4475,14 @@ impl<'a> EvalState<'a> {
                     }
                 }
                 Err(EvalError::Syntax(msg)) if msg.starts_with("__param_ro__") => {
-                    let clean_msg = msg.strip_prefix("__param_ro__").unwrap_or(&msg);
+                    let exit_code = self.fatal_expansion_error(&msg, &mut debug_out.stderr);
                     let mut out = BuiltinOutcome {
                         stdout: debug_out.stdout,
-                        stderr: format!("{}{clean_msg}\n", debug_out.stderr),
-                        exit_code: 1,
+                        stderr: debug_out.stderr,
+                        exit_code,
                     };
                     self.route_outcome(&mut out);
                     self.restore_redirects(saved_fds, saved_in);
-                    if self.errexit && !self.in_condition {
-                        self.exit_requested = Some(1);
-                    }
                     return Ok(out);
                 }
                 Err(e) => {
@@ -4601,16 +4640,19 @@ impl<'a> EvalState<'a> {
                             if synced_fd0 {
                                 *stdin = self.in_fds.remove(&0).unwrap_or_default().take();
                             }
-                            let clean_msg = msg.strip_prefix("__param_ro__").unwrap_or(&msg);
+                            let exit_code = if msg.starts_with("__param_ro__") {
+                                self.fatal_expansion_error(&msg, &mut debug_out.stderr)
+                            } else {
+                                debug_out.stderr.push_str(&format!("{msg}\n"));
+                                if self.errexit && !self.in_condition { self.exit_requested = Some(1); }
+                                1
+                            };
                             let mut out = BuiltinOutcome {
                                 stdout: debug_out.stdout,
-                                stderr: format!("{}{clean_msg}\n", debug_out.stderr),
-                                exit_code: 1,
+                                stderr: debug_out.stderr,
+                                exit_code,
                             };
                             self.route_outcome(&mut out);
-                            if self.errexit && !self.in_condition {
-                                self.exit_requested = Some(1);
-                            }
                             return Ok(out);
                         }
                         Err(e) => {
@@ -4808,6 +4850,7 @@ impl<'a> EvalState<'a> {
                     }
                     Err(EvalError::Syntax(msg))
                         if !msg.starts_with("__arith_expansion__")
+                            && !msg.starts_with("__param_ro__")
                             && msg.contains("readonly variable") =>
                     {
                         let code = if is_posix && (is_special_head || expanded_words.is_empty()) {
@@ -4895,6 +4938,7 @@ impl<'a> EvalState<'a> {
                     }
                     Err(EvalError::Syntax(msg)) => {
                         let code = if !msg.starts_with("__arith_expansion__")
+                            && !msg.starts_with("__param_ro__")
                             && msg.contains("readonly variable")
                         {
                             let code = if is_posix { 127 } else { 1 };
@@ -5037,6 +5081,7 @@ impl<'a> EvalState<'a> {
                 let mut sub_cwd = self.cwd.clone();
                 let mut sub_env = self.env.clone();
                 let mut sub = self.make_child(&mut sub_cwd, &mut sub_env);
+                sub.input_mode = InputMode::ParsedString;
                 sub.fd_table.remove(&0);
                 sub.in_fd_aliases.remove(&0);
                 sub.default_input_fds.remove(&0);
@@ -5785,7 +5830,10 @@ impl<'a> EvalState<'a> {
                     std::mem::replace(&mut self.callback_line_offset, eval_diag_offset);
                 self.syntax_contexts
                     .push((eval_syntax_name.clone(), eval_diag_offset, true));
+                let input_mode = self.input_mode;
+                if matches!(self.input_mode, InputMode::Script) { self.input_mode = InputMode::ParsedString; }
                 let out = self.eval_script_units(&joined, stdin);
+                self.input_mode = input_mode;
                 self.syntax_contexts.pop();
                 self.callback_line_offset = prev_cb_offset;
                 self.current_line = prev_line;
@@ -6029,7 +6077,10 @@ impl<'a> EvalState<'a> {
                             ));
                             self.syntax_contexts
                                 .push((effective_target.clone(), 0, true));
+                            let input_mode = self.input_mode;
+                            if matches!(self.input_mode, InputMode::Script) { self.input_mode = InputMode::ParsedString; }
                             let eval_res = self.eval_script_units(&script_str, stdin);
+                            self.input_mode = input_mode;
                             self.syntax_contexts.pop();
                             if let Some((prev_dbg, prev_ver)) = self.source_debug_snapshots.pop()
                                 && let Some(handler) = prev_dbg
@@ -6845,6 +6896,7 @@ impl<'a> EvalState<'a> {
                     exit_requested: None,
                     discard_requested: false,
                     subshell_environment: false,
+                    input_mode: InputMode::CommandString,
                     return_requested: None,
                     break_count: 0,
                     continue_count: 0,
@@ -7807,6 +7859,7 @@ impl<'a> EvalState<'a> {
         sub.func_stack.clear();
         sub.sync_funcname();
         sub.subshell_environment = false;
+        sub.input_mode = if command_string { InputMode::CommandString } else { InputMode::Script };
         sub.env.remove("BASH_SUBSHELL");
         sub.env.remove("\0unexported__BASH_SUBSHELL");
         sub.env.remove("!");
@@ -8338,6 +8391,7 @@ impl<'a> EvalState<'a> {
         sub.func_stack.clear();
         sub.sync_funcname();
         sub.subshell_environment = false;
+        sub.input_mode = InputMode::Script;
         sub.env.remove("BASH_SUBSHELL");
         sub.env.remove("\0unexported__BASH_SUBSHELL");
         sub.env.remove("!");
@@ -12163,8 +12217,10 @@ impl<'a> EvalState<'a> {
                             }
                             let is_param_err = msg.starts_with("__param_err__");
                             let is_nounset = msg.starts_with("__nounset__");
+                            let readonly_parameter = msg.starts_with("__param_ro__");
                             let clean = msg
                                 .strip_prefix("__param_err__")
+                                .or_else(|| msg.strip_prefix("__param_ro__"))
                                 .or_else(|| msg.strip_prefix("__nounset__"))
                                 .or_else(|| msg.strip_prefix("__arith_expansion__"))
                                 .unwrap_or(&msg);
@@ -12175,11 +12231,16 @@ impl<'a> EvalState<'a> {
                                 .and_then(|v| v.parse::<u32>().ok())
                                 .unwrap_or(0)
                                 > 0;
-                            let code = if is_param_err && !in_subshell { 127 } else { 1 };
-                            let (stdout, stderr) = self.take_pending_output()?;
+                            let (stdout, mut stderr) = self.take_pending_output()?;
+                            let code = if readonly_parameter {
+                                self.fatal_expansion_error(&msg, &mut stderr)
+                            } else {
+                                stderr.push_str(&format!("{prefix}{clean}\n"));
+                                if is_param_err && !in_subshell { 127 } else { 1 }
+                            };
                             let mut err_out = BuiltinOutcome {
                                 stdout,
-                                stderr: format!("{stderr}{prefix}{clean}\n"),
+                                stderr,
                                 exit_code: code,
                             };
                             self.route_outcome(&mut err_out);
@@ -14544,6 +14605,7 @@ impl<'a> EvalState<'a> {
         let mut sub_in = self.in_fds.remove(&0).unwrap_or_default().take();
         let mut sub = self.make_child(&mut sub_cwd, &mut sub_env);
         // Bash reads through the closing substitution before executing its body.
+        sub.input_mode = InputMode::ParsedString;
         sub.callback_line_offset =
             self.current_line.saturating_sub(1) + cmd_str.matches('\n').count();
         sub.forwarded_output = Rc::default();
@@ -21080,7 +21142,7 @@ printf 'rw=%s|%s\ndir=%s:%d\nhs=%s\nhd=%s\nsub=%s\n' \
         assert_eq!(r1.exit_code, 0);
         assert_eq!(
             r1.stdout,
-            "rw=cdef|XYcdef\ndir=:0\nhs=outer:inner\nhd=line1 continued|literal \\|next\nsub=s1|s2\n"
+            "rw=cdef|XYcdef\ndir=:0\nhs=outer:outer\nhd=line1 continued|literal \\|next\nsub=s1|s2\n"
         );
 
         let r2 = state

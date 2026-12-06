@@ -18418,6 +18418,7 @@ import "./pdf-text-geometry.wasm.test.mjs";
 
 
 import "./readonly-discard.wasm.test.mjs";
+import "./readonly-parameter.wasm.test.mjs";
 
 
 import "./arithmetic-discard.wasm.test.mjs";

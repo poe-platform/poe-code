@@ -1,4 +1,5 @@
-use safe_bash_rust::Shell;
+use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn parameter_assignment_returns_the_converted_value() {
@@ -37,4 +38,46 @@ fn parameter_assignment_converts_once_and_only_when_missing() {
         let result = shell.exec(source).unwrap();
         assert_eq!((result.exit_code, result.stderr.as_str(), result.stdout.as_str()), (0, "", expected), "{source}");
     }
+}
+
+#[test]
+fn readonly_parameter_assignment_discards_the_current_input_unit() {
+    for operator in [":=", "="] {
+        for command in [
+            ": \"VALUE\"",
+            "[[ \"VALUE\" ]]",
+            "result=VALUE",
+            "f() { : \"VALUE\"; printf skipped; }; f",
+            "if : \"VALUE\"; then printf skipped; fi",
+            ": <<< \"VALUE\"",
+        ] {
+            let (mut shell, _) = Shell::with_memory_fs();
+            let command = command.replace("VALUE", &format!("${{v{operator}$((n=9))}}"));
+            let source = format!("readonly v; n=1; {command}; printf skipped\nprintf '%s:%s:%s' \"$?\" \"$n\" \"$v\"");
+            let result = shell.exec(&source).unwrap();
+            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()),
+                (0, "1:9:", "shell: line 1: v: readonly variable\n"), "{source}");
+            assert!(!result.used_typescript_bridge);
+        }
+    }
+}
+
+#[test]
+fn readonly_parameter_assignment_matches_bash_input_modes() {
+    let Value::Array(cases) = json::parse(include_bytes!("fixtures/readonly-parameter.json"), Default::default()).unwrap() else { panic!("cases"); };
+    let mut failures = Vec::new();
+    for case in cases {
+        let text = |key| {
+            let Some(Value::String(value)) = case.get(key) else { panic!("{key}"); };
+            String::from_utf16(value).unwrap()
+        };
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell.exec_with_options(&text("source"), ExecOptions { stdin: Some(text("stdin")), ..Default::default() }).unwrap();
+        let Some(Value::Number(code)) = case.get("exitCode") else { panic!("exitCode"); };
+        if (result.exit_code, result.stdout.as_str(), result.stderr.as_str()) != (*code as i32, text("stdout").as_str(), text("stderr").as_str()) {
+            failures.push(format!("{}: {result:?}", text("name")));
+        }
+        assert!(!result.used_typescript_bridge);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

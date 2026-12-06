@@ -239,3 +239,207 @@ fn automatic_layout_survives_json_and_excel_without_storing_rendered_positions()
     let actual = bounds(&book.render_chart(0, source, [800., 480.], LIMIT).unwrap());
     assert_eq!(actual, expected);
 }
+
+fn series_segments(svg: &str) -> Vec<chart::OrientedRectangle> {
+    let doc = xml::parse(svg, None, None).unwrap();
+    let mut result = Vec::new();
+    for series in walk(&doc.nodes)
+        .into_iter()
+        .filter(|e| attr(e, "data-series").is_some())
+    {
+        for path in walk(&series.children)
+            .into_iter()
+            .filter(|e| e.tag == "path")
+        {
+            if attr(path, "fill") != Some("none")
+                || matches!(attr(path, "stroke"), None | Some("none"))
+            {
+                continue;
+            }
+            let d = attr(path, "d").unwrap();
+            let width: f64 = attr(path, "stroke-width").unwrap().parse().unwrap();
+            if width == 0. {
+                continue;
+            }
+            let mut previous: Option<[f64; 2]> = None;
+            for command in d.split_inclusive(['M', 'L']).skip(1) {
+                let point: Vec<f64> = command
+                    .trim_end_matches(['M', 'L'])
+                    .split_whitespace()
+                    .map(|v| v.parse().unwrap())
+                    .collect();
+                assert_eq!(point.len(), 2, "{command}");
+                let point = [point[0], point[1]];
+                if let Some([x, y]) = previous {
+                    let (dx, dy): (f64, f64) = (point[0] - x, point[1] - y);
+                    result.push(chart::OrientedRectangle {
+                        center: [(x + point[0]) / 2., (y + point[1]) / 2.],
+                        width: dx.hypot(dy),
+                        height: width,
+                        angle: dy.atan2(dx),
+                    });
+                }
+                previous = if command.ends_with('M') {
+                    None
+                } else {
+                    Some(point)
+                };
+            }
+        }
+    }
+    result
+}
+#[test]
+fn automatic_labels_do_not_intersect_visible_series_lines() {
+    let (mut book, source) = coincident_lines();
+    for values in [
+        ["1"; 5],
+        ["1", "3", "5", "7", "9"],
+        ["9", "7", "5", "3", "1"],
+    ] {
+        let edits: Vec<_> = (0..3)
+            .flat_map(|column| (0..5).map(move |row| (0, row, column, values[row])))
+            .collect();
+        book.edit(&edits, LIMIT).unwrap();
+        for rotation in [0, 30] {
+            let source = source.replace(
+                "<c:dLbls>",
+                &format!(
+                    r#"<c:dLbls><c:txPr><a:bodyPr rot="{}"/><a:p/></c:txPr>"#,
+                    rotation * 60000
+                ),
+            );
+            let svg = book.render_chart(0, &source, [800., 480.], LIMIT).unwrap();
+            let lines = series_segments(&svg);
+            assert_eq!(lines.len(), 12);
+            let labels = bounds(&svg);
+            clear(&labels);
+            for label in labels {
+                for &line in &lines {
+                    assert!(
+                        !chart::rectangles_overlap(label, line),
+                        "Label {label:?} crosses visible line {line:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn automatic_labels_avoid_large_visible_markers() {
+    let (book, source) = coincident_lines();
+    let source = source.replace(
+        r#"<c:symbol val="none"/>"#,
+        r#"<c:symbol val="square"/><c:size val="48"/>"#,
+    );
+    let svg = book.render_chart(0, &source, [800., 480.], LIMIT).unwrap();
+    let doc = xml::parse(&svg, None, None).unwrap();
+    let mut markers = Vec::new();
+    for marker in walk(&doc.nodes)
+        .into_iter()
+        .filter(|e| attr(e, "data-series").is_some())
+        .flat_map(|series| walk(&series.children))
+        .filter(|e| attr(e, "data-marker") == Some("square"))
+    {
+        let path = walk(&marker.children)
+            .into_iter()
+            .find(|e| e.tag == "path")
+            .unwrap();
+        let points: Vec<f64> = attr(path, "d")
+            .unwrap()
+            .split(['M', 'L', 'Z', ' '])
+            .filter(|v| !v.is_empty())
+            .map(|v| v.parse().unwrap())
+            .collect();
+        let (mut x0, mut y0, mut x1, mut y1) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
+        for p in points.chunks_exact(2) {
+            x0 = x0.min(p[0]);
+            y0 = y0.min(p[1]);
+            x1 = x1.max(p[0]);
+            y1 = y1.max(p[1]);
+        }
+        // Legend swatches are not in the plot and do not constrain these labels.
+        if x1 - x0 > 60. {
+            markers.push(chart::OrientedRectangle {
+                center: [(x0 + x1) / 2., (y0 + y1) / 2.],
+                width: x1 - x0,
+                height: y1 - y0,
+                angle: 0.,
+            });
+        }
+    }
+    assert_eq!(markers.len(), 15);
+    let labels = bounds(&svg);
+    clear(&labels);
+    for label in labels {
+        for &marker in &markers {
+            assert!(
+                !chart::rectangles_overlap(label, marker),
+                "Label {label:?} crosses marker {marker:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn hidden_lines_do_not_reserve_space_and_fixed_positions_ignore_plot_obstacles() {
+    let (book, source) = coincident_lines();
+    let hidden = |paint: &str, source: &str| {
+        source.replace("<c:ser>", &format!("<c:ser><c:spPr>{paint}</c:spPr>"))
+    };
+    let invisible = [
+        r#"<a:ln><a:noFill/></a:ln>"#,
+        r#"<a:ln><a:solidFill><a:srgbClr val="000000"><a:alpha val="0"/></a:srgbClr></a:solidFill></a:ln>"#,
+    ];
+    let reference = bounds(
+        &book
+            .render_chart(0, &hidden(invisible[0], &source), [800., 480.], LIMIT)
+            .unwrap(),
+    );
+    for paint in invisible {
+        let svg = book
+            .render_chart(0, &hidden(paint, &source), [800., 480.], LIMIT)
+            .unwrap();
+        assert_eq!(bounds(&svg), reference, "{paint}");
+    }
+    let fixed = source.replace("<c:dLbls>", r#"<c:dLbls><c:dLblPos val="r"/>"#);
+    let visible = bounds(&book.render_chart(0, &fixed, [800., 480.], LIMIT).unwrap());
+    let hidden = bounds(
+        &book
+            .render_chart(0, &hidden(invisible[0], &fixed), [800., 480.], LIMIT)
+            .unwrap(),
+    );
+    assert_eq!(visible, hidden);
+    assert_eq!(visible[0], visible[5]);
+}
+
+#[test]
+fn zero_width_hairlines_remain_obstacles_but_hidden_markers_do_not() {
+    let (book, source) = coincident_lines();
+    // Apache POI DrawShape.getStroke treats OOXML width zero as a 0.25pt hairline.
+    let hairline = source.replace("<c:ser>", r#"<c:ser><c:spPr><a:ln w="0"/></c:spPr>"#);
+    let svg = book
+        .render_chart(0, &hairline, [800., 480.], LIMIT)
+        .unwrap();
+    let lines = series_segments(&svg);
+    assert_eq!(lines.len(), 12);
+    for line in &lines {
+        assert!((line.height - 1. / 3.).abs() < 0.001);
+    }
+    for label in bounds(&svg) {
+        for &line in &lines {
+            assert!(!chart::rectangles_overlap(label, line));
+        }
+    }
+    let hidden = source.replace(r#"<c:symbol val="none"/>"#,
+        r#"<c:symbol val="square"/><c:size val="48"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>"#);
+    let normal = book.render_chart(0, &source, [800., 480.], LIMIT).unwrap();
+    let invisible = book.render_chart(0, &hidden, [800., 480.], LIMIT).unwrap();
+    assert_eq!(bounds(&normal), bounds(&invisible));
+}

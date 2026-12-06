@@ -6,6 +6,8 @@ use super::*;
 pub struct Layout {
     pub(super) svg: String,
     pub(super) labels: Vec<Placement>,
+    pub marks: Vec<chart::OrientedRectangle>,
+    pub collect_marks: bool,
 }
 
 pub(super) struct Placement {
@@ -43,6 +45,64 @@ impl Placement {
 }
 
 impl Layout {
+    pub fn line(
+        &mut self,
+        a: [f64; 2],
+        b: [f64; 2],
+        width: f64,
+        plot: [f64; 4],
+        work: &mut usize,
+    ) -> Result<(), String> {
+        pay(work, 128)?;
+        if width <= 0. {
+            return Ok(());
+        }
+        // Clip the obstacle to the same plot as the painted series. Normalize
+        // before subtraction so finite off-axis values cannot overflow.
+        let scale = a
+            .into_iter()
+            .chain(b)
+            .chain(plot)
+            .map(f64::abs)
+            .fold(1., f64::max);
+        let start = a.map(|v| v / scale);
+        let end = b.map(|v| v / scale);
+        let mut from = 0_f64;
+        let mut to = 1_f64;
+        for axis in 0..2 {
+            let min = plot[axis] / scale;
+            let max = min + plot[axis + 2] / scale;
+            let delta = end[axis] - start[axis];
+            if delta == 0. {
+                if start[axis] < min || start[axis] > max {
+                    return Ok(());
+                }
+            } else {
+                let lo = (min - start[axis]) / delta;
+                let hi = (max - start[axis]) / delta;
+                from = from.max(lo.min(hi));
+                to = to.min(lo.max(hi));
+                if from > to {
+                    return Ok(());
+                }
+            }
+        }
+        let point = |t: f64| {
+            std::array::from_fn::<_, 2, _>(|axis| {
+                ((1. - t) * a[axis] + t * b[axis]).clamp(plot[axis], plot[axis] + plot[axis + 2])
+            })
+        };
+        let (a, b) = (point(from), point(to));
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        self.marks.push(chart::OrientedRectangle {
+            center: [(a[0] + b[0]) / 2., (a[1] + b[1]) / 2.],
+            width: dx.hypot(dy) + width,
+            height: width,
+            angle: dy.atan2(dx),
+        });
+        Ok(())
+    }
+
     pub fn render(&self, out: &mut String, work: &mut usize) -> Result<(), String> {
         pay(
             work,
@@ -61,7 +121,7 @@ impl Layout {
             if !label.fixed {
                 let clear = |origin, work: &mut usize| -> Result<bool, String> {
                     let rect = label.at(origin);
-                    for &other in &placed {
+                    for &other in placed.iter().chain(&self.marks) {
                         pay(work, 1)?;
                         if chart::rectangles_overlap(rect, other) {
                             return Ok(false);
@@ -79,29 +139,57 @@ impl Layout {
                             && y + bounds.y + bounds.height <= top + height
                     };
                     let mut best = f64::INFINITY;
-                    // A nearest free position borders an obstacle. Try its sides
-                    // and corners, keeping a 2px gap after SVG rounding. All work
-                    // is charged; crowded charts retain labels when space runs out.
-                    for &other in &placed {
+                    let mut consider =
+                        |candidate: [f64; 2], work: &mut usize| -> Result<(), String> {
+                            pay(work, 1)?;
+                            let distance = (candidate[0] - label.origin[0])
+                                .hypot(candidate[1] - label.origin[1]);
+                            if distance < best && fits(candidate) && clear(candidate, work)? {
+                                best = distance;
+                                origin = candidate;
+                            }
+                            Ok(())
+                        };
+                    let rect = label.at(label.origin);
+                    for &other in placed.iter().chain(&self.marks) {
                         pay(work, 1)?;
-                        let other = chart::oriented_bounds(other);
+                        let b = chart::oriented_bounds(other);
                         let xs = [
                             label.origin[0],
-                            other.x - bounds.x - bounds.width - 2.,
-                            other.x + other.width - bounds.x + 2.,
+                            b.x - bounds.x - bounds.width - 2.,
+                            b.x + b.width - bounds.x + 2.,
                         ];
                         let ys = [
                             label.origin[1],
-                            other.y - bounds.y - bounds.height - 2.,
-                            other.y + other.height - bounds.y + 2.,
+                            b.y - bounds.y - bounds.height - 2.,
+                            b.y + b.height - bounds.y + 2.,
                         ];
                         for x in xs {
                             for y in ys {
-                                pay(work, 1)?;
-                                let distance = (x - label.origin[0]).hypot(y - label.origin[1]);
-                                if distance < best && fits([x, y]) && clear([x, y], work)? {
-                                    best = distance;
-                                    origin = [x, y];
+                                consider([x, y], work)?;
+                            }
+                        }
+                        // Use the same separating axes as GOffice's rotated-box
+                        // intersection. Normal shifts stay near a sloped line;
+                        // its axis-aligned bounding box can span the whole plot.
+                        for angle in [rect.angle, other.angle] {
+                            for angle in [angle, angle + std::f64::consts::FRAC_PI_2] {
+                                let (s, c) = angle.sin_cos();
+                                let radius = |r: chart::OrientedRectangle| {
+                                    let (s, c) = (r.angle - angle).sin_cos();
+                                    (r.width * c).abs() / 2. + (r.height * s).abs() / 2.
+                                };
+                                let extent = radius(rect) + radius(other) + 2.;
+                                let distance = (rect.center[0] - other.center[0]) * c
+                                    + (rect.center[1] - other.center[1]) * s;
+                                for offset in [-extent - distance, extent - distance] {
+                                    consider(
+                                        [
+                                            label.origin[0] + offset * c,
+                                            label.origin[1] + offset * s,
+                                        ],
+                                        work,
+                                    )?;
                                 }
                             }
                         }

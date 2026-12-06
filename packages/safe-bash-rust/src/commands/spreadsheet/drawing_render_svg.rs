@@ -240,7 +240,7 @@ impl Series<'_> {
 }
 #[allow(clippy::too_many_arguments)]
 fn draw_marker(out: &mut String, s: &Series<'_>, point: Option<usize>, symbol: &str,
-    [x, y]: [f64; 2], colors: &[String], theme: &[Node], id: &str, work: &mut usize) -> Result<(), String> {
+    [x, y]: [f64; 2], colors: &[String], theme: &[Node], id: &str, work: &mut usize) -> Result<Option<chart::OrientedRectangle>, String> {
     pay(work, 256)?;
     let marker = child(s.node, "marker");
     let point_marker = point.and_then(|i| s.points.get(&i)).and_then(|p| child(p, "marker"));
@@ -248,7 +248,7 @@ fn draw_marker(out: &mut String, s: &Series<'_>, point: Option<usize>, symbol: &
         .and_then(|m| val(m, "symbol"))
         .unwrap_or(symbol);
     if symbol == "none" {
-        return Ok(());
+        return Ok(None);
     }
     let symbol = match symbol {
         "triangle" => "triangle-up",
@@ -308,7 +308,12 @@ fn draw_marker(out: &mut String, s: &Series<'_>, point: Option<usize>, symbol: &
         write!(out, "<title>{}: {}</title>", escape(&s.name), s.values[i]).unwrap();
     }
     out.push_str("</g>");
-    Ok(())
+    let stroke = if matches!(outline.paint.as_str(), "none" | "rgba(0,0,0,0)") { 0. }
+        else { outline.geometry.width * 4. / 3. };
+    // The built-in polygon joins fit within 1.5 stroke widths of the marker.
+    let extent = extent + 3. * stroke;
+    Ok((geometry.shape != "none" && (fill != "none" || stroke > 0.)).then_some(
+        chart::OrientedRectangle { center: [x,y], width: extent, height: extent, angle: 0. }))
 }
 
 fn marker_glow(
@@ -681,6 +686,9 @@ pub(in crate::commands::spreadsheet) fn render(
         label(&mut out, width / 2., 24., &title, "middle", 16, None);
     }
     let mut data_labels = labels::Layout::default();
+    data_labels.collect_marks = plots.iter().any(|plot|
+        children(plot.node, "dLbls").next().is_some()
+        || plot.series.iter().any(|s| children(s.node, "dLbls").next().is_some()));
     if circular {
         for plot in &plots {
             let group = plot.node;
@@ -846,7 +854,7 @@ pub(in crate::commands::spreadsheet) fn render(
                     .unwrap_or(if plot.kind == "scatter" { "circle" }
                         else if matches!(val(plot.node, "marker"), Some("1" | "true")) { "auto" }
                         else { "none" });
-                draw_marker(&mut out, series, None, symbol, [x + key_width / 2., line_y], &colors, &outline_theme, &format!("{id}-legend-{}", series.index), work)?;
+                let _ = draw_marker(&mut out, series, None, symbol, [x + key_width / 2., line_y], &colors, &outline_theme, &format!("{id}-legend-{}", series.index), work)?;
             } else {
                 write!(
                     out,
@@ -1486,6 +1494,12 @@ fn cartesian(
                     path.push('Z');
                 }
             };
+            let line_width = s.line.as_ref().filter(|line| data_labels.collect_marks && line.paint != "none" && line.paint != "rgba(0,0,0,0)"
+                && (kind != "scatter" || val(group, "scatterStyle") != Some("marker")))
+                .map_or(0., |line| line.geometry.width * 4. / 3.);
+            let mut previous = None;
+            if line_width > 0. { pay(work, request.count.checked_mul(64).ok_or(LIMIT)?)?; }
+            let mut segments = Vec::new();
             for command in chart::cartesian_series_path(&request, work) {
                 let (command, [x, y]) = match command? {
                     PathCommand::Move(point) => {
@@ -1494,6 +1508,10 @@ fn cartesian(
                     }
                     PathCommand::Line(point) => ('L', point),
                 };
+                if command == 'L' && line_width > 0. && let Some(before) = previous {
+                    segments.push((before, [x,y]));
+                }
+                previous = Some([x,y]);
                 write!(path, "{command}{x:.3} {y:.3}").unwrap();
                 if glow.is_some() && kind != "area" {
                     use document_ast_rust::vector::PathSegment;
@@ -1515,6 +1533,7 @@ fn cartesian(
                 }
             }
             close(&mut path, &mut lower);
+            for (a,b) in segments { data_labels.line(a,b,line_width,[left,top,pw,ph],work)?; }
             if let Some(line) = &s.line {
                 if kind != "scatter" || val(group, "scatterStyle") != Some("marker") {
                     out.push_str(&line.defs);
@@ -1559,8 +1578,12 @@ fn cartesian(
                     {
                         continue;
                     }
-                    draw_marker(out, s, Some(i), symbol, [x, y], colors, theme,
+                    let mark = draw_marker(out, s, Some(i), symbol, [x, y], colors, theme,
                         &format!("{id}-series-{}-marker-{i}-glow", s.index), work)?;
+                    if data_labels.collect_marks && let Some(mark) = mark {
+                        pay(work, 128)?;
+                        data_labels.marks.push(mark);
+                    }
                 }
             }
             for (i, n) in ys.iter().enumerate() {

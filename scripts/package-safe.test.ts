@@ -842,16 +842,15 @@ describe("isolated private command consumers", () => {
     manifest.exports = Object.fromEntries(Object.entries(manifest.exports).filter(([route]) => [".", "./contracts/*", "./commands/exiftool", "./commands/csvgrep", "./commands/csvcut", "./commands/line-endings", "./commands/mdq", "./commands/sed", "./commands/wget", "./commands/expr", "./commands/html-to-markdown", "./commands/find", "./commands/xq"].includes(route)));
     volume.rmSync("/repo/packages/safe-bash/dist", { recursive: true });
     volume.mkdirSync("/repo/packages/safe-bash/dist", { recursive: true });
-    const wasmFiles = ["checksum/module.js", "checksum/module.workerd.js", "byte-codec/module.js", "byte-codec/module.workerd.js", "openssl/module.js", "openssl/module.workerd.js", "gpg/module.js", "gpg/module.workerd.js", "awk/module.js", "awk/module.workerd.js"];
-    for (const filename of wasmFiles) {
-      const destination = `/repo/packages/safe-bash/dist/${filename}`;
-      if (volume.existsSync(destination)) continue;
-      const contents = readFileSync(path.join(repository, "packages/safe-bash/dist", filename));
-      volume.mkdirSync(path.dirname(destination), { recursive: true });
-      volume.writeFileSync(destination, contents);
-      if (filename.endsWith(".js")) for (const entry of ts.preProcessFile(contents.toString()).importedFiles) {
-        if (entry.fileName.startsWith(".")) wasmFiles.push(path.posix.join(path.posix.dirname(filename), entry.fileName));
-      }
+    const loaderOptions = resolveBrowserShellBuild(repository);
+    const loaders = await build({ ...loaderOptions, sourcemap: false,
+      entryPoints: Object.fromEntries(Object.entries(loaderOptions.entryPoints)
+        .filter(([name]) => name.endsWith("/module") || name.endsWith("/module.workerd"))),
+      outdir: "/repo/packages/safe-bash/dist",
+    });
+    for (const output of loaders.outputFiles!) {
+      volume.mkdirSync(path.dirname(output.path), { recursive: true });
+      volume.writeFileSync(output.path, output.contents);
     }
     const rootSource = ts.createSourceFile("core.ts", readFileSync(path.join(repository, "packages/safe-bash/src/core.ts"), "utf8"), ts.ScriptTarget.Latest, true);
     const commandRootExports = rootSource.statements.filter(statement => ts.isExportDeclaration(statement) && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier) && ["./commands/xq/index.js", "./commands/find/index.js"].includes(statement.moduleSpecifier.text)).map(statement => statement.getText(rootSource)).join("\n");

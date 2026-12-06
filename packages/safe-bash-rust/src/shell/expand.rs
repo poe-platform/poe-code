@@ -1948,7 +1948,7 @@ pub fn expand_parameter_expr(
             }
             return Ok(lookup_var(var, env, last_exit, pos_args));
         }
-        if let Some(def_raw) = op_rest.strip_prefix(":=") {
+        if let Some(def_raw) = op_rest.strip_prefix(":=").or_else(|| op_rest.strip_prefix('=')) {
             if var.ends_with("[@]") || var.ends_with("[*]") {
                 return Err(format!("{var}: bad array subscript"));
             }
@@ -1956,8 +1956,12 @@ pub fn expand_parameter_expr(
                 return Err("Cannot assign special parameter".to_string());
             }
             let is_set = is_var_set(var, env, pos_args);
-            let val = lookup_var(var, env, last_exit, pos_args);
-            if !is_set || val.is_empty() {
+            let val = if is_set || op_rest.starts_with(':') {
+                lookup_var(var, env, last_exit, pos_args)
+            } else {
+                String::new()
+            };
+            if !is_set || (op_rest.starts_with(':') && val.is_empty()) {
                 let tilded = if in_dquote {
                     def_raw.to_string()
                 } else {
@@ -2010,81 +2014,9 @@ pub fn expand_parameter_expr(
                         }
                     }
                 }
-                return Ok(if resolved.contains('[') {
-                    transformed_def
-                } else {
-                    def
-                });
+                return Ok(transformed_def);
             }
             return Ok(val);
-        }
-        if let Some(def_raw) = op_rest.strip_prefix('=') {
-            if var.ends_with("[@]") || var.ends_with("[*]") {
-                return Err(format!("{var}: bad array subscript"));
-            }
-            if is_special_or_positional_param(var) {
-                return Err("Cannot assign special parameter".to_string());
-            }
-            if !is_var_set(var, env, pos_args) {
-                let tilded = if in_dquote {
-                    def_raw.to_string()
-                } else {
-                    expand_tilde_prefix(def_raw, env, false, true)
-                };
-                let def = expand_nested_operand(&tilded, env, last_exit, pos_args)?;
-                let resolved = resolve_var_key_mut(var, pos_args, env, &mut BTreeSet::new())?;
-                let base = resolved
-                    .split_once('[')
-                    .map(|(b, _)| b)
-                    .unwrap_or(&resolved)
-                    .to_string();
-                if env
-                    .get(&format!("\0attr__{base}"))
-                    .is_some_and(|a| a.contains('r'))
-                {
-                    return Err(format!("__param_ro__{base}: readonly variable"));
-                }
-                let transformed_def = apply_var_attributes(&base, &def, env)?;
-                if env
-                    .get("\0set_allexport")
-                    .map(|v| v == "1")
-                    .unwrap_or(false)
-                {
-                    let attr_key = format!("\0attr__{base}");
-                    let mut attr = env.get(&attr_key).cloned().unwrap_or_default();
-                    if !attr.contains('x') {
-                        attr.push('x');
-                        env.insert(attr_key, attr);
-                    }
-                    env.remove(&format!("\0unexported__{base}"));
-                }
-                if !write_dynamic_variable(&resolved, &transformed_def, env) {
-                    let is_array = !resolved.contains('[')
-                        && (env.contains_key(&format!("\0keys__{resolved}"))
-                            || env.contains_key(&format!("\0assoc__{resolved}"))
-                            || env
-                                .get(&format!("\0attr__{resolved}"))
-                                .is_some_and(|a| a.contains('a') || a.contains('A')));
-                    if is_array {
-                        env.insert(format!("{resolved}[0]"), transformed_def.clone());
-                        sync_array_metadata(&resolved, env);
-                    } else {
-                        env.insert(resolved.clone(), transformed_def.clone());
-                        if resolved == "OPTIND" {
-                            sync_getopts_env(env);
-                        }
-                        if let Some((arr_b, _)) = resolved.split_once('[') {
-                            sync_array_metadata(arr_b, env);
-                        }
-                    }
-                }
-                return Ok(if resolved.contains('[') {
-                    transformed_def
-                } else {
-                    def
-                });
-            }
-            return Ok(lookup_var(var, env, last_exit, pos_args));
         }
         if let Some(alt_raw) = op_rest.strip_prefix(":+") {
             let is_set = is_var_set(var, env, last_exit_or_pos(pos_args));

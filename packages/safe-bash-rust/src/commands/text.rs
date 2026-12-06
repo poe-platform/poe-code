@@ -2731,19 +2731,19 @@ fn run_awk<'a>(
                 return err_out("awk: -F requires an argument\n", 2);
             }
             i += 1;
-            field_sep = unescape_sed_text(&args[i]);
+            field_sep = decode_awk_string(&args[i]);
         } else if !end_of_opts
             && let Some(rest) = a
                 .strip_prefix("-F")
                 .or_else(|| a.strip_prefix("--field-separator="))
         {
-            field_sep = unescape_sed_text(rest);
+            field_sep = decode_awk_string(rest);
         } else if !end_of_opts && a == "--field-separator" {
             if i + 1 >= args.len() {
                 return err_out("awk: --field-separator requires an argument\n", 2);
             }
             i += 1;
-            field_sep = unescape_sed_text(&args[i]);
+            field_sep = decode_awk_string(&args[i]);
         } else if !end_of_opts && (a == "-v" || a == "--assign") {
             if i + 1 >= args.len() {
                 return err_out(&format!("awk: {a} requires an argument\n"), 2);
@@ -2753,7 +2753,7 @@ fn run_awk<'a>(
                 if !is_valid_awk_ident(k) {
                     return err_out("awk: -v requires a NAME=value assignment\n", 2);
                 }
-                vars.insert(k.to_string(), unescape_sed_text(v));
+                vars.insert(k.to_string(), decode_awk_string(v));
             } else {
                 return err_out("awk: -v requires a NAME=value assignment\n", 2);
             }
@@ -2764,7 +2764,7 @@ fn run_awk<'a>(
                 if !is_valid_awk_ident(k) {
                     return err_out("awk: -v requires a NAME=value assignment\n", 2);
                 }
-                vars.insert(k.to_string(), unescape_sed_text(v));
+                vars.insert(k.to_string(), decode_awk_string(v));
             } else {
                 return err_out("awk: -v requires a NAME=value assignment\n", 2);
             }
@@ -3777,6 +3777,10 @@ fn split_awk_top_args(s: &str) -> Vec<String> {
     out
 }
 
+fn decode_awk_string(source: &str) -> String {
+    crate::vfs::bytes_to_stream_string(&awk_float::decode_string(&crate::vfs::stream_string_to_bytes(source)))
+}
+
 fn is_single_awk_string_literal(s: &str) -> bool {
     if !s.starts_with('"') || !s.ends_with('"') || s.len() < 2 {
         return false;
@@ -3839,7 +3843,7 @@ fn eval_awk_value(expr: &str, state: &mut AwkState) -> Scalar {
             .map_or(Scalar::Unset, |idx| state.get_field(idx));
     }
     if is_single_awk_string_literal(s) {
-        return Scalar::Text(unescape_sed_text(&s[1..s.len() - 1]));
+        return Scalar::Text(decode_awk_string(&s[1..s.len() - 1]));
     }
     if is_single_awk_regex_literal(s) {
         let pat = s[1..s.len() - 1].replace("\\/", "/");

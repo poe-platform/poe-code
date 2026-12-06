@@ -1,4 +1,5 @@
 import {loadWasm} from "#awk-wasm";
+import {latin1Text} from "safe-bash-io-engine/byte-encoding";
 import {ProgramError} from "safe-bash-io-engine/commands/text-programs/shared";
 
 interface Exports {
@@ -14,6 +15,7 @@ interface Exports {
   awk_destroy(value: number): void;
   awk_input(length: number): number;
   awk_strtonum(value: number): number;
+  awk_decode_string(value: number): number;
   awk_number(value: number, length: number, numeric: number): number;
 }
 
@@ -97,4 +99,21 @@ export function bitwise(name: string, values: readonly number[]): number {
   }
   if (Number.isNaN(result)) throw new ProgramError(`invalid argument in '${name}'`);
   return result;
+}
+
+/** Decode AWK byte-string escapes. */
+export function decodeString(source: string): string {
+  if (!source.includes("\\")) return source;
+  const wasm = runtime();
+  const input = wasm.awk_input(source.length);
+  let output = 0;
+  try {
+    const bytes = new Uint8Array(wasm.memory.buffer, wasm.awk_data(input), source.length);
+    for (let index = 0; index < source.length; index++) bytes[index] = source.charCodeAt(index);
+    output = wasm.awk_decode_string(input);
+    return latin1Text(new Uint8Array(wasm.memory.buffer, wasm.awk_data(output), wasm.awk_length(output)));
+  } finally {
+    if (output) wasm.awk_destroy(output);
+    wasm.awk_destroy(input);
+  }
 }

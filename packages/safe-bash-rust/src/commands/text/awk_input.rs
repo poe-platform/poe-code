@@ -1,4 +1,4 @@
-use super::{AwkState, AwkTarget, Scalar, is_valid_awk_ident, unescape_sed_text};
+use super::{AwkState, AwkTarget, Scalar, is_valid_awk_ident, decode_awk_string};
 use crate::vfs::{ChunkReader, bytes_to_stream_string};
 
 enum Source<'a> {
@@ -198,7 +198,7 @@ impl AwkState<'_> {
                         && let Some((k, v)) = next.split_once('=')
                         && is_valid_awk_ident(k)
                     {
-                        self.set_var(k, Scalar::input(unescape_sed_text(v)));
+                        self.set_var(k, Scalar::input(decode_awk_string(v)));
                         continue;
                     }
                     break next;

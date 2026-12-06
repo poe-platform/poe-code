@@ -3,6 +3,36 @@ mod wasm;
 
 pub mod power;
 
+pub fn decode_string(source: &[u8]) -> Vec<u8> {
+    let mut output = Vec::with_capacity(source.len());
+    let mut source = source.iter().copied().peekable();
+    while let Some(byte) = source.next() {
+        if byte != b'\\' { output.push(byte); continue; }
+        let Some(escaped) = source.next() else { output.push(b'\\'); break; };
+        let (base, limit, mut digits, mut value) = match escaped {
+            b'0'..=b'7' => (8, 3, 1, escaped - b'0'),
+            b'x' => (16, 2, 0, 0),
+            b'\n' => continue,
+            _ => {
+                output.push(match escaped {
+                    b'a' => 7, b'b' => 8, b'f' => 12, b'n' => b'\n',
+                    b'r' => b'\r', b't' => b'\t', b'v' => 11,
+                    _ => escaped,
+                });
+                continue;
+            }
+        };
+        while digits < limit {
+            let Some(digit) = source.peek().and_then(|byte| (*byte as char).to_digit(base)) else { break; };
+            source.next();
+            value = value.wrapping_mul(base as u8).wrapping_add(digit as u8);
+            digits += 1;
+        }
+        output.push(if digits == 0 { escaped } else { value });
+    }
+    output
+}
+
 pub fn arithmetic(operator: u8, left: f64, right: f64) -> f64 {
     match operator {
         b'+' => left + right,

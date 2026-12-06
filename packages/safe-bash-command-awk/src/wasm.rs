@@ -9,18 +9,18 @@ pub extern "C" fn awk_arithmetic(operator: u8, left: f64, right: f64) -> f64 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn awk_input(length: usize) -> *mut String {
-    Box::into_raw(Box::new("\0".repeat(length)))
+pub extern "C" fn awk_input(length: usize) -> *mut Vec<u8> {
+    Box::into_raw(Box::new(vec![0; length]))
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn awk_strtonum(value: *const String) -> f64 {
-    crate::strtonum(unsafe { &*value })
+pub unsafe extern "C" fn awk_strtonum(value: *const Vec<u8>) -> f64 {
+    crate::strtonum(std::str::from_utf8(unsafe { &*value }).unwrap())
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn awk_number(value: *const String, length: usize, numeric: *mut bool) -> f64 {
-    let (number, is_numeric) = crate::parse_number(&unsafe { &*value }[..length]);
+pub unsafe extern "C" fn awk_number(value: *const Vec<u8>, length: usize, numeric: *mut bool) -> f64 {
+    let (number, is_numeric) = crate::parse_number(std::str::from_utf8(&unsafe { &*value }[..length]).unwrap());
     unsafe { *numeric = is_numeric; }
     number
 }
@@ -32,7 +32,7 @@ pub extern "C" fn awk_format(
     precision: f64,
     flags: u8,
     width: f64,
-) -> *mut String {
+) -> *mut Vec<u8> {
     let mut spelling = [0; 5];
     for (index, flag) in b"-+ #0".iter().enumerate() {
         spelling[index] = if flags & (1 << index) != 0 { *flag } else { 0 };
@@ -45,23 +45,23 @@ pub extern "C" fn awk_format(
         width as usize,
         |length| unsafe { admit(length) },
     ) {
-        Ok(value) => Box::into_raw(Box::new(value)),
+        Ok(value) => Box::into_raw(Box::new(value.into_bytes())),
         Err(_) => std::ptr::null_mut(),
     }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn awk_data(value: *const String) -> *const u8 {
+pub unsafe extern "C" fn awk_data(value: *const Vec<u8>) -> *const u8 {
     unsafe { &*value }.as_ptr()
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn awk_length(value: *const String) -> usize {
+pub unsafe extern "C" fn awk_length(value: *const Vec<u8>) -> usize {
     unsafe { &*value }.len()
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn awk_destroy(value: *mut String) {
+pub unsafe extern "C" fn awk_destroy(value: *mut Vec<u8>) {
     drop(unsafe { Box::from_raw(value) });
 }
 
@@ -83,4 +83,9 @@ pub unsafe extern "C" fn awk_operands_destroy(values: *mut f64, length: usize) {
 #[unsafe(no_mangle)]
 pub extern "C" fn awk_bitwise_pair(operation: u8, left: f64, right: f64) -> f64 {
     crate::bitwise(operation, &[left, right]).unwrap_or(f64::NAN)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn awk_decode_string(value: *const Vec<u8>) -> *mut Vec<u8> {
+    Box::into_raw(Box::new(crate::decode_string(unsafe { &*value })))
 }

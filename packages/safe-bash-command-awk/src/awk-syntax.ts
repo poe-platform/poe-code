@@ -1,3 +1,5 @@
+import { decodeString } from "./float.js";
+export { decodeString };
 import { validateFormat } from "./awk-values.js";
 import { ProgramError } from "safe-bash-io-engine/commands/text-programs/shared";
 import { BytePattern as Pattern } from "safe-bash-regex-engine/text/regex";
@@ -27,27 +29,6 @@ export interface AwkFunction { readonly parameters: string[]; readonly arrays: S
 export interface AwkProgram { readonly begin: Statement[]; readonly end: Statement[]; readonly rules: Rule[]; readonly functions: Map<string, AwkFunction> }
 
 interface Token { readonly kind: "name" | "number" | "string" | "operator" | "end"; readonly text: string; readonly offset: number }
-
-export function decodeString(source: string): string {
-  let result = "";
-  const controls: Record<string, string> = { n: "\n", t: "\t", r: "\r", b: "\b", f: "\f", v: "\v", a: "\x07", "\\": "\\", '"': '"' };
-  for (let offset = 0; offset < source.length; offset++) {
-    const character = source[offset]!;
-    if (character !== "\\") { result += character; continue; }
-    const next = source[++offset];
-    if (next === undefined) throw new ProgramError("trailing string escape");
-    if (next === "\n") continue;
-    if (/^[0-7]$/u.test(next)) {
-      const following = /^[0-7]{0,2}/u.exec(source.slice(offset + 1))![0];
-      result += String.fromCharCode(parseInt(next + following, 8) & 255); offset += following.length;
-    } else if (next === "x") {
-      let digits = "";
-      while (digits.length < 2 && offset + 1 < source.length && "0123456789abcdefABCDEF".includes(source[offset + 1]!)) digits += source[++offset];
-      result += digits ? String.fromCharCode(parseInt(digits, 16)) : "x";
-    } else result += controls[next] ?? next;
-  }
-  return result;
-}
 
 class Lexer {
   private offset = 0;

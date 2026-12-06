@@ -7,10 +7,12 @@ import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const source = `
 import {compare, formatted, inputValue, number, numeric, string, text} from "./packages/safe-bash-command-awk/src/awk-values.ts";
-import {arithmetic, bitwise, strtonum} from "./packages/safe-bash-command-awk/src/float.ts";
+import {arithmetic, bitwise, decodeString, strtonum} from "./packages/safe-bash-command-awk/src/float.ts";
 export function run() {
   const order = compare(numeric(strtonum("+nan")), numeric(0), "%.6g");
   return {
+    escapes: ["x80", "xff", "400", "777", "x4142", ""].map(spelling =>
+      Array.from(decodeString(String.fromCharCode(92) + spelling), byte => byte.charCodeAt(0))),
     initialNaNs: Array.from({length: 16}, (_, index) => index % 2 ? "+nan" : "-nan").map(spelling => [
       formatted("%g", [numeric(strtonum(spelling))], text),
       formatted("%g", [inputValue(spelling)], text),
@@ -51,6 +53,7 @@ it.each(["browser", "workerd"] as const)("shares AWK numeric behavior in %s", as
     finally {await runtime.dispose();}
   }
   expect(results).toEqual({
+    escapes: [[128], [255], [0], [255], [65, 52, 50], [92]],
     initialNaNs: Array.from({length: 16}, (_, index) => Array(3).fill(index % 2 ? "+nan" : "-nan")),
     formatting: ["2", "-0", "1000000000000000000000", "0.000125000000000000002602085213965210641617886722087860107421875", "5e-324"],
     integers: ["0", "", "+00000000000", "18446744073709551615", "100000000", "1.00000e+20"],

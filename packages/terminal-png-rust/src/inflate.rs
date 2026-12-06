@@ -67,6 +67,14 @@ async fn deflate_member_async(
                 .filter(|&size| size <= limit)
                 .ok_or("inflated data exceeds input limit")?;
             if let Some(out) = &mut output {
+                if written > out.capacity() - out.len() {
+                    let capacity = out
+                        .capacity()
+                        .saturating_mul(2)
+                        .max(out.len() + written)
+                        .min(out.len().saturating_add(limit - produced + written));
+                    out.reserve_exact(capacity - out.len());
+                }
                 out.extend_from_slice(&buffer[..written]);
             }
             match result {

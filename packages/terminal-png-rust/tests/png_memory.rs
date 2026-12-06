@@ -62,10 +62,10 @@ fn png_working_buffers_do_not_overlap_after_their_last_use() {
     // plus the final PNG. A single IDAT is borrowed from the input; decoding
     // needs scanlines plus pixels. Completed buffers must not survive into
     // the next phase.
-    // Include Vec growth slack and the compressor/decoder's fixed workspace.
-    // Inflated data can reserve twice its length while growing.
+    // Include encoder growth slack and the fixed compressor/decoder workspace.
+    // Decoded scanline capacity stays within its exact output limit.
     assert!(
-        encoding <= rgba.len() * 3 + 524288 && decoding <= rgba.len() * 3 + 131072,
+        encoding <= rgba.len() * 3 + 524288 && decoding <= rgba.len() * 2 + 131072,
         "encoding peak: {encoding}; decoding peak: {decoding}"
     );
 

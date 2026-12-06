@@ -207,7 +207,7 @@ fn normalized_packets_fit_the_same_budget_and_owned_png_allocation() {
         if let Ok(output) = photo_metadata::write(owned, &metadata, true, false, 1 << 20) {
             successful += 1;
             assert_eq!(output.as_ptr(), pointer);
-            assert!(photo_metadata::read(&output, 65527).is_ok());
+            assert!(photo_metadata::read(&output, 1024 * 1024).is_ok());
             assert_eq!(
                 photo_metadata::write(&output, &metadata, true, false, output.len()).unwrap(),
                 output

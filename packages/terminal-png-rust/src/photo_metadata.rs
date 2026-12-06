@@ -5,6 +5,7 @@ use crate::{image_header, png};
 mod iptc;
 mod xmp;
 
+const MAX_METADATA: usize = 1024 * 1024;
 const MAX_EXIF: usize = 65527; // One JPEG APP1 payload, excluding Exif\0\0.
 const INVALID: &str = "Invalid photo metadata";
 const BUDGET: &str = "Photo metadata exceeds the size limit";
@@ -172,7 +173,7 @@ struct Photo {
 impl Photo {
     fn parse(bytes: &[u8], limit: usize) -> Result<Self, &'static str> {
         let tiff = Tiff::new(bytes.strip_prefix(b"Exif\0\0").unwrap_or(bytes))?;
-        let mut remaining = limit.min(MAX_EXIF).checked_sub(26).ok_or(BUDGET)?;
+        let mut remaining = limit.min(MAX_METADATA).checked_sub(26).ok_or(BUDGET)?;
         let mut primary = tiff.fields(
             tiff.u32(4)? as usize,
             |tag| descriptive(tag) || matches!(tag, 34665 | 34853),
@@ -284,7 +285,7 @@ impl Photo {
                 .filter(|f| f.value.len() > 4)
                 .map(|f| (f.value.len() + 1) & !1)
                 .sum::<usize>();
-        if total > limit || total - start > MAX_EXIF - 8 || total > u32::MAX as usize {
+        if total > limit || total - start > MAX_METADATA - 8 || total > u32::MAX as usize {
             return Err(BUDGET);
         }
         if !self.camera.is_empty() {
@@ -338,7 +339,7 @@ impl Photo {
             return Ok(Vec::new());
         }
         let mut bytes = b"II*\0\x08\0\0\0".to_vec();
-        self.append(&mut bytes, limit.min(MAX_EXIF))?;
+        self.append(&mut bytes, limit.min(MAX_METADATA))?;
         Ok(bytes)
     }
 }
@@ -404,7 +405,7 @@ fn png_chunks(
     Err(INVALID)
 }
 fn packet(slot: &mut Option<Vec<u8>>, data: &[u8], limit: usize) -> Result<(), &'static str> {
-    if data.len() > limit.min(MAX_EXIF) {
+    if data.len() > limit.min(MAX_METADATA) {
         return Err(BUDGET);
     }
     if slot.is_some() {
@@ -459,7 +460,7 @@ fn text_chunk(
     let budget = if tag == 33723 {
         limit.min(MAX_EXIF) * 2 + 256
     } else {
-        limit.min(MAX_EXIF)
+        limit.min(MAX_METADATA)
     };
     let decoded;
     if compressed {
@@ -505,6 +506,7 @@ pub fn read(source: &[u8], limit: usize) -> Result<Vec<u8>, &'static str> {
     let mut seen = false;
     let (mut xmp_packet, mut iptc_packet) = (None, None);
     if source.starts_with(b"\xff\xd8") {
+        let mut extensions = Vec::new();
         jpeg_segments(source, |marker, start, end| {
             let data = &source[start..end];
             if marker == 0xe1 && data.starts_with(b"Exif\0\0") {
@@ -516,7 +518,10 @@ pub fn read(source: &[u8], limit: usize) -> Result<Vec<u8>, &'static str> {
             } else if marker == 0xe1 && data.starts_with(XMP_JPEG) {
                 packet(&mut xmp_packet, &data[XMP_JPEG.len()..], limit)?;
             } else if marker == 0xe1 && data.starts_with(b"http://ns.adobe.com/xmp/extension/\0") {
-                return Err("Extended XMP is unsupported");
+                if extensions.len() >= MAX_METADATA / std::mem::size_of::<&[u8]>() {
+                    return Err(BUDGET);
+                }
+                extensions.push(&data[35..]);
             } else if marker == 0xed && data.starts_with(b"Photoshop 3.0\0") {
                 if let Some(bytes) = iptc::photoshop(data, limit.min(MAX_EXIF))? {
                     packet(&mut iptc_packet, &bytes, limit)?;
@@ -530,6 +535,15 @@ pub fn read(source: &[u8], limit: usize) -> Result<Vec<u8>, &'static str> {
             }
             Ok(())
         })?;
+        if let Some(bytes) = xmp_packet.take() {
+            xmp_packet = Some(xmp::from_jpeg(
+                &bytes,
+                &extensions,
+                limit.min(MAX_METADATA),
+            )?);
+        } else if !extensions.is_empty() {
+            return Err(INVALID);
+        }
     } else if source.starts_with(b"\x89PNG\r\n\x1a\n") {
         png_chunks(source, |kind, data, start, end| {
             if replaced_chunk(kind, data) {
@@ -654,7 +668,7 @@ pub fn write<'a>(
     if metadata.is_empty() {
         return Ok(image.into_owned());
     }
-    let mut photo = Photo::parse(metadata, MAX_EXIF)?;
+    let mut photo = Photo::parse(metadata, MAX_METADATA)?;
     let (width, height) = if image.starts_with(b"\x89PNG\r\n\x1a\n") {
         let h = image
             .get(8..24)
@@ -714,7 +728,7 @@ pub fn write<'a>(
                 }
             })
             .sum::<usize>();
-    if metadata_size > MAX_EXIF {
+    if metadata_size > MAX_METADATA {
         return Err(BUDGET);
     }
     let resolution = photo.resolution();
@@ -827,14 +841,7 @@ pub fn write<'a>(
         output.extend(b"Exif\0\0");
         output.extend(exif);
         if let Some(bytes) = xmp_packet {
-            let size = bytes.len() + XMP_JPEG.len() + 2;
-            if size > u16::MAX as usize || output.len() + size + 2 > limit {
-                return Err(BUDGET);
-            }
-            output.extend(b"\xff\xe1");
-            output.extend((size as u16).to_be_bytes());
-            output.extend(XMP_JPEG);
-            output.extend(bytes);
+            xmp::write_jpeg(&mut output, &bytes, limit)?;
         }
         if let Some(bytes) = iptc_packet {
             let size = bytes.len() + bytes.len() % 2 + 28;

@@ -79,8 +79,10 @@ thumbnails, maker notes, private TIFF payloads and source color profiles. XMP us
 namespace-aware geometry/color updates and GPS exclusion while retaining custom
 properties and Unicode text. IPTC captions, authors and keywords survive export;
 stale raster descriptors and previews are removed. JPEG, PNG and TIFF use their
-standard XMP/IPTC framing, and WebP XMP is supported on import. Extended XMP is
-rejected. Combined metadata is capped at 65,527 bytes.
+standard XMP/IPTC framing, and WebP XMP is supported on import. JPEG Extended XMP
+is reassembled with offset and MD5 checks; extension properties replace duplicates
+in the standard packet. Large JPEG XMP exports use multiple segments. Combined
+metadata is capped at 1 MiB; JPEG’s individual EXIF/IPTC segment limits still apply.
 
 `office_image::characterize` admits PNG, JPEG, GIF, BMP and TIFF headers for Office embedding and preserves independent horizontal/vertical resolution. It validates the container header without decoding pixels.
 

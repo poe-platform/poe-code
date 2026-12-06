@@ -13321,6 +13321,12 @@ fn cmd_ssh_keygen(
                     1,
                 );
             };
+            if ed25519_pubkey_from_seed(&seed) != pub_key {
+                return err_out(
+                    &format!("ssh-keygen: invalid OpenSSH Ed25519 key: {key_path}\n"),
+                    1,
+                );
+            }
             let target_file = positional.first();
             let payload = if let Some(tf) = target_file {
                 let p = resolve_ssh_path(cwd, tf);
@@ -13606,6 +13612,27 @@ include!("graphviz.rs");
 mod tests {
     use super::*;
     use crate::vfs::MemoryVfs;
+
+    #[test]
+    fn ssh_signing_rejects_mismatched_public_keys_without_writing() {
+        let fs = MemoryVfs::new();
+        let seed = [7; 32];
+        let mut public = ed25519_pubkey_from_seed(&seed);
+        public[0] ^= 1;
+        let key = format_openssh_ed25519_privkey(&seed, &public, "invalid", 1);
+        fs.write_file("/key", key.as_bytes()).unwrap();
+        fs.write_file("/message", b"message").unwrap();
+        fs.write_file("/message.sig", b"keep signature").unwrap();
+        for input in [None, Some("/message")] {
+            let mut argv = args(&["-Y", "sign", "-f", "/key", "-n", "file"]);
+            if let Some(path) = input { argv.push(path.to_string()); }
+            let result = try_run_archive_command("ssh-keygen", &argv, "message", "/", &BTreeMap::new(), &fs).unwrap();
+            assert_eq!(result.exit_code, 1);
+            assert_eq!(result.stdout, "");
+            assert_eq!(result.stderr, "ssh-keygen: invalid OpenSSH Ed25519 key: /key\n");
+            assert_eq!(fs.read_file("/message.sig").unwrap(), b"keep signature");
+        }
+    }
 
     #[test]
     fn openssl_hmac_matches_shared_reference_vectors() {

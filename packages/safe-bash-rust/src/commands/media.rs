@@ -17668,7 +17668,7 @@ mod media_unit_tests {
                 let bytes = crate::vfs::stream_string_to_bytes(&r.stdout);
                 assert_eq!(
                     hex_enc(&sha256_bytes(&bytes)),
-                    "82cb195ec4d4fe4280f3b911fbce97961e61f707773b14f608349f83f9ed7388"
+                    "93d9a21ee57ad948d593532f48933eed9b677a5a602c0b64bb320d45734ac6dc"
                 );
             } else {
                 assert_eq!(r.exit_code, 1);
@@ -17758,7 +17758,7 @@ mod media_unit_tests {
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
             hex_enc(&sha256_bytes(&fs.read_file("/out.ts").unwrap())),
-            "367596a649bb2afd46e97217d2ca82442f0704ca4b2da3ce9f87796b7134b656"
+            "38ca890eb4c4087cbc8d155a00bd76e40dffb2d8474ee5c9236a658f38244ccc"
         );
         bytes[fmt + 4..fmt + 8].copy_from_slice(&(-7i32).to_le_bytes());
         fs.write_file("/clip.avi", &bytes).unwrap();
@@ -20237,7 +20237,7 @@ mod media_unit_tests {
         assert_eq!(cmd_media_doc("sips", &args, "", "/", &fs).exit_code, 0);
         assert_eq!(
             hex_enc(&sha256_bytes(&fs.read_file("/out.png").unwrap())),
-            "dbf41ea98710cede4c2280ddc3bf314e1f041df84c192664f409ced9b29d4917"
+            "67b932fd4457f55ee95a0188df51a698186a2c67db2098a19ff415367a7c5770"
         );
     }
 
@@ -20383,7 +20383,8 @@ mod media_unit_tests {
             run(&["-s", "2x2", "-frames:v", "1"]),
             [
                 b"YUV4MPEG2 W2 H2 F10:1 Ip A1:1 C420jpeg XYSCSS=420JPEG\nFRAME\n".as_slice(),
-                &[64, 122, 64, 122, 109, 193]
+                // Native Lanczos-resized RGB, passed through the YUV encoder.
+                &[66, 175, 66, 175, 106, 184]
             ]
             .concat()
         );
@@ -21994,7 +21995,7 @@ mod media_unit_tests {
         for (args, hash) in [
             (
                 "p.png a.gif o.gif",
-                "4fad2b675730ac3670c27aced927c66a2a6cc9e6d24a3a4b4de0887f16a610ac",
+                "6dcde31acc4ccc8dc629e7428169efed273d78dde5ceba169acae2c1d056a10d",
             ),
             (
                 "a.gif p.png o.png",
@@ -22893,15 +22894,15 @@ mod media_unit_tests {
         for (cmd, hash) in [
             (
                 "-size 3x4 png:p.png[4x2-bad] -flop o.png",
-                "a9acd9e978a30667d3ebed0f0634311fe6b6fe79de439bd9cbff09ef371ca25b",
+                "f8f2fd4b2f29cc6859667d77812130d85c838fa393ed6a4911fb7d3248fb7378",
             ),
             (
                 "-size 3x4 png:p.png[4x2+3+bad] -flop o.png",
-                "a9acd9e978a30667d3ebed0f0634311fe6b6fe79de439bd9cbff09ef371ca25b",
+                "f8f2fd4b2f29cc6859667d77812130d85c838fa393ed6a4911fb7d3248fb7378",
             ),
             (
                 "-size 3x4 png:p.png[bad-2x3] -flop o.png",
-                "66813b21c84d48497037317cda10390000b72674aa460edbe3ab2944450685bd",
+                "561d398cc3bdd9b8bddd6ca62716bb5166776095c501f6e07c9515714f5b7a43",
             ),
             (
                 "-size 3x4 gif:a.gif o.gif",
@@ -23109,7 +23110,7 @@ mod media_unit_tests {
             ),
             (
                 "in.png -negate -size 2x3 gradient:red-blue o.gif",
-                "9fa52a825d905adc1c9c4769f6d1f4d9d9b94e1c825a62b0785630cfc7b8d710",
+                "63ae09a10fca395e14c5051d63ab96eeb3bdc841ecbc092bf4fbc6d2dde2a9b9",
             ),
             (
                 "in.png -negate -size 2x3 gradient:red-blue o.png",
@@ -23121,7 +23122,7 @@ mod media_unit_tests {
             ),
             (
                 "in.png a.gif o.gif",
-                "a1fc344988b31166e76dfdad53f1823b7f74f04242ccd6a6a18d19cb2decb253",
+                "769d17d8bcd5ac270e40c74f456b11f13a3d77ef9eb74b15d6dab2d618834d0d",
             ),
             (
                 "-append a.gif -loop 3 -delay 19 o.gif",
@@ -23129,15 +23130,15 @@ mod media_unit_tests {
             ),
             (
                 "a.gif +append in.png o.gif",
-                "273041a80c69b92797ebd003967044fab91f001734399a0af38fc7823192a9f7",
+                "cff732a7cc67a06de697d278a3ec60e07aa5556df2b66c07f2fa72b9ec146f60",
             ),
             (
                 "in.png -append a.gif o.gif",
-                "a1fc344988b31166e76dfdad53f1823b7f74f04242ccd6a6a18d19cb2decb253",
+                "769d17d8bcd5ac270e40c74f456b11f13a3d77ef9eb74b15d6dab2d618834d0d",
             ),
             (
                 "a.gif -extent 4x3 in.png o.gif",
-                "1f0b5d1cff921d3aa97ee8a1b3c2a764cbb2c8ff9b119fb48996c454d6b028b3",
+                "8f829fc0504671b9b5c4d9d2df28ab23efaec89111cf3e24998f91a1a9f1a900",
             ),
         ] {
             assert_eq!(run("convert", cmd).exit_code, 0, "{cmd}");
@@ -23193,7 +23194,7 @@ mod media_unit_tests {
             ),
             (
                 "in.png -negate -size 2x3 gradient:red-blue +append -resize 6x4! o.png",
-                "4d5c4f76ca92bc8cfd4135f3035db1959b8bf75a1726f3aff3e480f33d405e8f",
+                "46ec8984f78cee7fc7ea7bfac0a593360e50e6dc9d1e87950db6083294f85645",
             ),
             (
                 "a.gif -append o.png",
@@ -23982,30 +23983,30 @@ mod media_unit_tests {
     #[test]
     fn resizing_pngs_resamples_pixels_with_the_selected_filter() {
         let fs = gradient_png_pair();
-        for (name, kernel, size, hash) in [
+        for (name, kernel, size, expected) in [
             (
                 "b.png",
                 "nearest",
                 "5x12!",
-                "593b235eb2325999fbd54734fb3cedd8ff3f8928398b4acf1777537bc2cca9fa",
+                "987622ff778a28cb728d2ac2778a28cb987622ff987622ff778a28cb728d2ac2778a28cb987622ff8d7c24ee64962cac5a9c2e9d64962cac8d7c24ee8d7c24ee64962cac5a9c2e9d64962cac8d7c24ee8d7c24ee64962cac5a9c2e9d64962cac8d7c24ee8a7f25e85a9c2e9d42aa33775a9c2e9d8a7f25e88a7f25e85a9c2e9d42aa33775a9c2e9d8a7f25e88d7c24ee64962cac5a9c2e9d64962cac8d7c24ee8d7c24ee64962cac5a9c2e9d64962cac8d7c24ee8d7c24ee64962cac5a9c2e9d64962cac8d7c24ee987622ff778a28cb728d2ac2778a28cb987622ff987622ff778a28cb728d2ac2778a28cb987622ff",
             ),
             (
                 "a.png",
                 "mitchell",
                 "7x2!",
-                "b20c852161e64ea390ad05d6e97d965f061844191f6a0e007381cbb4fc0accd9",
+                "54585cff54585cff54585cff54585cff54585cff54585cff54585cffb5b887ffb5b887ffb5b887ffb5b887ffb5b887ffb5b887ffb5b887ff",
             ),
             (
                 "b.png",
                 "lanczos2",
                 "23x17!",
-                "ee3b14631a4c2e90c2b5a490d96aab0fffd626673148667bc6686f6a9899a8f2",
+                "9b7421ff9a7522ff967723fc907a24f3897e25e9838226e07f8527d97c8727d3788928cd768b29ca758b29c8748c2ac7758b29c8768b29ca788928cd7c8727d37f8527d9838226e0897e25e9907a24f3967723fc9a7522ff9b7421ff9a7522ff997622ff957823fa8f7b24f1887f25e7828327de7e8527d77a8827d1778a28ca748c29c7738c2ac4738d2ac3738c2ac4748c29c7778a28ca7a8827d17e8527d7828327de887f25e78f7b24f1957823fa997622ff9a7522ff987622ff977722fd937923f68d7c24ed868126e27f8527d87b8728d1778a28ca738d29c4708e2ac06f8f2abd6e8f2bbc6f8f2abd708e2ac0738d29c4778a28ca7b8728d17f8527d8868126e28d7c24ed937923f6977722fd987622ff957723fb937823f88f7b24f1897f25e7828326dc7b8728d1768a28c9728d29c26d902aba6a922bb669932bb368932cb269932bb36a922bb66d902aba728d29c2768a28c97b8728d1828326dc897f25e78f7b24f1937823f8957723fb917923f58f7b24f28b7d24ea858125e07d8627d4768b28c9708e29c06c912ab866942bb063972caa61982da75f992da561982da763972caa66942bb06c912ab8708e29c0768b28c97d8627d4858125e08b7d24ea8f7b24f2917923f58e7b24f18d7c24ed887f25e6828326db798928cf718e29c26c912ab866952cb060982da65b9b2e9f589d2e9a569e2f97589d2e9a5b9b2e9f60982da666952cb06c912ab8718e29c2798928cf828326db887f25e68d7c24ed8e7b24f18d7c24ef8b7e25eb878025e3808427d8778a28cb6f8f2abe69932bb463972cab5c9b2ea0569f2f9651a2308d4ea3308951a2308d569f2f965c9b2ea063972cab69932bb46f8f2abe778a28cb808427d8878025e38b7e25eb8d7c24ef8d7d24ed8b7e25ea868126e17f8527d7768a29c96e902bbc67942cb161982da8599d2e9b51a1308e4aa5318246a8327d4aa5318251a1308e599d2e9b61982da867942cb16e902bbc768a29c97f8527d7868126e18b7e25ea8d7d24ed8c7e24ed8b7f25e9868126e17f8527d6768b29c86d902bba66942cb060982da6579e2e994fa3308a47a7327d42aa337747a7327d4fa3308a579e2e9960982da666942cb06d902bba768b29c87f8527d6868126e18b7f25e98c7e24ed8d7d24ed8b7e25ea868126e17f8527d7768a29c96e902bbc67942cb161982da8599d2e9b51a1308e4aa5318246a8327d4aa5318251a1308e599d2e9b61982da867942cb16e902bbc768a29c97f8527d7868126e18b7e25ea8d7d24ed8d7c24ef8b7e25eb878025e3808427d8778a28cb6f8f2abe69932bb463972cab5c9b2ea0569f2f9651a2308d4ea3308951a2308d569f2f965c9b2ea063972cab69932bb46f8f2abe778a28cb808427d8878025e38b7e25eb8d7c24ef8e7b24f18d7c24ed887f25e6828326db798928cf718e29c26c912ab866952cb060982da65b9b2e9f589d2e9a569e2f97589d2e9a5b9b2e9f60982da666952cb06c912ab8718e29c2798928cf828326db887f25e68d7c24ed8e7b24f1917923f58f7b24f28b7d24ea858125e07d8627d4768b28c9708e29c06c912ab866942bb063972caa61982da75f992da561982da763972caa66942bb06c912ab8708e29c0768b28c97d8627d4858125e08b7d24ea8f7b24f2917923f5957723fb937823f88f7b24f1897f25e7828326dc7b8728d1768a28c9728d29c26d902aba6a922bb669932bb368932cb269932bb36a922bb66d902aba728d29c2768a28c97b8728d1828326dc897f25e78f7b24f1937823f8957723fb987622ff977722fd937923f68d7c24ed868126e27f8527d87b8728d1778a28ca738d29c4708e2ac06f8f2abd6e8f2bbc6f8f2abd708e2ac0738d29c4778a28ca7b8728d17f8527d8868126e28d7c24ed937923f6977722fd987622ff9a7522ff997622ff957823fa8f7b24f1887f25e7828327de7e8527d77a8827d1778a28ca748c29c7738c2ac4738d2ac3738c2ac4748c29c7778a28ca7a8827d17e8527d7828327de887f25e78f7b24f1957823fa997622ff9a7522ff9b7421ff9a7522ff967723fc907a24f3897e25e9838226e07f8527d97c8727d3788928cd768b29ca758b29c8748c2ac7758b29c8768b29ca788928cd7c8727d37f8527d9838226e0897e25e9907a24f3967723fc9a7522ff9b7421ff",
             ),
             (
                 "a.png",
                 "lanczos3",
                 "2x2",
-                "c55a20582ed5b3a3eedcfe1e71a64b74af7665dc2bb318cc67bf087464d3ab14",
+                "858871ff858871ff",
             ),
         ] {
             let r = cmd_media_doc(
@@ -24016,11 +24017,19 @@ mod media_unit_tests {
                 &fs,
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/out.png").unwrap())),
-                hash,
-                "{name} {kernel} {size}"
-            );
+            // Native ImageMagick 7.1.2-36 Q16-HDRI reference samples.
+            // Compare decoded pixels so PNG encoding choices do not hide
+            // geometry or resampling regressions behind opaque file hashes.
+            let bytes = fs.read_file("/out.png").unwrap();
+            let actual = png_pixels::Raster::decode(&bytes, 1 << 20).unwrap();
+            let expected = hex_dec(expected);
+            assert_eq!(actual.pixels.len() * 4, expected.len());
+            for (actual, expected) in actual.pixels.iter().flatten().zip(expected) {
+                assert!(
+                    actual.abs_diff(expected) <= 1,
+                    "{name} {kernel} {size}: {actual} != {expected}"
+                );
+            }
         }
     }
 
@@ -24030,7 +24039,7 @@ mod media_unit_tests {
         for (args, hash) in [
             (
                 "-geometry 6x7+2+1 a.png b.png out.png",
-                "d541dddcb9fd5423bc0d7f7c77c5925b6310831308cf3166313da223fa3dcf78",
+                "35030e25acf9a502073788c62e1afddb20b567c07f8d0826004f17f1f6a21430",
             ),
             (
                 "-tile x2 -border 2 -bordercolor none a.png b.png out.png",

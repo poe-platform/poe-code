@@ -1,5 +1,6 @@
 // V4 EdDSALegacy signing certificates (RFC 9580), with one self-certified user ID.
 import { signEd25519, verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
+import { RustHash, type HashAlgorithm } from "safe-bash-checksum-engine/hash";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 
 const curve = [22, 9, 0x2b, 6, 1, 4, 1, 0xda, 0x47, 0x0f, 1, 1, 7, 0x40];
@@ -65,15 +66,17 @@ function header(kind: number, fp: Uint8Array, time: number) {
   const hashed = concat([5, 2, ...u32(time), 22, 33, 4], fp, kind === 0x13 ? [2, 27, 3] : []);
   return concat([4, kind, 22, 8, 0, hashed.length], hashed);
 }
-async function digest(payload: Uint8Array, head: Uint8Array) {
-  const alg = ({ 8: "SHA-256", 9: "SHA-384", 10: "SHA-512" } as Record<number, string>)[head[3]!];
+function digest(payload: Uint8Array, head: Uint8Array) {
+  const alg = ({ 8: "sha256", 9: "sha384", 10: "sha512" } as Record<number, HashAlgorithm>)[head[3]!];
   if (!alg) throw invalid();
-  return new Uint8Array(await crypto.subtle.digest(alg, concat(payload, head, [4, 255, ...u32(head.length)])));
+  const hash = new RustHash(alg);
+  try { return hash.update(payload).update(head).update(new Uint8Array([4, 255, ...u32(head.length)])).digest(); }
+  finally { hash.destroy(); }
 }
 
 export async function sign(kind: number, fp: Uint8Array, time: number, seed: Uint8Array, payload: Uint8Array) {
   const head = header(kind, fp, time);
-  const hash = await digest(payload, head);
+  const hash = digest(payload, head);
   const sig = signEd25519(hash, seed);
   return packet(2, concat(head, [0, 10, 9, 16], fp.subarray(12), hash.subarray(0, 2), mpi(sig.subarray(0, 32)), mpi(sig.subarray(32))));
 }
@@ -115,7 +118,7 @@ async function verify(body: Uint8Array, kind: number, fp: Uint8Array, pub: Uint8
   }
   if (!issuer || time === undefined || (kind === 0x13 && !flags) ||
       !equals(r.take(12), concat([0, 10, 9, 16], fp.subarray(12)))) throw invalid();
-  const hash = await digest(payload, head);
+  const hash = digest(payload, head);
   if (!equals(r.take(2), hash.subarray(0, 2))) throw invalid();
   const sig = concat(r.mpi(), r.mpi());
   if (r.at !== r.bytes.length || !verifyEd25519(sig, hash, pub)) throw invalid();
@@ -124,7 +127,7 @@ async function verify(body: Uint8Array, kind: number, fp: Uint8Array, pub: Uint8
 
 export async function certify(name: string, pub: Uint8Array, secret: Uint8Array, time: number) {
   const body = concat([4, ...u32(time), ...curve], pub);
-  const fp = new Uint8Array(await crypto.subtle.digest("SHA-1", keyHashInput(body)));
+  const fp = new RustHash("sha1").update(keyHashInput(body)).digest();
   const uid = new TextEncoder().encode(name);
   const sig = await sign(0x13, fp, time, secret, certInput(body, uid));
   return { fp, bytes: concat(packet(6, body), packet(13, uid), sig) };
@@ -138,7 +141,7 @@ export async function readCertificates(bytes: Uint8Array) {
     const body = r.packet(6);
     if (body.length !== 5 + curve.length + 32 || body[0] !== 4 || !equals(body.subarray(5, -32), curve)) throw invalid();
     const publicKey = body.subarray(-32);
-    const fp = new Uint8Array(await crypto.subtle.digest("SHA-1", keyHashInput(body)));
+    const fp = new RustHash("sha1").update(keyHashInput(body)).digest();
     const uidBytes = r.packet(13);
     const uid = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(uidBytes);
     const binding = await verify(r.packet(2), 0x13, fp, publicKey, certInput(body, uidBytes));

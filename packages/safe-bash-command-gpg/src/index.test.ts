@@ -264,14 +264,14 @@ for (const length of [0, 17, 65521]) test(`gpg symmetric encryption interoperate
   assert.deepEqual(await fs.readFile("/result"), plaintext);
 });
 
-test("gpg verifies public certificates and detached signatures without WebCrypto verification", async t => {
+test("gpg verifies public certificates and detached signatures without WebCrypto verification or hashing", async t => {
   const source = createMemoryFileSystem();
   assert.equal((await runGpg(source, ["--quick-generate-key", "Alice"])).exitCode, 0);
   const signature = await runGpg(source, ["--armor", "--detach-sign"], "signed data");
   assert.equal(signature.exitCode, 0);
   const exported = await runGpg(source, ["--armor", "--export"]);
   assert.equal(exported.exitCode, 0);
-  for (const method of ["verify", "importKey"] as const) {
+  for (const method of ["verify", "importKey", "digest"] as const) {
     t.mock.method(globalThis.crypto.subtle, method, () => { throw new Error("WebCrypto verification unavailable"); });
   }
   const fs = createMemoryFileSystem();
@@ -296,7 +296,7 @@ test("legacy public-only keyrings verify independent Ed25519 signatures through 
   const signature = sign(null, hash, key);
   const body = Buffer.concat([head, Buffer.from([0, 34, 33, 156]), publicKey, hash.subarray(0, 2), Buffer.from([1, 0]), signature.subarray(0, 32), Buffer.from([1, 0]), signature.subarray(32)]);
   const packet = Buffer.concat([Buffer.from([194, body.length]), body]);
-  for (const method of ["verify", "importKey"] as const) {
+  for (const method of ["verify", "importKey", "digest"] as const) {
     t.mock.method(globalThis.crypto.subtle, method, () => { throw new Error("WebCrypto verification unavailable"); });
   }
   const fs = createMemoryFileSystem();
@@ -314,8 +314,8 @@ test("legacy public-only keyrings verify independent Ed25519 signatures through 
   assert.doesNotMatch(rejected.stdout, /GOODSIG/);
 });
 
-test("gpg generates and signs OpenPGP keys without WebCrypto Ed25519", async t => {
-  for (const method of ["generateKey", "exportKey", "importKey", "sign", "verify"] as const) {
+test("gpg generates and signs OpenPGP keys without WebCrypto signing or hashing", async t => {
+  for (const method of ["generateKey", "exportKey", "importKey", "sign", "verify", "digest"] as const) {
     t.mock.method(globalThis.crypto.subtle, method, () => { throw new Error("WebCrypto Ed25519 unavailable"); });
   }
   const fs = createMemoryFileSystem();

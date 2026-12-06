@@ -207,7 +207,7 @@ async function verifyOpenPgpDetachedSignature(
   if (!pubKey || unhashedEnd + 2 + 68 > body.byteLength) {
     return { valid: false, signerUid, keyIdHex };
   }
-  const fingerprint = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", new Uint8Array(pubKey)));
+  const fingerprint = new RustHash("sha256").update(pubKey).digest();
   const derivedKeyId = bytesToHex(fingerprint.slice(24, 32)).toUpperCase();
   const trustedKey = keys.find(key => !key.certHex && key.keyIdHex === derivedKeyId && key.pubHex.toLowerCase() === bytesToHex(pubKey));
   if (keyIdHex !== derivedKeyId || !trustedKey) {
@@ -219,19 +219,15 @@ async function verifyOpenPgpDetachedSignature(
   sigBytes.set(body.slice(mpiStart + 2, mpiStart + 34), 0);
   sigBytes.set(body.slice(mpiStart + 36, mpiStart + 68), 32);
 
-  const hashTarget = new Uint8Array(payload.byteLength + sigHeader.byteLength + 6);
-  hashTarget.set(payload, 0);
-  hashTarget.set(sigHeader, payload.byteLength);
   const hLen = sigHeader.byteLength;
-  hashTarget.set(
-    [4, 0xff, (hLen >>> 24) & 0xff, (hLen >>> 16) & 0xff, (hLen >>> 8) & 0xff, hLen & 0xff],
-    payload.byteLength + sigHeader.byteLength,
-  );
-  const hashTargetBuf = hashTarget.buffer.slice(hashTarget.byteOffset, hashTarget.byteOffset + hashTarget.byteLength) as ArrayBuffer;
-  const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", hashTargetBuf));
-
-  const valid = verifyEd25519(sigBytes, digest, pubKey);
-  return { valid, signerUid, keyIdHex };
+  const hash = new RustHash("sha256");
+  try {
+    const digest = hash.update(payload).update(sigHeader).update(new Uint8Array(
+      [4, 0xff, (hLen >>> 24) & 0xff, (hLen >>> 16) & 0xff, (hLen >>> 8) & 0xff, hLen & 0xff],
+    )).digest();
+    const valid = verifyEd25519(sigBytes, digest, pubKey);
+    return { valid, signerUid, keyIdHex };
+  } finally { hash.destroy(); }
 }
 
 const SYM_MAGIC = new Uint8Array([0x50, 0x47, 0x50, 0x53, 0x59, 0x4d, 0x31, 0x00]); // "PGPSYM1\0"

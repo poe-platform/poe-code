@@ -2,6 +2,53 @@ use terminal_png_rust::{photo_metadata, png};
 const CAMERA: &[u8] = include_bytes!("fixtures/exif-camera.jpg");
 
 #[test]
+fn windows_photo_descriptions_survive_metadata_reads_and_each_export() {
+    // Pillow-generated JPEGs: XP fields are UTF-16LE bytes in both TIFF byte orders.
+    // Cover an empty string, an inline value, non-Latin text and a surrogate pair.
+    let expected = ["Café 🌅", "", "李明", "travel; night", "森"];
+    let inspect = |metadata: &[u8]| {
+        assert!(metadata.starts_with(b"II*\0"));
+        let u16_at = |at| u16::from_le_bytes(metadata[at..at + 2].try_into().unwrap());
+        let u32_at = |at| u32::from_le_bytes(metadata[at..at + 4].try_into().unwrap()) as usize;
+        let start = u32_at(4);
+        for (index, text) in expected.iter().enumerate() {
+            let at = (0..usize::from(u16_at(start)))
+                .map(|i| start + 2 + i * 12)
+                .find(|&at| usize::from(u16_at(at)) == 40091 + index)
+                .expect("Windows photo field was discarded");
+            assert_eq!(u16_at(at + 2), 1);
+            let len = u32_at(at + 4);
+            let offset = if len <= 4 { at + 8 } else { u32_at(at + 8) };
+            let encoded: Vec<u8> = text
+                .encode_utf16()
+                .chain([0])
+                .flat_map(u16::to_le_bytes)
+                .collect();
+            assert_eq!(&metadata[offset..offset + len], encoded);
+        }
+    };
+    let png = png::encode(2, 3, &[21, 51, 81, 255].repeat(6)).unwrap();
+    let tiff =
+        terminal_png_rust::tiff::encode_owned(2, 3, vec![[21, 51, 81, 255]; 6], 72, None, 1 << 20)
+            .unwrap();
+    for source in [
+        include_bytes!("fixtures/exif-windows-little.jpg").as_slice(),
+        include_bytes!("fixtures/exif-windows-big.jpg").as_slice(),
+    ] {
+        let metadata = photo_metadata::read(source, 65527).unwrap();
+        inspect(&metadata);
+        for image in [png.as_slice(), CAMERA, tiff.as_slice()] {
+            for gps in [false, true] {
+                let output = photo_metadata::write(image, &metadata, gps, false, 1 << 20).unwrap();
+                inspect(&photo_metadata::read(&output, 65527).unwrap());
+            }
+        }
+        // Newly admitted strings must still obey the shared metadata budget.
+        assert!(photo_metadata::read(source, 40).is_err());
+    }
+}
+
+#[test]
 fn camera_metadata_survives_normalized_pixels_without_original_previews() {
     let metadata = photo_metadata::read(CAMERA, 65527).unwrap();
     assert!(metadata.windows(14).any(|s| s == b"Example Camera"));

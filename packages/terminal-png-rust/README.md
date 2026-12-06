@@ -69,7 +69,8 @@ codecs as cooperative futures. Their synchronous counterparts drive those same
 implementations. CRC, inflation, filtering, pixel reconstruction and compression
 yield in bounded batches, allowing a browser host to cancel between polls.
 
-`photo_metadata::read` retains bounded standard EXIF camera, date, author, GPS and
+`photo_metadata::read` retains bounded standard EXIF camera, date, author, GPS,
+Windows photo titles/comments/authors/keywords/subjects, and
 print-resolution fields from JPEG, PNG, TIFF and WebP. `photo_metadata::write`
 attaches them to freshly encoded upright sRGB PNG/JPEG/TIFF pixels, correcting
 orientation and dimensions and optionally swapping the resolution axes after a

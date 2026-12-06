@@ -2,11 +2,22 @@ use crate::{EcKey, RsaKey};
 use rsa::pkcs8::{
     AlgorithmIdentifierRef, PrivateKeyInfo, SubjectPublicKeyInfoRef,
     der::{
-        Decode, Encode,
-        asn1::{BitStringRef, OctetStringRef},
+        Decode, Encode, Reader, SliceReader, Tag, Tagged,
+        asn1::{AnyRef, BitStringRef, ObjectIdentifier, OctetStringRef, UintRef},
     },
 };
 use safe_bash_checksum_engine::{ed25519_pubkey_from_seed, ed25519_sign, ed25519_verify};
+
+// Keep explicit parameters intact for the importing runtime to validate.
+#[derive(der::Sequence)]
+struct EcPrivateKey<'a> {
+    version: u8,
+    private_key: OctetStringRef<'a>,
+    #[asn1(context_specific = "0", tag_mode = "EXPLICIT", optional = "true")]
+    parameters: Option<AnyRef<'a>>,
+    #[asn1(context_specific = "1", tag_mode = "EXPLICIT", optional = "true")]
+    public_key: Option<BitStringRef<'a>>,
+}
 
 // DER normalization deliberately leaves mathematical validation to the importing
 // runtime. Its accepted RSA exponents/prime counts and PKCS#8 attributes need not
@@ -16,17 +27,43 @@ pub fn normalize_key(bytes: &[u8], public: bool) -> Result<(i32, Vec<u8>), Strin
         match info.oid.to_string().as_str() {
             "1.2.840.113549.1.1.1" => Ok(0),
             "1.3.101.112" => Ok(4),
-            "1.2.840.10045.2.1" => match info
-                .parameters_oid()
-                .map_err(|error| error.to_string())?
-                .to_string()
-                .as_str()
-            {
-                "1.2.840.10045.3.1.7" => Ok(1),
-                "1.3.132.0.34" => Ok(2),
-                "1.3.132.0.35" => Ok(3),
-                _ => Err("unsupported EC curve".into()),
-            },
+            "1.2.840.10045.2.1" => {
+                let parameters = info.parameters.ok_or("missing EC curve parameters")?;
+                if parameters.tag() == Tag::Sequence {
+                    // Select a candidate from the explicit prime-field size. The
+                    // host still validates every domain parameter against it.
+                    let mut reader =
+                        SliceReader::new(parameters.value()).map_err(|error| error.to_string())?;
+                    let _: u8 = reader.decode().map_err(|error| error.to_string())?;
+                    let field: AlgorithmIdentifierRef<'_> =
+                        reader.decode().map_err(|error| error.to_string())?;
+                    if field.oid.to_string() != "1.2.840.10045.1.1" {
+                        return Err("unsupported EC field".into());
+                    }
+                    let prime = field
+                        .parameters
+                        .ok_or("missing EC field prime")?
+                        .decode_as::<UintRef<'_>>()
+                        .map_err(|error| error.to_string())?;
+                    return match prime.as_bytes().len() {
+                        32 => Ok(1),
+                        48 => Ok(2),
+                        66 => Ok(3),
+                        _ => Err("unsupported EC curve".into()),
+                    };
+                }
+                match info
+                    .parameters_oid()
+                    .map_err(|error| error.to_string())?
+                    .to_string()
+                    .as_str()
+                {
+                    "1.2.840.10045.3.1.7" => Ok(1),
+                    "1.3.132.0.34" => Ok(2),
+                    "1.3.132.0.35" => Ok(3),
+                    _ => Err("unsupported EC curve".into()),
+                }
+            }
             _ => Err("could not read a supported key".into()),
         }
     }
@@ -52,6 +89,19 @@ pub fn normalize_key(bytes: &[u8], public: bool) -> Result<(i32, Vec<u8>), Strin
             return PrivateKeyInfo::new(rsa::pkcs1::ALGORITHM_ID, bytes)
                 .to_der()
                 .map(|bytes| (0, bytes))
+                .map_err(|error| error.to_string());
+        }
+        if let Ok(key) = EcPrivateKey::from_der(bytes)
+            && key.parameters.is_some()
+        {
+            let info = AlgorithmIdentifierRef {
+                oid: ObjectIdentifier::new_unwrap("1.2.840.10045.2.1"),
+                parameters: key.parameters,
+            };
+            let algorithm = algorithm(info)?;
+            return PrivateKeyInfo::new(info, bytes)
+                .to_der()
+                .map(|bytes| (algorithm, bytes))
                 .map_err(|error| error.to_string());
         }
         if let Ok(key) = EcKey::parse(bytes)

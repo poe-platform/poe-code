@@ -73,12 +73,24 @@ async function signatureOperation(a: Arguments, io: Io, pkeyutl: boolean, hash: 
     try { key = new RustSigningKey(der(encoded, "PEM"), publicKey); }
     catch (error) {
       if (!(error instanceof Error) || error.message !== "could not read a supported key") throw error;
-      // Retain portable RSA inputs outside the Rust library's exponent/prime bounds.
+      // Retain portable inputs outside the native parser's supported encodings.
       const imported = await importKey(encoded, "PEM", publicKey, hash === "md5" ? "MD5" : `SHA-${hash.slice(3)}`);
       checkOpen();
-      if (imported.algorithm.name !== "RSASSA-PKCS1-v1_5") throw error;
-      webCryptoKey = !sign && imported.type === "private" ? await publicPart(imported) : imported;
-      checkOpen();
+      if (imported.algorithm.name === "ECDSA") {
+        // DER export preserves explicit parameters. A JWK round trip uses the
+        // validated named curve so all EC signing and verification stay in Rust.
+        const jwk = await crypto.subtle.exportKey("jwk", imported);
+        checkOpen();
+        const canonical = await crypto.subtle.importKey("jwk", jwk, imported.algorithm, true, imported.usages);
+        checkOpen();
+        const bytes = new Uint8Array(await crypto.subtle.exportKey(publicKey ? "spki" : "pkcs8", canonical));
+        try { checkOpen(); key = new RustSigningKey(bytes, publicKey); }
+        finally { bytes.fill(0); }
+      } else {
+        if (imported.algorithm.name !== "RSASSA-PKCS1-v1_5") throw error;
+        webCryptoKey = !sign && imported.type === "private" ? await publicPart(imported) : imported;
+        checkOpen();
+      }
     }
     const input = await io.read(pkeyutl ? a.get("-in") : a.positional[0]);
     checkOpen();

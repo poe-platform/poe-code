@@ -1,21 +1,28 @@
 import assert from "node:assert/strict";
-import {createPrivateKey, createPublicKey, sign, verify} from "node:crypto";
+import {createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify} from "node:crypto";
 import {readFileSync} from "node:fs";
 import test from "node:test";
 import {createMemoryFileSystem} from "@poe-code/safe-fs";
 import type {CommandContext} from "safe-bash-contracts";
 import {createOpensslCommand} from "./index.js";
 
-for (const fixture of ["rsa-large-exponent", "rsa-multiprime", "ec-attributes"]) {
-  test(`portable command retains ${fixture} signing and verification`, async () => {
+for (const fixture of ["rsa-large-exponent", "rsa-multiprime", "ec-attributes", "prime256v1", "secp384r1", "secp521r1"]) {
+  test(`portable command retains ${fixture} signing and verification`, async t => {
     const fs = createMemoryFileSystem();
-    const key = readFileSync(new URL(`../tests/${fixture}.pem`, import.meta.url));
+    const explicit = !fixture.startsWith("rsa-") && fixture !== "ec-attributes";
+    const key = explicit
+      ? generateKeyPairSync("ec", {namedCurve: fixture, paramEncoding: "explicit"}).privateKey.export({type: "pkcs8", format: "pem"})
+      : readFileSync(new URL(`../tests/${fixture}.pem`, import.meta.url));
     const privateKey = createPrivateKey(key);
     const publicKey = createPublicKey(privateKey);
     const message = new Uint8Array([0, 255, 3]);
-    await fs.writeFile("/key", key);
+    await fs.writeFile("/key", Buffer.from(key));
     await fs.writeFile("/public", Buffer.from(publicKey.export({type: "spki", format: "pem"})));
     await fs.writeFile("/native-signature", sign("sha256", message, privateKey));
+    if (explicit) {
+      t.mock.method(crypto.subtle, "sign", () => { throw new Error("EC signing must remain in Rust"); });
+      t.mock.method(crypto.subtle, "verify", () => { throw new Error("EC verification must remain in Rust"); });
+    }
     const run = async (args: string[]) => {
       let error = "";
       const result = await createOpensslCommand().execute({
@@ -31,16 +38,23 @@ for (const fixture of ["rsa-large-exponent", "rsa-multiprime", "ec-attributes"])
     assert.equal(verify("sha256", message, publicKey, await fs.readFile("/signature")), true);
     await run(["-verify", "/public", "-signature", "/native-signature"]);
     await run(["-prverify", "/key", "-signature", "/native-signature"]);
+    if (explicit) {
+      await fs.writeFile("/key", Buffer.from(privateKey.export({type: "sec1", format: "pem"})));
+      await run(["-sign", "/key", "-out", "/signature"]);
+      assert.equal(verify("sha256", message, publicKey, await fs.readFile("/signature")), true);
+    }
   });
 }
 
-for (const stage of ["read", "sign", "verify"] as const) {
+for (const stage of ["read", "sign", "verify", "jwk-export", "jwk-import", "der-export"] as const) {
   for (const abort of [false, true]) {
     test(`fallback ${stage} stops after ${abort ? "cancellation" : "cleanup"}`, async t => {
       const fs = createMemoryFileSystem();
-      const pem = readFileSync(new URL("../tests/rsa-large-exponent.pem", import.meta.url));
+      const pem = stage.includes("-")
+        ? generateKeyPairSync("ec", {namedCurve: "prime256v1", paramEncoding: "explicit"}).privateKey.export({type: "pkcs8", format: "pem"})
+        : readFileSync(new URL("../tests/rsa-large-exponent.pem", import.meta.url));
       const privateKey = createPrivateKey(pem);
-      await fs.writeFile("/key", stage === "verify" ? Buffer.from(createPublicKey(privateKey).export({type: "spki", format: "pem"})) : pem);
+      await fs.writeFile("/key", stage === "verify" ? Buffer.from(createPublicKey(privateKey).export({type: "spki", format: "pem"})) : Buffer.from(pem));
       await fs.writeFile("/message", new Uint8Array([1]));
       await fs.writeFile("/signature", new Uint8Array([2]));
       let entered!: () => void, release!: () => void;
@@ -54,8 +68,15 @@ for (const stage of ["read", "sign", "verify"] as const) {
         });
       } else if (stage === "sign") {
         t.mock.method(crypto.subtle, "sign", async () => { entered(); await held; return new ArrayBuffer(128); });
-      } else {
+      } else if (stage === "verify") {
         t.mock.method(crypto.subtle, "verify", async () => { entered(); await held; return false; });
+      } else {
+        const method = stage === "jwk-import" ? "importKey" : "exportKey";
+        const original = crypto.subtle[method];
+        t.mock.method(crypto.subtle, method, async (...args: unknown[]) => {
+          if (args[0] === (stage === "der-export" ? "pkcs8" : "jwk")) { entered(); await held; }
+          return Reflect.apply(original, crypto.subtle, args);
+        });
       }
       const controller = new AbortController(), reason = new Error("cancelled fallback");
       let cleanup!: () => void;

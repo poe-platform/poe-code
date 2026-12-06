@@ -34,6 +34,32 @@ for (const algorithm of ["rsa", "prime256v1", "secp384r1", "secp521r1", "ed25519
   });
 }
 
+for (const [namedCurve, expected] of [["prime256v1", "P-256"], ["secp384r1", "P-384"], ["secp521r1", "P-521"]] as const) {
+  test(`key imports preserve explicit ${namedCurve} parameters`, async () => {
+    const {privateKey, publicKey} = generateKeyPairSync("ec", {namedCurve, paramEncoding: "explicit"});
+    for (const type of ["pkcs8", "sec1"] as const) {
+      const bytes = privateKey.export({type, format: "der"});
+      const imported = await importKey(bytes, "DER");
+      assert.equal((imported.algorithm as EcKeyAlgorithm).namedCurve, expected);
+      assert.deepEqual(await crypto.subtle.exportKey("jwk", imported), {
+        ...privateKey.export({format: "jwk"}), key_ops: ["sign"], ext: true,
+      });
+    }
+    const imported = await importKey(publicKey.export({type: "spki", format: "der"}), "DER", true);
+    assert.equal((imported.algorithm as EcKeyAlgorithm).namedCurve, expected);
+    assert.deepEqual(await crypto.subtle.exportKey("jwk", imported), {
+      ...publicKey.export({format: "jwk"}), key_ops: ["verify"], ext: true,
+    });
+  });
+}
+
+test("explicit EC parameters still require a supported curve", async () => {
+  const {privateKey, publicKey} = generateKeyPairSync("ec", {namedCurve: "secp256k1", paramEncoding: "explicit"});
+  for (const type of ["pkcs8", "sec1"] as const)
+    await assert.rejects(importKey(privateKey.export({type, format: "der"}), "DER"));
+  await assert.rejects(importKey(publicKey.export({type: "spki", format: "der"}), "DER", true));
+});
+
 // Fixed test-only keys cover valid imports outside the native signing bounds:
 // a 66-bit RSA exponent, three RSA primes, and a large PKCS#8 friendlyName.
 for (const fixture of ["rsa-large-exponent", "rsa-multiprime", "ec-attributes", "rsa-4104"]) {

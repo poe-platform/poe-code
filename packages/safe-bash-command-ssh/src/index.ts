@@ -1,3 +1,4 @@
+import { RustHash, hmac } from "safe-bash-checksum-engine/hash";
 import { encodeBase64 } from "safe-bash-byte-codec-engine";
 import {
   FsError,
@@ -282,7 +283,7 @@ const keygenUsage = `usage: ssh-keygen [-q] [-a rounds] [-b bits] [-C comment] [
 
 const asciiFold = (s: string) => s.replace(/[A-Z]/g, c => c.toLowerCase());
 
-async function knownHostMatch(text: string, query: Uint8Array<ArrayBuffer>, host: string, onlyMatching: boolean) {
+function knownHostMatch(text: string, query: Uint8Array, host: string, onlyMatching: boolean) {
   const fields = /^[ \t]*(?:(@[^ \t]+)[ \t]+)?([^ \t]+)(?:[ \t]+([^ \t]+)[ \t]+([^ \t\r]+)(?:[ \t]+([\s\S]*))?)?/u.exec(text);
   if (!fields) return undefined;
   const [, marker, hosts, type] = fields;
@@ -293,9 +294,7 @@ async function knownHostMatch(text: string, query: Uint8Array<ArrayBuffer>, host
     if (parts.length !== 4 || parts[1] !== "1" || parts[2]!.length !== 28) return undefined;
     const salt = base64ToBytes(parts[2]!);
     if (salt.length !== 20 || encodeBase64(salt) !== parts[2]) return undefined;
-    const hmac = await crypto.subtle.importKey("raw", Uint8Array.from(salt), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
-    const digest = await crypto.subtle.sign("HMAC", hmac, query);
-    matched = parts[3] === encodeBase64(new Uint8Array(digest));
+    matched = parts[3] === encodeBase64(hmac("sha1", salt, query));
   } else matched = matchesPatterns(host, asciiFold(hosts!));
   if (!matched && onlyMatching) return false;
   if (!type) return undefined;
@@ -344,10 +343,9 @@ function parseAllowedSigner(line: string): { principals: string; namespaces?: st
   return key ? { principals, ...(namespaces === undefined ? {} : { namespaces }), pubKey: key.pubKey } : undefined;
 }
 
-async function computeFingerprintSha256(pubKey: Uint8Array): Promise<string> {
+function computeFingerprintSha256(pubKey: Uint8Array): string {
   const blob = sshEd25519PubkeyBlob(pubKey);
-  const buf = blob.buffer.slice(blob.byteOffset, blob.byteOffset + blob.byteLength) as ArrayBuffer;
-  const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", buf));
+  const digest = new RustHash("sha256").update(blob).digest();
   return `SHA256:${encodeBase64(digest).replace(/=+$/g, "")}`;
 }
 
@@ -506,6 +504,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             }
           };
           for (let start = 0, number = 1; start < bytes.length; number++) {
+            if (number % 128 === 0) await yieldTurn(context.signal);
             context.signal.throwIfAborted();
             const lf = bytes.indexOf(10, start);
             const end = lf < 0 ? bytes.length : lf;
@@ -517,7 +516,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             if (remaining) { remaining.set(line, retained); retained += line.length; remaining[retained++] = 10; }
             const text = byteText.decode(line);
             if (/^[ \t]*(?:#|$)/u.test(text)) continue;
-            const fields = await knownHostMatch(text, findHost, host, finding);
+            const fields = knownHostMatch(text, findHost, host, finding);
             if (fields === undefined && removing) {
               if (finding) { await context.stdout.write(line); await writeText(context.stdout, "\n"); }
               invalid = true;
@@ -533,7 +532,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             if (!removing && showFingerprint) {
               const parsed = type === "ssh-ed25519" && parseOpenSshEd25519PublicKey(type + " " + key);
               if (!parsed) continue;
-              fingerprint = await computeFingerprintSha256(parsed.pubKey);
+              fingerprint = computeFingerprintSha256(parsed.pubKey);
             }
             if (!quiet && remaining) removedLines.push(number);
             if (!quiet && !remaining) {
@@ -606,8 +605,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             const payload = targetFile
               ? await readLimitedFile(context, pathPosix.resolve(context.cwd, targetFile), maxBytes)
               : await collectSourceBytes(context.stdin, maxBytes, context.signal);
-            const payloadBuf = payload.buffer.slice(payload.byteOffset, payload.byteOffset + payload.byteLength) as ArrayBuffer;
-            const msgHash = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-512", payloadBuf));
+            const msgHash = new RustHash("sha512").update(payload).digest();
 
             const toSign: number[] = [];
             for (const b of textEncoder.encode("SSHSIG")) toSign.push(b);
@@ -699,8 +697,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             const hashName = textDecoder.decode(hashAlg);
             if (hashName !== "sha256" && hashName !== "sha512") throw new PublicDiagnostic("unsupported SSHSIG hash algorithm");
             const payload = await collectSourceBytes(context.stdin, maxBytes, context.signal);
-            const payloadBuf = payload.buffer.slice(payload.byteOffset, payload.byteOffset + payload.byteLength) as ArrayBuffer;
-            const msgHash = new Uint8Array(await globalThis.crypto.subtle.digest(hashName === "sha256" ? "SHA-256" : "SHA-512", payloadBuf));
+            const msgHash = new RustHash(hashName).update(payload).digest();
             const toVerify: number[] = [];
             for (const b of textEncoder.encode("SSHSIG")) toVerify.push(b);
             writeSshString(toVerify, sigNs);
@@ -724,7 +721,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
               await writeText(context.stderr, "Signature verification failed\n");
               return { exitCode: 1 };
             }
-            const fp = await computeFingerprintSha256(pubKey);
+            const fp = computeFingerprintSha256(pubKey);
             await writeText(
               context.stdout,
               `Good "${textDecoder.decode(sigNs)}" signature for ${signerIdentity ?? "principal"} with ED25519 key ${fp}\n`,
@@ -749,7 +746,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
           const privParsed = parseOpenSshEd25519PrivateKey(content);
           const pubParsed = privParsed ?? parseOpenSshEd25519PublicKey(content);
           if (!pubParsed) throw new PublicDiagnostic(`not a public key file: ${keyPath}`);
-          const fp = await computeFingerprintSha256(pubParsed.pubKey);
+          const fp = computeFingerprintSha256(pubParsed.pubKey);
           await writeText(context.stdout, `256 ${fp} ${pubParsed.comment || keyPath} (ED25519)\n`);
           return { exitCode: 0 };
         }
@@ -778,7 +775,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
         await writeFileOutput(context, textEncoder.encode(pubLine), data =>
           context.fs.writeFile(`${outPath}.pub`, data, { mode: 0o644, flag: "wx", signal: context.signal }),
         );
-        const fp = await computeFingerprintSha256(pubKey);
+        const fp = computeFingerprintSha256(pubKey);
         await writeText(
           context.stdout,
           `Generating public/private ed25519 key pair.\nYour identification has been saved in ${outPath}\nYour public key has been saved in ${outPath}.pub\nThe key fingerprint is:\n${fp} ${comment}\n`,

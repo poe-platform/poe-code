@@ -1,6 +1,6 @@
 # safe-bash-command-ssh
 
-OpenSSH client (`ssh`) and key/signature utility (`ssh-keygen`) commands for `@poe-platform/safe-bash`.
+OpenSSH client (`ssh`) and key/signature utility (`ssh-keygen`) commands for `@poe-platform/safe-bash`. Fingerprints, signature payload hashes, and hashed-host matching use the shared Rust/WebAssembly checksum engine.
 
 ## Features
 

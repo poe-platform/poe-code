@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {createHash, createHmac} from "node:crypto";
+import {RustHash} from "safe-bash-checksum-engine/hash";
 import {readFileSync} from "node:fs";
 import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
 import type { CommandContext, CommandDefinition } from "safe-bash-contracts";
@@ -10,6 +12,7 @@ async function runCmd(
   fs: FileSystem,
   args: string[],
   stdinText = "",
+  signal = new AbortController().signal,
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
   const stdoutChunks: Uint8Array[] = [];
   const stderrChunks: Uint8Array[] = [];
@@ -19,7 +22,7 @@ async function runCmd(
     cwd: "/",
     env: {},
     fs,
-    signal: new AbortController().signal,
+    signal,
     stdin: (async function* () {
       if (stdinBytes.byteLength > 0) yield stdinBytes;
     })(),
@@ -241,3 +244,56 @@ for (const vector of signatures.vectors) {
     }
   });
 }
+
+test("SSH fingerprints, SSHSIG digests and hashed hosts use shared Rust hashing", async t => {
+  t.mock.method(globalThis.crypto.subtle, "digest", async () => { throw new Error("WebCrypto digest unavailable"); });
+  const importKey = globalThis.crypto.subtle.importKey.bind(globalThis.crypto.subtle);
+  t.mock.method(globalThis.crypto.subtle, "importKey", (...args: Parameters<SubtleCrypto["importKey"]>) => {
+    if (args[0] === "raw") throw new Error("WebCrypto HMAC unavailable");
+    return importKey(...args);
+  });
+  const fs = createMemoryFileSystem();
+  const cmd = createSshKeygenCommand();
+  const generated = await runCmd(cmd, fs, ["-f", "/key"]);
+  assert.equal(generated.exitCode, 0, generated.stderr);
+  const pub = new TextDecoder().decode(await fs.readFile("/key.pub")).trim();
+  const blob = Buffer.from(pub.split(" ")[1]!, "base64");
+  const fingerprint = createHash("sha256").update(blob).digest("base64").replace(/=+$/u, "");
+  assert.ok((await runCmd(cmd, fs, ["-l", "-f", "/key.pub"])).stdout.includes(`SHA256:${fingerprint}`));
+  const signed = await runCmd(cmd, fs, ["-Y", "sign", "-f", "/key", "-n", "file"], signatures.payload);
+  assert.equal(signed.exitCode, 0, signed.stderr);
+  await fs.writeFile("/signature", new TextEncoder().encode(signed.stdout));
+  assert.equal((await runCmd(cmd, fs, ["-Y", "check-novalidate", "-n", "file", "-s", "/signature"], signatures.payload)).exitCode, 0);
+  for (const vector of signatures.vectors.filter(v => v.valid)) {
+    await fs.writeFile("/signature", new TextEncoder().encode(vector.armor));
+    assert.equal((await runCmd(cmd, fs, ["-Y", "check-novalidate", "-n", "file", "-s", "/signature"], signatures.payload)).exitCode, 0);
+  }
+  const salt = Buffer.alloc(20, 41);
+  const hashed = `|1|${salt.toString("base64")}|${createHmac("sha1", salt).update("example.com").digest("base64")}`;
+  const record = `${hashed} ${pub}\n`;
+  await fs.writeFile("/hosts", new TextEncoder().encode(record));
+  assert.equal((await runCmd(cmd, fs, ["-F", "example.com", "-f", "/hosts", "-q"])).stdout, record);
+  assert.equal((await runCmd(cmd, fs, ["-F", "other.example", "-f", "/hosts", "-q"])).stdout, "");
+  assert.equal((await runCmd(cmd, fs, ["-R", "example.com", "-f", "/hosts"])).exitCode, 0);
+  assert.equal(new TextDecoder().decode(await fs.readFile("/hosts")), "");
+  assert.equal(new TextDecoder().decode(await fs.readFile("/hosts.old")), record);
+});
+
+test("hashed-host scans remain cancellable while Rust processes nonmatching records", async t => {
+  const controller = new AbortController();
+  const reason = new Error("cancel host search");
+  const update = RustHash.prototype.update;
+  let started = false;
+  t.mock.method(RustHash.prototype, "update", function (this: RustHash, bytes: Uint8Array) {
+    if (!started) {
+      started = true;
+      setTimeout(() => controller.abort(reason), 0);
+    }
+    return update.call(this, bytes);
+  });
+  const salt = Buffer.alloc(20, 7);
+  const record = `|1|${salt.toString("base64")}|${createHmac("sha1", salt).update("other.example").digest("base64")} ${signatures.publicKey}\n`;
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/hosts", new TextEncoder().encode(record.repeat(1024)));
+  await assert.rejects(runCmd(createSshKeygenCommand(), fs, ["-F", "example.com", "-f", "/hosts", "-q"], "", controller.signal), error => error === reason);
+});

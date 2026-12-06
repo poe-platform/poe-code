@@ -176,7 +176,7 @@ export async function trimParameter(value: ShellValue, parts: readonly { value: 
   const unicodePattern = projectedPattern.text;
   const patternInvalid = projectedPattern.invalid.at(-1)! > 0;
   if (["^", "^^", ",", ",,"].includes(operator)) {
-    const match = await compilePattern((byteMode ? bytePattern : unicodePattern) || "?", work, false, extglob);
+    const match = await compilePattern((byteMode ? bytePattern : unicodePattern) || (parts.some(part => part.literal) ? "" : "?"), work, false, extglob);
     let output: Uint8Array | undefined = undefined;
     let size = 0;
     const encoder = new TextEncoder();

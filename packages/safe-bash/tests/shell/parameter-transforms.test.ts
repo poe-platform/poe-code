@@ -87,6 +87,19 @@ for (const locale of ["C", "C.UTF-8"]) for (const maximumBytes of [4096, Infinit
   });
 }
 
+for (const maximumBytes of [4096, Infinity]) for (const operator of ["^", "^^", ",", ",,"]) {
+  test(`case pattern distinguishes quoted empty from omitted, ${operator}, limit ${maximumBytes}`, async context => {
+    const value = operator.startsWith("^") ? "aBcD" : "AbCd";
+    const changed = operator === "^" ? "ABcD" : operator === "^^" ? "ABCD" : operator === "," ? "abCd" : "abcd";
+    const { shell } = setup({ env: { LC_ALL: "C.UTF-8", value }, limits: { maxExpansionBytes: maximumBytes } });
+    context.after(() => shell.dispose());
+    for (const [pattern, expected] of [["", changed], ["$pattern", changed], ["$(say)", changed], ['"$pattern"', value], ["''", value], ['""$pattern', value], ['"$(say)"', value]] as const) {
+      const result = await shell.exec(`pattern=; for i in a b; do dump="\${value${operator}${pattern}}"; done; args "$dump"`);
+      assert.deepEqual([result.exitCode, result.stderr, JSON.parse(result.stdout)], [0, "", [expected]], pattern);
+    }
+  });
+}
+
 test("case transforms preserve invalid bytes and do not transform past the first unit", async context => {
   const { shell } = setup({ env: { LC_ALL: "C.UTF-8" } });
   context.after(() => shell.dispose());

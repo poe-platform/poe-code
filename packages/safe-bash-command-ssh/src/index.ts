@@ -1,4 +1,5 @@
 import { RustHash, hmac } from "safe-bash-checksum-engine/hash";
+import { deriveEd25519PublicKey } from "safe-bash-checksum-engine/ed25519";
 import { encodeBase64 } from "safe-bash-byte-codec-engine";
 import {
   FsError,
@@ -758,16 +759,13 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
         if (caps.permissions !== true) throw new PublicDiagnostic("private key creation requires permission support");
         const dirPath = pathPosix.dirname(outPath);
         await context.fs.mkdir(dirPath, { recursive: true });
-        const keyPair = (await globalThis.crypto.subtle.generateKey({ name: "Ed25519" }, true, [
-          "sign",
-          "verify",
-        ])) as unknown as { privateKey: CryptoKey; publicKey: CryptoKey };
-        const jwk = await globalThis.crypto.subtle.exportKey("jwk", keyPair.privateKey);
-        const fromB64Url = (s: string) => base64ToBytes(s.replace(/-/g, "+").replace(/_/g, "/"));
-        const seed = fromB64Url(jwk.d!);
-        const pubKey = fromB64Url(jwk.x!);
-
-        const privPem = formatOpenSshEd25519PrivateKey(seed, pubKey, comment);
+        const seed = new Uint8Array(32);
+        let pubKey: Uint8Array, privPem: string;
+        try {
+          globalThis.crypto.getRandomValues(seed);
+          pubKey = deriveEd25519PublicKey(seed);
+          privPem = formatOpenSshEd25519PrivateKey(seed, pubKey, comment);
+        } finally { seed.fill(0); }
         const pubLine = `ssh-ed25519 ${encodeBase64(sshEd25519PubkeyBlob(pubKey))} ${comment}\n`;
         await writeFileOutput(context, textEncoder.encode(privPem), data =>
           context.fs.writeFile(outPath, data, { mode: 0o600, flag: "wx", signal: context.signal }),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createHash, createHmac} from "node:crypto";
+import {createHash, createHmac, createPrivateKey, createPublicKey} from "node:crypto";
 import {RustHash} from "safe-bash-checksum-engine/hash";
 import {readFileSync} from "node:fs";
 import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
@@ -73,7 +73,10 @@ test("ssh-keygen rejects unsupported and incomplete options without creating key
   }
 });
 
-test("ssh-keygen generates Ed25519 keys, derives pubkey (-y), fingerprints (-l), and signs/verifies SSHSIG (-Y)", async () => {
+test("ssh-keygen generates Rust Ed25519 keys compatible with public keys, fingerprints and SSHSIG", async t => {
+  for (const method of ["generateKey", "exportKey"] as const) {
+    t.mock.method(crypto.subtle, method, () => { throw new Error("WebCrypto key generation unavailable"); });
+  }
   const fs = createMemoryFileSystem();
   const keygen = createSshKeygenCommand();
 
@@ -296,4 +299,39 @@ test("hashed-host scans remain cancellable while Rust processes nonmatching reco
   const fs = createMemoryFileSystem();
   await fs.writeFile("/hosts", new TextEncoder().encode(record.repeat(1024)));
   await assert.rejects(runCmd(createSshKeygenCommand(), fs, ["-F", "example.com", "-f", "/hosts", "-q"], "", controller.signal), error => error === reason);
+});
+
+for (const failWrite of [false, true]) test(`Rust SSH keys clear host seed bytes after creation (write failure: ${failWrite})`, async t => {
+  let seed: Uint8Array | undefined;
+  t.mock.method(crypto, "getRandomValues", <T extends ArrayBufferView | null>(array: T): T => {
+    assert.ok(array instanceof Uint8Array || array instanceof Uint32Array);
+    array.fill(19);
+    if (array instanceof Uint8Array) seed = array;
+    return array;
+  });
+  const fs = createMemoryFileSystem();
+  if (failWrite) t.mock.method(fs, "writeFile", async () => { throw new Error("write failed"); });
+  const result = await runCmd(createSshKeygenCommand(), fs, ["-f", "/key"]);
+  assert.equal(result.exitCode, failWrite ? 1 : 0, result.stderr);
+  assert.ok(seed && seed.length === 32 && seed.every(byte => byte === 0));
+  if (failWrite) {
+    assert.match(result.stderr, /write failed/);
+    await assert.rejects(fs.readFile("/key"));
+  } else {
+    const key = createPrivateKey({key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.alloc(32, 19)]), type: "pkcs8", format: "der"});
+    const publicKey = createPublicKey(key).export({type: "spki", format: "der"}).subarray(-32);
+    const line = new TextDecoder().decode(await fs.readFile("/key.pub"));
+    assert.deepEqual(Buffer.from(line.split(" ")[1]!, "base64").subarray(-32), publicKey);
+    assert.equal((await fs.stat("/key")).mode! & 0o777, 0o600);
+  }
+});
+
+test("SSH key generation fails without host entropy before writing a key", async t => {
+  t.mock.method(crypto, "getRandomValues", () => { throw new Error("entropy unavailable"); });
+  const fs = createMemoryFileSystem();
+  const result = await runCmd(createSshKeygenCommand(), fs, ["-f", "/key"]);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /entropy unavailable/);
+  await assert.rejects(fs.readFile("/key"));
+  await assert.rejects(fs.readFile("/key.pub"));
 });

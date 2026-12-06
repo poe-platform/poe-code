@@ -57,6 +57,15 @@ pub extern "C" fn ed25519_sign(length: usize) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn ed25519_verify(length: usize) -> bool {
+    assert!(length <= 65440);
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 65536) };
+    let valid = crate::ed25519_verify(&buffer[65440..65504], &buffer[..length], &buffer[65504..]);
+    buffer.fill(0);
+    valid
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn checksum_crc32(length: usize, previous: u32) -> u32 {
     assert!(length <= 65536);
     let input = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), length) };

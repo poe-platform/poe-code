@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createCipheriv, createDecipheriv, pbkdf2Sync} from "node:crypto";
+import {createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, pbkdf2Sync, sign} from "node:crypto";
 import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
 import type { CommandContext } from "safe-bash-contracts";
-import { validPoint } from "./openpgp.js";
 import { createGpgCommand, settings } from "./index.js";
 
 async function runGpg(
@@ -228,16 +227,6 @@ test("gpg supports symmetric encryption (-c) and decryption (-d) with --passphra
   assert.equal(armorDec.stdout, "region,q1,q2\nNA,120,150\n");
 });
 
-test("Ed25519 verification rejects small-order points before relying on WebCrypto", () => {
-  for (const hex of ["00".repeat(32), "01" + "00".repeat(31), "ec" + "ff".repeat(30) + "7f",
-    "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05"]) {
-    const p = Buffer.from(hex, "hex");
-    assert.equal(validPoint(p), false);
-    p[31]! ^= 128;
-    assert.equal(validPoint(p), false);
-  }
-  assert.ok(validPoint(Buffer.from("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", "hex")));
-});
 
 for (const length of [0, 17, 65521]) test(`gpg symmetric encryption interoperates with Node without WebCrypto for ${length} bytes`, async t => {
   for (const method of ["deriveKey", "encrypt", "decrypt"] as const) {
@@ -273,4 +262,54 @@ for (const length of [0, 17, 65521]) test(`gpg symmetric encryption interoperate
   assert.equal(rejected.exitCode, 2);
   assert.match(rejected.stderr, /Bad session key/);
   assert.deepEqual(await fs.readFile("/result"), plaintext);
+});
+
+test("gpg verifies public certificates and detached signatures without WebCrypto verification", async t => {
+  const source = createMemoryFileSystem();
+  assert.equal((await runGpg(source, ["--quick-generate-key", "Alice"])).exitCode, 0);
+  const signature = await runGpg(source, ["--armor", "--detach-sign"], "signed data");
+  assert.equal(signature.exitCode, 0);
+  const exported = await runGpg(source, ["--armor", "--export"]);
+  assert.equal(exported.exitCode, 0);
+  for (const method of ["verify", "importKey"] as const) {
+    t.mock.method(globalThis.crypto.subtle, method, () => { throw new Error("WebCrypto verification unavailable"); });
+  }
+  const fs = createMemoryFileSystem();
+  const imported = await runGpg(fs, ["--import"], exported.stdout);
+  assert.equal(imported.exitCode, 0, imported.stderr);
+  await fs.writeFile("/signature", new TextEncoder().encode(signature.stdout));
+  const verified = await runGpg(fs, ["--status-fd=1", "--verify", "/signature", "-"], "signed data");
+  assert.equal(verified.exitCode, 0, verified.stderr);
+  assert.match(verified.stdout, /GOODSIG/);
+  const invalid = await runGpg(fs, ["--status-fd=1", "--verify", "/signature", "-"], "tampered data");
+  assert.notEqual(invalid.exitCode, 0);
+  assert.doesNotMatch(invalid.stdout, /GOODSIG/);
+});
+
+test("legacy public-only keyrings verify independent Ed25519 signatures through Rust", async t => {
+  const key = createPrivateKey({key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.alloc(32, 19)]), type: "pkcs8", format: "der"});
+  const publicKey = createPublicKey(key).export({type: "spki", format: "der"}).subarray(-32);
+  const keyId = createHash("sha256").update(publicKey).digest().subarray(-8);
+  const head = Buffer.concat([Buffer.from([4, 0, 22, 8, 0, 10, 9, 16]), keyId]);
+  const trailer = Buffer.from([4, 255, 0, 0, 0, head.length]);
+  const hash = createHash("sha256").update("legacy message").update(head).update(trailer).digest();
+  const signature = sign(null, hash, key);
+  const body = Buffer.concat([head, Buffer.from([0, 34, 33, 156]), publicKey, hash.subarray(0, 2), Buffer.from([1, 0]), signature.subarray(0, 32), Buffer.from([1, 0]), signature.subarray(32)]);
+  const packet = Buffer.concat([Buffer.from([194, body.length]), body]);
+  for (const method of ["verify", "importKey"] as const) {
+    t.mock.method(globalThis.crypto.subtle, method, () => { throw new Error("WebCrypto verification unavailable"); });
+  }
+  const fs = createMemoryFileSystem();
+  await fs.mkdir("/home/user/.gnupg", {recursive: true});
+  await fs.writeFile("/home/user/.gnupg/keyring.json", new TextEncoder().encode(JSON.stringify([{uid: "Legacy Alice", keyIdHex: keyId.toString("hex").toUpperCase(), pubHex: publicKey.toString("hex") }])));
+  await fs.writeFile("/signature", packet);
+  const result = await runGpg(fs, ["--status-fd=1", "--verify", "/signature", "-"], "legacy message");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /GOODSIG/);
+  assert.match(result.stderr, /Legacy Alice/);
+  packet[packet.length - 1]! ^= 1;
+  await fs.writeFile("/signature", packet);
+  const rejected = await runGpg(fs, ["--status-fd=1", "--verify", "/signature", "-"], "legacy message");
+  assert.notEqual(rejected.exitCode, 0);
+  assert.doesNotMatch(rejected.stdout, /GOODSIG/);
 });

@@ -1,3 +1,4 @@
+import { verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
 import { RustAes } from "safe-bash-checksum-engine/aes";
 import { RustHash } from "safe-bash-checksum-engine/hash";
 import { encodeBase64 as bytesToBase64 } from "safe-bash-byte-codec-engine";
@@ -13,7 +14,7 @@ import {
   type CommandResult,
   type VirtualShellPlugin,
 } from "safe-bash-contracts";
-import { certify, concat, readCertificates, sign, validPoint, verifyMessage } from "./openpgp.js";
+import { certify, concat, readCertificates, sign, verifyMessage } from "./openpgp.js";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
@@ -221,17 +222,7 @@ async function verifyOpenPgpDetachedSignature(
   const hashTargetBuf = hashTarget.buffer.slice(hashTarget.byteOffset, hashTarget.byteOffset + hashTarget.byteLength) as ArrayBuffer;
   const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", hashTargetBuf));
 
-  const toB64Url = (b: Uint8Array) => bytesToBase64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-  const cryptoPub = await globalThis.crypto.subtle.importKey(
-    "jwk",
-    { kty: "OKP", crv: "Ed25519", x: toB64Url(pubKey), key_ops: ["verify"] },
-    { name: "Ed25519" },
-    false,
-    ["verify"],
-  );
-  const sigBuf = sigBytes.buffer.slice(sigBytes.byteOffset, sigBytes.byteOffset + sigBytes.byteLength) as ArrayBuffer;
-  const digestBuf = digest.buffer.slice(digest.byteOffset, digest.byteOffset + digest.byteLength) as ArrayBuffer;
-  const valid = validPoint(pubKey) && validPoint(sigBytes.subarray(0, 32)) && await globalThis.crypto.subtle.verify({ name: "Ed25519" }, cryptoPub, sigBuf, digestBuf);
+  const valid = verifyEd25519(sigBytes, digest, pubKey);
   return { valid, signerUid, keyIdHex };
 }
 

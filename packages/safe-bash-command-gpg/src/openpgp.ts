@@ -1,4 +1,5 @@
 // V4 EdDSALegacy signing certificates (RFC 9580), with one self-certified user ID.
+import { verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 
 const curve = [22, 9, 0x2b, 6, 1, 4, 1, 0xda, 0x47, 0x0f, 1, 1, 7, 0x40];
@@ -77,20 +78,6 @@ export async function sign(kind: number, fp: Uint8Array, time: number, privateKe
   return packet(2, concat(head, [0, 10, 9, 16], fp.subarray(12), hash.subarray(0, 2), mpi(sig.subarray(0, 32)), mpi(sig.subarray(32))));
 }
 
-// Some WebCrypto providers accept the Ed25519 identity as a signing key.
-// For the remaining order-eight points, doubling yields y=0, i.e.
-// d*y^4 + 2*y^2 - 1 = 0 in the Edwards field.
-export function validPoint(bytes: Uint8Array) {
-  if (bytes.length !== 32) return false;
-  const p = (1n << 255n) - 19n;
-  const d = 37095705934669439343138083508754565189542113879843219016388785533085940283555n;
-  let y = BigInt(bytes[31]! & 127);
-  for (let i = 30; i >= 0; --i) y = (y << 8n) | BigInt(bytes[i]!);
-  if (y <= 1n || y >= p - 1n) return false;
-  const y2 = y * y % p;
-  return (d * y2 * y2 + 2n * y2 - 1n) % p !== 0n;
-}
-
 async function verify(body: Uint8Array, kind: number, fp: Uint8Array, pub: Uint8Array, payload: Uint8Array) {
   const r = new Reader(body);
   if (!equals(r.take(3), [4, kind, 22])) throw invalid();
@@ -131,9 +118,7 @@ async function verify(body: Uint8Array, kind: number, fp: Uint8Array, pub: Uint8
   const hash = await digest(payload, head);
   if (!equals(r.take(2), hash.subarray(0, 2))) throw invalid();
   const sig = concat(r.mpi(), r.mpi());
-  if (r.at !== r.bytes.length || !validPoint(pub) || !validPoint(sig.subarray(0, 32))) throw invalid();
-  const key = await crypto.subtle.importKey("raw", new Uint8Array(pub), "Ed25519", false, ["verify"]);
-  if (!await crypto.subtle.verify("Ed25519", key, sig, hash)) throw invalid();
+  if (r.at !== r.bytes.length || !verifyEd25519(sig, hash, pub)) throw invalid();
   return { time, hashAlgorithm, lifetime };
 }
 

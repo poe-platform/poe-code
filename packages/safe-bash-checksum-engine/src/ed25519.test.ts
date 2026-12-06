@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createPrivateKey, createPublicKey, sign, verify} from "node:crypto";
 import test from "node:test";
-import {signEd25519} from "./ed25519.js";
+import {signEd25519, verifyEd25519} from "./ed25519.js";
 import {checksumRuntime} from "./runtime.js";
 
 test("Rust Ed25519 signatures match independent Node signing across transfer sizes", () => {
@@ -24,4 +24,54 @@ test("Rust Ed25519 rejects oversized messages and invalid seeds before writing t
   assert.throws(() => signEd25519(new Uint8Array(65505), new Uint8Array(32)), /message length/);
   assert.throws(() => signEd25519(new Uint8Array(), "seed" as unknown as Uint8Array), TypeError);
   assert.throws(() => signEd25519("message" as unknown as Uint8Array, new Uint8Array(32)), TypeError);
+});
+
+test("Rust Ed25519 verifies independent signatures and rejects tampering across transfer sizes", () => {
+  const seed = Uint8Array.from({length: 32}, (_, i) => i * 19 + 3);
+  const key = createPrivateKey({key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]), format: "der", type: "pkcs8"});
+  const publicKey = new Uint8Array(createPublicKey(key).export({format: "der", type: "spki"})).subarray(-32);
+  for (const length of [0, 1, 32, 64, 1023, 65440]) {
+    const message = Uint8Array.from({length: length + 2}, (_, i) => i * 197 + 11).subarray(1, -1);
+    const signature = new Uint8Array(sign(null, message, key));
+    const original = signature.slice();
+    assert.equal(verifyEd25519(signature, message, publicKey), true);
+    assert.deepEqual(signature, original);
+    for (const offset of [0, 31, 32, 63]) {
+      signature[offset]! ^= 1;
+      assert.equal(verifyEd25519(signature, message, publicKey), false);
+      signature[offset]! ^= 1;
+    }
+    assert.equal(verifyEd25519(signature, new Uint8Array([1, 2, 3]), publicKey), false);
+    const wasm = checksumRuntime();
+    assert.ok(new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536).every(byte => byte === 0));
+  }
+});
+
+test("Rust Ed25519 verification rejects malformed lengths and excessive messages", () => {
+  for (const length of [0, 31, 33, 64]) assert.equal(verifyEd25519(new Uint8Array(64), new Uint8Array(), new Uint8Array(length)), false);
+  for (const length of [0, 32, 63, 65]) assert.equal(verifyEd25519(new Uint8Array(length), new Uint8Array(), new Uint8Array(32)), false);
+  assert.throws(() => verifyEd25519(new Uint8Array(64), new Uint8Array(65441), new Uint8Array(32)), /message length/);
+  assert.throws(() => verifyEd25519("signature" as unknown as Uint8Array, new Uint8Array(), new Uint8Array(32)), TypeError);
+});
+
+test("Rust Ed25519 verification rejects small-order points and noncanonical scalars", () => {
+  const seed = new Uint8Array(32).fill(7), message = new Uint8Array([1, 2, 3]);
+  const key = createPrivateKey({key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]), format: "der", type: "pkcs8"});
+  const publicKey = new Uint8Array(createPublicKey(key).export({format: "der", type: "spki"})).subarray(-32);
+  const signature = new Uint8Array(sign(null, message, key));
+  for (const hex of ["00".repeat(32), "01" + "00".repeat(31), "ec" + "ff".repeat(30) + "7f",
+    "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05"]) {
+    const point = Buffer.from(hex, "hex");
+    for (const signBit of [0, 128]) {
+      point[31]! ^= signBit;
+      const forged = new Uint8Array(64);
+      forged.set(point);
+      assert.equal(verifyEd25519(forged, message, point), false);
+      assert.equal(verifyEd25519(signature, message, point), false);
+      forged.set(signature.subarray(32), 32);
+      assert.equal(verifyEd25519(forged, message, publicKey), false);
+    }
+  }
+  signature.set(Buffer.from("edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010", "hex"), 32);
+  assert.equal(verifyEd25519(signature, message, publicKey), false);
 });

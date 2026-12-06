@@ -2921,9 +2921,33 @@ impl<'a> EvalState<'a> {
                         break;
                     }
                     self.budget.tick_iteration().map_err(EvalError::Budget)?;
-                    if let Err(e) = self.assign_variable(var, &val, false) {
+                    let mut reference = var.clone();
+                    for _ in 0..8 {
+                        let Some(target) = self.env.get(&format!("\0nameref__{reference}")) else { break; };
+                        if !self.env.contains_key(&format!("\0nameref__{target}")) { break; }
+                        reference = target.clone();
+                    }
+                    let nameref = format!("\0nameref__{reference}");
+                    let assigned = if self.env.contains_key(&nameref) {
+                        if self.env.get(&format!("\0attr__{reference}")).is_some_and(|attr| attr.contains('r')) {
+                            Err(EvalError::Syntax(format!("{reference}: readonly variable")))
+                        } else {
+                            apply_var_attributes(&reference, &val, self.env).map_err(EvalError::Syntax).and_then(|target| {
+                                if target == reference {
+                                    Err(EvalError::Syntax(format!("{reference}: nameref variable self references not allowed")))
+                                } else if !is_valid_shell_ident(target.split_once('[').map_or(target.as_str(), |(base, _)| base))
+                                    || (target.contains('[') && (!target.ends_with(']') || target.ends_with("[]"))) {
+                                    Err(EvalError::Syntax(format!("`{target}': not a valid identifier")))
+                                } else {
+                                    self.env.insert(nameref, target);
+                                    Ok(())
+                                }
+                            })
+                        }
+                    } else { self.assign_variable(var, &val, false) };
+                    if let Err(e) = assigned {
                         match e {
-                            EvalError::Syntax(msg) if msg.contains("readonly variable") => {
+                            EvalError::Syntax(msg) if msg.contains("readonly variable") || msg.contains("not a valid identifier") || msg.contains("self references not allowed") => {
                                 stderr.push_str(&format!("{}{msg}\n", self.diag_prefix()));
                                 code = 1;
                                 break;
@@ -3843,13 +3867,15 @@ impl<'a> EvalState<'a> {
         raw_val: &str,
         append: bool,
     ) -> Result<Option<String>, EvalError> {
-        if let Some((base, sub_rest)) = lhs.split_once('[')
+        let resolved = resolve_nameref_base(lhs, self.env).to_string();
+        if let Some((base, sub_rest)) = resolved.split_once('[')
             && let Some(raw_sub) = sub_rest.strip_suffix(']')
         {
+            if raw_val.starts_with("\0__ARRAY_LITERAL__") {
+                return Err(EvalError::Syntax(format!("`{resolved}': not a valid identifier")));
+            }
             return self.assign_element(base, raw_sub, append, |_| Ok(Cow::Borrowed(raw_val)));
         }
-
-        let resolved = resolve_nameref_base(lhs, self.env).to_string();
 
         if self
             .env
@@ -4885,6 +4911,10 @@ impl<'a> EvalState<'a> {
             // those words inherit the values actually assigned to the command.
             self.redirect_assignments = temp_saved
                 .iter()
+                .filter(|binding| {
+                    simple.assignments.iter().any(|(name, _, _)| name.split('[').next() == Some(binding.name.as_str()))
+                        && !binding.values.contains_key(&format!("\0nameref__{}", binding.name))
+                })
                 .filter_map(|binding| {
                     self.env
                         .get(&binding.name)
@@ -5107,8 +5137,9 @@ impl<'a> EvalState<'a> {
         let prev = std::mem::replace(&mut self.in_prefix_assignment, true);
         let result = self.with_expansion_input(input, |this| {
             for (k, word, append) in &simple.assignments {
-                let name =
-                    resolve_nameref_base(k.split('[').next().unwrap_or(k), this.env).to_string();
+                let base = k.split('[').next().unwrap_or(k);
+                let resolved = resolve_nameref_base(base, this.env);
+                let name = if resolved.contains('[') { base } else { resolved }.to_string();
                 let literal = word.starts_with('(') && word.ends_with(')');
                 let keys = format!("\0keys__{name}");
                 let assoc = format!("\0assoc__{name}");
@@ -5118,11 +5149,21 @@ impl<'a> EvalState<'a> {
                 } else {
                     this.expand_assignment_rhs(word)?
                 };
-                let binding = PrefixBinding::save(
+                let mut binding = PrefixBinding::save(
                     this.env,
                     name.clone(),
                     literal || array || k.contains('['),
                 );
+                let nameref = format!("\0nameref__{name}");
+                if let Some(target) = this.env.remove(&nameref) {
+                    this.env.insert(name.clone(), target.clone());
+                    binding.values.insert(nameref, Some(target));
+                    let attributes = format!("\0attr__{name}");
+                    binding.values.insert(attributes.clone(), this.env.get(&attributes).cloned());
+                    if let Some(attributes) = this.env.get_mut(&attributes) {
+                        attributes.retain(|flag| flag == 'r');
+                    }
+                }
                 if array && !literal && !k.contains('[') {
                     this.env.remove(&keys);
                     this.env.remove(&assoc);
@@ -5135,6 +5176,7 @@ impl<'a> EvalState<'a> {
                         if !msg.starts_with("__arith_expansion__")
                             && msg.contains("readonly variable") =>
                     {
+                        binding.exchange(this.env);
                         out.stderr
                             .push_str(&format!("{}{msg}\n", this.diag_prefix()));
                         if let Some(code) = readonly_exit {
@@ -5144,7 +5186,7 @@ impl<'a> EvalState<'a> {
                             return Ok(false);
                         }
                     }
-                    Err(e) => return Err(e),
+                    Err(e) => { binding.exchange(this.env); return Err(e); },
                 }
             }
             Ok(true)
@@ -20264,7 +20306,7 @@ hash -l
             ),
             (
                 r#"declare -n ref=x; x=old; ref=new bash -c 'echo $x; cat' <<<"$x:$(echo $x)"; echo $x"#,
-                "new\nold:new\nold\n",
+                "new\nold:old\nold\n",
             ),
         ] {
             let (mut shell, _) = crate::shell::Shell::with_memory_fs();

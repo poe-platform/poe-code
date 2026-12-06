@@ -232,7 +232,10 @@ test("ssh-keygen bounds signing payloads and allowed signer files", async () => 
 
 const signatures: {payload: string; publicKey: string; vectors: {algorithm: string; valid: boolean; armor: string}[]} = JSON.parse(readFileSync(new URL("../tests/fixtures/sshsig.json", import.meta.url), "utf8"));
 for (const vector of signatures.vectors) {
-  test(`SSHSIG verifies the declared ${vector.algorithm} hash`, async () => {
+  test(`SSHSIG ${vector.valid ? "verifies" : "rejects"} the declared ${vector.algorithm} hash through Rust`, async t => {
+    for (const method of ["verify", "importKey"] as const) {
+      t.mock.method(crypto.subtle, method, () => { throw new Error("WebCrypto verification unavailable"); });
+    }
     const fs = createMemoryFileSystem();
     await fs.writeFile("/signature", new TextEncoder().encode(vector.armor));
     await fs.writeFile("/allowed", new TextEncoder().encode(`alice ${signatures.publicKey}\n`));
@@ -334,4 +337,23 @@ test("SSH key generation fails without host entropy before writing a key", async
   assert.match(result.stderr, /entropy unavailable/);
   await assert.rejects(fs.readFile("/key"));
   await assert.rejects(fs.readFile("/key.pub"));
+});
+
+test("Rust SSHSIG verification preserves namespaces larger than the transfer buffer", async t => {
+  const fs = createMemoryFileSystem(), command = createSshKeygenCommand();
+  const namespace = "file:" + "λ".repeat(35000);
+  assert.equal((await runCmd(command, fs, ["-f", "/key"])).exitCode, 0);
+  const signature = await runCmd(command, fs, ["-Y", "sign", "-f", "/key", "-n", namespace], "signed data");
+  assert.equal(signature.exitCode, 0, signature.stderr);
+  await fs.writeFile("/signature", new TextEncoder().encode(signature.stdout));
+  for (const method of ["verify", "importKey"] as const) {
+    t.mock.method(crypto.subtle, method, () => { throw new Error("WebCrypto verification unavailable"); });
+  }
+  const args = ["-Y", "check-novalidate", "-n", namespace, "-s", "/signature"];
+  const result = await runCmd(command, fs, args, "signed data");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(result.stdout.startsWith(`Good "${namespace}" signature`));
+  const tampered = await runCmd(command, fs, args, "altered data");
+  assert.equal(tampered.exitCode, 1);
+  assert.equal(tampered.stdout, "");
 });

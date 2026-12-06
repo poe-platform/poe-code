@@ -1,5 +1,5 @@
 import { RustHash, hmac } from "safe-bash-checksum-engine/hash";
-import { deriveEd25519PublicKey } from "safe-bash-checksum-engine/ed25519";
+import { deriveEd25519PublicKey, verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
 import { encodeBase64 } from "safe-bash-byte-codec-engine";
 import {
   FsError,
@@ -705,19 +705,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             writeSshString(toVerify, new Uint8Array(0));
             writeSshString(toVerify, hashAlg);
             writeSshString(toVerify, msgHash);
-            const toVerifyBytes = new Uint8Array(toVerify);
-            const toVerifyBuf = toVerifyBytes.buffer.slice(toVerifyBytes.byteOffset, toVerifyBytes.byteOffset + toVerifyBytes.byteLength) as ArrayBuffer;
-            const rawSigBuf = rawSig.buffer.slice(rawSig.byteOffset, rawSig.byteOffset + rawSig.byteLength) as ArrayBuffer;
-
-            const toB64Url = (b: Uint8Array) => encodeBase64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-            const cryptoPub = await globalThis.crypto.subtle.importKey(
-              "jwk",
-              { kty: "OKP", crv: "Ed25519", x: toB64Url(pubKey), key_ops: ["verify"] },
-              { name: "Ed25519" },
-              false,
-              ["verify"],
-            );
-            const valid = await globalThis.crypto.subtle.verify({ name: "Ed25519" }, cryptoPub, rawSigBuf, toVerifyBuf);
+            const valid = verifyEd25519(rawSig, new Uint8Array(toVerify), pubKey);
             if (!valid) {
               await writeText(context.stderr, "Signature verification failed\n");
               return { exitCode: 1 };

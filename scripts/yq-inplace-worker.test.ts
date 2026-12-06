@@ -1,3 +1,4 @@
+import {workerdBundle} from "./workerd-bundle.fixture.js";
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {Miniflare} from 'miniflare';
@@ -9,10 +10,9 @@ it.each(['success','cancel','publish'])('retains YQ in-place output in external 
  export {createCommandArguments} from "safe-bash-contracts/command";
  export {MemoryFileSystem} from "@poe-code/safe-fs/core";
  export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
- `},bundle:true,platform:'browser',conditions:['workerd'],format:'cjs',write:false,metafile:true,logLevel:'silent'});
+ `},bundle:true,platform:'browser',conditions:['workerd'],format:'esm',outdir:'/memory/yq-inplace-worker',loader:{'.wasm':'copy'},write:false,metafile:true,logLevel:'silent'});
  expect(Object.keys(bundle.metafile!.inputs).filter(path=>path.includes('/src/')||path.startsWith('node:'))).toEqual([]);
- const runtime=new Miniflare({modules:true,compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],script:`
- const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
+ const runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],...workerdBundle(bundle,`
  export default {async fetch(request,env){
   const mode=new URL(request.url).pathname.slice(1),namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');
   await namespace.writeFile('/spill/input.yml',new TextEncoder().encode('a: 1\\n'));
@@ -33,7 +33,7 @@ it.each(['success','cancel','publish'])('retains YQ in-place output in external 
   const Native=globalThis.Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=Reflect.construct(target,args);largestAllocation=Math.max(largestAllocation,value.length);if(value.length>65536)throw new Error('Unbounded typed allocation');return value;}});
   try{result=await api.createMikeYqCommand().execute({command:'yq',...api.createCommandArguments(['-i','strenv(TEXT)','/spill/input.yml']),cwd:'/spill',env:{TEXT:text},fs,signal:controller.signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){throw new Error('Unexpected stdout');}},stderr:{async write(bytes){diagnostic+=new TextDecoder().decode(bytes);}}});}catch(error){if(error!==reason)throw error;stopped=true;}
   return Response.json({code:result?.exitCode,stopped,total,hash,largestWrite,largestAllocation,events,closed,removed,published,remaining:(await env.PAGES.list()).objects.length,diagnostic,nodeFree:typeof process==='undefined'&&typeof Buffer==='undefined'});
- }};`});
+ }};`)});
  try{
   const response=await runtime.dispatchFetch(`http://worker/${mode}`);expect(response.status).toBe(200);
   const result=await response.json() as {code?:number;stopped:boolean;total:number;hash:number;largestWrite:number;largestAllocation:number;events:{opened:number;closed:number;largestTransfer:number};closed:number;removed:number;published:boolean;remaining:number;diagnostic:string;nodeFree:boolean};

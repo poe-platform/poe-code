@@ -30,10 +30,10 @@ describe.each(["command", "retained", "buffered", "sync"] as const)("+blue-shift
     });
 
     it.each([
-        { operands: ["+blue-shift", "1", "xc:#2468ac"], error: "no images found for operation '+blue-shift'" },
-        { operands: ["xc:red", "+delete", "+blue-shift", "1", "xc:#2468ac"], error: "no images found for operation '+blue-shift'" },
-        { operands: ["xc:#2468ac", "+blue-shift"], error: "missing argument '+blue-shift'" },
-    ])("preserves the destination on $error", async ({ operands, error }) => {
+        { operands: ["+blue-shift", "1", "xc:#2468ac"], error: "no images found for operation '+blue-shift'", exitCode: 1 },
+        { operands: ["xc:red", "+delete", "+blue-shift", "1", "xc:#2468ac"], error: "no images found for operation '+blue-shift'", exitCode: 1 },
+        { operands: ["xc:#2468ac", "+blue-shift"], error: "missing argument '+blue-shift'", exitCode: 11 },
+    ])("preserves the destination on $error", async ({ operands, error, exitCode }) => {
         const original = new TextEncoder().encode("KEEP");
         const files = new Map([["out.rgb", original]]);
         const fs = new MemoryFileSystem();
@@ -47,7 +47,7 @@ describe.each(["command", "retained", "buffered", "sync"] as const)("+blue-shift
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
             : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
-        expect(result.exitCode).toBe(1);
+        expect(result.exitCode).toBe(exitCode);
         expect("stderr" in result ? result.stderr : stderr).toContain(error);
         expect(mode === "sync" || mode === "buffered" ? files.get("out.rgb") : await fs.readFile("/out.rgb")).toEqual(original);
     });

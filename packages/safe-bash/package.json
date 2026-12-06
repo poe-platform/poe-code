@@ -142,7 +142,8 @@
           "devDependencies": {
             "@poe-code/pdf-ast": "*",
             "@poe-code/safe-fs": "*",
-            "safe-bash-contracts": "*"
+            "safe-bash-contracts": "*",
+            "safe-bash-byte-codec-engine": "*"
           },
           "portable": true
         },
@@ -1549,7 +1550,9 @@
         "safe-bash-byte-engine": {
           "version": "0.0.1",
           "dependencies": {},
-          "devDependencies": {},
+          "devDependencies": {
+            "safe-bash-byte-codec-engine": "*"
+          },
           "portable": true
         },
         "safe-bash-command-docx": {

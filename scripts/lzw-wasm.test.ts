@@ -19,9 +19,11 @@ it("preserves conditional LZW loaders through the shared shell bundle", async ()
 it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF, TIFF and GIF in %s", async condition => {
   const contents = `import {RustLzwEncoder, RustByteDecoder, RustByteCodec, CodecStatus, CodecFormat} from 'safe-bash-byte-codec-engine';
     import {quoteBytes} from "safe-bash-byte-codec-engine/quote";
+    import {base64Text} from "safe-bash-byte-engine";
     import {encodeLzw, encodeRunLength, decodePdfFilter} from './packages/pdf-ast/src/cos/filters.ts';
     import {createTiffCompressor} from './packages/image-ast/src/codecs/tiff-compression.ts';
     export function result() {
+      if (base64Text(Uint8Array.of(0, 128, 255, 1)) !== 'AID/AQ==') throw Error('Binary JSON Base64 mismatch');
       if (quoteBytes(Uint8Array.of(255), false).join() !== '39,92,51,55,55,39') throw Error('Diagnostic quoting mismatch');
       if (quoteBytes(Uint8Array.of(239,187,191), "filename", true).join() !== '239,187,191') throw Error('Filename quoting mismatch');
       if (quoteBytes(Uint8Array.of(255), true).join() !== '39,39,36,39,92,51,55,55,39') throw Error('Shell quoting mismatch');

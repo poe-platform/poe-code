@@ -131,6 +131,21 @@ for (const input of [new Uint8Array(), new TextEncoder().encode("not a PDF")]) t
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, expected.exitCode);
   assert.equal(new TextDecoder().decode(joined(f.stderr)), `pdftohtml: 'input.pdf': ${expected.stderr}`); await f.clean();
 });
+test("retained HTML cancellation while publishing a data URL releases staged images", async () => {
+  const doc = PdfDocument.create(), page = doc.addPage([20, 20]);
+  page.drawImage(doc.embedRgbImage(1, 1, Uint8Array.of(255, 0, 0)), { x: 0, y: 0, width: 8, height: 8 });
+  const f = await fixture(doc.save(), ["-dataurls", "input.pdf", "-"]);
+  const reason = new Error("cancel Base64 image");
+  let cancelled = false;
+  f.context.stdout.write = async bytes => {
+    if (new TextDecoder().decode(bytes).includes(";base64,")) { cancelled = true; f.controller.abort(reason); }
+    await Promise.resolve();
+  };
+  await assert.rejects(async () => createPdftohtmlCommand().execute(f.context), error => error === reason);
+  assert.ok(cancelled);
+  await f.clean();
+});
+
 test("retained HTML cancellation at a slow sink releases staged outputs", async () => {
   const doc = PdfDocument.create(); doc.addPage().drawText("cancel output", { x: 10, y: 100 });
   const f = await fixture(doc.save(), ["input.pdf", "-"]), reason = new Error("cancel HTML sink"); let writes = 0;

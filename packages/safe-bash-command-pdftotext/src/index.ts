@@ -1,3 +1,4 @@
+import { encodeBase64 } from "safe-bash-byte-codec-engine";
 import { htmlImageGeometry } from "./html-image-geometry.js";
 import { htmlTextRuns } from "./html-style-runs.js";
 import { htmlCreationDate } from "./html-metadata.js";
@@ -872,23 +873,6 @@ export function createPdftotextCommand(options: PdftotextCommandOptions = {}): C
 
 export const pdftotextCommand: CommandDefinition = createPdftotextCommand();
 
-const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let out = "";
-  for (let i = 0; i < bytes.length; i += 3) {
-    const b0 = bytes[i]!;
-    const b1 = i + 1 < bytes.length ? bytes[i + 1]! : 0;
-    const b2 = i + 2 < bytes.length ? bytes[i + 2]! : 0;
-    const triple = (b0 << 16) | (b1 << 8) | b2;
-    out += BASE64_ALPHABET[(triple >>> 18) & 0x3f]!;
-    out += BASE64_ALPHABET[(triple >>> 12) & 0x3f]!;
-    out += i + 1 < bytes.length ? BASE64_ALPHABET[(triple >>> 6) & 0x3f]! : "=";
-    out += i + 2 < bytes.length ? BASE64_ALPHABET[triple & 0x3f]! : "=";
-  }
-  return out;
-}
-
 function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal): Generator<void, {
     exitCode: number;
     stdout: string;
@@ -1020,7 +1004,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                     files.set(imageDirectory + imgFile, imgBytes);
                 }
                 const mime = imageFmt === "jpg" ? "image/jpeg" : "image/png";
-                const src = dataUrls ? `data:${mime};base64,${bytesToBase64(imgBytes)}` : escapeHtmlXml(imgFile);
+                const src = dataUrls ? `data:${mime};base64,${encodeBase64(imgBytes)}` : escapeHtmlXml(imgFile);
                 const bounds = htmlImageGeometry(img.matrix, geometry, zoom);
                 imageLines.push(`    <image top="${bounds.top}" left="${bounds.left}" width="${bounds.width}" height="${bounds.height}" src="${src}"/>`);
             }
@@ -1125,7 +1109,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 const bytes = imageFmt === "jpg" ? yield* encodeJpegSteps(bitmap) : yield* encodePngSteps(bitmap);
                 const name = `${imageBase}${String(p).padStart(3, "0")}.${imageFmt}`;
                 if (!dataUrls) files.set(imageDirectory + name, bytes);
-                const src = dataUrls ? `data:image/${imageFmt === "jpg" ? "jpeg" : "png"};base64,${bytesToBase64(bytes)}` : escapeHtmlXml(name);
+                const src = dataUrls ? `data:image/${imageFmt === "jpg" ? "jpeg" : "png"};base64,${encodeBase64(bytes)}` : escapeHtmlXml(name);
                 lines.push(`  <img src="${src}" width="${Math.round(width * zoom)}" height="${Math.round(height * zoom)}" style="position:absolute;left:0px;top:0px;"/>`);
             }
             for (let imgIdx = 0; imgIdx < pageImages.length; imgIdx++) {
@@ -1138,7 +1122,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 }
                 const mime = imageFmt === "jpg" ? "image/jpeg" : "image/png";
                 const src = dataUrls
-                    ? `data:${mime};base64,${bytesToBase64(imgBytes)}`
+                    ? `data:${mime};base64,${encodeBase64(imgBytes)}`
                     : escapeHtmlXml(imgFile);
                 const bounds = htmlImageGeometry(img.matrix, geometry, zoom);
                 lines.push(`  <img src="${src}" width="${bounds.width}" height="${bounds.height}"${parsed.singleDocument ? ` style="${bounds.style}"` : ""}/>`);

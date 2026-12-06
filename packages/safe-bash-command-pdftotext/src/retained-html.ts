@@ -1,3 +1,4 @@
+import { CodecFormat, CodecStatus, RustByteCodec } from "safe-bash-byte-codec-engine";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { htmlImageGeometry } from "./html-image-geometry.js";
 import { htmlCreationDate } from "./html-metadata.js";
@@ -14,24 +15,23 @@ import { htmlNavigation } from "./complex-html.js";
 import { textPageGeometry } from "./text-geometry.js";
 import type { HtmlPlan } from "./html-arguments.js";
 
-const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 async function* base64(input: AsyncIterable<Uint8Array>, signal: AbortSignal) {
-  let value = 0, count = 0, text = "";
-  for await (const bytes of input) {
-    signal.throwIfAborted();
-    for (const byte of bytes) {
-      value = (value << 8) | byte;
-      if (++count !== 3) continue;
-      text += alphabet[(value >>> 18) & 63]! + alphabet[(value >>> 12) & 63]! + alphabet[(value >>> 6) & 63]! + alphabet[value & 63]!;
-      count = 0; value = 0;
-      if (text.length >= 4096) { yield text; text = ""; }
+  const codec = new RustByteCodec(CodecFormat.Base64, 0, true);
+  const output = new Uint8Array(4096), decoder = new TextDecoder();
+  function* encode(bytes: Uint8Array, final = false) {
+    let offset = 0;
+    for (;;) {
+      signal.throwIfAborted();
+      const step = codec.push(bytes.subarray(offset), output, final);
+      offset += step.read;
+      if (step.written) yield decoder.decode(output.subarray(0, step.written));
+      if (step.status === CodecStatus.End || step.status === CodecStatus.Input && offset === bytes.length) return;
     }
   }
-  if (count) {
-    value <<= (3 - count) * 8;
-    text += alphabet[(value >>> 18) & 63]! + alphabet[(value >>> 12) & 63]! + (count === 2 ? alphabet[(value >>> 6) & 63]! : "=") + "=";
-  }
-  if (text) yield text;
+  try {
+    for await (const bytes of input) yield* encode(bytes);
+    yield* encode(new Uint8Array(), true);
+  } finally { codec.close(); }
 }
 
 export async function executeRetainedHtml(context: CommandContext, plan: HtmlPlan, stdout: ByteSink, signal: AbortSignal, maxInputBytes = Infinity): Promise<{ exitCode: number }> {

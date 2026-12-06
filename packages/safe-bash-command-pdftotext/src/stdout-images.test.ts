@@ -22,6 +22,30 @@ async function runRetained(args: string[], files: Map<string, Uint8Array>, fs = 
 }
 
 for (const run of [runRetained, runPdftohtmlCli, runPdftohtmlCliSync]) {
+  test(`data URLs preserve the full encoded image across transfer boundaries (${run.name})`, async () => {
+    const doc = PdfDocument.create(), page = doc.addPage([160, 160]);
+    let seed = 12345;
+    const pixels = Uint8Array.from({ length: 151 * 149 * 3 }, () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed >>> 24;
+    });
+    page.drawImage(doc.embedRgbImage(151, 149, pixels), { x: 0, y: 0, width: 151, height: 149 });
+    const input = doc.save();
+    for (const flags of [[], ["-xml"]]) {
+      const files = new Map([["/input.pdf", input]]);
+      const args = [...flags, "-stdout", "/input.pdf", "/out/result.html"];
+      const sidecar = await run(args, files);
+      assert.equal(sidecar.exitCode, 0, sidecar.stderr);
+      const image = [...files].find(([name]) => name.endsWith(".png"))![1];
+      assert.ok(image.length > 65536);
+      const inlineFiles = new Map([["/input.pdf", input]]);
+      const inline = await run(["-dataurls", ...args], inlineFiles);
+      assert.equal(inline.exitCode, 0, inline.stderr);
+      assert.ok(inline.stdout.includes(`src="data:image/png;base64,${Buffer.from(image).toString("base64")}"`));
+      assert.equal(inlineFiles.size, 1);
+    }
+  });
+
   test(`stdout publishes real PDF backgrounds (${run.name})`, async () => {
     for (const vector of [false, true]) {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/pdfium-empty-xref${vector ? "-vector" : ""}.pdf`, import.meta.url)));

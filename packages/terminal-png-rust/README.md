@@ -80,6 +80,10 @@ the first page and supports chunky bilevel/gray/RGB samples, 8/16-bit channels,
 straight/associated alpha, strips/tiles, horizontal prediction, raw, PackBits,
 LZW, Deflate, JPEG and CCITT compression. Unsupported BMP color profiles/RLE4
 and TIFF palette/CMYK/separate-plane/color-profile encodings fail explicitly.
+For a color-managed display, `tiff::Tiff::parse_for_png(bytes, limit)?.to_png()`
+bakes in orientation and preserves a bounded RGB ICC profile in the PNG. The
+display must apply that profile before editing pixels; ordinary TIFF pixel
+decoding continues to reject profiles it cannot apply.
 Truncated pixel data is never replaced with blank pixels. Office embedding
 characterizes headers and retains original bytes, including profiles that the
 PDF raster decoder does not support; it does not validate compressed payloads.

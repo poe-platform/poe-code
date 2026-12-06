@@ -2,6 +2,74 @@ use terminal_png_rust::{png, tiff};
 // Independently encoded Pillow/libtiff fixtures; reference PNGs contain decoded RGBA.
 
 #[test]
+fn tiff_png_rejects_damaged_rgb_profile_bounds_and_headers() {
+    let source = include_bytes!("fixtures/tiff/tiff-srgb-profile.tiff");
+    let directory = u32::from_le_bytes(source[4..8].try_into().unwrap()) as usize;
+    let count = u16::from_le_bytes(source[directory..directory + 2].try_into().unwrap()) as usize;
+    let entry = source[directory + 2..directory + 2 + 12 * count]
+        .chunks_exact(12)
+        .find(|e| u16::from_le_bytes(e[..2].try_into().unwrap()) == 34675)
+        .unwrap();
+    let profile = u32::from_le_bytes(entry[8..12].try_into().unwrap()) as usize;
+    for (offset, bytes) in [
+        (0, [0; 4]),
+        (16, *b"CMYK"),
+        (36, [0; 4]),
+        (128, u32::MAX.to_be_bytes()),
+        (128, 357913941_u32.to_be_bytes()),
+        (128, [0; 4]),
+        (136, u32::MAX.to_be_bytes()),
+        (140, u32::MAX.to_be_bytes()),
+    ] {
+        let mut damaged = source.to_vec();
+        damaged[profile + offset..profile + offset + 4].copy_from_slice(&bytes);
+        assert!(tiff::Tiff::parse_for_png(&damaged, 1 << 20).is_err());
+    }
+}
+
+#[test]
+fn tiff_png_preserves_rgb_profile_without_silently_returning_unmanaged_pixels() {
+    for (source, expected) in [
+        (
+            include_bytes!("fixtures/tiff/tiff-srgb-profile.tiff").as_slice(),
+            include_bytes!("fixtures/tiff/tiff-srgb-profile-reference.png").as_slice(),
+        ),
+        (
+            include_bytes!("fixtures/tiff/tiff-linear-profile.tiff").as_slice(),
+            include_bytes!("fixtures/tiff/tiff-linear-profile-tagged.png").as_slice(),
+        ),
+    ] {
+        assert!(tiff::Tiff::parse(source, 1 << 20).is_err());
+        let image = tiff::Tiff::parse_for_png(source, 1 << 20).unwrap();
+        let output = image.to_png().unwrap();
+        assert_eq!(
+            png::decode(&output, 1 << 20).unwrap().pixels,
+            png::decode(expected, 1 << 20).unwrap().pixels
+        );
+        fn profile(bytes: &[u8]) -> Vec<u8> {
+            let mut pos = 8;
+            while pos + 12 <= bytes.len() {
+                let len = u32::from_be_bytes(bytes[pos..pos + 4].try_into().unwrap()) as usize;
+                if &bytes[pos + 4..pos + 8] == b"iCCP" {
+                    let data = &bytes[pos + 8..pos + 8 + len];
+                    let name = data.iter().position(|b| *b == 0).unwrap();
+                    assert_eq!(data[name + 1], 0);
+                    return terminal_png_rust::inflate::inflate_raw_bounded(
+                        &data[name + 4..],
+                        1 << 20,
+                    )
+                    .unwrap()
+                    .0;
+                }
+                pos += len + 12;
+            }
+            panic!("ICC profile was lost");
+        }
+        assert_eq!(profile(&output), profile(expected));
+    }
+}
+
+#[test]
 fn tiff_rgb_raw() {
     let bytes = include_bytes!("fixtures/tiff/tiff-rgb-raw.tiff");
     let expected = png::decode(

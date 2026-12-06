@@ -53,7 +53,7 @@ pub(crate) async fn crc32_async(input: &[u8]) -> u32 {
     }
     crc
 }
-fn chunk(output: &mut Vec<u8>, tag: &[u8; 4], data: &[u8]) {
+pub(crate) fn chunk(output: &mut Vec<u8>, tag: &[u8; 4], data: &[u8]) {
     output.extend((data.len() as u32).to_be_bytes());
     let start = output.len();
     output.extend(tag);

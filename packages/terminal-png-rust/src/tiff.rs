@@ -60,6 +60,7 @@ pub struct Tiff<'a> {
     alpha: usize,
     offsets: Field<'a>,
     counts: Option<Field<'a>>,
+    profile: Option<&'a [u8]>,
 }
 impl<'a> Tiff<'a> {
     pub fn parse(bytes: &'a [u8], limit: usize) -> Result<Self> {
@@ -68,7 +69,42 @@ impl<'a> Tiff<'a> {
     pub async fn parse_async(bytes: &'a [u8], limit: usize) -> Result<Self> {
         let little = bytes.starts_with(b"II");
         let directory = word(bytes.get(4..8).ok_or(INVALID)?, little) as usize;
-        Self::parse_directory_async(bytes, directory, limit).await
+        Self::parse_directory_async(bytes, directory, limit, false).await
+    }
+
+    /// Admit an RGB ICC profile for `to_png`, which preserves it for the display
+    /// decoder. Ordinary pixel readers still reject profiles they cannot apply.
+    pub fn parse_for_png(bytes: &'a [u8], limit: usize) -> Result<Self> {
+        let little = bytes.starts_with(b"II");
+        let directory = word(bytes.get(4..8).ok_or(INVALID)?, little) as usize;
+        block_on(Self::parse_directory_async(bytes, directory, limit, true))
+    }
+
+    /// Produce RGBA8 PNG with orientation baked in and the RGB profile intact.
+    pub fn to_png(&self) -> Result<Vec<u8>> {
+        let mut image = self.decode()?;
+        let (width, height) = block_on(crate::image::orient_async(
+            image.width,
+            image.height,
+            &mut image.pixels,
+            image.orientation.unwrap_or(1),
+            self.limit,
+        ))?;
+        let mut output = png::encode(width as u32, height as u32, image.pixels.as_flattened())?;
+        if let Some(profile) = self.profile {
+            let mut data = b"ICC\0\0".to_vec();
+            data.extend(png::deflate(profile));
+            let mut chunk = Vec::new();
+            png::chunk(&mut chunk, b"iCCP", &data);
+            if output.len().saturating_add(chunk.len()) > self.limit {
+                return Err(LIMIT);
+            }
+            output.splice(33..33, chunk);
+        }
+        if output.len() > self.limit {
+            return Err(LIMIT);
+        }
+        Ok(output)
     }
 
     /// Enumerate classic TIFF image directories without decoding their pixels.
@@ -105,13 +141,14 @@ impl<'a> Tiff<'a> {
 
     /// Parse a directory while retaining TIFF's file-relative data offsets.
     pub fn parse_directory(bytes: &'a [u8], directory: usize, limit: usize) -> Result<Self> {
-        block_on(Self::parse_directory_async(bytes, directory, limit))
+        block_on(Self::parse_directory_async(bytes, directory, limit, false))
     }
 
     async fn parse_directory_async(
         bytes: &'a [u8],
         directory: usize,
         limit: usize,
+        preserve_profile: bool,
     ) -> Result<Self> {
         if !signature(bytes) {
             return Err(INVALID);
@@ -140,8 +177,14 @@ impl<'a> Tiff<'a> {
                 }
                 seen |= 1 << index;
             }
-            if matches!(tag, 318 | 319 | 34675) {
+            if matches!(tag, 318 | 319) || tag == 34675 && !preserve_profile {
                 return Err(UNSUPPORTED);
+            }
+            if tag == 34675 {
+                if kind != 7 || seen & (1 << 31) != 0 {
+                    return Err(INVALID);
+                }
+                seen |= 1 << 31;
             }
             let stride = match kind {
                 1 | 2 | 6 | 7 => 1,
@@ -192,6 +235,37 @@ impl<'a> Tiff<'a> {
                 .and_then(|f| f.get(0, little))
                 .unwrap_or(fallback)
         };
+        let profile = field(34675).map(|f| f.bytes);
+        if let Some(p) = profile {
+            if p.len() < 132
+                || u32::from_be_bytes(p[..4].try_into().unwrap()) as usize != p.len()
+                || &p[36..40] != b"acsp"
+                || &p[16..20] != b"RGB "
+            {
+                return Err(UNSUPPORTED);
+            }
+            let count = u32::from_be_bytes(p[128..132].try_into().unwrap()) as usize;
+            if count == 0 {
+                return Err(INVALID);
+            }
+            let table = count
+                .checked_mul(12)
+                .and_then(|n| n.checked_add(132))
+                .and_then(|end| p.get(132..end))
+                .ok_or(INVALID)?;
+            for tag in table.chunks_exact(12) {
+                let offset = u32::from_be_bytes(tag[4..8].try_into().unwrap()) as usize;
+                let length = u32::from_be_bytes(tag[8..12].try_into().unwrap()) as usize;
+                if offset < 128
+                    || offset
+                        .checked_add(length)
+                        .and_then(|end| p.get(offset..end))
+                        .is_none()
+                {
+                    return Err(INVALID);
+                }
+            }
+        }
         let (width, height) = (get(256, 0), get(257, 0));
         if width == 0 || height == 0 {
             return Err(INVALID);
@@ -202,6 +276,9 @@ impl<'a> Tiff<'a> {
             .filter(|n| *n <= limit)
             .ok_or(LIMIT)?;
         let photo = get(262, 2);
+        if profile.is_some() && !matches!(photo, 2 | 6) {
+            return Err(UNSUPPORTED);
+        }
         let samples = get(277, if photo <= 1 { 1 } else { 3 });
         let compression = get(259, 1);
         let fax = matches!(compression, 2..=4);
@@ -317,6 +394,7 @@ impl<'a> Tiff<'a> {
             alpha,
             offsets,
             counts,
+            profile,
         })
     }
     fn stride(&self, width: usize) -> Result<usize> {

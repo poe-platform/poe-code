@@ -151,7 +151,12 @@ async fn decode_pixels_async(
         return Err("incorrect data check");
     }
     drop(idat);
-    let mut pixels = vec![[0; 4]; count];
+    let reuse = color == 6 && depth == 8 && h[12] == 0 && transfer.is_none();
+    let mut pixels = if reuse {
+        Vec::new()
+    } else {
+        vec![[0; 4]; count]
+    };
     let mut pos = 0;
     for (x0, y0, dx, dy, cols, rows, bytes) in layout {
         for y in 0..rows {
@@ -164,6 +169,10 @@ async fn decode_pixels_async(
                 &prior[pos - bytes - 1..pos - 1]
             };
             unfilter_row_async(&mut current[..bytes], previous, stride, filter).await?;
+            if reuse {
+                pos += bytes;
+                continue;
+            }
             let row = &raw[pos..pos + bytes];
             for x in 0..cols {
                 if x % 4096 == 0 {
@@ -230,6 +239,25 @@ async fn decode_pixels_async(
             }
             pos += bytes;
         }
+    }
+    if reuse {
+        // Keep original row positions until every filter has consumed its prior row.
+        let row = width * 4;
+        for y in 0..height {
+            for x in (0..row).step_by(16384) {
+                yield_now().await;
+                let length = (row - x).min(16384);
+                let start = y * (row + 1) + 1 + x;
+                raw.copy_within(start..start + length, y * row + x);
+            }
+        }
+        raw.truncate(count * 4);
+        let pointer = Box::into_raw(raw.into_boxed_slice()).cast::<[u8; 4]>();
+        // SAFETY: Both slice types have alignment one and exactly count * 4
+        // initialized bytes. Boxing removes excess capacity before changing
+        // element type, preserving the allocation layout used for deallocation.
+        pixels =
+            unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(pointer, count)).into_vec() };
     }
     Ok(DecodedImage {
         width,

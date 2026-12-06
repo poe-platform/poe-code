@@ -177,3 +177,102 @@ fn deflate_preserves_incompressible_bytes_across_work_buffers() {
         assert_eq!(consumed + 6, encoded.len());
     }
 }
+
+#[test]
+fn rgba_rows_preserve_every_filter_and_vector_ownership() {
+    use terminal_png_rust::png::{adler32, decode};
+    for (width, height) in [(1u32, 1u32), (1, 7), (7, 1), (2, 3), (3, 5), (7, 9)] {
+        let row = width as usize * 4;
+        let pixels: Vec<u8> = (0..row * height as usize)
+            .map(|i| (i.wrapping_mul(73) ^ (i / 4).wrapping_mul(19)) as u8)
+            .collect();
+        for filter in 0..5 {
+            let mut raw = Vec::new();
+            for y in 0..height as usize {
+                raw.push(filter);
+                for x in 0..row {
+                    let left = if x < 4 { 0 } else { pixels[y * row + x - 4] };
+                    let up = if y == 0 { 0 } else { pixels[(y - 1) * row + x] };
+                    let corner = if x < 4 || y == 0 {
+                        0
+                    } else {
+                        pixels[(y - 1) * row + x - 4]
+                    };
+                    let predict = match filter {
+                        0 => 0,
+                        1 => left,
+                        2 => up,
+                        3 => ((u16::from(left) + u16::from(up)) / 2) as u8,
+                        _ => {
+                            let p = i32::from(left) + i32::from(up) - i32::from(corner);
+                            let a = (p - i32::from(left)).abs();
+                            let b = (p - i32::from(up)).abs();
+                            let c = (p - i32::from(corner)).abs();
+                            if a <= b && a <= c {
+                                left
+                            } else if b <= c {
+                                up
+                            } else {
+                                corner
+                            }
+                        }
+                    };
+                    raw.push(pixels[y * row + x].wrapping_sub(predict));
+                }
+            }
+            let assemble = |raw: &[u8]| {
+                // A stored DEFLATE block keeps the fixture independent of the compressor.
+                let length = u16::try_from(raw.len()).unwrap();
+                let mut compressed = vec![0x78, 0x01, 1];
+                compressed.extend_from_slice(&length.to_le_bytes());
+                compressed.extend_from_slice(&(!length).to_le_bytes());
+                compressed.extend_from_slice(raw);
+                compressed.extend_from_slice(&adler32(raw).to_be_bytes());
+                let mut header = width.to_be_bytes().to_vec();
+                header.extend_from_slice(&height.to_be_bytes());
+                header.extend_from_slice(&[8, 6, 0, 0, 0]);
+                [
+                    b"\x89PNG\r\n\x1a\n".as_slice(),
+                    &chunk(b"IHDR", &header),
+                    &chunk(b"IDAT", &compressed),
+                    &chunk(b"IEND", &[]),
+                ]
+                .concat()
+            };
+            let encoded = assemble(&raw);
+            let mut decoded = decode(&encoded, 65536).unwrap();
+            assert_eq!(
+                (decoded.width, decoded.height),
+                (width as usize, height as usize)
+            );
+            assert!(decoded.alpha);
+            assert_eq!(
+                decoded.pixels.as_flattened(),
+                pixels,
+                "{width}x{height} filter {filter}"
+            );
+            // The returned allocation must support normal editing and deallocation.
+            decoded.pixels.push([3, 5, 7, 11]);
+            decoded.pixels.shrink_to_fit();
+            assert_eq!(decoded.pixels.pop(), Some([3, 5, 7, 11]));
+            assert_eq!(decoded.pixels.as_flattened(), pixels);
+            raw[(height as usize - 1) * (row + 1)] = 5;
+            assert_eq!(
+                decode(&assemble(&raw), 65536).unwrap_err(),
+                "Invalid PNG filter"
+            );
+        }
+    }
+}
+
+#[test]
+fn rgba_rows_cross_compaction_chunk_and_row_boundaries() {
+    for (width, height) in [(4095u32, 3u32), (4096, 3), (4097, 3), (1, 4097)] {
+        let rgba: Vec<u8> = (0..width as usize * height as usize * 4)
+            .map(|i| (i.wrapping_mul(59) ^ (i >> 7)) as u8)
+            .collect();
+        let encoded = encode(width, height, &rgba).unwrap();
+        let decoded = terminal_png_rust::png::decode(&encoded, rgba.len() * 2).unwrap();
+        assert_eq!(decoded.pixels.as_flattened(), rgba);
+    }
+}

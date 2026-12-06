@@ -57,15 +57,16 @@ fn png_working_buffers_do_not_overlap_after_their_last_use() {
     PEAK.store(baseline, Relaxed);
     let decoded = png::decode(&encoded, 8 * 1024 * 1024).unwrap();
     let decoding = PEAK.load(Relaxed) - baseline;
+    eprintln!("encoding peak: {encoding}; decoding peak: {decoding}");
     assert_eq!(decoded.pixels.as_flattened(), rgba);
     // Encoding needs scanlines plus compressor output, then compressed bytes
-    // plus the final PNG. A single IDAT is borrowed from the input; decoding
-    // needs scanlines plus pixels. Completed buffers must not survive into
-    // the next phase.
+    // plus the final PNG. A single IDAT is borrowed from the input; RGBA8
+    // decoding reuses scanlines for pixels. Completed buffers must not survive
+    // into the next phase.
     // Include encoder growth slack and the fixed compressor/decoder workspace.
     // Decoded scanline capacity stays within its exact output limit.
     assert!(
-        encoding <= rgba.len() * 3 && decoding <= rgba.len() * 2 + 131072,
+        encoding <= rgba.len() * 3 && decoding <= rgba.len() + 131072,
         "encoding peak: {encoding}; decoding peak: {decoding}"
     );
 

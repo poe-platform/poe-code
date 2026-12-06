@@ -86,3 +86,72 @@ pub fn private_key_blob(seed: &[u8; 32], public_key: &[u8; 32], comment: &[u8], 
     out[length_offset..start].copy_from_slice(&length.to_be_bytes());
     out
 }
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SignatureError {
+    Header,
+    Version,
+    Structure,
+    Key,
+}
+
+impl std::fmt::Display for SignatureError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(match self {
+            Self::Header => "invalid SSHSIG header",
+            Self::Version => "unsupported SSHSIG version",
+            Self::Structure => "truncated SSHSIG structure",
+            Self::Key => "invalid SSHSIG key/signature",
+        })
+    }
+}
+
+pub struct Signature<'a> {
+    pub public_key: &'a [u8; 32],
+    pub namespace: &'a [u8],
+    pub hash_algorithm: &'a [u8],
+    pub signature: &'a [u8; 64],
+}
+
+pub fn parse_signature(input: &[u8]) -> Result<Signature<'_>, SignatureError> {
+    use SignatureError::{Header, Key, Structure, Version};
+    let mut input = input.strip_prefix(b"SSHSIG").ok_or(Header)?;
+    if u32::from_be_bytes(*read_u32(&mut input).ok_or(Header)?) > 1 {
+        return Err(Version);
+    }
+    let public_blob = read_string(&mut input).ok_or(Structure)?;
+    let namespace = read_string(&mut input).ok_or(Structure)?;
+    read_string(&mut input).ok_or(Structure)?; // reserved
+    let hash_algorithm = read_string(&mut input).ok_or(Structure)?;
+    let mut signature_blob = read_string(&mut input).ok_or(Structure)?;
+    let public_key = parse_public_key_blob(public_blob).ok_or(Key)?;
+    if read_string(&mut signature_blob).ok_or(Key)? != b"ssh-ed25519" {
+        return Err(Key);
+    }
+    let signature = read_string(&mut signature_blob).ok_or(Key)?.try_into().map_err(|_| Key)?;
+    Ok(Signature { public_key, namespace, hash_algorithm, signature })
+}
+
+pub fn signature_payload(namespace: &[u8], hash_algorithm: &[u8], digest: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(22 + namespace.len() + hash_algorithm.len() + digest.len());
+    out.extend_from_slice(b"SSHSIG");
+    write_string(&mut out, namespace);
+    write_string(&mut out, &[]);
+    write_string(&mut out, hash_algorithm);
+    write_string(&mut out, digest);
+    out
+}
+
+pub fn signature_blob(public_key: &[u8; 32], namespace: &[u8], hash_algorithm: &[u8], signature: &[u8; 64]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(164 + namespace.len() + hash_algorithm.len());
+    out.extend_from_slice(b"SSHSIG");
+    out.extend_from_slice(&1_u32.to_be_bytes());
+    write_string(&mut out, &public_key_blob(public_key));
+    write_string(&mut out, namespace);
+    write_string(&mut out, &[]);
+    write_string(&mut out, hash_algorithm);
+    out.extend_from_slice(&83_u32.to_be_bytes());
+    write_string(&mut out, b"ssh-ed25519");
+    write_string(&mut out, signature);
+    out
+}

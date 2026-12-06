@@ -334,21 +334,21 @@ pub unsafe extern "C" fn ssh_key_length(buffer: *const SshBuffer) -> usize {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ssh_key_transform(buffer: *mut SshBuffer, operation: u32, check: u32) -> bool {
+pub unsafe extern "C" fn ssh_key_transform(buffer: *mut SshBuffer, operation: u32, parameter: u32, length: usize) -> i32 {
     let buffer = unsafe { &mut *buffer };
     let input = &buffer.0;
     let output = match operation {
         0 => crate::ssh::public_key_blob(input),
         1 => {
-            let Some(key) = crate::ssh::parse_public_key_blob(input) else { return false };
+            let Some(key) = crate::ssh::parse_public_key_blob(input) else { return 0 };
             key.to_vec()
         }
         2 => {
-            let Some((keys, comment)) = input.split_first_chunk::<64>() else { return false };
-            crate::ssh::private_key_blob(keys[..32].try_into().unwrap(), keys[32..].try_into().unwrap(), comment, check)
+            let Some((keys, comment)) = input.split_first_chunk::<64>() else { return 0 };
+            crate::ssh::private_key_blob(keys[..32].try_into().unwrap(), keys[32..].try_into().unwrap(), comment, parameter)
         }
         3 => {
-            let Some(key) = crate::ssh::parse_private_key_blob(input) else { return false };
+            let Some(key) = crate::ssh::parse_private_key_blob(input) else { return 0 };
             let comment = key.comment.unwrap_or_default();
             let mut out = Vec::with_capacity(64 + comment.len());
             out.extend_from_slice(key.seed);
@@ -356,10 +356,33 @@ pub unsafe extern "C" fn ssh_key_transform(buffer: *mut SshBuffer, operation: u3
             out.extend_from_slice(comment);
             out
         }
-        _ => return false,
+        4 => {
+            let parsed = match crate::ssh::parse_signature(input) {
+                Ok(parsed) => parsed,
+                Err(error) => { *buffer = SshBuffer(error.to_string().into_bytes()); return -1; }
+            };
+            let mut out = Vec::with_capacity(100 + parsed.namespace.len() + parsed.hash_algorithm.len());
+            out.extend_from_slice(parsed.public_key);
+            out.extend_from_slice(parsed.signature);
+            out.extend_from_slice(&(parsed.namespace.len() as u32).to_be_bytes());
+            out.extend_from_slice(parsed.namespace);
+            out.extend_from_slice(parsed.hash_algorithm);
+            out
+        }
+        5 => {
+            let Some((namespace, rest)) = input.split_at_checked(parameter as usize) else { return 0 };
+            let Some((algorithm, digest)) = rest.split_at_checked(length) else { return 0 };
+            crate::ssh::signature_payload(namespace, algorithm, digest)
+        }
+        6 => {
+            let Some((keys, rest)) = input.split_first_chunk::<96>() else { return 0 };
+            let Some((namespace, algorithm)) = rest.split_at_checked(parameter as usize) else { return 0 };
+            crate::ssh::signature_blob(keys[..32].try_into().unwrap(), namespace, algorithm, keys[32..].try_into().unwrap())
+        }
+        _ => return 0,
     };
     *buffer = SshBuffer(output);
-    true
+    1
 }
 
 #[unsafe(no_mangle)]

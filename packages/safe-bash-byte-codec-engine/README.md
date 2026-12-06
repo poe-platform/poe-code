@@ -102,3 +102,11 @@ returns `{seed, pubKey, comment}`; `parseOpenSshEd25519PublicKey` returns
 `sshEd25519PubkeyBlob(publicKey)` produces the binary public-key record used for
 fingerprints and signatures. Comments are not limited to a fixed Wasm buffer, and
 temporary key buffers in Wasm are cleared before release.
+
+The same `/ssh` entry point handles SSHSIG envelopes with
+`parseSshSignature(armor)` and
+`formatSshSignature(publicKey, namespace, hashAlgorithm, signature)`.
+Namespaces and hash algorithm names are byte arrays. `sshSignaturePayload(namespace,
+hashAlgorithm, digest)` produces the bytes to sign or verify after hashing the
+message. Parsing rejects unsupported versions and non-Ed25519 key or signature
+records; callers decide which message hashes and signers to accept.

@@ -12548,34 +12548,6 @@ fn verify_gpg_signature(
     }
 }
 
-fn ssh_write_u32(buf: &mut Vec<u8>, v: u32) {
-    buf.extend_from_slice(&v.to_be_bytes());
-}
-
-fn ssh_write_str(buf: &mut Vec<u8>, data: &[u8]) {
-    ssh_write_u32(buf, data.len() as u32);
-    buf.extend_from_slice(data);
-}
-
-fn ssh_read_u32(data: &[u8], pos: &mut usize) -> Option<u32> {
-    if *pos + 4 > data.len() {
-        return None;
-    }
-    let v = u32::from_be_bytes(data[*pos..*pos + 4].try_into().unwrap());
-    *pos += 4;
-    Some(v)
-}
-
-fn ssh_read_str(data: &[u8], pos: &mut usize) -> Option<Vec<u8>> {
-    let len = ssh_read_u32(data, pos)? as usize;
-    if *pos + len > data.len() {
-        return None;
-    }
-    let out = data[*pos..*pos + len].to_vec();
-    *pos += len;
-    Some(out)
-}
-
 fn ssh_b64_wrap(bytes: &[u8], width: usize) -> String {
     let raw = base64_encode(bytes);
     let s = raw.trim_end_matches('\n');
@@ -13338,26 +13310,9 @@ fn cmd_ssh_keygen(
                 crate::vfs::stream_string_to_bytes(stdin)
             };
             let msg_hash = sha512_bytes(&payload);
-            let mut to_sign = Vec::new();
-            to_sign.extend_from_slice(b"SSHSIG");
-            ssh_write_str(&mut to_sign, namespace.as_bytes());
-            ssh_write_str(&mut to_sign, &[]);
-            ssh_write_str(&mut to_sign, b"sha512");
-            ssh_write_str(&mut to_sign, &msg_hash);
+            let to_sign = ssh::signature_payload(namespace.as_bytes(), b"sha512", &msg_hash);
             let raw_sig = ed25519_sign(&to_sign, &seed);
-
-            let mut sig_blob = Vec::new();
-            ssh_write_str(&mut sig_blob, b"ssh-ed25519");
-            ssh_write_str(&mut sig_blob, &raw_sig);
-
-            let mut outer = Vec::new();
-            outer.extend_from_slice(b"SSHSIG");
-            ssh_write_u32(&mut outer, 1);
-            ssh_write_str(&mut outer, &ssh_ed25519_pubkey_blob(&pub_key));
-            ssh_write_str(&mut outer, namespace.as_bytes());
-            ssh_write_str(&mut outer, &[]);
-            ssh_write_str(&mut outer, b"sha512");
-            ssh_write_str(&mut outer, &sig_blob);
+            let outer = ssh::signature_blob(&pub_key, namespace.as_bytes(), b"sha512", &raw_sig);
 
             let armor = format!(
                 "-----BEGIN SSH SIGNATURE-----\n{}\n-----END SSH SIGNATURE-----\n",
@@ -13389,36 +13344,17 @@ fn cmd_ssh_keygen(
                 .filter(|l| !l.is_empty() && !l.starts_with("-----"))
                 .collect();
             let raw = base64_decode(&b64).unwrap_or_default();
-            if raw.len() < 10 || &raw[0..6] != b"SSHSIG" {
-                return err_out("ssh-keygen: invalid SSHSIG header\n", 1);
-            }
-            let mut pos = 10usize;
-            let Some(pub_blob) = ssh_read_str(&raw, &mut pos) else {
-                return err_out("ssh-keygen: truncated SSHSIG structure\n", 1);
+            let parsed = match ssh::parse_signature(&raw) {
+                Ok(parsed) => parsed,
+                Err(error) => return err_out(&format!("ssh-keygen: {error}\n"), 1),
             };
-            let Some(sig_ns) = ssh_read_str(&raw, &mut pos) else {
-                return err_out("ssh-keygen: truncated SSHSIG structure\n", 1);
-            };
-            let _ = ssh_read_str(&raw, &mut pos);
-            let Some(hash_alg) = ssh_read_str(&raw, &mut pos) else {
-                return err_out("ssh-keygen: truncated SSHSIG structure\n", 1);
-            };
-            let Some(sig_blob) = ssh_read_str(&raw, &mut pos) else {
-                return err_out("ssh-keygen: truncated SSHSIG structure\n", 1);
-            };
-            let mut ppos = 0usize;
-            let _ = ssh_read_str(&pub_blob, &mut ppos);
-            let Some(pub_key) = ssh_read_str(&pub_blob, &mut ppos) else {
-                return err_out("ssh-keygen: invalid SSHSIG key/signature\n", 1);
-            };
-            let mut spos = 0usize;
-            let _ = ssh_read_str(&sig_blob, &mut spos);
-            let Some(raw_sig) = ssh_read_str(&sig_blob, &mut spos) else {
-                return err_out("ssh-keygen: invalid SSHSIG key/signature\n", 1);
-            };
+            let pub_key = parsed.public_key;
+            let sig_ns = parsed.namespace;
+            let hash_alg = parsed.hash_algorithm;
+            let raw_sig = parsed.signature;
 
             if action != "find-principals"
-                && (!namespace_provided || String::from_utf8_lossy(&sig_ns) != namespace)
+                && (!namespace_provided || String::from_utf8_lossy(sig_ns) != namespace)
             {
                 return err_out(
                     "ssh-keygen: signature namespace does not match requested namespace\n",
@@ -13479,26 +13415,21 @@ fn cmd_ssh_keygen(
                 }
             }
 
-            let hash_name = match hash_alg.as_slice() {
+            let hash_name = match hash_alg {
                 b"sha256" => "sha256",
                 b"sha512" => "sha512",
                 _ => return err_out("ssh-keygen: unsupported SSHSIG hash algorithm\n", 1),
             };
             let payload = crate::vfs::stream_string_to_bytes(stdin);
             let msg_hash = openssl_hash(hash_name, &payload);
-            let mut to_verify = Vec::new();
-            to_verify.extend_from_slice(b"SSHSIG");
-            ssh_write_str(&mut to_verify, &sig_ns);
-            ssh_write_str(&mut to_verify, &[]);
-            ssh_write_str(&mut to_verify, &hash_alg);
-            ssh_write_str(&mut to_verify, &msg_hash);
-            if !ed25519_verify(&raw_sig, &to_verify, &pub_key) {
+            let to_verify = ssh::signature_payload(sig_ns, hash_alg, &msg_hash);
+            if !ed25519_verify(raw_sig, &to_verify, pub_key) {
                 return err_out("Signature verification failed\n", 1);
             }
-            let fp = ssh_fingerprint_sha256(&pub_key);
+            let fp = ssh_fingerprint_sha256(pub_key);
             return ok_out(&format!(
                 "Good \"{}\" signature for {} with ED25519 key {fp}\n",
-                String::from_utf8_lossy(&sig_ns),
+                String::from_utf8_lossy(sig_ns),
                 signer_identity.as_deref().unwrap_or("principal")
             ));
         }

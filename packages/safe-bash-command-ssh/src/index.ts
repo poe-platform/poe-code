@@ -1,4 +1,4 @@
-import { sshEd25519PubkeyBlob, parseOpenSshEd25519PrivateKey, parseOpenSshEd25519PublicKey, formatOpenSshEd25519PrivateKey } from "safe-bash-byte-codec-engine/ssh";
+import { formatSshSignature, sshSignaturePayload, parseSshSignature, sshEd25519PubkeyBlob, parseOpenSshEd25519PrivateKey, parseOpenSshEd25519PublicKey, formatOpenSshEd25519PrivateKey } from "safe-bash-byte-codec-engine/ssh";
 import { RustHash, hmac } from "safe-bash-checksum-engine/hash";
 import { deriveEd25519PublicKey, signEd25519, verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
 import { decodeBase64 as base64ToBytes, encodeBase64 } from "safe-bash-byte-codec-engine";
@@ -65,32 +65,6 @@ const pathPosix = {
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
-
-function writeSshString(buf: number[], data: Uint8Array): void {
-  const len = data.byteLength >>> 0;
-  buf.push((len >>> 24) & 0xff, (len >>> 16) & 0xff, (len >>> 8) & 0xff, len & 0xff);
-  for (let i = 0; i < data.byteLength; i++) buf.push(data[i]!);
-}
-
-function writeSshU32(buf: number[], v: number): void {
-  const u = v >>> 0;
-  buf.push((u >>> 24) & 0xff, (u >>> 16) & 0xff, (u >>> 8) & 0xff, u & 0xff);
-}
-
-function readSshString(data: Uint8Array, pos: { offset: number }): Uint8Array | undefined {
-  if (pos.offset + 4 > data.byteLength) return undefined;
-  const len =
-    ((data[pos.offset]! << 24) |
-      (data[pos.offset + 1]! << 16) |
-      (data[pos.offset + 2]! << 8) |
-      data[pos.offset + 3]!) >>>
-    0;
-  pos.offset += 4;
-  if (pos.offset + len > data.byteLength) return undefined;
-  const slice = data.slice(pos.offset, pos.offset + len);
-  pos.offset += len;
-  return slice;
-}
 
 function matchesGlob(value: string, pattern: string): boolean {
   let v = 0;
@@ -472,28 +446,9 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
                 : await collectSourceBytes(context.stdin, maxBytes, context.signal);
               const msgHash = new RustHash("sha512").update(payload).digest();
 
-              const toSign: number[] = [];
-              for (const b of textEncoder.encode("SSHSIG")) toSign.push(b);
-              writeSshString(toSign, textEncoder.encode(namespace));
-              writeSshString(toSign, new Uint8Array(0));
-              writeSshString(toSign, textEncoder.encode("sha512"));
-              writeSshString(toSign, msgHash);
-              const rawSig = signEd25519(new Uint8Array(toSign), parsed.seed);
-
-              const sigBlob: number[] = [];
-              writeSshString(sigBlob, textEncoder.encode("ssh-ed25519"));
-              writeSshString(sigBlob, rawSig);
-
-              const outer: number[] = [];
-              for (const b of textEncoder.encode("SSHSIG")) outer.push(b);
-              writeSshU32(outer, 1);
-              writeSshString(outer, sshEd25519PubkeyBlob(parsed.pubKey));
-              writeSshString(outer, textEncoder.encode(namespace));
-              writeSshString(outer, new Uint8Array(0));
-              writeSshString(outer, textEncoder.encode("sha512"));
-              writeSshString(outer, new Uint8Array(sigBlob));
-
-              const armor = `-----BEGIN SSH SIGNATURE-----\n${encodeBase64(new Uint8Array(outer), 70)}\n-----END SSH SIGNATURE-----\n`;
+              const namespaceBytes = textEncoder.encode(namespace), hashAlgorithm = textEncoder.encode("sha512");
+              const rawSig = signEd25519(sshSignaturePayload(namespaceBytes, hashAlgorithm, msgHash), parsed.seed);
+              const armor = formatSshSignature(parsed.pubKey, namespaceBytes, hashAlgorithm, rawSig);
               if (targetFile) {
                 const sigOutPath = `${pathPosix.resolve(context.cwd, targetFile)}.sig`;
                 await writeFileOutput(context, textEncoder.encode(armor), data =>
@@ -512,31 +467,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
           if (yAction === "verify" || yAction === "check-novalidate" || yAction === "find-principals") {
             const sigPath = pathPosix.resolve(context.cwd, signatureFile ?? positionalFiles[0] ?? "");
             const sigPem = textDecoder.decode(await readLimitedFile(context, sigPath, maxBytes));
-            const b64 = sigPem
-              .split("\n")
-              .map(l => l.trim())
-              .filter(l => !l.startsWith("-----") && l.length > 0)
-              .join("");
-            const raw = base64ToBytes(b64);
-            if (raw.byteLength < 10 || textDecoder.decode(raw.slice(0, 6)) !== "SSHSIG") {
-              throw new PublicDiagnostic("invalid SSHSIG header");
-            }
-            const pos = { offset: 10 };
-            const pubBlob = readSshString(raw, pos);
-            const sigNs = readSshString(raw, pos);
-            readSshString(raw, pos); // reserved
-            const hashAlg = readSshString(raw, pos);
-            const sigBlob = readSshString(raw, pos);
-            if (!pubBlob || !sigNs || !hashAlg || !sigBlob) {
-              throw new PublicDiagnostic("truncated SSHSIG structure");
-            }
-            const ppos = { offset: 0 };
-            readSshString(pubBlob, ppos);
-            const pubKey = readSshString(pubBlob, ppos);
-            const spos = { offset: 0 };
-            readSshString(sigBlob, spos);
-            const rawSig = readSshString(sigBlob, spos);
-            if (!pubKey || !rawSig) throw new PublicDiagnostic("invalid SSHSIG key/signature");
+            const {pubKey, namespace: sigNs, hashAlgorithm: hashAlg, signature: rawSig} = parseSshSignature(sigPem);
 
             if (yAction !== "find-principals" && (!namespaceProvided || textDecoder.decode(sigNs) !== namespace)) {
               throw new PublicDiagnostic("signature namespace does not match requested namespace");
@@ -564,13 +495,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             if (hashName !== "sha256" && hashName !== "sha512") throw new PublicDiagnostic("unsupported SSHSIG hash algorithm");
             const payload = await collectSourceBytes(context.stdin, maxBytes, context.signal);
             const msgHash = new RustHash(hashName).update(payload).digest();
-            const toVerify: number[] = [];
-            for (const b of textEncoder.encode("SSHSIG")) toVerify.push(b);
-            writeSshString(toVerify, sigNs);
-            writeSshString(toVerify, new Uint8Array(0));
-            writeSshString(toVerify, hashAlg);
-            writeSshString(toVerify, msgHash);
-            const valid = verifyEd25519(rawSig, new Uint8Array(toVerify), pubKey);
+            const valid = verifyEd25519(rawSig, sshSignaturePayload(sigNs, hashAlg, msgHash), pubKey);
             if (!valid) {
               await writeText(context.stderr, "Signature verification failed\n");
               return { exitCode: 1 };

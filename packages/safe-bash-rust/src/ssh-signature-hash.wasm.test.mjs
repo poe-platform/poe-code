@@ -21,3 +21,19 @@ for (const vector of fixture.vectors) {
     } finally { await shell.dispose(); }
   });
 }
+
+for (const corruption of ["future version", "public key algorithm", "signature algorithm"]) {
+  test(`native SSHSIG rejects an unsupported ${corruption}`, async () => {
+    const vector = fixture.vectors.find(vector => vector.valid && vector.algorithm === "sha512");
+    const raw = Buffer.from(vector.armor.split("\n").filter(line => !line.startsWith("-----")).join(""), "base64");
+    if (corruption === "future version") raw.writeUInt32BE(2, 6);
+    else raw.write("ssh-invalid", corruption === "public key algorithm" ? raw.indexOf("ssh-ed25519") : raw.lastIndexOf("ssh-ed25519"));
+    const armor = `-----BEGIN SSH SIGNATURE-----\n${raw.toString("base64")}\n-----END SSH SIGNATURE-----\n`;
+    const shell = new RustWasmBash({forceNative: true, files: {"/signature": armor, "/payload": fixture.payload}});
+    try {
+      const result = await shell.exec("ssh-keygen -Y check-novalidate -n file -s /signature < /payload");
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout, "");
+    } finally { await shell.dispose(); }
+  });
+}

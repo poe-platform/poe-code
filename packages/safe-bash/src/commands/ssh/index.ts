@@ -1,4 +1,4 @@
-import { sshEd25519PubkeyBlob, parseOpenSshEd25519PrivateKey, parseOpenSshEd25519PublicKey } from "safe-bash-byte-codec-engine/ssh";
+import { formatSshSignature, sshSignaturePayload, sshEd25519PubkeyBlob, parseOpenSshEd25519PrivateKey, parseOpenSshEd25519PublicKey } from "safe-bash-byte-codec-engine/ssh";
 import { createHasher } from "safe-bash-checksum-engine";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { deriveEd25519PublicKey, signEd25519 } from "safe-bash-checksum-engine/ed25519";
@@ -60,15 +60,6 @@ export function sshCommands(options: SshCommandsOptions = {}): VirtualShellPlugi
 const syncSshEncoder = new TextEncoder();
 const syncSshDecoder = new TextDecoder();
 
-function writeSshU32(buf: number[], val: number): void {
-  buf.push((val >>> 24) & 0xff, (val >>> 16) & 0xff, (val >>> 8) & 0xff, val & 0xff);
-}
-
-function writeSshString(buf: number[], data: Uint8Array): void {
-  writeSshU32(buf, data.byteLength);
-  for (let i = 0; i < data.byteLength; i++) buf.push(data[i]!);
-}
-
 function computeFingerprintSha256Sync(pubKey: Uint8Array): string {
   const blob = sshEd25519PubkeyBlob(pubKey);
   const digest = sha256(blob);
@@ -120,25 +111,9 @@ export function evalSyncSshKeygen(
         const publicKey = deriveEd25519PublicKey(parsed.seed);
         if (!publicKey.every((byte, index) => byte === parsed.pubKey[index])) return undefined;
         const msgHash = sha512(payload);
-        const toSign: number[] = [];
-        for (const b of syncSshEncoder.encode("SSHSIG")) toSign.push(b);
-        writeSshString(toSign, syncSshEncoder.encode(namespace));
-        writeSshString(toSign, new Uint8Array(0));
-        writeSshString(toSign, syncSshEncoder.encode("sha512"));
-        writeSshString(toSign, msgHash);
-        const rawSig = signEd25519(new Uint8Array(toSign), parsed.seed);
-        const sigBlob: number[] = [];
-        writeSshString(sigBlob, syncSshEncoder.encode("ssh-ed25519"));
-        writeSshString(sigBlob, rawSig);
-        const outer: number[] = [];
-        for (const b of syncSshEncoder.encode("SSHSIG")) outer.push(b);
-        writeSshU32(outer, 1);
-        writeSshString(outer, sshEd25519PubkeyBlob(parsed.pubKey));
-        writeSshString(outer, syncSshEncoder.encode(namespace));
-        writeSshString(outer, new Uint8Array(0));
-        writeSshString(outer, syncSshEncoder.encode("sha512"));
-        writeSshString(outer, new Uint8Array(sigBlob));
-        const armor = `-----BEGIN SSH SIGNATURE-----\n${encodeBase64(new Uint8Array(outer), 70)}\n-----END SSH SIGNATURE-----\n`;
+        const namespaceBytes = syncSshEncoder.encode(namespace), hashAlgorithm = syncSshEncoder.encode("sha512");
+        const rawSig = signEd25519(sshSignaturePayload(namespaceBytes, hashAlgorithm, msgHash), parsed.seed);
+        const armor = formatSshSignature(parsed.pubKey, namespaceBytes, hashAlgorithm, rawSig);
         if (targetFile !== undefined) {
           if (!writeFileSync!(`${targetFile}.sig`, syncSshEncoder.encode(armor))) return undefined;
           return `Signing file ${targetFile}\nWrite signature to ${targetFile}.sig\n`;

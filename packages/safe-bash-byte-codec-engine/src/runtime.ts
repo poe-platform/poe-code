@@ -5,7 +5,7 @@ export interface Exports {
   ssh_key_create(length: number): number;
   ssh_key_data(buffer: number): number;
   ssh_key_length(buffer: number): number;
-  ssh_key_transform(buffer: number, operation: number, check: number): boolean;
+  ssh_key_transform(buffer: number, operation: number, parameter: number, length: number): number;
   ssh_key_destroy(buffer: number): void;
   packbits_encode(length: number, final: boolean, repeatPairs: boolean): number;
   packbits_written(): number;

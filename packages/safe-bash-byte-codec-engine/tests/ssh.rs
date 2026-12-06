@@ -32,3 +32,30 @@ fn malformed_key_lengths_do_not_panic_or_read_past_input() {
     assert!(parse_public_key_blob(&[255; 8]).is_none());
     assert!(parse_public_key_blob(&public_key_blob(&[0; 31])).is_none());
 }
+
+#[test]
+fn signature_parser_borrows_fields_and_rejects_truncated_records() {
+    use safe_bash_byte_codec_engine::ssh::{parse_signature, signature_blob};
+    let encoded = signature_blob(&[1; 32], b"file", b"sha512", &[2; 64]);
+    let parsed = parse_signature(&encoded).unwrap();
+    assert_eq!(parsed.public_key, &[1; 32]);
+    assert_eq!(parsed.signature, &[2; 64]);
+    assert_eq!(parsed.namespace, b"file");
+    assert_eq!(parsed.hash_algorithm, b"sha512");
+    for pointer in [parsed.public_key.as_ptr(), parsed.signature.as_ptr(), parsed.namespace.as_ptr(), parsed.hash_algorithm.as_ptr()] {
+        assert!(encoded.as_ptr_range().contains(&pointer));
+    }
+    for length in 0..encoded.len() {
+        assert!(parse_signature(&encoded[..length]).is_err());
+    }
+    let mut version = encoded.clone();
+    version[6..10].copy_from_slice(&2_u32.to_be_bytes());
+    assert_eq!(parse_signature(&version).err(), Some(safe_bash_byte_codec_engine::ssh::SignatureError::Version));
+    version[6..10].fill(0);
+    assert!(parse_signature(&version).is_ok());
+    for offset in encoded.windows(11).enumerate().filter_map(|(i, bytes)| (bytes == b"ssh-ed25519").then_some(i)) {
+        let mut invalid = encoded.clone();
+        invalid[offset..offset + 11].copy_from_slice(b"ssh-invalid");
+        assert_eq!(parse_signature(&invalid).err(), Some(safe_bash_byte_codec_engine::ssh::SignatureError::Key));
+    }
+}

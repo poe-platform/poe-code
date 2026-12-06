@@ -390,3 +390,17 @@ test("SSHSIG signing rejects a private key with a mismatched public key", async 
   assert.equal(result.stdout, "");
   await assert.rejects(fs.readFile("/message.sig"));
 });
+
+for (const corruption of ["future version", "public key algorithm", "signature algorithm"]) {
+  test(`SSHSIG rejects an unsupported ${corruption}`, async () => {
+    const vector = signatures.vectors.find(vector => vector.valid && vector.algorithm === "sha512")!;
+    const raw = Buffer.from(vector.armor.split("\n").filter(line => !line.startsWith("-----")).join(""), "base64");
+    if (corruption === "future version") raw.writeUInt32BE(2, 6);
+    else raw.write("ssh-invalid", corruption === "public key algorithm" ? raw.indexOf("ssh-ed25519") : raw.lastIndexOf("ssh-ed25519"));
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/signature", new TextEncoder().encode(`-----BEGIN SSH SIGNATURE-----\n${raw.toString("base64")}\n-----END SSH SIGNATURE-----\n`));
+    const result = await runCmd(createSshKeygenCommand(), fs, ["-Y", "check-novalidate", "-n", "file", "-s", "/signature"], signatures.payload);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+  });
+}

@@ -8,7 +8,8 @@ interface Exports {
   memory: WebAssembly.Memory;
   numfmt_new(): number;
   numfmt_destroy(request: number): void;
-  numfmt_input(request: number): number;
+  numfmt_input(request: number, length: number): number;
+  numfmt_unit(request: number): void;
   numfmt_data(request: number): number;
   numfmt_length(request: number): number;
   numfmt_parse(request: number, integral: number, fraction: number, precision: number, negative: boolean): void;
@@ -25,7 +26,8 @@ function run(input: Uint8Array, action: (wasm: Exports, request: number) => void
   const wasm = runtime ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
   const request = wasm.numfmt_new();
   try {
-    new Uint8Array(wasm.memory.buffer, wasm.numfmt_input(request), input.length).set(input);
+    const pointer = wasm.numfmt_input(request, input.length);
+    new Uint8Array(wasm.memory.buffer, pointer, input.length).set(input);
     action(wasm, request);
     return new Uint8Array(wasm.memory.buffer, wasm.numfmt_data(request), wasm.numfmt_length(request)).slice();
   } finally {
@@ -35,6 +37,11 @@ function run(input: Uint8Array, action: (wasm: Exports, request: number) => void
 
 export function parseNumber(integral: string, fraction = "", precision = 0, negative = false): Binary {
   return run(encoder.encode(integral + fraction), (wasm, request) => wasm.numfmt_parse(request, integral.length, fraction.length, precision, negative));
+}
+
+export function unitSize(text: string): bigint {
+  const bytes = run(encoder.encode(text), (wasm, request) => wasm.numfmt_unit(request));
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(0, true);
 }
 
 export function scaleNumber(value: Binary, base: number, exponent: number, from = 1n, to = 1n): Binary {

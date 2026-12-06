@@ -4,6 +4,7 @@ Convert numbers between raw integers and human-readable IEC/SI scales.
 Resource limits are disabled by default; configure explicit limits for bounded inputs.
 
 Reformat numbers from arguments or tabular streams using `--from`, `--to`, `--padding`, `--format`, `--round`, `--field`, and `--header`.
+Scale by exact 64-bit unit sizes with `--from-unit` and `--to-unit`, including SI and IEC suffixes such as `2K` and `2Ki`.
 
 ## Features
 

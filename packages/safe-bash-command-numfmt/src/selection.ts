@@ -1,5 +1,6 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { blank, digit, quote, NumfmtDiagnostic } from "./presentation.js";
+import { unitSize } from "./numeric.js";
 const unsignedMaximum = (1n << 64n) - 1n;
 export const unitPrefixes = "KMGTPEZYRQ";
 
@@ -63,17 +64,8 @@ export function fields(text: string, unicode: boolean, maxFieldRanges: number): 
 }
 
 export function unit(text: string, unicode: boolean): bigint {
-  const parsed = decimal(text);
-  let value = parsed.value;
-  let tail = text.slice(parsed.end);
-  if (!parsed.found && unitPrefixes.includes(text[0] ?? "\0")) { value = 1n; tail = text; }
-  let valid = parsed.found || value === 1n;
-  if (tail) {
-    const power = unitPrefixes.indexOf(tail[0]!) + 1;
-    valid &&= power > 0 && (tail.length === 1 || tail.length === 2 && tail[1] === "i");
-    if (valid) value *= BigInt(tail.length === 2 ? 1024 : 1000) ** BigInt(power);
-  }
-  if (!valid || parsed.overflow || value <= 0n || value > unsignedMaximum) throw new NumfmtDiagnostic(`invalid unit size: ${quote(text, unicode)}`);
+  const value = unitSize(text);
+  if (value === 0n) throw new NumfmtDiagnostic(`invalid unit size: ${quote(text, unicode)}`);
   return value;
 }
 

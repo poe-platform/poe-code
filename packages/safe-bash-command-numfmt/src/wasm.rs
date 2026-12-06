@@ -4,7 +4,7 @@ use crate::{
 use num_traits::ToPrimitive;
 
 pub struct Request {
-    input: [u8; 68],
+    input: Vec<u8>,
     output: Vec<u8>,
 }
 
@@ -34,7 +34,7 @@ impl Request {
 #[unsafe(no_mangle)]
 pub extern "C" fn numfmt_new() -> *mut Request {
     Box::into_raw(Box::new(Request {
-        input: [0; 68],
+        input: Vec::new(),
         output: Vec::new(),
     }))
 }
@@ -45,8 +45,18 @@ pub unsafe extern "C" fn numfmt_destroy(request: *mut Request) {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn numfmt_input(request: *mut Request) -> *mut u8 {
-    unsafe { &mut *request }.input.as_mut_ptr()
+pub unsafe extern "C" fn numfmt_input(request: *mut Request, length: usize) -> *mut u8 {
+    let request = unsafe { &mut *request };
+    request.input.resize(length, 0);
+    request.input.as_mut_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_unit(request: *mut Request) {
+    let request = unsafe { &mut *request };
+    let value = crate::unit_size(&request.input).unwrap_or(0);
+    request.output.clear();
+    request.output.extend_from_slice(&value.to_le_bytes());
 }
 
 #[unsafe(no_mangle)]

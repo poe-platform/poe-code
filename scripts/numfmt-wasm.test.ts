@@ -6,14 +6,16 @@ import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const source = `
-import {parseNumber, scaleNumber, formatNumber} from "./packages/safe-bash-command-numfmt/src/numeric.ts";
+import {parseNumber, scaleNumber, formatNumber, unitSize} from "./packages/safe-bash-command-numfmt/src/numeric.ts";
 export function run() {
   return [
     formatNumber(parseNumber("9007199254740993"), 0n, 0, 0, "from-zero").text,
     formatNumber(parseNumber("1", "1", 10), 0n, 10, 0, "up").text,
     formatNumber(parseNumber("", "9999999999", 10), 0n, 10, 0, "down").text,
     formatNumber(scaleNumber(parseNumber("8192", "1", 12), 1024, 1), 0n, 0, 0, "from-zero").text,
-    formatNumber(parseNumber("1000"), undefined, 0, 1000, "from-zero").text
+    formatNumber(parseNumber("1000"), undefined, 0, 1000, "from-zero").text,
+    ...["+1", "  +2Ki", "1 ", "K", " K", "18446744073709551615", "18446744073709551616", "0".repeat(1_000_000) + "2Ki"]
+      .map(value => unitSize(value).toString()),
   ];
 }`;
 
@@ -34,7 +36,8 @@ it.each(["browser", "workerd"] as const)("shares numfmt extended precision in %s
     try {results = await (await runtime.dispatchFetch("https://numfmt.test")).json();}
     finally {await runtime.dispose();}
   }
-  expect(results).toEqual(["9007199254740993", "2", "0", "8388609", "1.0"]);
+  expect(results).toEqual(["9007199254740993", "2", "0", "8388609", "1.0",
+    "1", "2048", "0", "1000", "0", "18446744073709551615", "0", "2048"]);
 });
 
 it("keeps the numfmt Wasm loader conditional in the shared shell bundle", async () => {

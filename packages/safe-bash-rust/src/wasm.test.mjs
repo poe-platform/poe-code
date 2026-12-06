@@ -25929,3 +25929,5 @@ import "./sqlite-fail-rows.wasm.test.mjs";
 import "./yq-map-values.wasm.test.mjs";
 
 import "./yq-to-number-float.wasm.test.mjs";
+
+import "./numfmt-units.wasm.test.mjs";

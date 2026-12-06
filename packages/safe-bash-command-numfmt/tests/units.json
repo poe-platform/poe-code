@@ -1,0 +1,622 @@
+[
+  {
+    "args": [
+      "--from-unit=1",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from-unit=+1",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from-unit=  +1",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from-unit=\t1",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from-unit=\u000b1",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from-unit=\f1",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from-unit=1 ",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '1 '\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=1\t",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '1\\t'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=1\n",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '1\\n'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1000K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from-unit=Ki",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1.0M\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from-unit= K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: ' K'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=+K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '+K'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=+2K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "2.0M\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from-unit=2Ki",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "2.0M\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from-unit=+2Mi",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "2.0G\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from-unit=18446744073709551615",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "16Z\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from-unit=18446744073709551616",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '18446744073709551616'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=18446744073709551K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "16Z\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from-unit=18446744073709552K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '18446744073709552K'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=16Ei",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '16Ei'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=-1",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '-1'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=0",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '0'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=1Y",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '1Y'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=\u00a01",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '\\302\\2401'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=1.5K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '1.5K'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=1KI",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '1KI'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=1KiB",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '1KiB'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: ''\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--from-unit=00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002Ki",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "2.0M\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from-unit=                                                                                                    +2K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "2.0M\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit=1",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit=+1",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit=  +1",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit=\t1",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit=\u000b1",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit=\f1",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit=1 ",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '1 '\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=1\t",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '1\\t'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=1\n",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '1\\n'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit=Ki",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit= K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: ' K'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=+K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '+K'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=+2K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit=2Ki",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit=+2Mi",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit=18446744073709551615",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit=18446744073709551616",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '18446744073709551616'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=18446744073709551K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit=18446744073709552K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '18446744073709552K'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=16Ei",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '16Ei'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=-1",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '-1'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=0",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '0'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=1Y",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '1Y'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=\u00a01",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '\\302\\2401'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=1.5K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '1.5K'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=1KI",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '1KI'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=1KiB",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: '1KiB'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid unit size: ''\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--to-unit=00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002Ki",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to-unit=                                                                                                    +2K",
+      "--to=iec",
+      "1024"
+    ],
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

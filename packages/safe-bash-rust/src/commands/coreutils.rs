@@ -8386,49 +8386,8 @@ fn cmd_numfmt(
     let mut operands = Vec::new();
 
     let parse_unit_arg = |spec: &str| -> Result<u64, String> {
-        let s = spec.trim();
-        if s.is_empty() {
-            return Err(format!("numfmt: invalid unit size: '{spec}'\n"));
-        }
-        let prefixes = "KMGTPEZYRQ";
-        let mut num_end = 0usize;
-        for (idx, ch) in s.char_indices() {
-            if ch.is_ascii_digit() {
-                num_end = idx + ch.len_utf8();
-            } else {
-                break;
-            }
-        }
-        let (base_val, tail) = if num_end == 0 {
-            (1_u64, s)
-        } else {
-            let Ok(v) = s[..num_end].parse::<u64>() else {
-                return Err(format!("numfmt: invalid unit size: '{spec}'\n"));
-            };
-            if v == 0 {
-                return Err(format!("numfmt: invalid unit size: '{spec}'\n"));
-            }
-            (v, &s[num_end..])
-        };
-        if tail.is_empty() {
-            return Ok(base_val);
-        }
-        let mut chars = tail.chars();
-        let first = chars.next().unwrap();
-        let Some(p_idx) = prefixes.find(first) else {
-            return Err(format!("numfmt: invalid unit size: '{spec}'\n"));
-        };
-        let rest = chars.as_str();
-        let step = if rest.is_empty() {
-            1000_u64
-        } else if rest == "i" {
-            1024_u64
-        } else {
-            return Err(format!("numfmt: invalid unit size: '{spec}'\n"));
-        };
-        step.checked_pow((p_idx + 1) as u32)
-            .and_then(|factor| base_val.checked_mul(factor))
-            .ok_or_else(|| format!("numfmt: invalid unit size: '{spec}'\n"))
+        safe_bash_command_numfmt::unit_size(&stream_string_to_bytes(spec))
+            .ok_or_else(|| format!("numfmt: invalid unit size: {}\n", fmt_quote::quote(spec, false, unicode)))
     };
 
     let parse_fields = |spec: &str, out_f: &mut Vec<(usize, usize)>| -> Result<(), String> {

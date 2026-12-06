@@ -75,6 +75,21 @@ pub unsafe extern "C" fn signature_parse(request: *mut Request, public: bool) ->
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn key_normalize(request: *mut Request, public: bool) -> i32 {
+    let request = unsafe { &mut *request };
+    match crate::signatures::normalize_key(&request.buffers[0], public) {
+        Ok((algorithm, bytes)) => {
+            request.buffers[4] = bytes;
+            algorithm
+        }
+        Err(error) => {
+            request.buffers[4] = error.into_bytes();
+            -1
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn signature_resize(request: *mut Request, message: usize, signature: usize) {
     let request = unsafe { &mut *request };
     for (buffer, length) in request.buffers[1..3].iter_mut().zip([message, signature]) {

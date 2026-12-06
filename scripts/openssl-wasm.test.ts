@@ -82,14 +82,15 @@ it("keeps the OpenSSL Wasm loader conditional in the shared shell bundle", async
 it.each(["browser", "workerd"])("signs and verifies with shared Rust in %s", async condition => {
   const {privateKey, publicKey} = generateKeyPairSync("rsa", {modulusLength: 1024});
   const message = Buffer.from("portable signed message\0\xff");
-  const contents = `import {RustSigningKey} from './packages/safe-bash-command-openssl/src/signatures.ts';
+  const contents = `import {RustSigningKey, normalizeKey} from './packages/safe-bash-command-openssl/src/signatures.ts';
     export function result() {
       const message = Uint8Array.from(${JSON.stringify([...message])});
       const key = Uint8Array.from(${JSON.stringify([...privateKey.export({format: "der", type: "pkcs8"})])});
       const publicKey = Uint8Array.from(${JSON.stringify([...publicKey.export({format: "der", type: "spki"})])});
       const signature = Uint8Array.from(${JSON.stringify([...sign("md5", message, privateKey)])});
       const signer = new RustSigningKey(key, false), verifier = new RustSigningKey(publicKey, true);
-      try { return {signature: Array.from(signer.execute(message, 'md5')),
+      try { return {normalized: Array.from(normalizeKey(Uint8Array.from(${JSON.stringify([...privateKey.export({format: "der", type: "pkcs1"})])}), false).bytes),
+        signature: Array.from(signer.execute(message, 'md5')),
         verified: verifier.execute(message, 'md5', signature)}; }
       finally {signer.close(); verifier.close();}
     }`;
@@ -97,7 +98,7 @@ it.each(["browser", "workerd"])("signs and verifies with shared Rust in %s", asy
     platform: "browser", conditions: [condition], write: false,
     format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "openssl"} : {outdir: "/memory/openssl", loader: {".wasm": "copy" as const}})});
-  let result: {signature: number[]; verified: boolean};
+  let result: {signature: number[]; verified: boolean; normalized: number[]};
   if (condition === "browser") {
     const context = {Uint8Array, TextDecoder, atob, crypto: webcrypto,
       openssl: undefined as {result(): typeof result} | undefined};
@@ -110,5 +111,6 @@ it.each(["browser", "workerd"])("signs and verifies with shared Rust in %s", asy
     finally {await runtime.dispose();}
   }
   expect(result.verified).toBe(true);
+  expect(Buffer.from(result.normalized)).toEqual(privateKey.export({format: "der", type: "pkcs8"}));
   expect(verify("md5", message, publicKey, Uint8Array.from(result.signature))).toBe(true);
 });

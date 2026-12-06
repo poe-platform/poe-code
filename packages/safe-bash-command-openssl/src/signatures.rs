@@ -1,9 +1,72 @@
 use crate::{EcKey, RsaKey};
 use rsa::pkcs8::{
-    PrivateKeyInfo, SubjectPublicKeyInfoRef,
-    der::{Decode, asn1::OctetStringRef},
+    AlgorithmIdentifierRef, PrivateKeyInfo, SubjectPublicKeyInfoRef,
+    der::{
+        Decode, Encode,
+        asn1::{BitStringRef, OctetStringRef},
+    },
 };
 use safe_bash_checksum_engine::{ed25519_pubkey_from_seed, ed25519_sign, ed25519_verify};
+
+// DER normalization deliberately leaves mathematical validation to the importing
+// runtime. Its accepted RSA exponents/prime counts and PKCS#8 attributes need not
+// match the native signing implementation's resource bounds.
+pub fn normalize_key(bytes: &[u8], public: bool) -> Result<(i32, Vec<u8>), String> {
+    fn algorithm(info: AlgorithmIdentifierRef<'_>) -> Result<i32, String> {
+        match info.oid.to_string().as_str() {
+            "1.2.840.113549.1.1.1" => Ok(0),
+            "1.3.101.112" => Ok(4),
+            "1.2.840.10045.2.1" => match info
+                .parameters_oid()
+                .map_err(|error| error.to_string())?
+                .to_string()
+                .as_str()
+            {
+                "1.2.840.10045.3.1.7" => Ok(1),
+                "1.3.132.0.34" => Ok(2),
+                "1.3.132.0.35" => Ok(3),
+                _ => Err("unsupported EC curve".into()),
+            },
+            _ => Err("could not read a supported key".into()),
+        }
+    }
+    if public {
+        if let Ok(info) = SubjectPublicKeyInfoRef::from_der(bytes) {
+            return Ok((algorithm(info.algorithm)?, bytes.to_vec()));
+        }
+        if rsa::pkcs1::RsaPublicKey::from_der(bytes).is_ok() {
+            let encoded = SubjectPublicKeyInfoRef {
+                algorithm: rsa::pkcs1::ALGORITHM_ID,
+                subject_public_key: BitStringRef::from_bytes(bytes)
+                    .map_err(|error| error.to_string())?,
+            }
+            .to_der()
+            .map_err(|error| error.to_string())?;
+            return Ok((0, encoded));
+        }
+    } else {
+        if let Ok(info) = PrivateKeyInfo::from_der(bytes) {
+            return Ok((algorithm(info.algorithm)?, bytes.to_vec()));
+        }
+        if rsa::pkcs1::RsaPrivateKey::from_der(bytes).is_ok() {
+            return PrivateKeyInfo::new(rsa::pkcs1::ALGORITHM_ID, bytes)
+                .to_der()
+                .map(|bytes| (0, bytes))
+                .map_err(|error| error.to_string());
+        }
+        if let Ok(key) = EcKey::parse(bytes)
+            && key.is_private()
+        {
+            let algorithm = match key {
+                EcKey::P256 { .. } => 1,
+                EcKey::P384 { .. } => 2,
+                EcKey::P521 { .. } => 3,
+            };
+            return key.to_der(false).map(|bytes| (algorithm, bytes));
+        }
+    }
+    Err("could not read a supported key".into())
+}
 
 pub enum Key {
     Rsa(RsaKey),

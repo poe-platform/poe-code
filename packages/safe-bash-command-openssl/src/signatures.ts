@@ -3,6 +3,7 @@ import {loadWasm} from "#openssl-wasm";
 interface Exports {
   memory: WebAssembly.Memory;
   signature_create(key: number): number;
+  key_normalize(request: number, publicKey: boolean): number;
   signature_parse(request: number, publicKey: boolean): number;
   signature_resize(request: number, message: number, signature: number): void;
   signature_data(request: number, field: number): number;
@@ -12,19 +13,23 @@ interface Exports {
 }
 let wasm: Exports | undefined;
 
+function loadRuntime(): Exports {
+  return wasm ??= new WebAssembly.Instance(loadWasm(), {env: {
+    random_bytes(pointer: number, length: number): number {
+      try {
+        crypto.getRandomValues(new Uint8Array(wasm!.memory.buffer, pointer, length));
+        return 1;
+      } catch { return 0; }
+    },
+  }}).exports as unknown as Exports;
+}
+
 export class RustSigningKey {
   private readonly runtime: Exports;
   private pointer: number;
 
   constructor(key: Uint8Array, publicKey: boolean) {
-    this.runtime = wasm ??= new WebAssembly.Instance(loadWasm(), {env: {
-      random_bytes(pointer: number, length: number): number {
-        try {
-          crypto.getRandomValues(new Uint8Array(wasm!.memory.buffer, pointer, length));
-          return 1;
-        } catch { return 0; }
-      },
-    }}).exports as unknown as Exports;
+    this.runtime = loadRuntime();
     const runtime = this.runtime;
     this.pointer = runtime.signature_create(key.length);
     try {
@@ -53,4 +58,16 @@ export class RustSigningKey {
   close(): void {
     if (this.pointer) { this.runtime.signature_destroy(this.pointer); this.pointer = 0; }
   }
+}
+
+export function normalizeKey(bytes: Uint8Array, publicKey: boolean): {bytes: Uint8Array<ArrayBuffer>; algorithm: string} {
+  const runtime = loadRuntime();
+  const pointer = runtime.signature_create(bytes.length);
+  try {
+    new Uint8Array(runtime.memory.buffer, runtime.signature_data(pointer, 0), bytes.length).set(bytes);
+    const algorithm = runtime.key_normalize(pointer, publicKey);
+    const output = new Uint8Array(runtime.memory.buffer, runtime.signature_data(pointer, 4), runtime.signature_length(pointer));
+    if (algorithm < 0) throw new Error(new TextDecoder().decode(output));
+    return {bytes: output.slice(), algorithm: ["RSA", "P-256", "P-384", "P-521", "Ed25519"][algorithm]!};
+  } finally { runtime.signature_destroy(pointer); }
 }

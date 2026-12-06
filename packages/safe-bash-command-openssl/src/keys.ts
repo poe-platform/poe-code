@@ -1,19 +1,6 @@
-import { concatBytes } from "@noble/hashes/utils.js";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import { Arguments, der, hex, Io, pem, text, unbase64, unhex } from "./io.js";
-
-export function sequence(...items: Uint8Array[]): Uint8Array<ArrayBuffer> {
-  const body = concatBytes(...items);
-  const length: number[] = [];
-  for (let n = body.length; n > 0; n = Math.floor(n / 256)) length.unshift(n & 255);
-  return new Uint8Array(concatBytes(new Uint8Array([0x30, ...(body.length < 128 ? [body.length] : [0x80 | length.length, ...length])]), body));
-}
-
-function octets(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
-  const wrapped = sequence(bytes);
-  wrapped[0] = 4;
-  return wrapped;
-}
+import { Arguments, der, hex, Io, pem, unbase64, unhex } from "./io.js";
+import { normalizeKey } from "./signatures.js";
 
 const curves: Record<string, { name: string; oid: string }> = {
   prime256v1: { name: "P-256", oid: "06082a8648ce3d030107" },
@@ -23,71 +10,12 @@ const curves: Record<string, { name: string; oid: string }> = {
   secp521r1: { name: "P-521", oid: "06052b81040023" },
   "P-521": { name: "P-521", oid: "06052b81040023" },
 };
-const rsaAlgorithm = unhex("300d06092a864886f70d0101010500");
-
-function derFields(bytes: Uint8Array): Uint8Array[] {
-  let offset = 1;
-  const length = (): number => {
-    const first = bytes[offset++];
-    if (first === undefined) throw new PublicDiagnostic("invalid DER length");
-    if (first < 128) return first;
-    const count = first & 127;
-    if (!count || count > 4 || bytes[offset] === 0) throw new PublicDiagnostic("invalid DER length");
-    let n = 0;
-    for (let i = 0; i < count; i++) {
-      const byte = bytes[offset++];
-      if (byte === undefined) throw new PublicDiagnostic("truncated DER");
-      n = n * 256 + byte;
-    }
-    if (n < 128) throw new PublicDiagnostic("noncanonical DER length");
-    return n;
-  };
-  if (bytes[0] !== 48) throw new PublicDiagnostic("expected DER sequence");
-  const total = length();
-  if (total !== bytes.length - offset) throw new PublicDiagnostic("invalid DER sequence");
-  const fields: Uint8Array[] = [];
-  while (offset < bytes.length) {
-    const start = offset++;
-    const n = length();
-    offset += n;
-    if (offset > bytes.length) throw new PublicDiagnostic("truncated DER field");
-    fields.push(bytes.slice(start, offset));
-    if (fields.length > 16) throw new PublicDiagnostic("too many DER key fields");
-  }
-  return fields;
-}
-
 export async function importKey(input: Uint8Array, format = "PEM", publicKey = false, hash = "SHA-256"): Promise<CryptoKey> {
-  let bytes = der(input, format);
-  let label = format === "PEM" ? text.decode(input).split("\n")[0]! : "";
-  if (format === "DER") {
-    const fields = derFields(bytes);
-    if (fields[0]?.[0] === 2 && fields[1]?.[0] === 2) label = publicKey ? "RSA PUBLIC KEY" : "RSA PRIVATE KEY";
-    else if (fields[0]?.[0] === 2 && fields[1]?.[0] === 4) label = "EC PRIVATE KEY";
-  }
-  if (label.includes("RSA PRIVATE KEY")) bytes = sequence(unhex("020100"), rsaAlgorithm, octets(bytes));
-  if (label.includes("RSA PUBLIC KEY")) {
-    const bitString = sequence(new Uint8Array([0]), bytes);
-    bitString[0] = 3;
-    bytes = sequence(rsaAlgorithm, bitString);
-  }
-  const algorithms: AlgorithmIdentifier[] = [
-    { name: "RSASSA-PKCS1-v1_5", hash } as RsaHashedImportParams,
-    { name: "Ed25519" },
-    ...["P-256", "P-384", "P-521"].map(namedCurve => ({ name: "ECDSA", namedCurve } as EcKeyImportParams)),
-  ];
-  for (const algorithm of algorithms) {
-    try {
-      let encoded = bytes;
-      if (label.includes("EC PRIVATE KEY")) {
-        const curve = Object.values(curves).find(c => c.name === (algorithm as EcKeyImportParams).namedCurve);
-        if (!curve) continue;
-        encoded = sequence(unhex("020100"), sequence(unhex("06072a8648ce3d0201"), unhex(curve.oid)), octets(bytes));
-      }
-      return await crypto.subtle.importKey(publicKey ? "spki" : "pkcs8", encoded, algorithm, true, [publicKey ? "verify" : "sign"]);
-    } catch { /* Try the other supported, explicitly named key algorithms. */ }
-  }
-  throw new PublicDiagnostic("could not read a supported key");
+  const normalized = normalizeKey(der(input, format), publicKey);
+  const algorithm = normalized.algorithm === "RSA" ? { name: "RSASSA-PKCS1-v1_5", hash }
+    : normalized.algorithm === "Ed25519" ? { name: "Ed25519" }
+      : { name: "ECDSA", namedCurve: normalized.algorithm };
+  return crypto.subtle.importKey(publicKey ? "spki" : "pkcs8", normalized.bytes, algorithm, true, [publicKey ? "verify" : "sign"]);
 }
 
 export async function publicPart(privateKey: CryptoKey): Promise<CryptoKey> {

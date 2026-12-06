@@ -157,47 +157,22 @@ impl Raster {
             1. / (self.width as f64 / w as f64),
             1. / (self.height as f64 / h as f64),
         );
-        let alpha = self.pixels.iter().any(|p| p[3] != 255);
         if kernel == Kernel::Nearest {
-            let ix = (self.width / w / 2).max(1);
-            let iy = (self.height / h / 2).max(1);
-            let (sw, sh) = (self.width / ix, self.height / iy);
-            let (sx, sy) = (
-                (sx * ix as f64).max(1. / sw as f64),
-                (sy * iy as f64).max(1. / sh as f64),
-            );
-            let (rx, ry) = (sx.max(1.), sy.max(1.));
-            let inv = 1. / (rx * ry);
-            let coords = |size: usize, n: usize, scale: f64, stride: usize, y: bool| {
-                let mut v = Vec::with_capacity(n);
-                let f = 1. / scale;
-                let mut pos = if scale < 1. {
-                    let extra = (size as f64 / f).round().mul_add(f, -(size as f64));
-                    0.5 * f - 0.5 - ((extra + 1.) * 0.5 - 1.)
-                } else {
-                    1.
-                };
-                let inc = if y { rx * inv } else { ry * inv };
-                for i in 0..n {
-                    let j = if scale < 1. {
-                        let j = pos as usize;
-                        pos += f;
-                        j
-                    } else if rx.fract() != 0. || ry.fract() != 0. {
-                        let j = if y { i as f64 * inc + 1. } else { pos };
-                        pos += inc;
-                        (j as usize).saturating_sub(1)
-                    } else {
-                        i / (scale as usize).max(1)
-                    };
-                    v.push(j.min(size - 1) * stride);
-                }
-                v
-            };
-            let xs = coords(sw, w, sx, ix, false);
-            let ys = coords(sh, h, sy, iy, true);
+            // Point selects the pixel containing the destination center. Unlike
+            // Sample, it takes the following pixel on exact source boundaries.
+            let xs: Vec<_> = (0..w)
+                .map(|x| {
+                    ((x as u64 * self.width as u64 + self.width as u64 / 2) / w as u64) as usize
+                })
+                .collect();
+            let ys: Vec<_> = (0..h)
+                .map(|y| {
+                    ((y as u64 * self.height as u64 + self.height as u64 / 2) / h as u64) as usize
+                })
+                .collect();
             self.remap(w, h, |im, x, y| im.pixels[ys[y] * im.width + xs[x]]);
         } else {
+            let alpha = self.pixels.iter().any(|p| p[3] != 255);
             for (vertical, target, scale) in [(true, h, sy), (false, w, sx)] {
                 if scale >= 1. {
                     continue;
@@ -304,17 +279,16 @@ impl Raster {
             }
             if sx > 1. || sy > 1. {
                 let (rx, ry) = (sx.max(1.), sy.max(1.));
-                let inv = 1. / (rx * ry);
+                let (step_x, step_y) = (1. / rx, 1. / ry);
                 let linear = kernel == Kernel::Linear;
                 let offset = if linear { 0.5 } else { 1.5 };
                 // Every pixel uses one of the same 65 quantized phases.
                 let cubic_weights: [[i32; 4]; 65] = std::array::from_fn(cubic);
-                let mut dx = offset;
                 self.remap(w, h, |im, x, y| {
-                    if x == 0 {
-                        dx = offset;
-                    }
-                    let dy = y as f64 * (rx * inv) + offset;
+                    // Map pixel centers on both axes. A scale of one must
+                    // sample the original row or column without shifting it.
+                    let dx = (x as f64 + 0.5) * step_x + offset;
+                    let dy = (y as f64 + 0.5) * step_y + offset;
                     let (ix, iy) = (dx as isize, dy as isize);
                     if alpha {
                         let pixel = if linear {
@@ -350,7 +324,6 @@ impl Raster {
                                 })
                             }))
                         };
-                        dx += ry * inv;
                         return pixel;
                     }
                     let mut sum = [2048; 4];
@@ -385,7 +358,6 @@ impl Raster {
                             }
                         }
                     }
-                    dx += ry * inv;
                     sum.map(|v| (v >> 12).clamp(0, 255) as u8)
                 });
             }

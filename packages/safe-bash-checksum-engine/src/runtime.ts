@@ -21,7 +21,11 @@ export interface Exports {
   checksum_derive(pointer: number, salted: number, iterations: number, index: number): void;
   checksum_derive_rounds(pointer: number, iterations: number): void;
   checksum_destroy(pointer: number): void;
-  ed25519_sign(length: number): void;
+  ed25519_sign_create(): number;
+  ed25519_sign_update(pointer: number, length: number): void;
+  ed25519_sign_challenge(pointer: number): void;
+  ed25519_sign_finish(pointer: number): void;
+  ed25519_sign_destroy(pointer: number): void;
   ed25519_public_key(): void;
   ed25519_verify_create(): number;
   ed25519_verify_update(pointer: number, length: number): void;

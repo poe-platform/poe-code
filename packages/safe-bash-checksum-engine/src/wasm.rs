@@ -56,12 +56,37 @@ pub extern "C" fn ed25519_public_key() {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ed25519_sign(length: usize) {
-    assert!(length <= 65504);
+pub extern "C" fn ed25519_sign_create() -> *mut crate::ed25519::Signer {
     let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 65536) };
-    let signature = crate::ed25519_sign(&buffer[..length], buffer[65504..].try_into().unwrap());
+    let signer = crate::ed25519::Signer::new(buffer[..32].try_into().unwrap());
     buffer.fill(0);
+    Box::into_raw(Box::new(signer))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ed25519_sign_update(state: *mut crate::ed25519::Signer, length: usize) {
+    assert!(length <= 65536);
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), length) };
+    unsafe { (*state).hash.update(buffer) };
+    buffer.fill(0);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ed25519_sign_challenge(state: *mut crate::ed25519::Signer) {
+    unsafe { (*state).start_challenge() };
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ed25519_sign_finish(state: *const crate::ed25519::Signer) {
+    let signature = unsafe { (*state).finish() };
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 64) };
     buffer[..64].copy_from_slice(&signature);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ed25519_sign_destroy(state: *mut crate::ed25519::Signer) {
+    let mut state = unsafe { Box::from_raw(state) };
+    clear(&mut state.hash);
 }
 
 #[unsafe(no_mangle)]

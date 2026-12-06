@@ -5,7 +5,7 @@ import {deriveEd25519PublicKey, signEd25519, verifyEd25519} from "./ed25519.js";
 import {checksumRuntime} from "./runtime.js";
 
 test("Rust Ed25519 signatures match independent Node signing across transfer sizes", () => {
-  for (const length of [0, 1, 2, 63, 64, 65, 1023, 65504]) {
+  for (const length of [0, 1, 2, 63, 64, 65, 1023, 65504, 65505, 65536, 65537, 131073, 262145]) {
     const seed = Uint8Array.from({length: 34}, (_, i) => i * 197 + 11).subarray(1, -1);
     const original = seed.slice();
     const message = Uint8Array.from({length: length + 2}, (_, i) => i * 101 + 17).subarray(1, -1);
@@ -19,11 +19,54 @@ test("Rust Ed25519 signatures match independent Node signing across transfer siz
   }
 });
 
-test("Rust Ed25519 rejects oversized messages and invalid seeds before writing transfer memory", () => {
+test("Rust Ed25519 rejects invalid seeds before writing transfer memory", () => {
   for (const size of [0, 1, 31, 33, 64]) assert.throws(() => signEd25519(new Uint8Array(), new Uint8Array(size)), /seed length/);
-  assert.throws(() => signEd25519(new Uint8Array(65505), new Uint8Array(32)), /message length/);
   assert.throws(() => signEd25519(new Uint8Array(), "seed" as unknown as Uint8Array), TypeError);
   assert.throws(() => signEd25519("message" as unknown as Uint8Array, new Uint8Array(32)), TypeError);
+});
+
+test("Rust Ed25519 signing releases state after failures in either message pass", t => {
+  const seed = new Uint8Array(32).fill(31);
+  const message = new Uint8Array(65537).fill(197);
+  const subarray = message.subarray.bind(message);
+  const wasm = checksumRuntime();
+  for (const failAt of [2, 4]) {
+    let calls = 0;
+    const failure = new Error("chunk failed");
+    t.mock.method(message, "subarray", (start: number, end: number) => {
+      if (++calls === failAt) throw failure;
+      return subarray(start, end);
+    });
+    assert.throws(() => signEd25519(message, seed), error => error === failure);
+    assert.ok(new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536).every(byte => byte === 0));
+    t.mock.restoreAll();
+  }
+  const signature = signEd25519(message, seed);
+  assert.equal(verifyEd25519(signature, message, deriveEd25519PublicKey(seed)), true);
+  const warmed = wasm.memory.buffer.byteLength;
+  const large = new Uint8Array(1024 * 1024 + 1).fill(17);
+  for (let i = 0; i < 3; i++) signEd25519(large, seed);
+  assert.ok(wasm.memory.buffer.byteLength <= warmed + 65536, "signing does not retain a whole-message Wasm copy");
+});
+
+test("Rust Ed25519 signer destruction erases buffered message bytes in either pass", () => {
+  const wasm = checksumRuntime();
+  const message = Buffer.from("private message still buffered during signing");
+  for (const challenge of [false, true]) {
+    new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 32).fill(37);
+    const pointer = wasm.ed25519_sign_create();
+    let offset = -1;
+    try {
+      if (challenge) wasm.ed25519_sign_challenge(pointer);
+      new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536).set(message);
+      wasm.ed25519_sign_update(pointer, message.length);
+      offset = Buffer.from(wasm.memory.buffer).indexOf(message, pointer);
+      assert.ok(offset >= pointer, "message is present in the signer allocation");
+    } finally {
+      wasm.ed25519_sign_destroy(pointer);
+    }
+    assert.ok(new Uint8Array(wasm.memory.buffer, offset, message.length).every(byte => byte === 0));
+  }
 });
 
 test("Rust Ed25519 verifies independent signatures and rejects tampering across transfer sizes", () => {

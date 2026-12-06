@@ -240,6 +240,36 @@ impl Drawing {
         Ok(())
     }
 
+    /// Standard chart definitions in stable package-path order. The drawing and
+    /// its relationships remain owned by this graph, including mixed objects.
+    pub fn chart_definitions(&self, work: &mut usize) -> Result<Vec<(String, String)>, String> {
+        self.parts.iter().filter(|(_, (kind, _))|
+            kind == "application/vnd.openxmlformats-officedocument.drawingml.chart+xml")
+            .map(|(path, (_, bytes))| {
+                *work = work.checked_sub(bytes.len().saturating_mul(4).saturating_add(path.len()))
+                    .ok_or("Drawing chart exceeds its limit")?;
+                Ok((path.clone(), office_xml::decode(bytes)?))
+            }).collect()
+    }
+
+    /// Replace one existing chart's XML without changing frames, shapes or
+    /// related parts. Invalid input and exhausted work leave the graph intact.
+    pub fn replace_chart_definition(&mut self, path: &str, source: &str, work: &mut usize) -> Result<(), String> {
+        let (kind, _) = self.parts.get(path).ok_or("Unknown drawing chart")?;
+        if kind != "application/vnd.openxmlformats-officedocument.drawingml.chart+xml" {
+            return Err("Not a drawing chart".into());
+        }
+        *work = work.checked_sub(source.len().saturating_mul(32))
+            .ok_or("Drawing chart exceeds its limit")?;
+        let chart = root(source.as_bytes())?;
+        if chart.namespace != "http://schemas.openxmlformats.org/drawingml/2006/chart"
+            || chart.tag.rsplit(':').next() != Some("chartSpace") {
+            return Err("Invalid drawing chart definition".into());
+        }
+        self.parts.get_mut(path).expect("existing chart").1 = Arc::new(source.as_bytes().to_vec());
+        Ok(())
+    }
+
     /// Map chart formulas in sorted part order and XML document order. Identical
     /// formulas retain original bytes; a failed callback leaves all parts intact.
     pub fn rewrite_formulas(
@@ -619,5 +649,43 @@ impl Drawing {
             ));
         }
         Ok((names[&self.root].clone(), output))
+    }
+}
+
+#[cfg(test)]
+mod chart_edit_tests {
+    use super::*;
+    const CHART: &str = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:barChart><c:barDir val="col"/></c:barChart></c:plotArea></c:chart></c:chartSpace>"#;
+    fn fixture() -> Drawing {
+        Drawing { root: "xl/drawings/drawing1.xml".into(), parts: [
+            ("xl/drawings/drawing1.xml".into(), ("application/vnd.openxmlformats-officedocument.drawing+xml".into(), Arc::new(br#"<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"/>"#.to_vec()))),
+            ("xl/charts/chart1.xml".into(), ("application/vnd.openxmlformats-officedocument.drawingml.chart+xml".into(), Arc::new(CHART.as_bytes().to_vec()))),
+            ("xl/media/picture.png".into(), ("image/png".into(), Arc::new(vec![1, 2, 3]))),
+        ].into() }
+    }
+    #[test]
+    fn retained_chart_definition_edits_preserve_other_parts_and_are_atomic() {
+        let mut drawing = fixture();
+        let original = drawing.json();
+        let charts = drawing.chart_definitions(&mut { 1_000_000 }).unwrap();
+        assert_eq!(charts, vec![("xl/charts/chart1.xml".into(), CHART.into())]);
+        let updated = super::super::set_chart_title(CHART, Some("Edited chart"), &mut { 1_000_000 }).unwrap();
+        for (path, source, budget) in [
+            ("xl/media/picture.png", updated.as_str(), 1_000_000),
+            ("xl/charts/missing.xml", updated.as_str(), 1_000_000),
+            ("xl/charts/chart1.xml", "<unrelated/>", 1_000_000),
+            ("xl/charts/chart1.xml", updated.as_str(), 0),
+        ] {
+            assert!(drawing.replace_chart_definition(path, source, &mut { budget }).is_err());
+            assert_eq!(drawing.json(), original);
+        }
+        drawing.replace_chart_definition("xl/charts/chart1.xml", &updated, &mut { 1_000_000 }).unwrap();
+        assert_eq!(drawing.chart_definitions(&mut { 1_000_000 }).unwrap()[0].1, updated);
+        let base = fixture();
+        for path in ["xl/drawings/drawing1.xml", "xl/media/picture.png"] {
+            assert_eq!(drawing.parts[path], base.parts[path]);
+        }
+        let reopened = Drawing::from_json(&drawing.json()).unwrap();
+        assert_eq!(reopened.json(), drawing.json());
     }
 }

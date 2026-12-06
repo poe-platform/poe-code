@@ -1050,6 +1050,10 @@
     "#byte-codec-wasm": {
       "workerd": "./packages/safe-bash-byte-codec-engine/dist/module.workerd.js",
       "default": "./packages/safe-bash-byte-codec-engine/dist/module.js"
+    },
+    "#compression-wasm": {
+      "workerd": "./packages/safe-bash-compression-engine/dist/module.workerd.js",
+      "default": "./packages/safe-bash-compression-engine/dist/module.js"
     }
   },
   "main": "./dist/index.js",

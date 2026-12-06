@@ -1,10 +1,20 @@
 import path from "node:path";
 import * as fileSystem from "node:fs/promises";
-import { rewriteModuleSpecifiers } from "./package-safe.mjs";
+import { rewriteModuleSpecifiers } from "./module-specifiers.mjs";
+import { selectConditionalTarget } from "./package-export-target.mjs";
 
 export async function publishRootImagePackage(rootDir, files = fileSystem) {
   // Keep the PDF engine shared with its public export and leave workspace
   // output intact for the independently packaged scoped libraries.
+  const codecs = new Map();
+  for (const name of ["safe-bash-checksum-engine", "safe-bash-byte-codec-engine", "safe-bash-compression-engine"]) {
+    const pkg = JSON.parse(await files.readFile(path.join(rootDir, "packages", name, "package.json"), "utf8"));
+    for (const [route, target] of Object.entries(pkg.exports)) {
+      const entry = selectConditionalTarget(target, new Set(["workerd", "browser", "import", "default"]));
+      if (typeof entry !== "string" || !entry.startsWith("./dist/")) throw new Error("Invalid codec export: " + name + " " + route);
+      codecs.set(name + (route === "." ? "" : route.slice(1)), "../packages/" + name + "/" + entry.slice(2));
+    }
+  }
   await files.mkdir(path.join(rootDir, "dist"), { recursive: true });
   for (const name of ["pdf-ast", "image-ast"]) {
     const filename = path.join(rootDir, "packages", name, "dist/index.js");
@@ -12,11 +22,7 @@ export async function publishRootImagePackage(rootDir, files = fileSystem) {
     const output = rewriteModuleSpecifiers(filename, source, specifier =>
       ["@poe-code/pdf-ast", "@poe-code/pdf-ast/image"].includes(specifier) ? "poe-code/safe-bash/pdf-ast"
         : ["@poe-code/safe-fs/contracts", "@poe-code/safe-fs/storage"].includes(specifier) ? "poe-code/safe-fs/core"
-        : specifier === "safe-bash-checksum-engine" ? "../packages/safe-bash-checksum-engine/dist/index.js"
-        : specifier.startsWith("safe-bash-checksum-engine/")
-          ? "../packages/safe-bash-checksum-engine/dist/" + specifier.slice("safe-bash-checksum-engine/".length) + ".js"
-        : specifier === "safe-bash-byte-codec-engine" ? "../packages/safe-bash-byte-codec-engine/dist/index.js"
-        : specifier
+        : codecs.get(specifier) ?? specifier
     );
     await files.writeFile(path.join(rootDir, "dist", `${name}.js`), output);
   }

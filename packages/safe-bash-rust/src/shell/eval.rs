@@ -11065,15 +11065,23 @@ impl<'a> EvalState<'a> {
                 exit_code: 2,
             });
         }
-        if !is_valid_shell_ident(&arr_name) {
+        let resolved_arr = resolve_nameref_base(&arr_name, self.env).to_string();
+        if !is_valid_shell_ident(&resolved_arr) {
             return Ok(BuiltinOutcome {
                 stdout: String::new(),
-                stderr: format!("{prefix}{cmd}: `{arr_name}': not a valid identifier\n"),
+                stderr: format!("{prefix}{cmd}: `{resolved_arr}': not a valid identifier\n"),
                 exit_code: 1,
             });
         }
 
-        let resolved_arr = arr_name;
+        let mut cb_stderr = String::new();
+        if !self.env.contains_key(&format!("\0nameref__{resolved_arr}"))
+            && let Some(attr) = self.env.get_mut(&format!("\0attr__{resolved_arr}"))
+            && attr.contains('n')
+        {
+            attr.retain(|flag| flag != 'n');
+            cb_stderr.push_str(&format!("{prefix}warning: {arr_name}: removing nameref attribute\n"));
+        }
         if self
             .env
             .get(&format!("\0attr__{resolved_arr}"))
@@ -11081,7 +11089,16 @@ impl<'a> EvalState<'a> {
         {
             return Ok(BuiltinOutcome {
                 stdout: String::new(),
-                stderr: format!("{prefix}{resolved_arr}: readonly variable\n"),
+                stderr: format!("{cb_stderr}{prefix}{arr_name}: readonly variable\n"),
+                exit_code: 1,
+            });
+        }
+        if self.env.contains_key(&format!("\0assoc__{resolved_arr}"))
+            || self.env.get(&format!("\0attr__{resolved_arr}")).is_some_and(|attr| attr.contains('A'))
+        {
+            return Ok(BuiltinOutcome {
+                stdout: String::new(),
+                stderr: format!("{prefix}{cmd}: {arr_name}: not an indexed array\n"),
                 exit_code: 1,
             });
         }
@@ -11129,13 +11146,12 @@ impl<'a> EvalState<'a> {
             self.env.remove(&active_key);
             return Ok(BuiltinOutcome {
                 stdout: String::new(),
-                stderr: String::new(),
+                stderr: cb_stderr,
                 exit_code: 0,
             });
         }
 
         let mut cb_stdout = String::new();
-        let mut cb_stderr = String::new();
         let stream = matches!(
             self.fd_table.get(&fd_num),
             Some(FdTarget::InputStream { .. })
@@ -11183,15 +11199,6 @@ impl<'a> EvalState<'a> {
 
         let mut index: u32 = origin;
         let mut count: u64 = 1;
-        let mut stored_elems: usize = self
-            .env
-            .keys()
-            .filter(|k| {
-                k.strip_prefix(&arr_prefix)
-                    .and_then(|s| s.strip_suffix(']'))
-                    .is_some()
-            })
-            .count();
 
         loop {
             if max_count != 0 && count > max_count {
@@ -11296,21 +11303,33 @@ impl<'a> EvalState<'a> {
                 )));
             }
             let elem_key = format!("{resolved_arr}[{index}]");
-            if !self.env.contains_key(&elem_key) {
-                stored_elems += 1;
-                if stored_elems > self.budget.limits.max_expansion_fields {
+            let value = match apply_var_attributes(&resolved_arr, &bytes_to_stream_string(line_slice), self.env) {
+                Ok(value) => value,
+                Err(message) => {
                     self.env.remove(&active_key);
-                    return Ok(BuiltinOutcome {
-                        stdout: cb_stdout,
-                        stderr: format!(
-                            "{cb_stderr}{prefix}indexed array: private Map slot limit exceeded\n"
-                        ),
-                        exit_code: 1,
-                    });
+                    let exit_code = self.fatal_expansion_error(&message, &mut cb_stderr);
+                    return Ok(BuiltinOutcome { stdout: cb_stdout, stderr: cb_stderr, exit_code });
                 }
+            };
+            if stream_byte_len(&value) > self.budget.limits.max_expansion_bytes {
+                self.env.remove(&active_key);
+                return Err(EvalError::Budget(format!(
+                    "Execution aborted: Shell limit exceeded: maxExpansionBytes ({})",
+                    self.budget.limits.max_expansion_bytes
+                )));
             }
-            self.env
-                .insert(elem_key, bytes_to_stream_string(line_slice));
+            let stored_elems = self.env.keys().filter(|key| {
+                key.strip_prefix(&arr_prefix).and_then(|sub| sub.strip_suffix(']')).is_some()
+            }).count();
+            if stored_elems + usize::from(!self.env.contains_key(&elem_key)) > self.budget.limits.max_expansion_fields {
+                self.env.remove(&active_key);
+                return Ok(BuiltinOutcome {
+                    stdout: cb_stdout,
+                    stderr: format!("{cb_stderr}{prefix}indexed array: private Map slot limit exceeded\n"),
+                    exit_code: 1,
+                });
+            }
+            self.env.insert(elem_key, value);
             sync_array_metadata(&resolved_arr, self.env);
 
             index = index.wrapping_add(1);

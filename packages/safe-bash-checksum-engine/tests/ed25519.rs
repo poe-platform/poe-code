@@ -1,4 +1,29 @@
 use safe_bash_checksum_engine::{ed25519_pubkey_from_seed, ed25519_sign, ed25519_verify};
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+
+struct MeasuredAllocator;
+thread_local! {
+    static ALLOCATED: Cell<Option<usize>> = const { Cell::new(None) };
+}
+
+unsafe impl GlobalAlloc for MeasuredAllocator {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let _ = ALLOCATED.try_with(|count| {
+            if let Some(bytes) = count.get() {
+                count.set(Some(bytes + layout.size()));
+            }
+        });
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(pointer, layout) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: MeasuredAllocator = MeasuredAllocator;
 
 fn hex<const N: usize>(input: &str) -> [u8; N] {
     assert_eq!(input.len(), N * 2);
@@ -58,4 +83,31 @@ fn rejects_low_order_points_and_noncanonical_scalars() {
     assert!(!ed25519_verify(&signature, b"message", &public));
     signature[..32].copy_from_slice(&identity);
     assert!(!ed25519_verify(&signature, b"message", &public));
+}
+
+#[test]
+fn signing_and_verification_do_not_copy_the_message() {
+    // Independent Node/OpenSSL signature over 262145 bytes of 0xc5.
+    let seed = [19; 32];
+    let public = hex::<32>("66cd608b928b88e50e0efeaa33faf1c43cefe07294b0b87e9fe0aba6a3cf7633");
+    let expected = hex::<64>(
+        "b77f4bda3df991f218f7f636f58abd064b34c85aaf42c4e0841e104962ff953115fd2f03c185b53673789be93103cb2f459ca7735955e1a2e3f97e5bd4679400",
+    );
+    let message = vec![197; 262145];
+    ALLOCATED.with(|count| count.set(Some(0)));
+    let signature = ed25519_sign(&message, &seed);
+    let signing_bytes = ALLOCATED.with(|count| count.take().unwrap());
+    assert_eq!(signature, expected);
+    ALLOCATED.with(|count| count.set(Some(0)));
+    let valid = ed25519_verify(&signature, &message, &public);
+    let verifying_bytes = ALLOCATED.with(|count| count.take().unwrap());
+    assert!(valid);
+    assert!(
+        signing_bytes < 4096,
+        "signing allocated {signing_bytes} bytes"
+    );
+    assert!(
+        verifying_bytes < 4096,
+        "verification allocated {verifying_bytes} bytes"
+    );
 }

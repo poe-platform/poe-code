@@ -1,4 +1,14 @@
-use crate::sha512_bytes;
+use crate::{Digest, SHA512, State, sha512_bytes};
+
+fn sha512_parts(parts: &[&[u8]]) -> [u8; 64] {
+    let mut hash = Digest::new(State::Sha512(SHA512), 64);
+    for part in parts {
+        hash.update(part);
+    }
+    let mut result = [0; 64];
+    hash.finish(&mut result);
+    result
+}
 
 const ED25519_P: [u64; 4] = [
     0xffffffffffffffedu64,
@@ -319,17 +329,10 @@ pub fn ed25519_sign(msg: &[u8], seed: &[u8; 32]) -> [u8; 64] {
     let a_l = ed_bytes_le_mod(&s_bytes, ED25519_L);
     let b_pt: EdPt = (ED25519_BX, ED25519_BY, [1, 0, 0, 0], ED25519_BT);
     let pub_a = ed_encode_pt(ed_pt_mul(b_pt, a_p));
-    let mut r_input = Vec::with_capacity(32 + msg.len());
-    r_input.extend_from_slice(&h[32..64]);
-    r_input.extend_from_slice(msg);
-    let r_hash = sha512_bytes(&r_input);
+    let r_hash = sha512_parts(&[&h[32..64], msg]);
     let r_l = ed_bytes_le_mod(&r_hash, ED25519_L);
     let r_pt = ed_encode_pt(ed_pt_mul(b_pt, r_l));
-    let mut k_input = Vec::with_capacity(64 + msg.len());
-    k_input.extend_from_slice(&r_pt);
-    k_input.extend_from_slice(&pub_a);
-    k_input.extend_from_slice(msg);
-    let k_hash = sha512_bytes(&k_input);
+    let k_hash = sha512_parts(&[&r_pt, &pub_a, msg]);
     let k_l = ed_bytes_le_mod(&k_hash, ED25519_L);
     let s_l = u256_add_mod(r_l, u256_mul_mod(k_l, a_l, ED25519_L), ED25519_L);
     let s_out = ed_num_to_32le(s_l);
@@ -364,11 +367,7 @@ pub fn ed25519_verify(sig: &[u8], msg: &[u8], pub_key: &[u8]) -> bool {
     if u256_ge(s_limbs, ED25519_L) {
         return false;
     }
-    let mut k_input = Vec::with_capacity(64 + msg.len());
-    k_input.extend_from_slice(&sig[0..32]);
-    k_input.extend_from_slice(pub_key);
-    k_input.extend_from_slice(msg);
-    let k_hash = sha512_bytes(&k_input);
+    let k_hash = sha512_parts(&[&sig[0..32], pub_key, msg]);
     let k_l = ed_bytes_le_mod(&k_hash, ED25519_L);
     let b_pt: EdPt = (ED25519_BX, ED25519_BY, [1, 0, 0, 0], ED25519_BT);
     let lhs = ed_encode_pt(ed_pt_mul(b_pt, s_limbs));

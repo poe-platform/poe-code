@@ -557,8 +557,9 @@
     },
     "safe-bash-command-numfmt#test:unit": {
       "dependsOn": [
-        "^build"
-      ]
+        "build"
+      ],
+      "cache": false
     },
     "safe-bash-command-column#test:unit": {
       "dependsOn": [
@@ -1023,6 +1024,19 @@
     "safe-bash-command-printf#test:unit": {
       "dependsOn": [
         "build"
+      ],
+      "cache": false
+    },
+    "safe-bash-command-numfmt#build": {
+      "cache": false,
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "safe-bash-command-printf#build": {
+      "cache": false,
+      "dependsOn": [
+        "^build"
       ]
     }
   }

@@ -16,7 +16,7 @@ const INPUTS: [(&[u8], usize, [f64; 2]); 4] = [
     (
         include_bytes!("fixtures/charts/tdf134978.xlsx"),
         2,
-        [-0.040273622047244093, -0.25635352872557599],
+        [-0.040_273_622_047_244_09, -0.256_353_528_725_576],
     ),
     (
         include_bytes!("fixtures/charts/testCustomPosDataLabels.xlsx"),

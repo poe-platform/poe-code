@@ -90,7 +90,8 @@ impl<'a> Tiff<'a> {
             image.orientation.unwrap_or(1),
             self.limit,
         ))?;
-        let mut output = png::encode(width as u32, height as u32, image.pixels.as_flattened())?;
+        let mut output =
+            png::encode_owned(width as u32, height as u32, image.pixels.into_flattened())?;
         if let Some(profile) = self.profile {
             let mut data = b"ICC\0\0".to_vec();
             data.extend(png::deflate(profile));

@@ -101,6 +101,19 @@ fn png_working_buffers_do_not_overlap_after_their_last_use() {
     );
     drop(repeated);
 
+    // Consuming the caller's pixels must not keep a second full RGBA buffer
+    // alongside filtered scanlines and compressed output.
+    let owned = rgba.clone();
+    let baseline = LIVE.load(Relaxed) - owned.capacity();
+    PEAK.store(LIVE.load(Relaxed), Relaxed);
+    let consumed = png::encode_owned(512, 512, owned).unwrap();
+    let consuming = PEAK.load(Relaxed) - baseline;
+    assert_eq!(consumed, encoded);
+    assert!(
+        consuming <= encoding + 512,
+        "consuming peak: {consuming}; borrowed working peak: {encoding}"
+    );
+
     // A large first IDAT followed by a short tail must not introduce a larger
     // allocation than the decoder's former bounded-piece Vec growth.
     let mut rgba = vec![0; 640 * 640 * 4];

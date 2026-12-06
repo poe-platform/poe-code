@@ -71,15 +71,18 @@ pub(crate) fn chunk(output: &mut Vec<u8>, tag: &[u8; 4], data: &[u8]) {
     output.extend(data);
     output.extend(crc32(&output[start..]).to_be_bytes());
 }
-pub fn encode(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, &'static str> {
+fn rgba_row(width: u32, height: u32, length: usize) -> Result<usize, &'static str> {
     let pixels = (width as usize)
         .checked_mul(height as usize)
         .filter(|n| *n > 0 && *n <= MAX_PIXELS)
         .ok_or("PNG dimensions exceed the pixel budget")?;
-    if rgba.len() != pixels * 4 {
+    if length != pixels * 4 {
         return Err("RGBA length does not match PNG dimensions");
     }
-    let row = width as usize * 4;
+    Ok(width as usize * 4)
+}
+pub fn encode(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, &'static str> {
+    let row = rgba_row(width, height, rgba.len())?;
     let mut data = Vec::with_capacity(rgba.len() + height as usize);
     for (y, bytes) in rgba.chunks(row).enumerate() {
         if y == 0 {
@@ -91,6 +94,28 @@ pub fn encode(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, &'static 
             data.extend(bytes.iter().zip(previous).map(|(a, b)| a.wrapping_sub(*b)));
         }
     }
+    Ok(encode_scanlines(width, height, data))
+}
+
+/// Consume RGBA8 pixels, reusing their storage for filtered PNG scanlines.
+pub fn encode_owned(width: u32, height: u32, mut rgba: Vec<u8>) -> Result<Vec<u8>, &'static str> {
+    let row = rgba_row(width, height, rgba.len())?;
+    rgba.reserve_exact(height as usize);
+    rgba.resize(rgba.len() + height as usize, 0);
+    // Expand backward so each Up filter still reads the original preceding row.
+    for y in (1..height as usize).rev() {
+        let start = y * row;
+        for x in (0..row).rev() {
+            rgba[start + y + 1 + x] = rgba[start + x].wrapping_sub(rgba[start - row + x]);
+        }
+        rgba[start + y] = 2;
+    }
+    rgba.copy_within(0..row, 1);
+    rgba[0] = 0;
+    Ok(encode_scanlines(width, height, rgba))
+}
+
+fn encode_scanlines(width: u32, height: u32, data: Vec<u8>) -> Vec<u8> {
     let compressed = deflate(&data);
     drop(data);
     let mut header = Vec::with_capacity(13);
@@ -111,7 +136,7 @@ pub fn encode(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, &'static 
     png.extend(crc.to_be_bytes());
     chunk(&mut png, b"IEND", &[]);
     png.shrink_to_fit();
-    Ok(png)
+    png
 }
 
 pub use crate::png_decode::{decode, decode_async, decode_srgb, unfilter_row};

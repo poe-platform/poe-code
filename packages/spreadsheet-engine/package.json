@@ -63,7 +63,8 @@
     "@poe-code/safe-fs": "*",
     "@poe-code/image-ast": "*",
     "linebreak": "^1.1.0",
-    "bidi-js": "1.1.0"
+    "bidi-js": "1.1.0",
+    "@poe-code/compression": "*"
   },
   "poeCode": {
     "safeLibraryExports": {

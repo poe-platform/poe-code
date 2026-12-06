@@ -265,7 +265,7 @@ it.each(["browser", "workerd"] as const)("preserves original JPEG bytes in PDF t
   expect(result.embedded).toEqual(result.source);
 });
 
-it.each(["browser", "workerd"] as const)("preserves spreadsheet PNG checksums in %s", async condition => {
+it.each(["browser", "workerd"] as const)("encodes spreadsheet PNG checksums and compression through Rust in %s", async condition => {
   const contents = `import {encodeGraphImage} from '@poe-code/spreadsheet-engine/rendering/images/codecs';
     const width = 257, height = 65, rgba = Uint8Array.from({length: width * height * 4}, (_, i) => i * 37 + 11);
     export async function result() {return Array.from(await encodeGraphImage({width, height, commands: [], raster: {width, height, rgba}}, 'png', {
@@ -278,7 +278,7 @@ it.each(["browser", "workerd"] as const)("preserves spreadsheet PNG checksums in
     loader: {".wasm": "copy"}, write: false, metafile: true});
   const inputs = Object.keys(bundle.metafile!.inputs);
   expect(inputs.some(name => name.endsWith("safe-bash-checksum-engine/dist/crc32.js"))).toBe(true);
-  expect(inputs.some(name => name.endsWith("safe-bash-checksum-engine/dist/adler32.js"))).toBe(true);
+  expect(inputs.some(name => name.endsWith("safe-bash-byte-codec-engine/dist/deflate.js"))).toBe(true);
   let bytes: number[];
   if (condition === "browser") {
     const context = {TextEncoder, TextDecoder, atob, AbortSignal, AbortController,
@@ -291,9 +291,19 @@ it.each(["browser", "workerd"] as const)("preserves spreadsheet PNG checksums in
     try { bytes = await (await runtime.dispatchFetch("https://spreadsheet-png.test")).json(); }
     finally { await runtime.dispose(); }
   }
-  // Captured before replacing the TypeScript CRC32 and Adler32 loops.
-  expect(createHash("sha256").update(Uint8Array.from(bytes)).digest("hex"))
-    .toBe("e51f6d47182994fb56730dbeee118e319dd190117038b205698151db1a4fd75e");
+  const png = Buffer.from(bytes), parts = [];
+  expect(png.length).toBeLessThan(257 * 65 * 4 / 2);
+  for (let at = 8; at < png.length;) {
+    const length = png.readUInt32BE(at);
+    expect(png.readUInt32BE(at + 8 + length)).toBe(crc32(png.subarray(at + 4, at + 8 + length)));
+    if (png.toString("ascii", at + 4, at + 8) === "IDAT") parts.push(png.subarray(at + 8, at + 8 + length));
+    at += length + 12;
+  }
+  const expected = Buffer.alloc((257 * 4 + 1) * 65);
+  for (let y = 0; y < 65; y++) {
+    for (let x = 0; x < 257 * 4; x++) expected[y * (257 * 4 + 1) + x + 1] = ((y * 257 * 4 + x) * 37 + 11) & 255;
+  }
+  expect(inflateSync(Buffer.concat(parts))).toEqual(expected);
 });
 
 it.each(["browser", "workerd"] as const)("validates NUT frame CRCs through Rust in %s", async condition => {

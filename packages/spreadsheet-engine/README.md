@@ -34,4 +34,4 @@ The private workspace is bundled into containing products.
 Chart geometry, graph image encoding and print layout are available through the
 existing `poe-code/ssconvert` SDK. The same engine owns their bounded rendering
 implementations and verified font-shaping assets; no additional package installation
-is needed.
+is needed. PNG graph exports use shared Rust/WebAssembly compression.

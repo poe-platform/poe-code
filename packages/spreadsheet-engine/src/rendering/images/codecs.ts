@@ -2,7 +2,7 @@ import { SsconvertError, type CapabilityContext } from "../../contracts.js";
 import { ImageExportError, profileImageTargets } from "./formats.js";
 import { encodeProfileRaster } from "./profile-raster.js";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
-import { adler32 } from "safe-bash-checksum-engine/adler32";
+import { createByteCodec } from "@poe-code/compression";
 
 export type ImagePathCommand =
   | { readonly kind: "move" | "line"; readonly x: number; readonly y: number }
@@ -79,24 +79,6 @@ function join(parts: readonly Uint8Array[]): Uint8Array {
   for (const part of parts) { bytes.set(part, offset); offset += part.length; }
   return bytes;
 }
-/** RFC 1950/1951 stored blocks. Pixel fidelity is independent of compression. */
-function deflateStored(raw: Uint8Array, context: CapabilityContext): Uint8Array {
-  const parts: Uint8Array[] = [new Uint8Array([0x78, 0x01])];
-  let adler = 1;
-  for (let offset = 0; offset < raw.length; offset += 65535) {
-    context.signal.throwIfAborted();
-    const block = raw.subarray(offset, Math.min(offset + 65535, raw.length));
-    const header = new Uint8Array(5); const view = new DataView(header.buffer);
-    header[0] = offset + block.length === raw.length ? 1 : 0;
-    view.setUint16(1, block.length, true); view.setUint16(3, 65535 - block.length, true);
-    parts.push(header, block);
-    adler = adler32(block, adler);
-  }
-  const checksum = new Uint8Array(4);
-  new DataView(checksum.buffer).setUint32(0, adler);
-  parts.push(checksum);
-  return join(parts);
-}
 function raster(surface: ImageSurface, context: CapabilityContext) {
   const value = surface.raster;
   if (!value) throw new ImageExportError("Missing profile-specific raster surface");
@@ -115,9 +97,21 @@ function encodePng(surface: ImageSurface, context: CapabilityContext): Uint8Arra
     context.signal.throwIfAborted();
     raw.set(rgba.subarray(row * width * 4, (row + 1) * width * 4), row * (width * 4 + 1) + 1);
   }
+  const codec = createByteCodec({direction: "encode", format: "zlib"});
+  const compressed: Uint8Array[] = [];
+  try {
+    for (let offset = 0; offset < raw.length; offset += 65536) {
+      context.signal.throwIfAborted();
+      const end = Math.min(offset + 65536, raw.length);
+      for (const chunk of codec.push(raw.subarray(offset, end), end === raw.length)) {
+        context.signal.throwIfAborted();
+        compressed.push(chunk);
+      }
+    }
+  } finally { codec.close(); }
   const ihdr = new Uint8Array(13); const view = new DataView(ihdr.buffer);
   view.setUint32(0, width); view.setUint32(4, height); ihdr[8] = 8; ihdr[9] = 6;
-  return join([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk("IHDR", ihdr), pngChunk("IDAT", deflateStored(raw, context)), pngChunk("IEND", new Uint8Array())]);
+  return join([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk("IHDR", ihdr), pngChunk("IDAT", join(compressed)), pngChunk("IEND", new Uint8Array())]);
 }
 function vectorContent(surface: ImageSurface, format: string, context: CapabilityContext): string {
   let body = "";

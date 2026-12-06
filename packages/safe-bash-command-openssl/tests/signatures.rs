@@ -153,3 +153,58 @@ fn rsa_and_ec_pkcs8_attributes_are_validated_before_key_import() {
         }
     }
 }
+
+#[test]
+fn pkcs8_v2_without_public_fields_preserves_import_compatibility() {
+    use rsa::pkcs8::der::{Decode, Encode, Tag, asn1::AnyRef};
+    use safe_bash_command_openssl::{
+        EcKey,
+        signatures::{Key, normalize_key},
+    };
+    let originals = [
+        RsaKey::generate(512, [7; 32])
+            .unwrap()
+            .to_der(false)
+            .unwrap(),
+        EcKey::generate("prime256v1", [7; 32])
+            .unwrap()
+            .to_der(false)
+            .unwrap(),
+        EcKey::generate("secp384r1", [7; 32])
+            .unwrap()
+            .to_der(false)
+            .unwrap(),
+        EcKey::generate("secp521r1", [7; 32])
+            .unwrap()
+            .to_der(false)
+            .unwrap(),
+        [
+            b"\x30\x2e\x02\x01\x00\x30\x05\x06\x03\x2b\x65\x70\x04\x22\x04\x20".as_slice(),
+            &[7; 32],
+        ]
+        .concat(),
+    ];
+    for original in originals {
+        let mut fields = AnyRef::from_der(&original).unwrap().value().to_vec();
+        fields[2] = 1;
+        let encoded = AnyRef::new(Tag::Sequence, &fields)
+            .unwrap()
+            .to_der()
+            .unwrap();
+        assert_eq!(normalize_key(&encoded, false).unwrap().1, encoded);
+        let key = Key::parse(&encoded, 16384, 512..=4096).unwrap();
+        let signature = key.sign("sha256", b"message", [9; 32]).unwrap();
+        assert!(
+            Key::parse(&original, 16384, 512..=4096)
+                .unwrap()
+                .verify("sha256", b"message", &signature)
+                .unwrap()
+        );
+        fields[2] = 2;
+        let invalid = AnyRef::new(Tag::Sequence, &fields)
+            .unwrap()
+            .to_der()
+            .unwrap();
+        assert!(Key::parse(&invalid, 16384, 512..=4096).is_err());
+    }
+}

@@ -3,7 +3,7 @@ pub use rsa::traits::PublicKeyParts;
 use rsa::{
     BigUint, Pkcs1v15Sign, RsaPrivateKey, RsaPublicKey,
     pkcs1::DecodeRsaPrivateKey,
-    pkcs8::{DecodePrivateKey, EncodePrivateKey, EncodePublicKey, der::Decode},
+    pkcs8::{EncodePrivateKey, EncodePublicKey, der::Decode},
 };
 use safe_bash_checksum_engine::Digest;
 
@@ -78,8 +78,8 @@ impl RsaKey {
             {
                 return Err("RSA key exceeds supported size".into());
             }
-            let key = if private_info.is_some() {
-                RsaPrivateKey::from_pkcs8_der(bytes).map_err(|error| error.to_string())?
+            let key = if let Some(info) = private_info {
+                RsaPrivateKey::try_from(info).map_err(|error| error.to_string())?
             } else {
                 RsaPrivateKey::from_pkcs1_der(bytes).map_err(|error| error.to_string())?
             };

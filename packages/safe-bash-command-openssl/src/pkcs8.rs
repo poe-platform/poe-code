@@ -1,15 +1,17 @@
 use rsa::pkcs8::{
-    PrivateKeyInfo,
-    der::{Decode, Reader, SliceReader, Tag, TagNumber, Tagged, asn1::AnyRef},
+    PrivateKeyInfo, Version,
+    der::{
+        Decode, Reader, SliceReader, Tag, TagNumber, Tagged,
+        asn1::{AnyRef, BitStringRef, ContextSpecific, OctetStringRef},
+    },
 };
 
 pub fn decode(bytes: &[u8]) -> rsa::pkcs8::der::Result<PrivateKeyInfo<'_>> {
-    let info = PrivateKeyInfo::from_der(bytes)?;
-    // PrivateKeyInfo validates key/version fields but skips attributes.
     AnyRef::from_der(bytes)?.sequence(|reader| {
-        for _ in 0..3 {
-            reader.decode::<AnyRef<'_>>()?;
-        }
+        let version: Version = reader.decode()?;
+        let algorithm = reader.decode()?;
+        let private_key = reader.decode::<OctetStringRef<'_>>()?.as_bytes();
+        let mut public_key = None;
         let mut previous = None;
         while !reader.is_finished() {
             let field: AnyRef<'_> = reader.decode()?;
@@ -46,9 +48,26 @@ pub fn decode(bytes: &[u8]) -> rsa::pkcs8::der::Result<PrivateKeyInfo<'_>> {
                         Ok(())
                     })?;
                 }
+            } else if tag.number() == TagNumber::N1 {
+                if tag.is_constructed() || version == Version::V1 {
+                    return Err(tag.value_error());
+                }
+                public_key = Some(
+                    AnyRef::new(Tag::BitString, field.value())?
+                        .decode_as::<BitStringRef<'_>>()?
+                        .as_bytes()
+                        .ok_or(Tag::BitString.value_error())?,
+                );
+            } else {
+                // Preserve the existing handling of unknown extension fields.
+                ContextSpecific::<AnyRef<'_>>::try_from(field)?;
             }
         }
-        Ok(())
-    })?;
-    Ok(info)
+        // OpenSSL and WebCrypto also accept V2 with the public field omitted.
+        Ok(PrivateKeyInfo {
+            algorithm,
+            private_key,
+            public_key,
+        })
+    })
 }

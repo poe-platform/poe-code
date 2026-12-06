@@ -6,6 +6,23 @@ import {der} from "./io.js";
 import {importKey, publicPart} from "./keys.js";
 import {normalizeKey, RustSigningKey} from "./signatures.js";
 
+test("PKCS8 v2 imports preserve keys without an optional public field", async () => {
+  for (const algorithm of ["rsa", "prime256v1", "secp384r1", "secp521r1", "ed25519"]) {
+    const {privateKey, publicKey} = algorithm === "rsa" ? generateKeyPairSync("rsa", {modulusLength: 512})
+      : algorithm === "ed25519" ? generateKeyPairSync("ed25519") : generateKeyPairSync("ec", {namedCurve: algorithm});
+    const encoded = privateKey.export({type: "pkcs8", format: "der"});
+    const offset = encoded[1]! < 128 ? 2 : 2 + (encoded[1]! & 127);
+    encoded[offset + 2] = 1;
+    const imported = await importKey(encoded, "DER");
+    assert.equal((await crypto.subtle.exportKey("jwk", imported)).d, privateKey.export({format: "jwk"}).d);
+    const key = new RustSigningKey(encoded, false), message = new Uint8Array([0, 255, 1]);
+    try { assert.equal(verify(algorithm === "ed25519" ? null : "sha256", message, publicKey, key.execute(message, "sha256")), true); }
+    finally { key.close(); }
+    encoded[offset + 2] = 2;
+    await assert.rejects(importKey(encoded, "DER"));
+  }
+});
+
 test("PKCS8 imports preserve accepted attributes and reject malformed fields", () => {
   for (const algorithm of ["rsa", "prime256v1", "secp384r1", "secp521r1", "ed25519"]) {
     const {privateKey, publicKey} = algorithm === "rsa" ? generateKeyPairSync("rsa", {modulusLength: 512})

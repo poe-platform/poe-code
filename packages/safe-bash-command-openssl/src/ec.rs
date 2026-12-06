@@ -2,7 +2,7 @@ use p256::{
     ecdsa::signature::hazmat::{PrehashVerifier, RandomizedPrehashSigner},
     elliptic_curve::sec1::ToEncodedPoint,
     pkcs8::{
-        DecodePrivateKey, DecodePublicKey, EncodePrivateKey, EncodePublicKey,
+        DecodePublicKey, EncodePrivateKey, EncodePublicKey,
         SubjectPublicKeyInfoRef, der::Decode,
     },
 };
@@ -66,8 +66,8 @@ macro_rules! ec_keys {
                 match oid.to_string().as_str() {
                     $($oid => {
                         if private.is_some() {
-                            let key = if private_info.is_some() {
-                                $curve::SecretKey::from_pkcs8_der(bytes)
+                            let key = if let Some(info) = private_info {
+                                $curve::SecretKey::try_from(info)
                                     .map_err(|error| error.to_string())?
                             } else {
                                 $curve::SecretKey::from_sec1_der(bytes)

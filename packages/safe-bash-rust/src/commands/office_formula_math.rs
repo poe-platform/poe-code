@@ -1,4 +1,4 @@
-use super::statistics::math::EXP_TABLE;
+use safe_bash_command_awk::power::EXP_TABLE;
 #[path = "office_formula_cbrt.rs"]
 mod cbrt;
 #[path = "office_formula_expm1.rs"]

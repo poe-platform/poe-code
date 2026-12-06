@@ -3,6 +3,7 @@ import {ProgramError} from "safe-bash-io-engine/commands/text-programs/shared";
 
 interface Exports {
   memory: WebAssembly.Memory;
+  awk_arithmetic(operator: number, left: number, right: number): number;
   awk_format(value: number, conversion: number, precision: number, alternate: boolean): number;
   awk_data(value: number): number;
   awk_length(value: number): number;
@@ -21,6 +22,11 @@ function runtime(): Exports {
   return instance ??= new WebAssembly.Instance(loadWasm(), {
     env: {admit: (length: number) => admission?.(length >>> 0) ?? false},
   }).exports as unknown as Exports;
+}
+
+export function arithmetic(operator: string, left: number, right: number): number {
+  if ((operator === "/" || operator === "%") && right === 0) throw new ProgramError("division by zero");
+  return runtime().awk_arithmetic(operator.charCodeAt(0), left, right);
 }
 
 export function strtonum(value: string): number {

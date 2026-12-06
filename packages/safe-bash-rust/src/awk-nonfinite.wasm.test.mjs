@@ -17,7 +17,7 @@ const cases = [
     `nonfinite %${format}`, `awk 'BEGIN {print "before"; printf "%${format}", "1e999"; print "after"}'`,
     "before\n", 2, "awk: cannot format a non-finite number\n",
   ]),
-  ["arithmetic overflow", `awk 'BEGIN {print "before"; print 1e308*1e308}'`, "before\n", 2, "awk: non-finite arithmetic result\n"],
+  ["arithmetic overflow", `awk 'BEGIN {print "before"; x=1e308*1e308; print x==strtonum("+inf")}'`, "before\n1\n"],
   ["division by zero", `awk 'BEGIN {print "before"; print 1/0}'`, "before\n", 2, "awk: division by zero\n"],
 ];
 for (const mode of ["substitution", "loop", "arithmetic-loop"]) {

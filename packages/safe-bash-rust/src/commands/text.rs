@@ -2370,19 +2370,7 @@ impl<'a> AwkState<'a> {
             if matches!(op, b'/' | b'%') && right == 0.0 {
                 self.runtime_err = Some("awk: division by zero\n".into());
             } else {
-                let value = match op {
-                    b'+' => left + right,
-                    b'-' => left - right,
-                    b'*' => left * right,
-                    b'/' => left / right,
-                    b'%' => left % right,
-                    b'^' => left.powf(right),
-                    _ => unreachable!(),
-                };
-                if value.is_finite() {
-                    return Scalar::Number(value);
-                }
-                self.runtime_err = Some("awk: non-finite arithmetic result\n".into());
+                return Scalar::Number(awk_float::arithmetic(op, left, right));
             }
         }
         Scalar::Unset

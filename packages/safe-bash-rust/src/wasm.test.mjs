@@ -13957,15 +13957,12 @@ test("awk keeps source-file bytes and parses the program before opening debugger
 });
 
 
-test("awk rejects non-finite arithmetic but preserves non-finite math function results", async () => {
+test("awk preserves non-finite arithmetic and math function results", async () => {
   const sh = new RustWasmBash();
   try {
-    for (const [expr, error] of [
-      ["2^1024","non-finite arithmetic result"], ["x=1e308; x*=10","non-finite arithmetic result"],
-      ["(-1)^0.5","non-finite arithmetic result"],
-    ]) {
+    for (const expr of ["2^1024", "x=1e308; x*=10", "(-1)^0.5"]) {
       const r = await sh.exec("awk 'BEGIN{print 1;"+expr+";print 2}END{print 3}'");
-      assert.deepEqual([r.exitCode,r.stdout,r.stderr],[2,"1\n","awk: "+error+"\n"],expr);
+      assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"1\n2\n3\n",""],expr);
     }
     for (const [expr,value] of [["sqrt(-1)","nan"],["log(0)","-inf"],["exp(1000)","inf"]]) {
       const r=await sh.exec("awk 'BEGIN{print 1;print "+expr+";print 2}END{print 3}'");

@@ -8,6 +8,7 @@ fn strtonum_matches_gnu_awk() {
         include_bytes!("../../safe-bash-command-awk/tests/strtonum.json").as_slice(),
         include_bytes!("../../safe-bash-command-awk/tests/comparisons.json").as_slice(),
         include_bytes!("../../safe-bash-command-awk/tests/numbers.json").as_slice(),
+        include_bytes!("../../safe-bash-command-awk/tests/arithmetic.json").as_slice(),
     ] {
         let Value::Array(cases) = json::parse(fixture, Default::default()).unwrap() else { panic!("cases"); };
         for case in cases {

@@ -16,7 +16,7 @@ import { BytePattern as Pattern,substitute } from "safe-bash-regex-engine/text/r
 import { TimeZone, nanosecondsPerSecond } from "safe-bash-calendar-engine/time-env/calendar";
 import { formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { AwkPipes } from "./awk-pipes.js";
-import { strtonum } from "./float.js";
+import { arithmetic, strtonum } from "./float.js";
 const textDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 function textSize(value: Value | undefined): number {
@@ -800,10 +800,6 @@ export class AwkRuntime {
     }
     throw new ProgramError("expression is not assignable");
   }
-  private arithmetic(operator: string, left: number, right: number): number {
-    if ((operator === "/" || operator === "%") && right === 0) throw new ProgramError("division by zero");
-    return operator === "+" ? left + right : operator === "-" ? left - right : operator === "*" ? left * right : operator === "/" ? left / right : operator === "%" ? left % right : left ** right;
-  }
   private scalarExpression(expression: Expression): Scalar | Promise<Scalar> {
     const val = this.evaluate(expression);
     return val instanceof Promise ? val.then(scalar) : scalar(val);
@@ -899,7 +895,7 @@ export class AwkRuntime {
                 const rightNum = this.getFieldNumber(idx);
                 const nextNum = operator === "+=" && (prevNum | 0) === prevNum && (rightNum | 0) === rightNum && prevNum > -536870912 && prevNum < 536870912 && rightNum > -536870912 && rightNum < 536870912
                   ? (prevNum + rightNum) | 0
-                  : this.arithmetic(operator[0]!, prevNum, rightNum);
+                  : arithmetic(operator[0]!, prevNum, rightNum);
                 return this.setNumber(name, nextNum);
               }
             }
@@ -907,7 +903,7 @@ export class AwkRuntime {
             const rightVal = this.scalarExpression(expression.right);
             if (!(rightVal instanceof Promise)) {
               if (operator !== "=") {
-                return this.setNumber(name, this.arithmetic(operator[0]!, number(previous), number(rightVal)));
+                return this.setNumber(name, arithmetic(operator[0]!, number(previous), number(rightVal)));
               }
               this.set(name, rightVal);
               return rightVal;
@@ -925,7 +921,7 @@ export class AwkRuntime {
               const previous = scalar(current!);
               const rightVal = this.scalarExpression(expression.right);
               if (!(rightVal instanceof Promise)) {
-                const value = operator === "=" ? rightVal : numeric(this.arithmetic(operator[0]!, number(previous), number(rightVal)));
+                const value = operator === "=" ? rightVal : numeric(arithmetic(operator[0]!, number(previous), number(rightVal)));
                 this.arraySet(array, k, value);
                 return value;
               }
@@ -1023,14 +1019,14 @@ export class AwkRuntime {
 
   private async evaluateAssignVarAsync(operator: string, name: string, previous: Scalar, rightPromise: Promise<Scalar>): Promise<Scalar> {
     const resolved = await rightPromise;
-    const value = operator === "=" ? resolved : numeric(this.arithmetic(operator[0]!, number(previous), number(resolved)));
+    const value = operator === "=" ? resolved : numeric(arithmetic(operator[0]!, number(previous), number(resolved)));
     this.set(name, value);
     return value;
   }
 
   private async evaluateAssignArrayRightAsync(operator: string, array: AwkArray, k: string, previous: Scalar, rightPromise: Promise<Scalar>): Promise<Scalar> {
     const resolved = await rightPromise;
-    const value = operator === "=" ? resolved : numeric(this.arithmetic(operator[0]!, number(previous), number(resolved)));
+    const value = operator === "=" ? resolved : numeric(arithmetic(operator[0]!, number(previous), number(resolved)));
     this.arraySet(array, k, value);
     return value;
   }
@@ -1044,7 +1040,7 @@ export class AwkRuntime {
     }
     const previous = scalar(current!);
     const resolved = await this.scalarExpression(expression.right);
-    const value = operator === "=" ? resolved : numeric(this.arithmetic(operator[0]!, number(previous), number(resolved)));
+    const value = operator === "=" ? resolved : numeric(arithmetic(operator[0]!, number(previous), number(resolved)));
     this.arraySet(array, resolvedKey, value);
     return value;
   }
@@ -1069,7 +1065,7 @@ export class AwkRuntime {
       const order = compare(left, right, format, this.budget);
       return numeric((operator === "==" ? order === 0 : operator === "!=" ? order !== 0 : operator === "<" ? order < 0 : operator === "<=" ? order <= 0 : operator === ">" ? order > 0 : order >= 0) ? 1 : 0);
     }
-    return numeric(this.arithmetic(operator, number(left), number(right)));
+    return numeric(arithmetic(operator, number(left), number(right)));
   }
 
   private async evaluateBinaryWithLeftPromise(expression: Extract<Expression, { kind: "binary" }>, leftPromise: Promise<Scalar>): Promise<Scalar> {
@@ -1098,7 +1094,7 @@ export class AwkRuntime {
           const reference = await this.reference(expression.left);
           const previous = operator === "=" ? unset : scalar(reference.get());
           let value = await this.scalarExpression(expression.right);
-          if (operator !== "=") value = numeric(this.arithmetic(operator[0]!, number(previous), number(value)));
+          if (operator !== "=") value = numeric(arithmetic(operator[0]!, number(previous), number(value)));
           await reference.set(value); return value;
         }
         if (operator === "in") {
@@ -1504,7 +1500,7 @@ export class AwkRuntime {
             const prevNum = existing !== undefined ? (existing.kind === "number" ? existing.number : number(existing)) : 0;
             const rawNext = expr.operator === "+=" && Number.isFinite(prevNum) && Number.isFinite(rightNum)
               ? prevNum + rightNum
-              : this.arithmetic(expr.operator[0]!, prevNum, rightNum);
+              : arithmetic(expr.operator[0]!, prevNum, rightNum);
             const next = (rawNext | 0) === rawNext && (rawNext !== 0 || 1 / rawNext > 0) ? (rawNext | 0) : rawNext;
             this.retention.admit(textSize(existing), 0);
             const box = numeric(next);

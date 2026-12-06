@@ -1,6 +1,20 @@
 #[cfg(all(feature = "wasm", target_arch = "wasm32"))]
 mod wasm;
 
+pub mod power;
+
+pub fn arithmetic(operator: u8, left: f64, right: f64) -> f64 {
+    match operator {
+        b'+' => left + right,
+        b'-' => left - right,
+        b'*' => left * right,
+        b'/' => left / right,
+        b'%' => left % right,
+        b'^' => power::pow(left, right),
+        _ => unreachable!(),
+    }
+}
+
 pub fn strtonum(value: &str) -> f64 {
     if let Some(hex) = value.strip_prefix("0x").or_else(|| value.strip_prefix("0X")) {
         return hex.bytes().map_while(|byte| (byte as char).to_digit(16))

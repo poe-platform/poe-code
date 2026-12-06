@@ -34,8 +34,7 @@ pub(in crate::commands) mod live_names;
 mod lookup;
 #[path = "office_formula_math.rs"]
 mod math;
-#[path = "office_formula_power.rs"]
-mod power;
+use safe_bash_command_awk::power;
 #[path = "office_formula_production.rs"]
 mod production;
 #[path = "office_formula_reference_functions.rs"]

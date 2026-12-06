@@ -4,6 +4,11 @@ unsafe extern "C" {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn awk_arithmetic(operator: u8, left: f64, right: f64) -> f64 {
+    crate::arithmetic(operator, left, right)
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn awk_input(length: usize) -> *mut String {
     Box::into_raw(Box::new("\0".repeat(length)))
 }

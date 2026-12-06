@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 pub mod base;
+pub mod ssh;
 pub mod deflate;
 pub mod zlib;
 pub mod z85;

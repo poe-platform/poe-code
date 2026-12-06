@@ -306,3 +306,63 @@ pub unsafe extern "C" fn lzw_output(session: *const Session) -> *const u8 {
 pub unsafe extern "C" fn lzw_destroy(session: *mut Session) {
     drop(unsafe { Box::from_raw(session) });
 }
+
+pub struct SshBuffer(Vec<u8>);
+
+impl Drop for SshBuffer {
+    fn drop(&mut self) {
+        for byte in &mut self.0 {
+            // Key material must not survive in the reusable Wasm heap.
+            unsafe { std::ptr::write_volatile(byte, 0) };
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ssh_key_create(length: usize) -> *mut SshBuffer {
+    Box::into_raw(Box::new(SshBuffer(vec![0; length])))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ssh_key_data(buffer: *mut SshBuffer) -> *mut u8 {
+    unsafe { (*buffer).0.as_mut_ptr() }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ssh_key_length(buffer: *const SshBuffer) -> usize {
+    unsafe { (*buffer).0.len() }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ssh_key_transform(buffer: *mut SshBuffer, operation: u32, check: u32) -> bool {
+    let buffer = unsafe { &mut *buffer };
+    let input = &buffer.0;
+    let output = match operation {
+        0 => crate::ssh::public_key_blob(input),
+        1 => {
+            let Some(key) = crate::ssh::parse_public_key_blob(input) else { return false };
+            key.to_vec()
+        }
+        2 => {
+            let Some((keys, comment)) = input.split_first_chunk::<64>() else { return false };
+            crate::ssh::private_key_blob(keys[..32].try_into().unwrap(), keys[32..].try_into().unwrap(), comment, check)
+        }
+        3 => {
+            let Some(key) = crate::ssh::parse_private_key_blob(input) else { return false };
+            let comment = key.comment.unwrap_or_default();
+            let mut out = Vec::with_capacity(64 + comment.len());
+            out.extend_from_slice(key.seed);
+            out.extend_from_slice(key.public_key);
+            out.extend_from_slice(comment);
+            out
+        }
+        _ => return false,
+    };
+    *buffer = SshBuffer(output);
+    true
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ssh_key_destroy(buffer: *mut SshBuffer) {
+    drop(unsafe { Box::from_raw(buffer) });
+}

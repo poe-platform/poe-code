@@ -92,3 +92,13 @@ Workers use a statically imported Wasm module. Other environments compile the
 embedded module on first use. Neither path reads host files or accesses the network.
 
 `decodeBase64(text)` returns bytes using the existing key and signature input rules: standard and URL symbols are accepted, unrelated characters are ignored, missing padding and noncanonical trailing bits are tolerated, and padded groups can be concatenated. Padding in either of the first two positions of a group ends decoding. GNU command decoding keeps its stricter validation.
+
+`safe-bash-byte-codec-engine/ssh` formats and parses unencrypted OpenSSH Ed25519
+keys with the same Rust binary codec as the native shell.
+`formatOpenSshEd25519PrivateKey(seed, publicKey, comment, check)` accepts 32-byte
+keys and a caller-generated random check integer. `parseOpenSshEd25519PrivateKey`
+returns `{seed, pubKey, comment}`; `parseOpenSshEd25519PublicKey` returns
+`{pubKey, comment}`. Invalid records return `undefined`.
+`sshEd25519PubkeyBlob(publicKey)` produces the binary public-key record used for
+fingerprints and signatures. Comments are not limited to a fixed Wasm buffer, and
+temporary key buffers in Wasm are cleared before release.

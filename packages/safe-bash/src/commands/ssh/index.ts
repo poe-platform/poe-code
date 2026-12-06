@@ -1,7 +1,8 @@
+import { sshEd25519PubkeyBlob, parseOpenSshEd25519PrivateKey, parseOpenSshEd25519PublicKey } from "safe-bash-byte-codec-engine/ssh";
 import { createHasher } from "safe-bash-checksum-engine";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { signEd25519 } from "safe-bash-checksum-engine/ed25519";
-import { decodeBase64 as base64ToBytes, encodeBase64 } from "safe-bash-byte-codec-engine";
+import { encodeBase64 } from "safe-bash-byte-codec-engine";
 const sha512 = /* @__PURE__ */ createHasher("sha512");
 import { builtInDirectContextExecutors, syncCommandEvaluators } from "../internal.js";
 import type { CommandDefinition, VirtualShellPlugin } from "../../contracts/index.js";
@@ -66,75 +67,6 @@ function writeSshU32(buf: number[], val: number): void {
 function writeSshString(buf: number[], data: Uint8Array): void {
   writeSshU32(buf, data.byteLength);
   for (let i = 0; i < data.byteLength; i++) buf.push(data[i]!);
-}
-
-function readSshU32(bytes: Uint8Array, pos: { offset: number }): number | undefined {
-  if (pos.offset + 4 > bytes.byteLength) return undefined;
-  const v =
-    ((bytes[pos.offset]! << 24) |
-      (bytes[pos.offset + 1]! << 16) |
-      (bytes[pos.offset + 2]! << 8) |
-      bytes[pos.offset + 3]!) >>> 0;
-  pos.offset += 4;
-  return v;
-}
-
-function readSshString(bytes: Uint8Array, pos: { offset: number }): Uint8Array | undefined {
-  const len = readSshU32(bytes, pos);
-  if (len === undefined || pos.offset + len > bytes.byteLength) return undefined;
-  const slice = bytes.slice(pos.offset, pos.offset + len);
-  pos.offset += len;
-  return slice;
-}
-
-function sshEd25519PubkeyBlob(pubKey: Uint8Array): Uint8Array {
-  const out: number[] = [];
-  writeSshString(out, syncSshEncoder.encode("ssh-ed25519"));
-  writeSshString(out, pubKey);
-  return new Uint8Array(out);
-}
-
-function parseOpenSshEd25519PrivateKey(pem: string): { seed: Uint8Array; pubKey: Uint8Array; comment: string } | undefined {
-  const b64 = pem.split("\n").map(l => l.trim()).filter(l => !l.startsWith("-----") && l.length > 0).join("");
-  const raw = base64ToBytes(b64);
-  if (raw.byteLength < 30 || syncSshDecoder.decode(raw.slice(0, 15)) !== "openssh-key-v1\0") return undefined;
-  const pos = { offset: 15 };
-  readSshString(raw, pos);
-  readSshString(raw, pos);
-  readSshString(raw, pos);
-  readSshU32(raw, pos);
-  readSshString(raw, pos);
-  const privBlob = readSshString(raw, pos);
-  if (!privBlob) return undefined;
-  const ppos = { offset: 8 };
-  readSshString(privBlob, ppos);
-  const pubKey = readSshString(privBlob, ppos);
-  const keypair = readSshString(privBlob, ppos);
-  const commentBytes = readSshString(privBlob, ppos);
-  if (!pubKey || !keypair || keypair.byteLength < 64) return undefined;
-  return {
-    seed: keypair.slice(0, 32),
-    pubKey: pubKey.slice(0, 32),
-    comment: commentBytes ? syncSshDecoder.decode(commentBytes) : "",
-  };
-}
-
-function parseOpenSshEd25519PublicKey(line: string): { pubKey: Uint8Array; comment: string } | undefined {
-  const parts = line.trim().split(/\s+/);
-  let idx = parts.findIndex(p => p === "ssh-ed25519");
-  if (idx < 0) idx = 0;
-  const b64 = parts[idx + 1];
-  if (!b64) return undefined;
-  const blob = base64ToBytes(b64);
-  const pos = { offset: 0 };
-  const ktype = readSshString(blob, pos);
-  if (!ktype || syncSshDecoder.decode(ktype) !== "ssh-ed25519") return undefined;
-  const pk = readSshString(blob, pos);
-  if (!pk || pk.byteLength !== 32) return undefined;
-  return {
-    pubKey: pk,
-    comment: parts.slice(idx + 2).join(" "),
-  };
 }
 
 function computeFingerprintSha256Sync(pubKey: Uint8Array): string {

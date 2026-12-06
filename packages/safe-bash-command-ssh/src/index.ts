@@ -1,3 +1,4 @@
+import { sshEd25519PubkeyBlob, parseOpenSshEd25519PrivateKey, parseOpenSshEd25519PublicKey, formatOpenSshEd25519PrivateKey } from "safe-bash-byte-codec-engine/ssh";
 import { RustHash, hmac } from "safe-bash-checksum-engine/hash";
 import { deriveEd25519PublicKey, signEd25519, verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
 import { decodeBase64 as base64ToBytes, encodeBase64 } from "safe-bash-byte-codec-engine";
@@ -89,94 +90,6 @@ function readSshString(data: Uint8Array, pos: { offset: number }): Uint8Array | 
   const slice = data.slice(pos.offset, pos.offset + len);
   pos.offset += len;
   return slice;
-}
-
-function sshEd25519PubkeyBlob(pubKey: Uint8Array): Uint8Array {
-  const out: number[] = [];
-  writeSshString(out, textEncoder.encode("ssh-ed25519"));
-  writeSshString(out, pubKey);
-  return new Uint8Array(out);
-}
-
-function formatOpenSshEd25519PrivateKey(seed: Uint8Array, pubKey: Uint8Array, comment: string): string {
-  const pubBlob = sshEd25519PubkeyBlob(pubKey);
-  const out: number[] = [];
-  for (const b of textEncoder.encode("openssh-key-v1\0")) out.push(b);
-  writeSshString(out, textEncoder.encode("none"));
-  writeSshString(out, textEncoder.encode("none"));
-  writeSshString(out, new Uint8Array(0));
-  writeSshU32(out, 1);
-  writeSshString(out, pubBlob);
-
-  const privSection: number[] = [];
-  const check = globalThis.crypto.getRandomValues(new Uint32Array(1))[0]!;
-  writeSshU32(privSection, check);
-  writeSshU32(privSection, check);
-  writeSshString(privSection, textEncoder.encode("ssh-ed25519"));
-  writeSshString(privSection, pubKey);
-  const keypair = new Uint8Array(64);
-  keypair.set(seed, 0);
-  keypair.set(pubKey, 32);
-  writeSshString(privSection, keypair);
-  writeSshString(privSection, textEncoder.encode(comment));
-  let pad = 1;
-  while (privSection.length % 8 !== 0) {
-    privSection.push(pad & 0xff);
-    pad++;
-  }
-  writeSshString(out, new Uint8Array(privSection));
-  return `-----BEGIN OPENSSH PRIVATE KEY-----\n${encodeBase64(new Uint8Array(out), 70)}\n-----END OPENSSH PRIVATE KEY-----\n`;
-}
-
-function parseOpenSshEd25519PrivateKey(pem: string): { seed: Uint8Array; pubKey: Uint8Array; comment: string } | undefined {
-  const b64 = pem
-    .split("\n")
-    .map(l => l.trim())
-    .filter(l => !l.startsWith("-----") && l.length > 0)
-    .join("");
-  const raw = base64ToBytes(b64);
-  const magic = "openssh-key-v1\0";
-  if (raw.byteLength < magic.length || textDecoder.decode(raw.slice(0, magic.length)) !== magic) {
-    return undefined;
-  }
-  const pos = { offset: magic.length };
-  readSshString(raw, pos); // ciphername
-  readSshString(raw, pos); // kdfname
-  readSshString(raw, pos); // kdfoptions
-  pos.offset += 4; // nkeys
-  readSshString(raw, pos); // pub_blob
-  const privBlob = readSshString(raw, pos);
-  if (!privBlob || privBlob.byteLength < 8) return undefined;
-  const ppos = { offset: 8 }; // check1, check2
-  const ktype = readSshString(privBlob, ppos);
-  if (!ktype || textDecoder.decode(ktype) !== "ssh-ed25519") return undefined;
-  const pubKey = readSshString(privBlob, ppos);
-  const keypair = readSshString(privBlob, ppos);
-  const commentBytes = readSshString(privBlob, ppos);
-  if (!pubKey || !keypair || keypair.byteLength < 64) return undefined;
-  return {
-    seed: keypair.slice(0, 32),
-    pubKey: pubKey.slice(0, 32),
-    comment: commentBytes ? textDecoder.decode(commentBytes) : "",
-  };
-}
-
-function parseOpenSshEd25519PublicKey(line: string): { pubKey: Uint8Array; comment: string } | undefined {
-  const parts = line.trim().split(/\s+/);
-  let idx = parts.findIndex(p => p === "ssh-ed25519");
-  if (idx < 0) idx = 0;
-  const b64 = parts[idx + 1];
-  if (!b64) return undefined;
-  const blob = base64ToBytes(b64);
-  const pos = { offset: 0 };
-  const ktype = readSshString(blob, pos);
-  if (!ktype || textDecoder.decode(ktype) !== "ssh-ed25519") return undefined;
-  const pk = readSshString(blob, pos);
-  if (!pk || pk.byteLength !== 32) return undefined;
-  return {
-    pubKey: pk,
-    comment: parts.slice(idx + 2).join(" "),
-  };
 }
 
 function matchesGlob(value: string, pattern: string): boolean {
@@ -704,7 +617,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
         try {
           globalThis.crypto.getRandomValues(seed);
           pubKey = deriveEd25519PublicKey(seed);
-          privPem = formatOpenSshEd25519PrivateKey(seed, pubKey, comment);
+          privPem = formatOpenSshEd25519PrivateKey(seed, pubKey, comment, globalThis.crypto.getRandomValues(new Uint32Array(1))[0]!);
         } finally { seed.fill(0); }
         const pubLine = `ssh-ed25519 ${encodeBase64(sshEd25519PubkeyBlob(pubKey))} ${comment}\n`;
         await writeFileOutput(context, textEncoder.encode(privPem), data =>

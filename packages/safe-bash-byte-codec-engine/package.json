@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./ssh": {
+      "types": "./dist/ssh.d.ts",
+      "import": "./dist/ssh.js"
     }
   },
   "files": [

@@ -1,3 +1,4 @@
+use safe_bash_byte_codec_engine::ssh::{self, public_key_blob as ssh_ed25519_pubkey_blob};
 use subtle::ConstantTimeEq;
 use safe_bash_checksum_engine::{Aes, crc32, ed25519_pubkey_from_seed, ed25519_sign, ed25519_verify};
 use safe_bash_command_openssl::{EcKey, PublicKeyParts, RsaKey};
@@ -12575,13 +12576,6 @@ fn ssh_read_str(data: &[u8], pos: &mut usize) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn ssh_ed25519_pubkey_blob(pub_key: &[u8]) -> Vec<u8> {
-    let mut out = Vec::new();
-    ssh_write_str(&mut out, b"ssh-ed25519");
-    ssh_write_str(&mut out, pub_key);
-    out
-}
-
 fn ssh_b64_wrap(bytes: &[u8], width: usize) -> String {
     let raw = base64_encode(bytes);
     let s = raw.trim_end_matches('\n');
@@ -12611,31 +12605,7 @@ fn format_openssh_ed25519_privkey(
     comment: &str,
     check: u32,
 ) -> String {
-    let pub_blob = ssh_ed25519_pubkey_blob(pub_key);
-    let mut out = Vec::new();
-    out.extend_from_slice(b"openssh-key-v1\0");
-    ssh_write_str(&mut out, b"none");
-    ssh_write_str(&mut out, b"none");
-    ssh_write_str(&mut out, &[]);
-    ssh_write_u32(&mut out, 1);
-    ssh_write_str(&mut out, &pub_blob);
-
-    let mut priv_sec = Vec::new();
-    ssh_write_u32(&mut priv_sec, check);
-    ssh_write_u32(&mut priv_sec, check);
-    ssh_write_str(&mut priv_sec, b"ssh-ed25519");
-    ssh_write_str(&mut priv_sec, pub_key);
-    let mut kp = [0u8; 64];
-    kp[0..32].copy_from_slice(seed);
-    kp[32..64].copy_from_slice(pub_key);
-    ssh_write_str(&mut priv_sec, &kp);
-    ssh_write_str(&mut priv_sec, comment.as_bytes());
-    let mut pad = 1u8;
-    while priv_sec.len() % 8 != 0 {
-        priv_sec.push(pad);
-        pad = pad.wrapping_add(1);
-    }
-    ssh_write_str(&mut out, &priv_sec);
+    let out = ssh::private_key_blob(seed, pub_key, comment.as_bytes(), check);
     format!(
         "-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n-----END OPENSSH PRIVATE KEY-----\n",
         ssh_b64_wrap(&out, 70)
@@ -12649,40 +12619,8 @@ fn parse_openssh_ed25519_privkey(pem: &str) -> Option<([u8; 32], [u8; 32], Strin
         .filter(|l| !l.is_empty() && !l.starts_with("-----"))
         .collect();
     let raw = base64_decode(&b64).ok()?;
-    let magic = b"openssh-key-v1\0";
-    if raw.len() < magic.len() || &raw[..magic.len()] != magic {
-        return None;
-    }
-    let mut pos = magic.len();
-    ssh_read_str(&raw, &mut pos)?;
-    ssh_read_str(&raw, &mut pos)?;
-    ssh_read_str(&raw, &mut pos)?;
-    ssh_read_u32(&raw, &mut pos)?;
-    ssh_read_str(&raw, &mut pos)?;
-    let priv_blob = ssh_read_str(&raw, &mut pos)?;
-    if priv_blob.len() < 8 {
-        return None;
-    }
-    let mut ppos = 8usize;
-    let ktype = ssh_read_str(&priv_blob, &mut ppos)?;
-    if ktype != b"ssh-ed25519" {
-        return None;
-    }
-    let pub_vec = ssh_read_str(&priv_blob, &mut ppos)?;
-    let kp_vec = ssh_read_str(&priv_blob, &mut ppos)?;
-    let comment_vec = ssh_read_str(&priv_blob, &mut ppos)?;
-    if pub_vec.len() < 32 || kp_vec.len() < 64 {
-        return None;
-    }
-    let mut seed = [0u8; 32];
-    let mut pub_key = [0u8; 32];
-    seed.copy_from_slice(&kp_vec[0..32]);
-    pub_key.copy_from_slice(&pub_vec[0..32]);
-    Some((
-        seed,
-        pub_key,
-        String::from_utf8_lossy(&comment_vec).to_string(),
-    ))
+    let key = ssh::parse_private_key_blob(&raw)?;
+    Some((*key.seed, *key.public_key, String::from_utf8_lossy(key.comment?).to_string()))
 }
 
 fn parse_openssh_ed25519_pubkey(line: &str) -> Option<([u8; 32], String)> {
@@ -12690,17 +12628,7 @@ fn parse_openssh_ed25519_pubkey(line: &str) -> Option<([u8; 32], String)> {
     let idx = parts.iter().position(|p| *p == "ssh-ed25519").unwrap_or(0);
     let b64 = *parts.get(idx + 1)?;
     let blob = base64_decode(b64).ok()?;
-    let mut pos = 0usize;
-    let ktype = ssh_read_str(&blob, &mut pos)?;
-    if ktype != b"ssh-ed25519" {
-        return None;
-    }
-    let pk = ssh_read_str(&blob, &mut pos)?;
-    if pk.len() != 32 {
-        return None;
-    }
-    let mut pub_key = [0u8; 32];
-    pub_key.copy_from_slice(&pk);
+    let pub_key = *ssh::parse_public_key_blob(&blob)?;
     let comment = if idx + 2 < parts.len() {
         parts[idx + 2..].join(" ")
     } else {

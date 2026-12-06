@@ -24,6 +24,7 @@ export { compileEre } from "./commands/regex-execution/ere/syntax.js";
 export { prepareUtf8EreSubject } from "./commands/regex-execution/ere/matcher.js";
 export { Pattern } from "safe-bash-regex-engine";
 export { quoteBytes } from "safe-bash-byte-codec-engine/quote";
+export { parseSize, type SizeMode } from "safe-bash-command-truncate/numeric";
 export { Budget, ProgramError } from "safe-bash-regex-engine/text/budget";
 export { parseTomlDocument } from "safe-bash-command-yq/toml";
 export { YqLedger } from "safe-bash-command-yq/accounting";

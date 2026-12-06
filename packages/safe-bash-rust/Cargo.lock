@@ -584,6 +584,10 @@ name = "safe-bash-command-trash"
 version = "0.1.0"
 
 [[package]]
+name = "safe-bash-command-truncate"
+version = "0.1.0"
+
+[[package]]
 name = "safe-bash-compression-engine"
 version = "0.1.0"
 dependencies = [
@@ -612,6 +616,7 @@ dependencies = [
  "safe-bash-command-openssl",
  "safe-bash-command-printf",
  "safe-bash-command-trash",
+ "safe-bash-command-truncate",
  "safe-bash-compression-engine",
  "subtle",
  "terminal-png-rust",

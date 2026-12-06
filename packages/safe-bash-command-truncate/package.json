@@ -22,6 +22,10 @@
     "./sync": {
       "types": "./dist/sync.d.ts",
       "import": "./dist/sync.js"
+    },
+    "./numeric": {
+      "types": "./dist/numeric.d.ts",
+      "import": "./dist/numeric.js"
     }
   },
   "files": [
@@ -29,11 +33,11 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && tsc",
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-wasm.mjs && tsc",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "lint": "eslint src && npm run typecheck",
-    "test": "node --import tsx --test src/*.test.ts",
-    "test:unit": "node --import tsx --test src/*.test.ts"
+    "lint": "cargo clippy --all-targets --locked -- -D warnings && cargo clippy --all-targets --target wasm32-unknown-unknown --features wasm --locked -- -D warnings && eslint src scripts && npm run typecheck",
+    "test": "cargo test --locked --tests && node --import tsx --test src/*.test.ts",
+    "test:unit": "cargo test --locked --tests && node --import tsx --test src/*.test.ts"
   },
   "dependencies": {},
   "devDependencies": {
@@ -41,5 +45,11 @@
     "@poe-code/safe-fs": "*",
     "safe-bash-io-engine": "*",
     "safe-bash-byte-codec-engine": "*"
+  },
+  "imports": {
+    "#truncate-wasm": {
+      "workerd": "./dist/module.workerd.js",
+      "default": "./dist/module.js"
+    }
   }
 }

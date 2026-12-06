@@ -1,3 +1,4 @@
+import { parseSize, type SizeMode } from "./numeric.js";
 import {quoteBytes} from "safe-bash-byte-codec-engine/quote";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { commandRuntimeIdentity, FsError, dirname, getCommandArguments, writeBytes, type CommandContext, type CommandDefinition, type FileReadHandle, type FileResizeHandle, type FileResizeOperation, type FileStat, type VirtualShellPlugin } from "safe-bash-contracts";
@@ -6,7 +7,7 @@ import { shellValueByteLength } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { registerDefaultExecutor, pathOf, codeOf } from "safe-bash-io-engine/internal";
-import { parseArguments, TruncateError, helpText as portableHelp, quote as portableQuote } from "./arguments.js";
+import { argumentBytes, parseArguments, TruncateError, helpText as portableHelp, quote as portableQuote } from "./arguments.js";
 export interface TruncateLimits { readonly maxArgumentBytes: number; readonly maxArguments: number; readonly maxOutputBytes: number; readonly maxEntries: number; }
 export interface TruncateCommandsOptions {
  readonly replace?: boolean; readonly umask?: number; readonly limits?: { readonly [K in keyof TruncateLimits]?: TruncateLimits[K] | undefined };
@@ -34,7 +35,7 @@ class TruncateDiagnostic extends Error {
 interface Settings {
   size?: bigint | undefined;
   reference?: string | undefined;
-  modifier: "absolute" | "relative" | "minimum" | "maximum" | "down" | "up";
+  modifier: SizeMode;
   blocks: boolean;
   noCreate: boolean;
   operands: string[];
@@ -48,41 +49,6 @@ function unicodeLocale(context: CommandContext): boolean {
 
 function quote(text: string, filename = false, unicode = false): string {
   return Array.from(quoteBytes(Uint8Array.from(text, character => character.charCodeAt(0)), filename, unicode), byte => String.fromCharCode(byte)).join("");
-}
-
-function number(text: string, unicode: boolean): bigint {
-  let offset = 0;
-  const negative = text[0] === "-";
-  if (negative || text[0] === "+") offset++;
-  const start = offset;
-  let value = 0n;
-  while (text.charCodeAt(offset) >= 48 && text.charCodeAt(offset) <= 57) {
-    value = value > -signedMinimum ? -signedMinimum + 1n : value * 10n + BigInt(text.charCodeAt(offset) - 48);
-    offset++;
-  }
-  const powers: Readonly<Record<string, number>> = { E: 6, g: 3, G: 3, k: 1, K: 1, m: 2, M: 2, P: 5, Q: 10, R: 9, t: 4, T: 4, Y: 8, Z: 7 };
-  let invalid = false;
-  if (offset === start) {
-    if (offset === 0 && Object.hasOwn(powers, text[0] ?? "")) value = 1n;
-    else invalid = true;
-  }
-  if (negative) value = -value;
-  let overflow = value < signedMinimum || value > signedMaximum;
-  if (offset < text.length) {
-    const power = powers[text[offset]!];
-    if (power === undefined) invalid = true;
-    else {
-      offset++;
-      let base = 1024n;
-      if (text.slice(offset, offset + 2) === "iB") offset += 2;
-      else if (text[offset] === "B" || text[offset] === "D") { base = 1000n; offset++; }
-      value *= base ** BigInt(power);
-      overflow ||= value < signedMinimum || value > signedMaximum;
-      invalid ||= offset !== text.length;
-    }
-  }
-  if (invalid || overflow) throw new TruncateDiagnostic(`Invalid number: ${quote(text, false, unicode)}${overflow && !invalid ? ": Value too large for defined data type" : ""}`);
-  return value;
 }
 
 function parse(context: CommandContext, argumentLimit: number, maximumArguments: number): Settings {
@@ -113,17 +79,12 @@ function parse(context: CommandContext, argumentLimit: number, maximumArguments:
     else if (key === "r") settings.reference = value;
     else if (key === "help" || key === "version") settings.information = key;
     else {
-      let offset = 0;
-      while (value.charCodeAt(offset) === 32 || value.charCodeAt(offset) >= 9 && value.charCodeAt(offset) <= 13) offset++;
-      const modifiers: Readonly<Record<string, Settings["modifier"]>> = { "<": "maximum", ">": "minimum", "/": "down", "%": "up" };
-      if (Object.hasOwn(modifiers, value[offset] ?? "")) settings.modifier = modifiers[value[offset++]!]!;
-      while (value.charCodeAt(offset) === 32 || value.charCodeAt(offset) >= 9 && value.charCodeAt(offset) <= 13) offset++;
-      if (value[offset] === "+" || value[offset] === "-") {
-        if (settings.modifier !== "absolute") throw new TruncateDiagnostic("multiple relative modifiers specified", true);
-        settings.modifier = "relative";
-      }
-      settings.size = number(value.slice(offset), unicode);
-      if ((settings.modifier === "down" || settings.modifier === "up") && settings.size === 0n) throw new TruncateDiagnostic("division by zero");
+      const parsed = parseSize(argumentBytes(value), settings.modifier);
+      if (parsed.error === 3) throw new TruncateDiagnostic("multiple relative modifiers specified", true);
+      if (parsed.error === 4) throw new TruncateDiagnostic("division by zero");
+      if (parsed.error) throw new TruncateDiagnostic(`Invalid number: ${quote(value.slice(parsed.start), false, unicode)}${parsed.error === 2 ? ": Value too large for defined data type" : ""}`);
+      settings.size = parsed.value;
+      settings.modifier = parsed.mode;
     }
   };
   let stopped = false;

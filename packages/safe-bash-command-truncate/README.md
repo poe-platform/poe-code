@@ -15,7 +15,8 @@ The module also exports `createTruncateCommand`, its command-list factory, and t
 
 Supported options include `--size` (`-s`), `--reference` (`-r`), `--io-blocks`
 (`-o`) and `--no-create` (`-c`). Sizes support suffixes and relative, minimum,
-maximum and rounding modifiers. Existing permissions are retained; creation
+maximum and rounding modifiers, parsed with signed 64-bit precision by the shared
+Rust/WebAssembly engine. Existing permissions are retained; creation
 honors the configured or shell creation mask.
 
 `ioBlockSize` and `seekEnd` let applications supply missing filesystem metadata.

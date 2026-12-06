@@ -23621,85 +23621,31 @@ fn cmd_tsort(
 }
 
 fn parse_truncate_size(spec: &str, prev_op: char, unicode: bool) -> Result<(u64, char), String> {
-    let trimmed = spec.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
-    let mut op = prev_op;
-    let mut rest = trimmed;
-    if let Some(r) = rest.strip_prefix(['<', '>', '/', '%']) {
-        op = rest.chars().next().unwrap();
-        rest = r.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
-    }
-    let number = rest;
-    let invalid = || {
-        format!(
-            "truncate: Invalid number: {}\n",
-            fmt_quote::quote(number, false, unicode)
-        )
+    use safe_bash_command_truncate::{Mode, SizeErrorKind, parse_size};
+    let mode = match prev_op {
+        '+' | '-' => Mode::Relative,
+        '<' => Mode::Maximum,
+        '>' => Mode::Minimum,
+        '/' => Mode::Down,
+        '%' => Mode::Up,
+        _ => Mode::Absolute,
     };
-    let mut signed = false;
-    if rest.starts_with('+') || rest.starts_with('-') {
-        if op != '=' {
-            return Err("truncate: multiple relative modifiers specified\nTry 'truncate --help' for more information.\n".to_string());
-        }
-        op = rest.chars().next().unwrap();
-        signed = true;
-        rest = &rest[1..];
+    match parse_size(&stream_string_to_bytes(spec), mode) {
+        Ok(size) => Ok((size.value.unsigned_abs(), match size.mode {
+            Mode::Absolute => '=',
+            Mode::Relative => if size.value < 0 { '-' } else { '+' },
+            Mode::Maximum => '<',
+            Mode::Minimum => '>',
+            Mode::Down => '/',
+            Mode::Up => '%',
+        })),
+        Err(error) => Err(match error.kind {
+            SizeErrorKind::MultipleModifiers => "truncate: multiple relative modifiers specified\nTry 'truncate --help' for more information.\n".to_string(),
+            SizeErrorKind::DivisionByZero => "truncate: division by zero\n".to_string(),
+            _ => format!("truncate: Invalid number: {}{}\n", fmt_quote::quote(&spec[error.start..], false, unicode),
+                if error.kind == SizeErrorKind::Overflow { ": Value too large for defined data type" } else { "" }),
+        }),
     }
-    let num_len = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
-    let unit = &rest[num_len..];
-    let base_num = if num_len == 0 {
-        if signed || unit.is_empty() {
-            return Err(invalid());
-        }
-        1u128
-    } else {
-        rest[..num_len].parse::<u128>().unwrap_or(u128::MAX)
-    };
-    let mult = if unit.is_empty() {
-        1u128
-    } else {
-        let first = unit.chars().next().unwrap_or('\0');
-        let tail = &unit[first.len_utf8()..];
-        let power = match first {
-            'k' | 'K' => 1u32,
-            'm' | 'M' => 2u32,
-            'g' | 'G' => 3u32,
-            't' | 'T' => 4u32,
-            'P' => 5u32,
-            'E' => 6u32,
-            'Z' => 7u32,
-            'Y' => 8u32,
-            'R' => 9u32,
-            'Q' => 10u32,
-            _ => return Err(invalid()),
-        };
-        if !matches!(tail, "" | "B" | "D" | "iB") {
-            return Err(invalid());
-        }
-        let base = if tail == "B" || tail == "D" {
-            1000u128
-        } else {
-            1024u128
-        };
-        base.saturating_pow(power)
-    };
-    let delta = base_num.saturating_mul(mult);
-    if delta > (i64::MAX as u128) + u128::from(number.starts_with('-')) {
-        return Err(format!(
-            "truncate: Invalid number: {}: Value too large for defined data type\n",
-            fmt_quote::quote(number, false, unicode)
-        ));
-    }
-    if (op == '/' || op == '%') && delta == 0 {
-        return Err("truncate: division by zero\n".to_string());
-    }
-    Ok((
-        delta as u64,
-        if prev_op == '-' && !signed && op == '-' {
-            '+'
-        } else {
-            op
-        },
-    ))
 }
 
 fn cmd_truncate(

@@ -4201,6 +4201,10 @@
     "#printf-wasm": {
       "workerd": "./dist/printf/module.workerd.js",
       "default": "./dist/printf/module.js"
+    },
+    "#truncate-wasm": {
+      "workerd": "./dist/truncate/module.workerd.js",
+      "default": "./dist/truncate/module.js"
     }
   },
   "name": "@poe-platform/safe-bash",

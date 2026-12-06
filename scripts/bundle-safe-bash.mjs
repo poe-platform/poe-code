@@ -192,6 +192,8 @@ export function resolveBrowserShellBuild(rootDir, { alias = {}, external = [], i
       "awk/module.workerd": path.join(rootDir, "packages/safe-bash-command-awk/dist/module.workerd.js"),
       "numfmt/module": path.join(rootDir, "packages/safe-bash-command-numfmt/dist/module.js"),
       "numfmt/module.workerd": path.join(rootDir, "packages/safe-bash-command-numfmt/dist/module.workerd.js"),
+      "truncate/module": path.join(rootDir, "packages/safe-bash-command-truncate/dist/module.js"),
+      "truncate/module.workerd": path.join(rootDir, "packages/safe-bash-command-truncate/dist/module.workerd.js"),
       "printf/module": path.join(rootDir, "packages/safe-bash-command-printf/dist/module.js"),
       "printf/module.workerd": path.join(rootDir, "packages/safe-bash-command-printf/dist/module.workerd.js"),
       "openssl/module.workerd": path.join(rootDir, "packages/safe-bash-command-openssl/dist/module.workerd.js"),
@@ -278,7 +280,7 @@ export function resolveBrowserShellBuild(rootDir, { alias = {}, external = [], i
     sourcemap: true,
     metafile: true,
     write: false,
-    external: [...new Set(["poe-code/safe-fs/core", "#document-converter-wasm", "#checksum-wasm", "#byte-codec-wasm", "#openssl-wasm", "#gpg-wasm", "#awk-wasm", "#numfmt-wasm", "#printf-wasm", "#ffmpeg-morphology-wasm", ...external, ...runtimeImports])],
+    external: [...new Set(["poe-code/safe-fs/core", "#document-converter-wasm", "#checksum-wasm", "#byte-codec-wasm", "#openssl-wasm", "#gpg-wasm", "#awk-wasm", "#numfmt-wasm", "#truncate-wasm", "#printf-wasm", "#ffmpeg-morphology-wasm", ...external, ...runtimeImports])],
     alias: aliases,
     plugins: [portableLuaLibraries, {
       name: "portable-shell-capabilities",

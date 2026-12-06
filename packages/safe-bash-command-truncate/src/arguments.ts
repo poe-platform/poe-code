@@ -1,3 +1,4 @@
+import { parseSize, type SizeMode } from "./numeric.js";
 export type RelativeMode = "absolute" | "relative" | "<" | ">" | "/" | "%";
 export const maximumSize = (1n << 63n) - 1n;
 export const minimumSize = -(1n << 63n);
@@ -40,47 +41,6 @@ export interface TruncateArguments {
   readonly size?: bigint;
   readonly mode: RelativeMode;
   readonly display?: "help" | "version";
-}
-
-function skipSpace(value: string): string {
-  let offset = 0;
-  while (offset < value.length && " \t\n\r\v\f".includes(value[offset]!)) offset++;
-  return value.slice(offset);
-}
-
-function parseSize(value: string, previousMode: RelativeMode): { size: bigint; mode: RelativeMode } {
-  let text = skipSpace(value), mode = previousMode;
-  if (text[0] === "<" || text[0] === ">" || text[0] === "/" || text[0] === "%") {
-    mode = text[0];
-    text = skipSpace(text.slice(1));
-  }
-  if (text[0] === "+" || text[0] === "-") {
-    if (mode !== "absolute") throw new TruncateError("multiple relative modifiers specified", true);
-    mode = "relative";
-  }
-  const negative = text[0] === "-", signed = negative || text[0] === "+";
-  let offset = signed ? 1 : 0, amount = 0n;
-  const start = offset;
-  while (offset < text.length && text[offset]! >= "0" && text[offset]! <= "9") {
-    if (amount <= maximumSize + 1n) amount = amount * 10n + BigInt(text.charCodeAt(offset) - 48);
-    offset++;
-  }
-  const suffix = text.slice(offset);
-  const invalid = () => new TruncateError(`Invalid number: ${quote(text, true)}`);
-  if (offset === start) {
-    if (signed || !suffix) throw invalid();
-    amount = 1n;
-  }
-  if (suffix) {
-    const powers: Readonly<Record<string, number>> = { k: 1, K: 1, m: 2, M: 2, g: 3, G: 3, t: 4, T: 4, P: 5, E: 6, Z: 7, Y: 8, R: 9, Q: 10 };
-    const power = powers[suffix[0]!], tail = suffix.slice(1);
-    if (power === undefined || (tail !== "" && tail !== "B" && tail !== "D" && tail !== "iB")) throw invalid();
-    amount *= (tail === "B" || tail === "D" ? 1000n : 1024n) ** BigInt(power);
-  }
-  if (negative) amount = -amount;
-  if (amount < minimumSize || amount > maximumSize) throw new TruncateError(`Invalid number: ${quote(text, true)}: Value too large to be stored in data type`);
-  if ((mode === "/" || mode === "%") && amount === 0n) throw new TruncateError("division by zero");
-  return { size: amount, mode };
 }
 
 export function parseArguments(args: readonly string[], posix: boolean, owned?: CommandArguments): TruncateArguments {
@@ -129,7 +89,15 @@ export function parseArguments(args: readonly string[], posix: boolean, owned?: 
       const value = long ? equals >= 0 ? argument.slice(equals + 1) : readArgument(++index) : keys.slice(offset + 1) || readArgument(++index);
       if (value === undefined) throw new TruncateError(long ? `option '--${name}' requires an argument` : `option requires an argument -- '${key}'`, true);
       if (key === "r") reference = value;
-      else ({ size, mode } = parseSize(value, mode));
+      else {
+        const modes: Record<RelativeMode, SizeMode> = { absolute: "absolute", relative: "relative", "<": "maximum", ">": "minimum", "/": "down", "%": "up" };
+        const parsed = parseSize(argumentBytes(value), modes[mode]);
+        if (parsed.error === 3) throw new TruncateError("multiple relative modifiers specified", true);
+        if (parsed.error === 4) throw new TruncateError("division by zero");
+        if (parsed.error) throw new TruncateError(`Invalid number: ${quote(value.slice(parsed.start), true)}${parsed.error === 2 ? ": Value too large to be stored in data type" : ""}`);
+        size = parsed.value;
+        mode = ({ absolute: "absolute", relative: "relative", minimum: ">", maximum: "<", down: "/", up: "%" } as const)[parsed.mode];
+      }
       break;
     }
   }

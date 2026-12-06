@@ -24,8 +24,8 @@ These commands run inside the configured virtual Shell, not a host executable.
 The shell input budget applies cumulatively to image files, chunked stdin, and argument files.
 `ImageWidth`, `ImageHeight`, `BitDepth`, `ColorType`, `FileType`, `MIMEType` and `ImageSize` describe the PNG header. JPEG supports dimensions, file type, MIME type, bit depth (`BitsPerSample`) and image size, plus EXIF reads and writes for `Artist` (`Author` alias), `Copyright`, `ImageDescription` (`Description` alias), `Make`, `Model`, `Software`, `ModifyDate` (`DateTime` alias), `Orientation` (1–8), `XResolution`, `YResolution` (positive decimal or fraction), `ResolutionUnit` (1–3), JPEG `Comment`, `UserComment`, `DateTimeOriginal`, and `CreateDate`. JPEG also reads JFIF density and resolution units, preferring EXIF values when both are present. JPEG `Orientation` and `ResolutionUnit` use descriptions by default for reads and writes, such as `-Orientation="Rotate 180"` and `-ResolutionUnit=inches`. Use `-n` or `-TAG#` for numeric values. Unrecognized write descriptions warn and are skipped; if no assignments remain, no file is changed. JSON output preserves text metadata as strings, including values such as `1984` or `true`. PNG supports `Artist` text writes. `-all=` strips PNG text (including compressed/qualified text), timestamps, EXIF and ICC profile chunks while retaining rendering chunks, or JPEG APP1–APP15 and comment segments while preserving image data. JPEG scalar writes sort directories by tag ID and compact supported directory/value tails so repeated edits do not accumulate superseded data. Opaque metadata, MakerNotes and thumbnails retain their original offsets; padding or historical data outside the reclaimed tail stays intact. Comment-only writes preserve EXIF segment bytes. Metadata
 deletion preserves the header and image data.
-The runtime is first-party TypeScript ESM with byte-stream input/output and no
-external runtime dependencies, Perl, native/WASM fallback, network access,
+The runtime combines TypeScript ESM with shared Rust/WebAssembly codecs and
+byte-stream input/output, with no external runtime dependencies, Perl, network access,
 ambient files/configuration or downloaded code. The versioned registry qualifies
 against ExifTool 13.59 source `2200871d9cef988051d2a99d67df3bda6cbb30a8`,
 archive SHA256 `e1e2ad6c6fbf568afee5993ef8b2b91ab013d21698c9304e079e633ad82776f5`;
@@ -33,8 +33,8 @@ that source is a development reference, not a shipped interpreter or parity clai
 
 Packed Node, browser and workerd export-condition checks cover the admitted PNG
 path and declarations without installed private workspaces. Browser/workerd
-conditions were exercised under Node with global `Buffer` removed; actual browser
-and workerd engines remain unqualified. The default Node profile requires Node's
+conditions were exercised under Node with global `Buffer` removed. Compressed PDF
+metadata reads are also tested in workerd; actual browser engines remain unqualified. The default Node profile requires Node's
 normal runtime globals.
 
 Registration is opt-in. Importing this subpath does not add commands to a shell

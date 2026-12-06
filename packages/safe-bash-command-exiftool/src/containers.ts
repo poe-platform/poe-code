@@ -1,6 +1,6 @@
 import { parseXmlSteps } from "@poe-code/safe-fs/xml";
 import { xmlMetadataTags } from "./registry.js";
-import { inflateDeflateRaw } from "./pdf.js";
+import { transformBytes } from "@poe-code/compression";
 import type { MetadataTag } from "./png.js";
 import type { Resources } from "./resources.js";
 
@@ -47,7 +47,7 @@ function readZipEntries(bytes: Uint8Array, resources: Resources): Map<string, Ui
           resources.admit("work", compSize + 64);
           if (method === 0) entries.set(name, slice);
           else if (method === 8 && (name.endsWith(".xml") || name.endsWith(".opf") || name === "mimetype")) {
-            try { entries.set(name, new Uint8Array(inflateDeflateRaw(slice, 0))); } catch { /* Unreadable optional metadata entries are omitted. */ }
+            try { entries.set(name, transformBytes(slice, {direction: "decode", format: "raw"})); } catch { /* Unreadable optional metadata entries are omitted. */ }
           }
         }
       }

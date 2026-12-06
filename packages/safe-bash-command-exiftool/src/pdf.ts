@@ -1,5 +1,6 @@
 import { appendIncrementalRevision, cosDict, cosString, decodePdfString, dictGet, parseCosDocument, PdfError, type PdfCosString } from "@poe-code/pdf-ast";
 import { parseXmlSteps, type XmlElement } from "@poe-code/safe-fs/xml";
+import { transformBytes } from "@poe-code/compression";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { exiftoolRegistry } from "./registry.js";
 import type { Resources } from "./resources.js";
@@ -7,159 +8,16 @@ import type { Resources } from "./resources.js";
 const encoder = new TextEncoder();
 const latin1Decoder = new TextDecoder("latin1");
 
-const FIXED_LEN_LITS = (() => {
-  const a = new Uint8Array(288);
-  a.fill(8, 0, 144);
-  a.fill(9, 144, 256);
-  a.fill(7, 256, 280);
-  a.fill(8, 280, 288);
-  return a;
-})();
-const FIXED_LEN_DISTS = new Uint8Array(32).fill(5);
-const CLEN_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
-const LEN_BASE = [
-  3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131,
-  163, 195, 227, 258,
-];
-const LEN_EXTRA = [
-  0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
-];
-const DIST_BASE = [
-  1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049,
-  3073, 4097, 6145, 8193, 12289, 16385, 24577,
-];
-const DIST_EXTRA = [
-  0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13,
-];
-
-function buildHuffman(lengths: Uint8Array): { counts: Uint16Array; symbols: Uint16Array } {
-  const counts = new Uint16Array(16);
-  for (let i = 0; i < lengths.length; i++) {
-    const l = lengths[i]!;
-    if (l > 0 && l < 16) counts[l] = (counts[l] ?? 0) + 1;
-  }
-  const offsets = new Uint16Array(16);
-  let sum = 0;
-  for (let len = 1; len < 16; len++) {
-    offsets[len] = sum;
-    sum += counts[len]!;
-  }
-  const symbols = new Uint16Array(lengths.length);
-  for (let sym = 0; sym < lengths.length; sym++) {
-    const l = lengths[sym]!;
-    if (l > 0) {
-      const idx = offsets[l]!;
-      symbols[idx] = sym;
-      offsets[l] = idx + 1;
-    }
-  }
-  return { counts, symbols };
-}
-
-export function inflateDeflateRaw(src: Uint8Array, startOffset = 0): Uint8Array {
-  let bitPos = startOffset * 8;
-  const readBits = (n: number): number => {
-    let val = 0;
-    for (let i = 0; i < n; i++) {
-      const byteIdx = bitPos >>> 3;
-      if (byteIdx >= src.length) throw new Error("EOF");
-      val |= ((src[byteIdx]! >>> (bitPos & 7)) & 1) << i;
-      bitPos++;
-    }
-    return val;
-  };
-  const decodeSym = (huff: { counts: Uint16Array; symbols: Uint16Array }): number => {
-    let code = 0;
-    let first = 0;
-    let index = 0;
-    for (let len = 1; len < 16; len++) {
-      code |= readBits(1);
-      const count = huff.counts[len]!;
-      if (code - count < first) return huff.symbols[index + (code - first)]!;
-      index += count;
-      first += count;
-      first <<= 1;
-      code <<= 1;
-    }
-    throw new Error("Invalid Huffman code");
-  };
-
-  const out: number[] = [];
-  let bfinal = 0;
-  while (!bfinal) {
-    bfinal = readBits(1);
-    const btype = readBits(2);
-    if (btype === 0) {
-      bitPos = (bitPos + 7) & ~7;
-      const byteIdx = bitPos >>> 3;
-      const len = src[byteIdx]! | (src[byteIdx + 1]! << 8);
-      bitPos += 32;
-      const start = bitPos >>> 3;
-      for (let i = 0; i < len; i++) out.push(src[start + i]!);
-      bitPos += len * 8;
-    } else if (btype === 1 || btype === 2) {
-      let litHuff: { counts: Uint16Array; symbols: Uint16Array };
-      let distHuff: { counts: Uint16Array; symbols: Uint16Array };
-      if (btype === 1) {
-        litHuff = buildHuffman(FIXED_LEN_LITS);
-        distHuff = buildHuffman(FIXED_LEN_DISTS);
-      } else {
-        const hlit = readBits(5) + 257;
-        const hdist = readBits(5) + 1;
-        const hclen = readBits(4) + 4;
-        const clen = new Uint8Array(19);
-        for (let i = 0; i < hclen; i++) clen[CLEN_ORDER[i]!] = readBits(3);
-        const codeHuff = buildHuffman(clen);
-        const lengths = new Uint8Array(hlit + hdist);
-        let idx = 0;
-        while (idx < lengths.length) {
-          const sym = decodeSym(codeHuff);
-          if (sym < 16) lengths[idx++] = sym;
-          else if (sym === 16) {
-            const rep = readBits(2) + 3;
-            const prev = lengths[idx - 1] ?? 0;
-            for (let r = 0; r < rep; r++) lengths[idx++] = prev;
-          } else if (sym === 17) {
-            idx += readBits(3) + 3;
-          } else {
-            idx += readBits(7) + 11;
-          }
-        }
-        litHuff = buildHuffman(lengths.subarray(0, hlit));
-        distHuff = buildHuffman(lengths.subarray(hlit));
-      }
-      while (true) {
-        const sym = decodeSym(litHuff);
-        if (sym === 256) break;
-        if (sym < 256) {
-          out.push(sym);
-        } else {
-          const lenIdx = sym - 257;
-          const length = LEN_BASE[lenIdx]! + readBits(LEN_EXTRA[lenIdx]!);
-          const distSym = decodeSym(distHuff);
-          const dist = DIST_BASE[distSym]! + readBits(DIST_EXTRA[distSym]!);
-          for (let i = 0; i < length; i++) {
-            out.push(out[out.length - dist]!);
-          }
-        }
-      }
-    } else {
-      throw new Error("Invalid block type");
-    }
-  }
-  return new Uint8Array(out);
-}
-
 function tryInflatePdfStream(rawSlice: Uint8Array): Uint8Array | undefined {
   if (rawSlice.length >= 2 && (rawSlice[0]! & 0x0f) === 8 && ((rawSlice[0]! << 8) + rawSlice[1]!) % 31 === 0) {
     try {
-      return inflateDeflateRaw(rawSlice, 2);
+      return transformBytes(rawSlice.subarray(2), {direction: "decode", format: "raw"});
     } catch {
       // Fall through to raw deflate
     }
   }
   try {
-    return inflateDeflateRaw(rawSlice, 0);
+    return transformBytes(rawSlice, {direction: "decode", format: "raw"});
   } catch {
     return undefined;
   }

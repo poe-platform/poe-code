@@ -88,7 +88,8 @@
             "safe-bash-contracts": "*",
             "@poe-code/safe-fs": "*",
             "@poe-code/pdf-ast": "*",
-            "safe-bash-checksum-engine": "*"
+            "safe-bash-checksum-engine": "*",
+            "@poe-code/compression": "*"
           },
           "portable": true
         },

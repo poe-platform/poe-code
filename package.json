@@ -1062,6 +1062,22 @@
     "#openssl-wasm": {
       "workerd": "./packages/safe-bash-command-openssl/dist/module.workerd.js",
       "default": "./packages/safe-bash-command-openssl/dist/module.js"
+    },
+    "#gpg-wasm": {
+      "workerd": "./packages/safe-bash/dist/gpg/module.workerd.js",
+      "default": "./packages/safe-bash/dist/gpg/module.js"
+    },
+    "#awk-wasm": {
+      "workerd": "./packages/safe-bash/dist/awk/module.workerd.js",
+      "default": "./packages/safe-bash/dist/awk/module.js"
+    },
+    "#numfmt-wasm": {
+      "workerd": "./packages/safe-bash/dist/numfmt/module.workerd.js",
+      "default": "./packages/safe-bash/dist/numfmt/module.js"
+    },
+    "#printf-wasm": {
+      "workerd": "./packages/safe-bash/dist/printf/module.workerd.js",
+      "default": "./packages/safe-bash/dist/printf/module.js"
     }
   },
   "main": "./dist/index.js",

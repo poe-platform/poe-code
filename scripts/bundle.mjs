@@ -195,7 +195,7 @@ for (const platform of ["node", "browser"]) {
       } : {}),
       sourcemap: true,
       plugins: [...consumerBuildOptions.plugins, stripShebangPlugin],
-      loader: { ".md": "text", ".mustache": "text", ".log": "text" }
+      loader: { ".md": "text", ".mustache": "text", ".log": "text", ".wasm": "copy" }
     })
   );
 }

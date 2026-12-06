@@ -3822,11 +3822,15 @@ test("native readlink resolves parent components and charges before filtering li
       }
       const compare = async (script, limits) => {
         const run = sh => sh.exec(script, {limits}).then(r => [r.exitCode,r.stdout,r.stderr], e => e.limit ?? e.message);
-        assert.deepEqual(await run(rust), await run(js), deviceView + ": " + script);
+        assert.deepEqual(await run(rust), await run(js), deviceView + ": " + script + " " + JSON.stringify(limits));
       };
       await compare("readlink /locked/f");
       await compare("readlink /locked/ENOENT");
       await compare("readlink -v /t/.. /missing/.. /missing");
+      await compare("readlink -v /t/sub", {maxFileSystemOperations:1});
+      await compare("readlink -v /t/sub", {maxFileSystemOperations:2});
+      await compare("readlink -v /locked/f", {maxFileSystemOperations:1});
+      await compare("readlink -v /locked/f", {maxFileSystemOperations:2});
       for (const store of [fs,rust.fs]) {
         await store.symlink("loop", "/loop");
         await store.writeFile("/t/file", Uint8Array.of(1));
@@ -3834,10 +3838,11 @@ test("native readlink resolves parent components and charges before filtering li
         await store.symlink("/t/sub", "/s");
       }
       for (const [script, limits] of [
-        ["readlink /loop/sub"], ["readlink /s/../link"], ["readlink -v /missing/../t/link"], ["readlink /t/file/../link"],
+        ["readlink /loop"], ["readlink /loop/sub"], ["readlink /s/../link"], ["readlink -v /missing/../t/link"], ["readlink /t/file/../link"],
         ["readlink /t/link/"], ["readlink /locked/f"], ["readlink -q /locked/f"], ["readlink -v '' /t/file"],
         ["readlink /t/link", {maxPathnameComponents:1}], ["readlink /t/link", {maxFileSystemOperations:1}],
         ["readlink /t/link", {maxFileSystemOperations:2}],
+        ["readlink /t/link", {maxFileSystemOperations:3}],
       ]) {
         await compare(script, limits);
       }

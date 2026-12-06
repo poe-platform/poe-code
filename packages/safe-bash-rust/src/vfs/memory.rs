@@ -3122,8 +3122,8 @@ impl SafeBashFs for MemoryVfs {
         let Ok(state) = self.state.read() else {
             return true;
         };
-        if state.devices != Devices::Null {
-            return state.devices != Devices::None;
+        if !matches!(state.devices, Devices::Null | Devices::None) {
+            return true;
         }
         if state.symlink_entries != 0
             || !path.starts_with('/')
@@ -3154,6 +3154,9 @@ impl SafeBashFs for MemoryVfs {
 
     fn readlink_supported(&self, path: &str) -> Result<bool, String> {
         let state = self.state.read().map_err(|_| "EIO: input/output error")?;
+        if state.devices == Devices::None {
+            return Ok(true);
+        }
         let entry = Self::device_operand(&state, path, true)?;
         Ok(state.devices != Devices::Mounted && state.devices.entry(&entry).is_none())
     }

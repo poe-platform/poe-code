@@ -292,6 +292,7 @@ fn structural_rewrite_preserves_strings_tables_names_and_external_books() {
         &["Sheet1".into()],
         0,
         super::editor_structure::AxisEdit {
+            band: None,
             sheet: 0,
             columns: false,
             start: 0,
@@ -596,6 +597,7 @@ fn structural_table_columns_filters_and_exports_follow_the_data() {
 fn structural_reference_scanner_handles_whitespace_reversed_ranges_and_unknown_sheets() {
     let sheets = vec!["Sheet1".into(), "Other".into()];
     let edit = super::editor_structure::AxisEdit {
+        band: None,
         sheet: 0,
         columns: false,
         start: 1,
@@ -780,6 +782,7 @@ fn structural_3d_ranges_use_one_rectangle_across_the_sheet_span() {
                         |bounds| format!("SUM(Sheet1:End!{})", area(bounds)),
                     );
                     let edit = super::editor_structure::AxisEdit {
+                        band: None,
                         sheet,
                         columns,
                         start,
@@ -855,6 +858,7 @@ fn structural_3d_cells_and_whole_axes() {
         ),
     ] {
         let edit = super::editor_structure::AxisEdit {
+            band: None,
             sheet: 1,
             columns,
             start,

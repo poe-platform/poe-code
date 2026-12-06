@@ -13,7 +13,7 @@ pub fn edit_sheet_span_range(
     start: usize,
     delta: i32,
 ) -> Result<Option<(usize, usize)>, String> {
-    let edit = AxisEdit { sheet: 0, columns, start, delta };
+    let edit = AxisEdit { band: None, sheet: 0, columns, start, delta };
     if range.0 >= edit.maximum() || range.1 >= edit.maximum()
         || start >= edit.maximum() || edit.count() > edit.maximum() - start
         || delta == 0
@@ -30,15 +30,23 @@ pub fn edit_sheet_span_range(
     }
 }
 
+/// Insert/delete rows or columns, optionally restricted to an inclusive,
+/// zero-based band on the other axis. A positive delta inserts blank cells.
 #[derive(Clone, Copy)]
-pub(super) struct AxisEdit {
+pub struct AxisEdit {
     pub sheet: usize,
     pub columns: bool,
     pub start: usize,
     pub delta: i32,
+    pub band: Option<[usize; 2]>,
 }
 
 impl AxisEdit {
+    /// Whether the whole rectangle lies inside the orthogonal band.
+    pub fn contains(self, area: [usize; 4]) -> bool {
+        let j = usize::from(!self.columns);
+        self.band.is_none_or(|[first, last]| area[j].min(area[j + 2]) >= first && area[j].max(area[j + 2]) <= last)
+    }
     pub fn maximum(self) -> usize {
         if self.columns { 16_384 } else { 1_048_576 }
     }
@@ -159,6 +167,7 @@ impl Spreadsheet {
         let source = self.sheets.get(sheet).ok_or("Unknown sheet")?;
         if source.chart_sheet.is_some() { return Err("Cannot edit cells on a chart sheet".into()); }
         let edit = AxisEdit {
+            band: None,
             sheet,
             columns,
             start,

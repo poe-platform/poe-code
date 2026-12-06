@@ -40,6 +40,7 @@ impl AxisMove {
             (lo, hi)
         } else {
             let remove = super::editor_structure::AxisEdit {
+                band: None,
                 sheet: self.sheet,
                 columns: self.columns,
                 start: self.start,

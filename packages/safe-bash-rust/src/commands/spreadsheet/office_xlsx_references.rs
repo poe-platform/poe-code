@@ -779,15 +779,25 @@ pub fn map_axis_move_references(
     })
 }
 
-pub(super) fn map_axis_references(
+/// Rewrite formula references for a whole-axis edit or a partial cell shift.
+/// A partial band must contain the full orthogonal extent of a reference.
+pub fn map_axis_references(
     source: &str,
     sheets: &[String],
     scope: usize,
     edit: super::editor_structure::AxisEdit,
     work: &mut usize,
 ) -> Result<String, String> {
-    // Use the structural grammar, including 3D whole-axis spans. The public
-    // binding visitor retains its legacy grammar until saved IDs are migrated.
+    let orthogonal_maximum = if edit.columns { 1_048_576 } else { 16_384 };
+    if edit.sheet >= sheets.len() || edit.start >= edit.maximum()
+        || edit.count() > edit.maximum() - edit.start
+        || edit.band.is_some_and(|[first, last]| first > last || last >= orthogonal_maximum)
+    {
+        return Err("Row, column, or cell-band edit is outside the sheet".into());
+    }
+    // LibreOffice token.cxx shrinkRange/expandRange/AdjustReferenceOnShift,
+    // d5c36526e8cd74b16bcb9964d3ecd69d13b9e32a (MPL-2.0): partial overlap
+    // on the other axis cannot resize the reference's entire rectangle.
     map_grid_references_in_scope(
         source,
         sheets,
@@ -798,7 +808,7 @@ pub(super) fn map_axis_references(
         |reference, _| {
             let [a, b] = reference.sheets;
             let mut area = reference.area;
-            if reference.unresolved
+            if reference.unresolved || edit.delta == 0 || !edit.contains(area)
                 || !(a.min(b)..=a.max(b)).contains(&edit.sheet)
                 || reference.kind == GridReferenceKind::Rows && edit.columns
                 || reference.kind == GridReferenceKind::Columns && !edit.columns

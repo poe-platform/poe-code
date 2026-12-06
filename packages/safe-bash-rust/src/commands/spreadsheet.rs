@@ -276,7 +276,8 @@ mod editor_size;
 mod editor_sort;
 #[path = "spreadsheet/editor_structure.rs"]
 mod editor_structure;
-pub use editor_structure::edit_sheet_span_range;
+pub use editor_structure::{AxisEdit, edit_sheet_span_range};
+pub use xlsx_references::map_axis_references as edit_axis_formula_references;
 #[path = "spreadsheet/axis_move.rs"]
 mod axis_move;
 pub use axis_move::AxisMove;
@@ -780,3 +781,7 @@ pub use formulas::{FormulaSparkline, SparklineKind, SparklineOption};
 #[cfg(test)]
 #[path = "spreadsheet/editor_ets_seasonality_tests.rs"]
 mod editor_ets_seasonality_tests;
+
+#[cfg(test)]
+#[path = "spreadsheet/cell_shift_references_tests.rs"]
+mod cell_shift_references_tests;

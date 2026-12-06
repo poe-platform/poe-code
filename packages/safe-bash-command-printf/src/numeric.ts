@@ -8,6 +8,10 @@ interface Exports {
   printf_input(request: number): number;
   printf_data(request: number): number;
   printf_length(request: number): number;
+  printf_integer_start(request: number, unsigned: number): void;
+  printf_integer_push(request: number, length: number): number;
+  printf_integer_value(request: number): bigint;
+  printf_integer_error(request: number): number;
   printf_format(request: number, length: number, flags: number, conversion: number, precision: number, width: number): number;
 }
 
@@ -35,5 +39,24 @@ export function formatFloat(operand: string, conversion: string, precision: numb
     const text = decoder.decode(new Uint8Array(wasm.memory.buffer, wasm.printf_data(request), wasm.printf_length(request)));
     if (status === 3) throw new UsageError(text);
     return { text, ...(status ? { error: status === 2 ? "Numerical result out of range" : "invalid number" } : {}) };
+  } finally { wasm.printf_destroy(request); }
+}
+
+export function printfInteger(token: string, unsigned: boolean): { value: bigint; error?: string } {
+  if (token.startsWith("'") || token.startsWith('"')) return { value: BigInt(token.codePointAt(1) ?? 0) };
+  const wasm = runtime ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
+  const request = wasm.printf_new();
+  try {
+    wasm.printf_integer_start(request, Number(unsigned));
+    const input = new Uint8Array(wasm.memory.buffer, wasm.printf_input(request), 12300);
+    for (let offset = 0; offset < token.length;) {
+      const {read, written} = encoder.encodeInto(token.slice(offset), input);
+      offset += read;
+      if (wasm.printf_integer_push(request, written)) break;
+    }
+    const parsed = wasm.printf_integer_value(request);
+    const value = unsigned ? BigInt.asUintN(64, parsed) : parsed;
+    const status = wasm.printf_integer_error(request);
+    return {value, ...(status ? {error: status === 2 ? "Numerical result out of range" : status === 3 ? "value not completely converted" : "invalid number"} : {})};
   } finally { wasm.printf_destroy(request); }
 }

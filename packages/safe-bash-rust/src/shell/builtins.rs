@@ -4,6 +4,7 @@ use crate::shell::expand::{
     sync_array_metadata, write_dynamic_variable,
 };
 use crate::vfs::{SafeBashFs, resolve_posix_path};
+use safe_bash_command_printf::parse_integer as parse_printf_integer_checked;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone)]
@@ -1515,92 +1516,6 @@ fn builtin_hash(
         stderr,
         exit_code: status,
     }
-}
-
-fn parse_printf_integer_checked(token: &str, unsigned: bool) -> (i128, Option<&'static str>) {
-    if let Some(rest) = token.strip_prefix('\'').or_else(|| token.strip_prefix('"')) {
-        return (rest.chars().next().map(|c| c as i128).unwrap_or(0), None);
-    }
-    let bytes = token.as_bytes();
-    let mut offset = 0usize;
-    while offset < bytes.len() && b" \t\n\r\x0b\x0c".contains(&bytes[offset]) {
-        offset += 1;
-    }
-    let negative = bytes.get(offset) == Some(&b'-');
-    if negative || bytes.get(offset) == Some(&b'+') {
-        offset += 1;
-    }
-    let mut radix: u128 = 10;
-    let hex_digit = |b: u8| -> Option<u128> {
-        match b {
-            b'0'..=b'9' => Some((b - b'0') as u128),
-            b'a'..=b'f' => Some((b - b'a' + 10) as u128),
-            b'A'..=b'F' => Some((b - b'A' + 10) as u128),
-            _ => None,
-        }
-    };
-    if bytes.get(offset) == Some(&b'0') {
-        radix = 8;
-        if matches!(bytes.get(offset + 1), Some(b'x' | b'X'))
-            && bytes.get(offset + 2).and_then(|&b| hex_digit(b)).is_some()
-        {
-            radix = 16;
-            offset += 2;
-        }
-    }
-    let start = offset;
-    let limit: u128 = if unsigned {
-        u64::MAX as u128
-    } else if negative {
-        1u128 << 63
-    } else {
-        (1u128 << 63) - 1
-    };
-    let mut magnitude: u128 = 0;
-    let mut overflow = false;
-    while offset < bytes.len() {
-        let Some(d) = hex_digit(bytes[offset]).filter(|&d| d < radix) else {
-            break;
-        };
-        if !overflow {
-            if let Some(cand) = magnitude.checked_mul(radix).and_then(|m| m.checked_add(d)) {
-                if cand > limit {
-                    overflow = true;
-                    magnitude = limit;
-                } else {
-                    magnitude = cand;
-                }
-            } else {
-                overflow = true;
-                magnitude = limit;
-            }
-        }
-        offset += 1;
-    }
-    let val: i128 = if unsigned {
-        let u = if overflow {
-            u64::MAX
-        } else if negative {
-            (magnitude as u64).wrapping_neg()
-        } else {
-            magnitude as u64
-        };
-        u as i128
-    } else if negative {
-        -(magnitude as i128)
-    } else {
-        magnitude as i128
-    };
-    let err = if overflow {
-        Some("Numerical result out of range")
-    } else if offset == start {
-        Some("invalid number")
-    } else if offset < bytes.len() {
-        Some("value not completely converted")
-    } else {
-        None
-    };
-    (val, err)
 }
 
 fn printf_quote_value(s: &str, alternate: bool) -> String {

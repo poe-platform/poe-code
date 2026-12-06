@@ -8,6 +8,8 @@ printf '%#.3a\n' 1.5
 printf '%10s: %.2f\n' total 12.375
 ```
 
+Integer operands accept decimal, octal, hexadecimal, and binary prefixes, with signed or unsigned 64-bit bounds.
+
 Floating-point operands retain Linux long-double precision and exponent range. Numeric prefixes, signed zero, rounding, alternate forms, and padding work consistently in native and WebAssembly execution.
 
 Format width is limited to 1,000,000 characters and floating-point precision to 100 digits. Output writes honor backpressure and cancellation.

@@ -1,9 +1,10 @@
-use crate::format_float;
+use crate::{format_float, integer::IntegerParser};
 
 pub struct Request {
     // Up to 4096 UTF-16 units encoded as UTF-8, one trailing blank, and flags.
     input: [u8; 12300],
     output: String,
+    integer: IntegerParser,
 }
 
 #[unsafe(no_mangle)]
@@ -11,6 +12,7 @@ pub extern "C" fn printf_new() -> *mut Request {
     Box::into_raw(Box::new(Request {
         input: [0; 12300],
         output: String::new(),
+        integer: IntegerParser::new(false),
     }))
 }
 
@@ -65,5 +67,31 @@ pub unsafe extern "C" fn printf_format(
             request.output = message.into();
             3
         }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_integer_start(request: *mut Request, unsigned: u32) {
+    unsafe { &mut *request }.integer = IntegerParser::new(unsigned != 0);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_integer_push(request: *mut Request, length: usize) -> u32 {
+    let request = unsafe { &mut *request };
+    u32::from(request.integer.push(&request.input[..length]))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_integer_value(request: *const Request) -> i64 {
+    unsafe { &*request }.integer.finish().0 as i64
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_integer_error(request: *const Request) -> u32 {
+    match unsafe { &*request }.integer.finish().1 {
+        None => 0,
+        Some("Numerical result out of range") => 2,
+        Some("value not completely converted") => 3,
+        Some(_) => 1,
     }
 }

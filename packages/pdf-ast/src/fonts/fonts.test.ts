@@ -68,6 +68,16 @@ function buildSyntheticTrueTypeBytes(): Uint8Array {
 }
 
 describe("Layer 2 Fonts: Standard 14, ToUnicode CMap, and First-Party TrueType Engine", () => {
+  it("preserves direct WinAnsi bytes, special mappings, and replacement characters", () => {
+    const direct = Array.from({ length: 224 }, (_, index) => index + 32);
+    expect([...encodeWinAnsiBytes(String.fromCodePoint(...direct))]).toEqual(direct);
+    expect([...encodeWinAnsiBytes("€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ")]).toEqual([
+      0x80, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8a, 0x8b, 0x8c, 0x8e,
+      0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0x9b, 0x9c, 0x9e, 0x9f,
+    ]);
+    expect([...encodeWinAnsiBytes("\u0000\u001fĀ🙂")]).toEqual([63, 63, 63, 63]);
+  });
+
   it("resolves Standard 14 metrics, WinAnsi encoding, and /Differences arrays", () => {
     expect(normalizeStandard14FontName("ABCDEF+Helvetica-Bold")).toBe("Helvetica-Bold");
     expect(measureStandard14TextWidth("Hello", "Courier", 10)).toBeCloseTo(30, 3);

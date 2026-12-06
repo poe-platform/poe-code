@@ -10,7 +10,7 @@ import type { RetainedSofficeContext } from "./retained-input.js";
  * output objects live in caller storage, including arbitrarily long words. */
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
   title: string, context: RetainedSofficeContext, filterOptions?: string): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
-  const { signal } = context, encoder = new TextEncoder(), words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context);
+  const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context);
   const {width, height} = text.pageSize ?? {width: 612, height: 792};
   const contentWidth = Math.max(1, width - 108);
   let y = height - 72;
@@ -64,7 +64,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     };
     const scan = async (value: string) => {
       for (const character of value) {
-        const bytes = encoder.encode(character).length;
+        const point = character.codePointAt(0)!;
+        const bytes = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
         if (!character.trim()) {
           await finishWord();
           if (character === "\n") {

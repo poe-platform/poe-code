@@ -157,10 +157,10 @@ export function decodeWinAnsiByte(code: number): string {
 
 export function encodeWinAnsiChar(char: string): number {
   const cp = char.codePointAt(0) ?? 0x3f;
+  if (cp >= 0x20 && cp <= 0xff) return cp;
   for (const [byteStr, mappedCp] of Object.entries(WIN_ANSI_HIGH_BYTES)) {
     if (mappedCp === cp) return Number(byteStr);
   }
-  if (cp >= 0x20 && cp <= 0xff) return cp;
   return 0x3f;
 }
 

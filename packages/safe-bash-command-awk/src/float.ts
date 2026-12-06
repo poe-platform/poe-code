@@ -9,6 +9,7 @@ interface Exports {
   awk_destroy(value: number): void;
   awk_input(length: number): number;
   awk_strtonum(value: number): number;
+  awk_number(value: number, length: number, numeric: number): number;
 }
 
 let instance: Exports | undefined;
@@ -29,6 +30,19 @@ export function strtonum(value: string): number {
   try {
     new Uint8Array(wasm.memory.buffer, wasm.awk_data(pointer), bytes.length).set(bytes);
     return wasm.awk_strtonum(pointer);
+  } finally { wasm.awk_destroy(pointer); }
+}
+
+export function parseNumber(value: string): {number: number; numeric: boolean} {
+  const wasm = runtime();
+  // Reserve UTF-8's maximum width per code unit plus the classification output byte.
+  const capacity = value.length * 3 + 1;
+  const pointer = wasm.awk_input(capacity);
+  try {
+    const data = wasm.awk_data(pointer);
+    const {written} = encoder.encodeInto(value, new Uint8Array(wasm.memory.buffer, data, capacity - 1));
+    const number = wasm.awk_number(pointer, written, data + written);
+    return {number, numeric: new Uint8Array(wasm.memory.buffer, data + written, 1)[0] !== 0};
   } finally { wasm.awk_destroy(pointer); }
 }
 

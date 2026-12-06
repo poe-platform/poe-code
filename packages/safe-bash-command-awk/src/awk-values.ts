@@ -1,4 +1,4 @@
-import { preciseFloat } from "./float.js";
+import { parseNumber, preciseFloat } from "./float.js";
 import { ProgramError,type Budget } from "safe-bash-io-engine/commands/text-programs/shared";
 
 export type Scalar = { readonly kind: "number"; readonly number: number }
@@ -25,14 +25,14 @@ export const string = (text: string): Scalar => {
   return { kind: "string", text };
 };
 
-export function inputValue(text: string): Scalar {
-  const len = text.length;
-  if (len === 0) return EMPTY_STRING_SCALAR;
-  const first = text.charCodeAt(0);
+export function inputValue(text: string, start = 0, end = text.length): Scalar {
+  const len = end - start;
+  if (len <= 0) return EMPTY_STRING_SCALAR;
+  const first = text.charCodeAt(start);
   if (first >= 48 && first <= 57 && len <= 15) {
     let num = first - 48;
     let allDigits = true;
-    for (let i = 1; i < len; i++) {
+    for (let i = start + 1; i < end; i++) {
       const c = text.charCodeAt(i);
       if (c < 48 || c > 57) {
         allDigits = false;
@@ -42,41 +42,18 @@ export function inputValue(text: string): Scalar {
     }
     if (allDigits) {
       if (num < 4096 && (len === 1 || first !== 48)) return SMALL_NUMERIC_STRINGS[num]!;
-      return { kind: "numeric", text, number: num };
+      return { kind: "numeric", text: text.slice(start, end), number: num };
     }
   }
-  if (first > 57 || (first < 48 && first !== 32 && first !== 9 && first !== 10 && first !== 13 && first !== 43 && first !== 45 && first !== 46)) {
-    return string(text);
+  const source = text.slice(start, end);
+  if (first > 57 || (first < 48 && first !== 32 && (first < 9 || first > 13) && first !== 43 && first !== 45 && first !== 46)) {
+    return string(source);
   }
-  return /^[ \t\r\n]*[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[ \t\r\n]*$/u.test(text)
-    ? { kind: "numeric", text, number: Number(text) } : string(text);
+  const parsed = parseNumber(source);
+  return parsed.numeric ? { kind: "numeric", text: source, number: parsed.number } : string(source);
 }
 
-export function inputValueFromSlice(record: string, start: number, end: number): Scalar {
-  const len = end - start;
-  if (len <= 0) return EMPTY_STRING_SCALAR;
-  const first = record.charCodeAt(start);
-  if (first >= 48 && first <= 57 && len <= 15) {
-    let num = first - 48;
-    let allDigits = true;
-    for (let i = start + 1; i < end; i++) {
-      const c = record.charCodeAt(i);
-      if (c < 48 || c > 57) {
-        allDigits = false;
-        break;
-      }
-      num = num * 10 + (c - 48);
-    }
-    if (allDigits) {
-      if (num < 4096 && (len === 1 || first !== 48)) return SMALL_NUMERIC_STRINGS[num]!;
-      return { kind: "numeric", text: record.slice(start, end), number: num };
-    }
-  }
-  if (first > 57 || (first < 48 && first !== 32 && first !== 9 && first !== 10 && first !== 13 && first !== 43 && first !== 45 && first !== 46)) {
-    return string(record.slice(start, end));
-  }
-  return inputValue(record.slice(start, end));
-}
+export const inputValueFromSlice = inputValue;
 
 export function scalar(value: Value): Scalar {
   if (value instanceof AwkArray) throw new ProgramError("array used in scalar context");
@@ -86,9 +63,8 @@ export function scalar(value: Value): Scalar {
 export function number(value: Scalar): number {
   if (value.kind === "unset") return 0;
   if (value.kind === "number" || value.kind === "numeric") return value.number;
-  const prefix = /^[ \t\r\n]*[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/u.exec(value.text)?.[0];
-  if (prefix === undefined) return 0;
-  return Number(prefix);
+  if (value.text.length === 0 || value.text.charCodeAt(0) > 57) return 0;
+  return parseNumber(value.text).number;
 }
 
 export function truth(value: Scalar): boolean {

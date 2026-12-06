@@ -14,6 +14,13 @@ pub unsafe extern "C" fn awk_strtonum(value: *const String) -> f64 {
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn awk_number(value: *const String, length: usize, numeric: *mut bool) -> f64 {
+    let (number, is_numeric) = crate::parse_number(&unsafe { &*value }[..length]);
+    unsafe { *numeric = is_numeric; }
+    number
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn awk_format(
     value: f64,
     conversion: u8,

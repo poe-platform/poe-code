@@ -6,7 +6,7 @@ import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const source = `
-import {compare, formatted, numeric, text} from "./packages/safe-bash-command-awk/src/awk-values.ts";
+import {compare, formatted, inputValue, number, numeric, string, text} from "./packages/safe-bash-command-awk/src/awk-values.ts";
 import {strtonum} from "./packages/safe-bash-command-awk/src/float.ts";
 export function run() {
   const order = compare(numeric(strtonum("+nan")), numeric(0), "%.6g");
@@ -14,6 +14,9 @@ export function run() {
     formatting: [["%.0f", 2.5], ["%+.0f", -0], ["%.0f", 1e21], ["%.100g", .000125], ["%.1g", Number.MIN_VALUE]]
       .map(([format, value]) => formatted(format, [numeric(value)], text)),
     conversions: [strtonum("0777"), strtonum("0129"), strtonum("0x10000000000000000")],
+    input: [inputValue("\\v0\\f").kind, number(inputValue("\\f-2\\v")), inputValue("+nan").kind,
+      Number.isNaN(number(inputValue("+nan"))), Object.is(number(string("-0x10")), 0),
+      inputValue("1\\u00a0").kind, number(string("2😀")), number(string(""))],
     comparisons: [order === 0, order !== 0, order < 0, order <= 0, order > 0, order >= 0],
   };
 }`;
@@ -38,6 +41,7 @@ it.each(["browser", "workerd"] as const)("shares AWK numeric behavior in %s", as
   expect(results).toEqual({
     formatting: ["2", "-0", "1000000000000000000000", "0.000125000000000000002602085213965210641617886722087860107421875", "5e-324"],
     conversions: [511, 129, 18446744073709551616],
+    input: ["numeric", -2, "numeric", true, true, "string", 2, 0],
     comparisons: [false, true, false, false, false, false],
   });
 });

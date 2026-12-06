@@ -5,7 +5,7 @@ import { Reader } from "./awk-reader.js";
 import { AwkRetention } from "./awk-retention.js";
 import type { AwkProgram,Expression,Statement } from "./awk-syntax.js";
 import { decodeString } from "./awk-syntax.js";
-import { AwkArray,SCALAR_ONE,SCALAR_ZERO,compare,formatted,inputValue,inputValueFromSlice,number,numeric,scalar,string,text,truth,unset,type Scalar,type Value } from "./awk-values.js";
+import { AwkArray,SCALAR_ONE,SCALAR_ZERO,compare,formatted,inputValue,number,numeric,scalar,string,text,truth,unset,type Scalar,type Value } from "./awk-values.js";
 import { FsError,writeBytes,type CommandContext } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { isSyncResolved } from "safe-bash-contracts/runtime-control";
@@ -534,34 +534,6 @@ export class AwkRuntime {
     }
     return fields;
   }
-  private parseSliceNumber(record: string, start: number, end: number): number {
-    const len = end - start;
-    if (len <= 0) return 0;
-    const first = record.charCodeAt(start);
-    if (first >= 48 && first <= 57 && len <= 9) {
-      let num = (first - 48) | 0;
-      for (let i = start + 1; i < end; i++) {
-        const c = record.charCodeAt(i);
-        if (c < 48 || c > 57) {
-          return number(inputValueFromSlice(record, start, end));
-        }
-        num = (Math.imul(num, 10) + (c - 48)) | 0;
-      }
-      return num;
-    }
-    if (first >= 48 && first <= 57 && len <= 15) {
-      let num = first - 48;
-      for (let i = start + 1; i < end; i++) {
-        const c = record.charCodeAt(i);
-        if (c < 48 || c > 57) {
-          return number(inputValueFromSlice(record, start, end));
-        }
-        num = num * 10 + (c - 48);
-      }
-      return num;
-    }
-    return number(inputValueFromSlice(record, start, end));
-  }
   private getFieldNumber(index: number): number {
     if (index === 0) return number(this.getField(0));
     const slot = index - 1;
@@ -583,7 +555,7 @@ export class AwkRuntime {
         }
         const nextIdx = source.indexOf(sep, start);
         const end = nextIdx >= 0 && nextIdx < recEnd ? nextIdx : recEnd;
-        return this.parseSliceNumber(source, start, end);
+        return number(inputValue(source, start, end));
       }
       this.ensureSliceFieldsSplit();
     }
@@ -591,7 +563,7 @@ export class AwkRuntime {
     if (this.lazyFieldGen[slot] === this.fieldGeneration) {
       return number(this.lazyFields[slot]!);
     }
-    return this.parseSliceNumber(this.recordSource, this.fieldStarts[slot]!, this.fieldEnds[slot]!);
+    return number(inputValue(this.recordSource, this.fieldStarts[slot]!, this.fieldEnds[slot]!));
   }
   private getField(index: number): Scalar {
     if (index === 0) {
@@ -606,7 +578,7 @@ export class AwkRuntime {
     if (this.lazyFieldGen[slot] === this.fieldGeneration) {
       return this.lazyFields[slot]!;
     }
-    const val = inputValueFromSlice(this.recordSource, this.fieldStarts[slot]!, this.fieldEnds[slot]!);
+    const val = inputValue(this.recordSource, this.fieldStarts[slot]!, this.fieldEnds[slot]!);
     this.lazyFieldGen[slot] = this.fieldGeneration;
     this.lazyFields[slot] = val;
     return val;
@@ -618,7 +590,7 @@ export class AwkRuntime {
       for (let i = 0; i < this.fieldCount; i++) {
         out[i] = this.lazyFieldGen[i] === this.fieldGeneration
           ? this.lazyFields[i]!
-          : inputValueFromSlice(this.recordSource, this.fieldStarts[i]!, this.fieldEnds[i]!);
+          : inputValue(this.recordSource, this.fieldStarts[i]!, this.fieldEnds[i]!);
       }
       this.rawFields = out;
       this.fieldsMaterialized = true;

@@ -1,4 +1,5 @@
-use super::{awk_decimal_len, format_awk_printf, parse_awk_f64};
+use super::format_awk_printf;
+use safe_bash_command_awk::parse_number;
 use std::cmp::Ordering;
 
 #[derive(Clone, Debug, Default)]
@@ -12,13 +13,8 @@ pub(super) enum Scalar {
 
 impl Scalar {
     pub(super) fn input(s: String) -> Self {
-        let trimmed = s.trim_matches([' ', '\t', '\r', '\n']);
-        let digits = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
-        if !digits.is_empty()
-            && awk_decimal_len(digits.as_bytes()) == digits.len()
-            && let Ok(n) = trimmed.parse()
-        {
-            return Self::NumericText(s, n);
+        if let (number, true) = parse_number(&s) {
+            return Self::NumericText(s, number);
         }
         Self::Text(s)
     }
@@ -27,7 +23,7 @@ impl Scalar {
         match self {
             Self::Unset => 0.0,
             Self::Number(n) | Self::NumericText(_, n) => *n,
-            Self::Text(s) => parse_awk_f64(s),
+            Self::Text(s) => parse_number(s).0,
         }
     }
 

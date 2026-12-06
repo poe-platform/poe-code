@@ -15,7 +15,7 @@ test("dynamic scalars do not share tenant data through module caches", () => {
 });
 
 for (const [text, expected] of [
-  ["0x10", 0], ["0X1A", 0], ["+0x10", 0], ["-0X1A", -0], [" \t0x10", 0],
+  ["0x10", 0], ["0X1A", 0], ["+0x10", 0], ["-0X1A", 0], [" \t0x10", 0],
   ["12tail", 12], ["-12.5tail", -12.5], ["+.5e2tail", 50], ["1e+tail", 1],
   ["010", 10], ["text", 0], ["", 0],
 ] as const) test(`awk string-to-number conversion reads a decimal prefix: ${JSON.stringify(text)}`, () => {

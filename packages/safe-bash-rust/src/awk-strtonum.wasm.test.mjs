@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import test from "node:test";
 import {createRustWasmBash} from "./index.js";
 
-for (const fixture of ["strtonum", "comparisons"]) {
+for (const fixture of ["strtonum", "comparisons", "numbers"]) {
   const cases = JSON.parse(readFileSync(new URL(`../../safe-bash-command-awk/tests/${fixture}.json`, import.meta.url), "utf8"));
   for (const {name, program, stdin, stdout} of cases) {
     test(`Rust awk ${fixture}: ${name}`, async () => {

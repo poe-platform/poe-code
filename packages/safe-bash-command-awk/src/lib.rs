@@ -11,35 +11,41 @@ pub fn strtonum(value: &str) -> f64 {
         for byte in value.bytes() {
             match byte {
                 b'0'..=b'7' => number = number * 8.0 + f64::from(byte - b'0'),
-                b'8' | b'9' | b'.' | b'e' | b'E' => return decimal(value),
+                b'8' | b'9' | b'.' | b'e' | b'E' => return parse_number(value).0,
                 _ => break,
             }
         }
         return number;
     }
-    decimal(value)
+    parse_number(value).0
 }
 
-fn decimal(value: &str) -> f64 {
-    let value = value.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+pub fn parse_number(value: &str) -> (f64, bool) {
+    let value = value.trim_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
     let sign = usize::from(value.starts_with(['+', '-']));
     let tail = &value[sign..];
-    if tail.starts_with("0x") || tail.starts_with("0X") { return 0.0; }
+    if tail.starts_with("0x") || tail.starts_with("0X") { return (0.0, false); }
     if sign != 0 {
-        let special = tail.trim_end_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
         let negative = value.starts_with('-');
-        if special.eq_ignore_ascii_case("inf") {
-            return if negative { f64::NEG_INFINITY } else { f64::INFINITY };
+        if tail.eq_ignore_ascii_case("inf") {
+            return (if negative { f64::NEG_INFINITY } else { f64::INFINITY }, true);
         }
-        if special.eq_ignore_ascii_case("nan") {
-            return f64::NAN.copysign(if negative { -1.0 } else { 1.0 });
+        if tail.eq_ignore_ascii_case("nan") {
+            return (f64::NAN.copysign(if negative { -1.0 } else { 1.0 }), true);
         }
     }
-    let bytes = tail.as_bytes();
+    let end = sign + decimal_len(tail.as_bytes());
+    match value[..end].parse::<f64>() {
+        Ok(number) => (number, end == value.len()),
+        Err(_) => (0.0, false),
+    }
+}
+
+pub fn decimal_len(bytes: &[u8]) -> usize {
     let mut end = bytes.iter().take_while(|byte| byte.is_ascii_digit()).count();
     if bytes.get(end) == Some(&b'.') {
         let fractional = bytes[end + 1..].iter().take_while(|byte| byte.is_ascii_digit()).count();
-        if end == 0 && fractional == 0 { return 0.0; }
+        if end == 0 && fractional == 0 { return 0; }
         end += 1 + fractional;
     }
     if end > 0 && matches!(bytes.get(end), Some(b'e' | b'E')) {
@@ -47,7 +53,7 @@ fn decimal(value: &str) -> f64 {
         let digits = bytes[exponent..].iter().take_while(|byte| byte.is_ascii_digit()).count();
         if digits != 0 { end = exponent + digits; }
     }
-    value[..sign + end].parse().unwrap_or(0.0)
+    end
 }
 
 /// Format binary64 with decimal ties to even. Admit padding before allocating it.

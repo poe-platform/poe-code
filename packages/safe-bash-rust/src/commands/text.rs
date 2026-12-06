@@ -1,4 +1,4 @@
-use safe_bash_command_awk as awk_float;
+use safe_bash_command_awk::{self as awk_float, decimal_len as awk_decimal_len};
 mod awk_input;
 mod awk_source;
 mod awk_value;
@@ -3074,44 +3074,6 @@ fn eval_awk_cond(expr: &str, state: &mut AwkState) -> bool {
     eval_awk_value(e, state).truth()
 }
 
-fn parse_awk_f64(val: &str) -> f64 {
-    let val = val.trim_start_matches([' ', '\t', '\r', '\n']);
-    let sign = usize::from(val.starts_with(['+', '-']));
-    let tail = &val[sign..];
-    if let Some(hex) = tail.strip_prefix("0x").or_else(|| tail.strip_prefix("0X")) {
-        let end = hex.bytes().take_while(u8::is_ascii_hexdigit).count();
-        return super::parse_hex_float(&val[..sign], &hex[..end], "", 0);
-    }
-    val[..sign + awk_decimal_len(tail.as_bytes())]
-        .parse()
-        .unwrap_or(0.0)
-}
-
-fn awk_decimal_len(bytes: &[u8]) -> usize {
-    let mut end = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
-    if bytes.get(end) == Some(&b'.') {
-        let frac = bytes[end + 1..]
-            .iter()
-            .take_while(|b| b.is_ascii_digit())
-            .count();
-        if end == 0 && frac == 0 {
-            return 0;
-        }
-        end += 1 + frac;
-    }
-    if end > 0 && matches!(bytes.get(end), Some(b'e' | b'E')) {
-        let exp = end + 1 + usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
-        let digits = bytes[exp..]
-            .iter()
-            .take_while(|b| b.is_ascii_digit())
-            .count();
-        if digits > 0 {
-            end = exp + digits;
-        }
-    }
-    end
-}
-
 fn awk_byte_fields(text: &str) -> Vec<String> {
     crate::vfs::stream_string_to_bytes(text)
         .chunks(1)
@@ -4384,7 +4346,7 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
             let nth = if global {
                 None
             } else {
-                Some((parse_awk_f64(&how) as isize).max(1) as usize)
+                Some((awk_float::parse_number(&how).0 as isize).max(1) as usize)
             };
             let (updated, _) = ZeroRegex::awk(&pat).replace_count(&target, &repl, global, nth);
             Some(Scalar::Text(updated))

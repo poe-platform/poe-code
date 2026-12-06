@@ -119,7 +119,8 @@ it(`samples both CLUT dimensions, retained=${retained}, highDepth=${highDepth}`,
   const metadata = { format: "png" as const, space: "srgb" as const, channels: 4 as const, density: 72, hasAlpha: true };
   const source = Uint8Array.of(0, 0, 0, 255, 128, 128, 128, 255, 255, 255, 255, 255);
   const base = encodeImage({ ...metadata, width: 3, height: 1, depth: highDepth ? "ushort" : "uchar", data: source,
-    ...(highDepth ? { data16: Uint16Array.from(source, value => value * 257) } : {}) }, { format: "png" }).data;
+    ...(highDepth ? { data16: Uint16Array.from(source, value => value * 257) } : {}) }, { format: "png", pngCoder: highDepth ? "png64" : "png32" }).data;
+  expect(base[24]).toBe(highDepth ? 16 : 8);
   const lut = encodeImage({ ...metadata, width: 2, height: 2, depth: "uchar",
     data: Uint8Array.of(0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255) }, { format: "png" }).data;
   const files = new Map([["/base.png", base], ["/lut.png", lut]]), fs = new MemoryFileSystem();

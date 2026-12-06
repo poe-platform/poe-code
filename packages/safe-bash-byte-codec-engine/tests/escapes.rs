@@ -1,4 +1,4 @@
-use safe_bash_byte_codec_engine::escapes::{Options, decode};
+use safe_bash_byte_codec_engine::escapes::{Options, ShellMode, decode};
 
 #[test]
 fn decoding_distinguishes_printf_echo_and_ansi_c_rules() {
@@ -43,12 +43,41 @@ fn decoding_distinguishes_printf_echo_and_ansi_c_rules() {
         "\\cé\\c@TAIL".as_bytes(),
         usize::MAX,
         Options {
-            ansi_c: true,
+            shell: Some(ShellMode::Quote),
             ..options
         },
     );
     assert_eq!(ansi.bytes, b"\x03\xa9");
     assert!(ansi.stop);
+}
+
+#[test]
+fn parameter_control_escapes_do_not_consume_the_next_backslash() {
+    for (input, expected) in [
+        (&br"\c\\n"[..], &b"\x1c\n"[..]),
+        (&br"\c\\0tail"[..], &b"\x1c"[..]),
+        (&br"\c\\x41"[..], &b"\x1cA"[..]),
+    ] {
+        let decoded = decode(
+            input,
+            usize::MAX,
+            Options {
+                shell: Some(ShellMode::Parameter),
+                unicode: Some(true),
+                ..Options::default()
+            },
+        );
+        assert_eq!(decoded.bytes, expected);
+    }
+    let quoted = decode(
+        br"\c\\n",
+        usize::MAX,
+        Options {
+            shell: Some(ShellMode::Quote),
+            ..Options::default()
+        },
+    );
+    assert_eq!(quoted.bytes, b"\x1cn");
 }
 
 #[test]

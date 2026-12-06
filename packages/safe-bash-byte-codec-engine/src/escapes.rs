@@ -1,10 +1,16 @@
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ShellMode {
+    Quote,
+    Parameter,
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct Options {
     pub zero_octal: bool,
     pub bare_octal: bool,
     pub unicode: Option<bool>,
     pub literal: bool,
-    pub ansi_c: bool,
+    pub shell: Option<ShellMode>,
 }
 
 pub struct Escaped {
@@ -47,7 +53,7 @@ pub fn decode(input: &[u8], limit: usize, options: Options) -> Escaped {
         let first = input[start];
         result.read += 1;
         if first != b'\\' || result.read == input.len() {
-            if first == 0 && options.ansi_c {
+            if first == 0 && options.shell.is_some() {
                 result.stop = true;
                 break;
             }
@@ -56,7 +62,7 @@ pub fn decode(input: &[u8], limit: usize, options: Options) -> Escaped {
         }
         let next = input[result.read];
         result.read += 1;
-        if next == b'c' && !options.literal && !options.ansi_c {
+        if next == b'c' && !options.literal && options.shell.is_none() {
             result.stop = true;
             break;
         }
@@ -70,11 +76,14 @@ pub fn decode(input: &[u8], limit: usize, options: Options) -> Escaped {
             b't' => Some(9),
             b'v' => Some(11),
             b'\\' => Some(92),
-            b'\'' | b'"' | b'?' if options.literal || options.ansi_c => Some(next),
-            b'c' if options.ansi_c && result.read < input.len() => {
+            b'\'' | b'"' | b'?' if options.literal || options.shell.is_some() => Some(next),
+            b'c' if options.shell.is_some() && result.read < input.len() => {
                 let byte = input[result.read];
                 result.read += 1;
-                if byte == b'\\' && input.get(result.read) == Some(&b'\\') {
+                if options.shell == Some(ShellMode::Quote)
+                    && byte == b'\\'
+                    && input.get(result.read) == Some(&b'\\')
+                {
                     result.read += 1;
                 }
                 Some(if byte == b'?' { 127 } else { byte & 31 })
@@ -156,7 +165,7 @@ pub fn decode(input: &[u8], limit: usize, options: Options) -> Escaped {
             None
         };
         if let Some(value) = value {
-            if value == 0 && options.ansi_c {
+            if value == 0 && options.shell.is_some() {
                 result.stop = true;
                 break;
             }

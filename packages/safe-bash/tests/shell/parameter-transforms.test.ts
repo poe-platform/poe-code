@@ -262,6 +262,52 @@ test("escape decoding allocates exactly its measured output before publishing ow
   assert.deepEqual(shellValueBytes(value), Uint8Array.of(255, 122));
 });
 
+for (const [input, expected] of [
+  [String.raw`\c\\n`, [28, 10]],
+  [String.raw`\c\\0tail`, [28]],
+  [String.raw`\c\\x41`, [28, 65]],
+] as const) test(`parameter control escape preserves the following escape: ${input}`, async () => {
+  const allocation: ValueAllocation = { assertOpen() {}, reserve() { return { commit() {}, release() {} }; } };
+  const value = await transformParameter(input, "E", {
+    maximumBytes: 100, byteLocale: false, allocation,
+    work: { remaining: 10_000, signal: new AbortController().signal, exhausted() { assert.fail("unexpected limit"); } },
+  });
+  assert.deepEqual(shellValueBytes(value), Uint8Array.from(expected));
+});
+
+for (const locale of ["C", "C.UTF-8"]) test(`escape transforms use ${locale} Unicode rules and skip oversized wide values`, async () => {
+  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()), env: { LC_ALL: locale } });
+  try {
+    const result = await shell.exec('value=\'\\uE9|\\U200000|\\ud800|a\\U80000000tail\'; printf %s "${value@E}"');
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(result.stdoutBytes, new Uint8Array(Buffer.from(locale === "C"
+      ? "5c75303045397c5c5530303230303030307c5c75443830307c617461696c"
+      : "c3a97cf8888080807ceda0807c617461696c", "hex")));
+  } finally { await shell.dispose(); }
+});
+
+for (const escape of ["\\0", "\\x00", "\\u0000", "\\c@"])
+  for (const offset of [1023, 1024]) test(`escape transform truncates ${escape} at chunk offset ${offset}`, async () => {
+    const allocation: ValueAllocation = { assertOpen() {}, reserve() { return { commit() {}, release() {} }; } };
+    const value = await transformParameter("x".repeat(offset) + escape + "tail", "E", {
+      maximumBytes: 2048, byteLocale: false, allocation,
+      work: { remaining: 100_000, signal: new AbortController().signal, exhausted() { assert.fail("unexpected limit"); } },
+    });
+    assert.deepEqual(shellValueBytes(value), new TextEncoder().encode("x".repeat(offset)));
+  });
+
+test("escape transform admits normalized C locale output before allocating it", async () => {
+  const reservations: number[] = [];
+  const allocation: ValueAllocation = { assertOpen() {}, reserve(bytes) { reservations.push(bytes); return { commit() {}, release() {} }; } };
+  const reason = new Error("output byte limit");
+  await assert.rejects(transformParameter("\\uE9", "E", {
+    maximumBytes: 4, byteLocale: true, allocation,
+    work: { remaining: 10_000, signal: new AbortController().signal, exhausted() { throw reason; } },
+  }), error => error === reason);
+  assert.deepEqual(reservations, [68]);
+});
+
 for (const operator of ["Q", "E"] as const) for (const reason of [false, { cancelled: operator }]) test(`${operator} cooperates with live ${typeof reason} cancellation`, async () => {
   const allocation: ValueAllocation = { assertOpen() {}, reserve() { return { commit() {}, release() {} }; } };
   const controller = new AbortController();

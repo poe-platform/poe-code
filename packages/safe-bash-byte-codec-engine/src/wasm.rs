@@ -12,7 +12,11 @@ pub extern "C" fn codec_escape(length: usize, flags: u32) -> *mut crate::escapes
         bare_octal: flags & 2 != 0,
         unicode: (flags & 4 != 0).then_some(flags & 8 != 0),
         literal: flags & 16 != 0,
-        ansi_c: false,
+        shell: match flags & 96 {
+            32 => Some(crate::escapes::ShellMode::Quote),
+            64 => Some(crate::escapes::ShellMode::Parameter),
+            _ => None,
+        },
     };
     let input = unsafe { std::slice::from_raw_parts(lzw_input(), length) };
     Box::into_raw(Box::new(crate::escapes::decode(input, 1024, options)))

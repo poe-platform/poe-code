@@ -1,6 +1,55 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {escapeBytes} from "./escapes.js";
+import {decodeEscapeChunk, escapeBytes} from "./escapes.js";
+
+test("bounded ANSI-C decoding preserves locale rules, truncation and owned output", () => {
+  for (const utf8 of [false, true]) {
+    const input = Buffer.from(String.raw`\uE9|\7777|a\U80000000tail\c@ignored`);
+    const result = decodeEscapeChunk(input, {unicode: utf8, shell: "parameter"});
+    assert.equal(result.stop, true);
+    assert.equal(result.read, input.length - 7);
+    assert.deepEqual(result.warnings, new Uint8Array());
+    const expected = Buffer.concat([Buffer.from(utf8 ? "é|" : String.raw`\u00E9|`), Buffer.from([255]), Buffer.from("7|atail")]);
+    escapeBytes("overwrite".repeat(1000));
+    assert.deepEqual(Buffer.from(result.bytes), expected);
+  }
+  for (let offset = 1015; offset <= 1025; offset++) {
+    const input = Buffer.from("x".repeat(offset) + String.raw`\U7fffffff\x00tail`);
+    const chunks: Uint8Array[] = [];
+    let read = 0, stop = false;
+    while (read < input.length && !stop) {
+      const result = decodeEscapeChunk(input.subarray(read), {unicode: true, shell: "parameter"});
+      assert.ok(result.read > 0 && result.read <= 1033);
+      chunks.push(result.bytes);
+      read += result.read;
+      stop = result.stop;
+    }
+    assert.equal(stop, true);
+    assert.equal(read, input.length - 4);
+    assert.deepEqual(Buffer.concat(chunks), Buffer.concat([Buffer.alloc(offset, 120), Buffer.from([253, 191, 191, 191, 191, 191])]));
+  }
+});
+
+test("shell escape modes distinguish parameter and quoted control-backslash rules", () => {
+  for (const [input, expected] of [
+    [String.raw`\c\\n`, [28, 10]],
+    [String.raw`\c\\0tail`, [28]],
+    [String.raw`\c\\x41`, [28, 65]],
+  ] as const) for (const offset of [0, 1023, 1024]) {
+    const source = Buffer.from("a".repeat(offset) + input);
+    const chunks: Uint8Array[] = [];
+    let read = 0;
+    while (read < source.length) {
+      const decoded = decodeEscapeChunk(source.subarray(read), {unicode: true, shell: "parameter"});
+      chunks.push(decoded.bytes);
+      read += decoded.read;
+      if (decoded.stop) break;
+    }
+    assert.deepEqual(Buffer.concat(chunks), Buffer.concat([Buffer.alloc(offset, 97), Buffer.from(expected)]));
+  }
+  const quoted = decodeEscapeChunk(Buffer.from(String.raw`\c\\n`), {shell: "quote"});
+  assert.deepEqual(quoted.bytes, Uint8Array.of(28, 110));
+});
 
 test("escape transfers preserve raw bytes and complete escapes at every boundary", () => {
   for (let offset = 1014; offset <= 1035; offset++) {

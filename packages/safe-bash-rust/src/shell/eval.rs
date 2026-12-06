@@ -2,6 +2,7 @@ use crate::backend::{
     BackendMode, CommandContext, CommandFailure, CommandResult, HybridBackend, RustCommand,
 };
 use crate::budget::ExecutionBudget;
+use safe_bash_byte_codec_engine::escapes::ShellMode;
 use crate::commands::{
     ChildIo, CommandInput, FileCommandInput, FileInputPosition, try_run_command_with_input,
 };
@@ -12,7 +13,7 @@ use crate::shell::builtins::{
 };
 use crate::shell::expand::{
     apply_var_attributes, bash_quote_double, decimal_index, decode_ansi_c_escapes,
-    decode_ansi_c_escapes_with_locale, effective_ifs, eval_arith, eval_arith_formatted,
+    decode_shell_escapes, effective_ifs, eval_arith, eval_arith_formatted,
     expand_double_quoted_at_expr, expand_globs_in_word_with_projection, expand_parameter_expr,
     expand_tilde_prefix, find_var_name_end, get_var_meta_info, glob_match_ext, glob_match_full,
     has_glob_meta_ext, indexed_array_index, is_param_operand_active, resolve_nameref_base,
@@ -13526,7 +13527,7 @@ impl<'a> EvalState<'a> {
                     idx += 1;
                 }
                 fragments.push((
-                    decode_ansi_c_escapes_with_locale(&raw, self.is_unit_byte_locale()),
+                    decode_shell_escapes(&raw, self.is_unit_byte_locale(), ShellMode::Quote),
                     true,
                 ));
                 continue;
@@ -13719,7 +13720,7 @@ impl<'a> EvalState<'a> {
                 if idx < chars.len() {
                     idx += 1;
                 }
-                let decoded = decode_ansi_c_escapes_with_locale(&raw, self.is_unit_byte_locale());
+                let decoded = decode_shell_escapes(&raw, self.is_unit_byte_locale(), ShellMode::Quote);
                 let seg = if escape_quoted_glob {
                     let mut esc = String::new();
                     for dc in decoded.chars() {

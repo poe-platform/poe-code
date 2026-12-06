@@ -2,6 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { RustWasmBash } from "./index.js";
 
+test("native Wasm parameter escapes use the active locale", async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
+  try {
+    for (const locale of ["C", "C.UTF-8"]) {
+      for (const script of [
+        'value=\'\\uE9|a\\U80000000tail\'; printf %s "${value@E}"',
+        'values=(\'\\uE9\' \'a\\U80000000tail\'); printf "%s|%s" "${values[@]@E}"',
+        'set -- \'\\uE9\' \'a\\U80000000tail\'; printf "%s|%s" "${@@E}"',
+      ]) {
+        const result = await shell.exec(script, {env: {LC_ALL: locale}});
+        assert.deepEqual([result.exitCode, result.stdout, result.stderr],
+          [0, locale === "C" ? String.raw`\u00E9|atail` : "é|atail", ""], script);
+      }
+    }
+    assert.equal(shell._companion, null);
+  } finally { await shell.dispose(); }
+});
+
 test("native Wasm shares byte escape rules across printf, echo and ANSI-C quoting", async () => {
   const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
@@ -13,6 +31,10 @@ test("native Wasm shares byte escape rules across printf, echo and ANSI-C quotin
       [String.raw`LC_ALL=C.UTF-8 printf '%b' '\ud800\U00110000'`, Buffer.from([237, 160, 128, 244, 144, 128, 128])],
       [String.raw`LC_ALL=C printf '\uE9|%b' '\U200000\U80000000'`, Buffer.from(String.raw`\u00E9|\U00200000`)],
       [String.raw`printf %s $'\cé'`, Buffer.from([3, 169])],
+      ['value=\'\\c\\\\n\'; printf %s "${value@E}"', Buffer.from([28, 10])],
+      ['value=\'\\c\\\\0tail\'; printf %s "${value@E}"', Buffer.from([28])],
+      ['value=\'\\c\\\\x41\'; printf %s "${value@E}"', Buffer.from([28, 65])],
+      [String.raw`printf %s $'\c\\n'`, Buffer.from([28, 110])],
     ]) {
       const result = await shell.exec(script);
       assert.deepEqual([result.exitCode, Buffer.from(result.stdoutBytes), result.stderr], [0, expected, ""], script);

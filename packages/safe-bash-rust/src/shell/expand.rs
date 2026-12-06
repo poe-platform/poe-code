@@ -1,4 +1,5 @@
 use crate::vfs::{SafeBashFs, resolve_posix_path};
+use safe_bash_byte_codec_engine::escapes::ShellMode;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn effective_ifs(env: &BTreeMap<String, String>) -> &str {
@@ -367,25 +368,25 @@ fn match_bracket(p: &[char], ch: char, nocase: bool) -> Option<(bool, usize)> {
 }
 
 pub fn decode_ansi_c_escapes(input: &str) -> String {
-    decode_c_escapes_inner(input, false, true, false)
+    decode_c_escapes_inner(input, false, Some(ShellMode::Quote), false)
 }
 
-pub fn decode_ansi_c_escapes_with_locale(input: &str, byte_locale: bool) -> String {
-    decode_c_escapes_inner(input, false, true, byte_locale)
+pub fn decode_shell_escapes(input: &str, byte_locale: bool, mode: ShellMode) -> String {
+    decode_c_escapes_inner(input, false, Some(mode), byte_locale)
 }
 
 pub fn decode_echo_b_escapes(input: &str) -> String {
-    decode_c_escapes_inner(input, true, false, false)
+    decode_c_escapes_inner(input, true, None, false)
 }
 
 pub fn decode_printf_escapes(input: &str) -> String {
-    decode_c_escapes_inner(input, false, false, false)
+    decode_c_escapes_inner(input, false, None, false)
 }
 
 fn decode_c_escapes_inner(
     input: &str,
     leading_zero_octal: bool,
-    truncate_on_nul: bool,
+    shell: Option<ShellMode>,
     byte_locale: bool,
 ) -> String {
     let bytes = crate::vfs::stream_string_to_bytes(input);
@@ -396,8 +397,8 @@ fn decode_c_escapes_inner(
             zero_octal: leading_zero_octal,
             bare_octal: true,
             unicode: Some(!byte_locale),
-            literal: !leading_zero_octal && !truncate_on_nul,
-            ansi_c: truncate_on_nul,
+            literal: !leading_zero_octal && shell.is_none(),
+            shell,
         },
     );
     crate::vfs::bytes_to_stream_string(&decoded.bytes)
@@ -2880,7 +2881,12 @@ pub fn expand_double_quoted_at_expr(
                     match op {
                         "Q" => return Some(elems.iter().map(|e| bash_quote_value(e)).collect()),
                         "E" => {
-                            return Some(elems.iter().map(|e| decode_ansi_c_escapes(e)).collect());
+                            return Some(
+                                elems
+                                    .iter()
+                                    .map(|e| decode_shell_escapes(e, c_mode, ShellMode::Parameter))
+                                    .collect(),
+                            );
                         }
                         "P" => {
                             return Some(
@@ -3634,7 +3640,7 @@ fn apply_value_transform(
         .map(|v| v == "1")
         .unwrap_or(false);
     match xform {
-        "E" => Ok(decode_ansi_c_escapes(val)),
+        "E" => Ok(decode_shell_escapes(val, c_mode, ShellMode::Parameter)),
         "Q" => Ok(bash_quote_value(val)),
         "U" => Ok(bash_uppercase_mode(val, None, true, c_mode, extglob)),
         "u" => Ok(bash_uppercase_mode(val, None, false, c_mode, extglob)),

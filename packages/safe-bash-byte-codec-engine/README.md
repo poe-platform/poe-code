@@ -64,6 +64,15 @@ It accepts strings or raw bytes and returns owned `bytes` plus a `stop` flag for
 escapes and missing-digit diagnostics. Rust callers use `escapes::decode`, which
 also supports ANSI-C quoting and stops at a caller-selected work boundary after
 finishing the current escape.
+`decodeEscapeChunk(input, options)` exposes the same bounded decoder to callers
+that need cancellation checkpoints or output admission. It consumes up to 1024
+bytes plus the remainder of the current escape, returning owned `bytes`, numeric
+`warnings`, `read` and `stop`. Pass the remaining input on each call; `read` tells
+you where to resume. Options are `zeroOctal`, `bareOctal`, `unicode` (true for
+UTF-8, false for C locale, omitted to disable Unicode escapes), `literal` and
+`shell` (`"quote"` for `$'…'`, `"parameter"` for `${value@E}`). Both shell modes
+decode control escapes and stop at NUL; parameter mode leaves a backslash after
+`\c\` available to start the next escape.
 
 `RustInflater(windowBits)` decodes raw DEFLATE (`-15`), zlib (`15`), gzip (`31`)
 or either wrapper (`47`). `push(input, output)` returns zlib's numeric `status`,

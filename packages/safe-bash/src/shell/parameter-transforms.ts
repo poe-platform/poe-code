@@ -1,5 +1,6 @@
 import { shellValueByteLength, shellValueBytes, shellValueFromBytes, type ShellValue, type ValueAllocation } from "../contracts/value.js";
 import { scanString, stringCheckpoint, type StringWork } from "./string-operations.js";
+import { decodeEscapeChunk } from "safe-bash-byte-codec-engine/escapes";
 
 interface TransformOptions {
   readonly doubleQuoted?: boolean;
@@ -7,10 +8,6 @@ interface TransformOptions {
   readonly byteLocale: boolean;
   readonly work: StringWork;
   readonly allocation: ValueAllocation;
-}
-
-function hexadecimal(byte: number): number {
-  return byte >= 48 && byte <= 57 ? byte - 48 : byte >= 65 && byte <= 70 ? byte - 55 : byte >= 97 && byte <= 102 ? byte - 87 : -1;
 }
 
 function utf8Unit(bytes: Uint8Array, offset: number): { point: number; size: number } {
@@ -29,7 +26,6 @@ function utf8Unit(bytes: Uint8Array, offset: number): { point: number; size: num
 }
 
 const controlEscapes: Readonly<Record<number, number>> = { 7: 97, 8: 98, 9: 116, 10: 110, 11: 118, 12: 102, 13: 114, 27: 69 };
-const decodedEscapes: Readonly<Record<number, number>> = { 97: 7, 98: 8, 116: 9, 110: 10, 118: 11, 102: 12, 114: 13, 101: 27, 69: 27, 92: 92, 39: 39, 34: 34, 63: 63 };
 
 /** Two-pass transforms: output length is admitted before its buffer exists. */
 export async function transformParameter(value: ShellValue, operator: "Q" | "E", options: TransformOptions): Promise<ShellValue> {
@@ -82,45 +78,12 @@ export async function transformParameter(value: ShellValue, operator: "Q" | "E",
       return;
     }
     for (let offset = 0; offset < input.length;) {
-      const pending = stringCheckpoint(work);
+      const decoded = decodeEscapeChunk(input.subarray(offset), { unicode: !options.byteLocale, shell: "parameter" });
+      const pending = stringCheckpoint(work, decoded.read);
       if (pending) await pending;
-      let byte = input[offset++]!;
-      if (byte === 92 && offset < input.length) {
-        const escape = input[offset++]!;
-        if (decodedEscapes[escape] !== undefined) byte = decodedEscapes[escape]!;
-        else if (escape >= 48 && escape <= 55) {
-          byte = escape - 48;
-          for (let count = 1; count < 3 && offset < input.length && input[offset]! >= 48 && input[offset]! <= 55; count++) byte = byte * 8 + input[offset++]! - 48;
-          byte &= 255;
-        } else if (escape === 120 || escape === 117 || escape === 85) {
-          const maximum = escape === 120 ? 2 : escape === 117 ? 4 : 8;
-          let point = 0;
-          let count = 0;
-          while (count < maximum && offset < input.length && hexadecimal(input[offset]!) >= 0) { point = point * 16 + hexadecimal(input[offset++]!); count++; }
-          if (!count) { emit(92); emit(escape); continue; }
-          if (escape === 120) byte = point;
-          else {
-            if (!point || point >= 0x80000000) return;
-            if (options.byteLocale && point >= 0xd800 && point <= 0xdfff) ascii(`\\u${point.toString(16).toUpperCase().padStart(4, "0")}`);
-            else {
-              const width = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : point < 0x200000 ? 4 : point < 0x4000000 ? 5 : 6;
-              if (width === 1) emit(point);
-              else {
-                const divisor = 64 ** (width - 1);
-                emit((256 - 2 ** (8 - width)) + Math.floor(point / divisor));
-                for (let shift = width - 2; shift >= 0; shift--) emit(128 + Math.floor(point / 64 ** shift) % 64);
-              }
-            }
-            continue;
-          }
-        } else if (escape === 99 && offset < input.length) {
-          const control = input[offset++]!;
-          if (control === 92 && input[offset] === 92) offset++;
-          byte = control === 63 ? 127 : control & 31;
-        } else { emit(92); byte = escape; }
-      }
-      if (!byte) return;
-      emit(byte);
+      for (const byte of decoded.bytes) emit(byte);
+      offset += decoded.read;
+      if (decoded.stop) return;
     }
   };
   await scan();

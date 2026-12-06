@@ -16,7 +16,7 @@ pub(super) fn format(pattern: &str, value: f64, work: &mut usize) -> Result<Opti
     let mut sections = parts.split(|p| *p == (';', false));
     let positive = sections.next().unwrap();
     let negative = sections.next();
-    let placeholder = |p: &(char, bool)| matches!(p, ('0' | '#' | '@', false));
+    let placeholder = |p: &(char, bool)| matches!(p, ('0'..='9' | '#' | '@', false));
     let Some(first) = positive.iter().position(placeholder) else {
         return Ok(None);
     };
@@ -35,7 +35,7 @@ pub(super) fn format(pattern: &str, value: f64, work: &mut usize) -> Result<Opti
         .is_some_and(|i| i > last || positive[i..=last].iter().any(|p| *p != ('0', false)))
         || mantissa
             .iter()
-            .any(|p| !matches!(p, ('0' | '#' | '@' | '.' | ',', false)))
+            .any(|p| !matches!(p, ('0'..='9' | '#' | '@' | '.' | ',', false)))
         || mantissa.iter().filter(|p| **p == ('.', false)).count() > 1
     {
         return Ok(None);
@@ -47,16 +47,20 @@ pub(super) fn format(pattern: &str, value: f64, work: &mut usize) -> Result<Opti
     let whole = &mantissa[..point];
     let fraction = mantissa.get(point + 1..).unwrap_or(&[]);
     let significant = mantissa.iter().position(|p| *p == ('@', false));
-    if significant.is_some() && (point < mantissa.len() || mantissa.contains(&('0', false)))
+    if significant.is_some()
+        && (point < mantissa.len() || mantissa.iter().any(|p| matches!(p, ('0'..='9', false))))
         || fraction.contains(&(',', false))
     {
         return Ok(None);
     }
-    let min_integer = whole.iter().filter(|p| **p == ('0', false)).count();
+    let min_integer = whole
+        .iter()
+        .filter(|p| matches!(p, ('0'..='9', false)))
+        .count();
     let max_integer = whole.iter().filter(|p| placeholder(p)).count();
     let min_fraction = fraction
         .iter()
-        .filter(|p| **p == ('0', false))
+        .filter(|p| matches!(p, ('0'..='9', false)))
         .count()
         .max(usize::from(max_integer == 0));
     let engineering =
@@ -87,6 +91,29 @@ pub(super) fn format(pattern: &str, value: f64, work: &mut usize) -> Result<Opti
         return Ok(None);
     }
 
+    // ICU4J PatternStringParser retains the exact decimal increment. Google’s
+    // datasource formatter uses this path, without a floating-point conversion.
+    let mut coefficient: Vec<u8> = mantissa
+        .iter()
+        .filter_map(|p| match p {
+            ('0'..='9', false) => Some(p.0 as u8 - b'0'),
+            _ => None,
+        })
+        .collect();
+    let increment = if let Some(first) = coefficient.iter().position(|d| *d != 0) {
+        coefficient.drain(..first);
+        let mut magnitude = -(fraction
+            .iter()
+            .filter(|p| matches!(p, ('0'..='9', false)))
+            .count() as i32);
+        while coefficient.last() == Some(&0) {
+            coefficient.pop();
+            magnitude += 1;
+        }
+        Some((coefficient, magnitude))
+    } else {
+        None
+    };
     // Round the shortest decimal representation to avoid binary noise at ties.
     // Decimal scaling avoids overflow or underflow in percentages and per-mille.
     let scientific = format!("{:e}", value.abs());
@@ -96,10 +123,42 @@ pub(super) fn format(pattern: &str, value: f64, work: &mut usize) -> Result<Opti
         power += shift;
     }
     let mut digits: Vec<u8> = body.bytes().filter(|b| *b != b'.').collect();
+    let mut increment_exponent = None;
+    if let Some((coefficient, magnitude)) = &increment {
+        let exponent_for = |power: i32| {
+            if engineering {
+                power.div_euclid(max_integer as i32) * max_integer as i32
+            } else {
+                power + 1 - min_integer as i32
+            }
+        };
+        let mut scale = if exponent.is_some() && value != 0. {
+            exponent_for(power)
+        } else {
+            0
+        };
+        power -= scale;
+        round_increment(&mut digits, &mut power, coefficient, *magnitude, work)?;
+        if exponent.is_some() {
+            // ICU RoundingImpl::chooseMultiplierAndApply re-applies rounding
+            // after a carry changes the scientific/engineering exponent.
+            let next = exponent_for(power + scale);
+            if digits != [b'0'] && next > scale {
+                power -= next - scale;
+                scale = next;
+                round_increment(&mut digits, &mut power, coefficient, *magnitude, work)?;
+            }
+            increment_exponent = Some(scale);
+        }
+        power += scale;
+    }
     let keep = if let Some(start) = significant {
         mantissa[start..].iter().filter(|p| placeholder(p)).count() as i64
     } else if exponent.is_some() {
-        let required = whole.iter().filter(|p| **p == ('0', false)).count();
+        let required = whole
+            .iter()
+            .filter(|p| matches!(p, ('0'..='9', false)))
+            .count();
         if required == 0 && fraction.is_empty() {
             i64::MAX
         } else {
@@ -108,10 +167,10 @@ pub(super) fn format(pattern: &str, value: f64, work: &mut usize) -> Result<Opti
     } else {
         i64::from(power) + 1 + fraction.len() as i64
     };
-    if keep < 0 {
+    if increment.is_none() && keep < 0 {
         digits = vec![b'0'];
         power = 0;
-    } else if (keep as u64) < digits.len() as u64 {
+    } else if increment.is_none() && (keep as u64) < digits.len() as u64 {
         let keep = keep as usize;
         let tail = &digits[keep..];
         let up = tail[0] > b'5'
@@ -148,7 +207,9 @@ pub(super) fn format(pattern: &str, value: f64, work: &mut usize) -> Result<Opti
         digits.pop();
     }
     let zero = digits == [b'0'];
-    let output_exponent = if zero {
+    let output_exponent = if let Some(scale) = increment_exponent {
+        scale
+    } else if zero {
         0
     } else if engineering {
         power.div_euclid(max_integer as i32) * max_integer as i32
@@ -187,7 +248,7 @@ pub(super) fn format(pattern: &str, value: f64, work: &mut usize) -> Result<Opti
                 .map(|b| *b as char),
         );
     }
-    if exponent.is_none() && significant.is_none() {
+    if increment.is_some() || exponent.is_none() && significant.is_none() {
         decimal.truncate(decimal.trim_end_matches('0').len());
         decimal.extend(std::iter::repeat_n(
             '0',
@@ -271,4 +332,111 @@ pub(super) fn format(pattern: &str, value: f64, work: &mut usize) -> Result<Opti
     Ok(Some(Arc::from(
         shown.chars().flat_map(|c| ['\\', c]).collect::<String>(),
     )))
+}
+
+// ICU4J DecimalQuantity_AbstractBCD::roundToIncrement divides, rounds half-even,
+// then multiplies back. Decimal digit arithmetic keeps both the increment and
+// the value exact, with work charged before allocating aligned operands.
+fn round_increment(
+    digits: &mut Vec<u8>,
+    power: &mut i32,
+    coefficient: &[u8],
+    magnitude: i32,
+    work: &mut usize,
+) -> Result<()> {
+    let scale = *power + 1 - digits.len() as i32;
+    let common = scale.min(magnitude);
+    let numerator_len = digits.len().saturating_add((scale - common) as usize);
+    let divisor_len = coefficient
+        .len()
+        .saturating_add((magnitude - common) as usize);
+    charge(
+        work,
+        numerator_len
+            .saturating_add(divisor_len)
+            .saturating_mul(divisor_len.saturating_add(coefficient.len()))
+            .saturating_mul(32)
+            .saturating_add(2048),
+    )?;
+    let mut divisor = coefficient.to_vec();
+    divisor.resize(divisor_len, 0);
+    let mut remainder = Vec::new();
+    let mut quotient = Vec::new();
+    for i in 0..numerator_len {
+        let digit = digits.get(i).copied().unwrap_or(b'0') - b'0';
+        if !remainder.is_empty() || digit != 0 {
+            remainder.push(digit);
+        }
+        let mut q = 0;
+        while remainder.len() > divisor.len()
+            || remainder.len() == divisor.len() && remainder >= divisor
+        {
+            let mut borrow = 0i16;
+            for j in 0..remainder.len() {
+                let at = remainder.len() - 1 - j;
+                let difference = i16::from(remainder[at])
+                    - borrow
+                    - i16::from(divisor.len().checked_sub(j + 1).map_or(0, |i| divisor[i]));
+                borrow = i16::from(difference < 0);
+                remainder[at] = (difference + borrow * 10) as u8;
+            }
+            let leading = remainder.iter().take_while(|d| **d == 0).count();
+            remainder.drain(..leading);
+            q += 1;
+        }
+        if !quotient.is_empty() || q != 0 {
+            quotient.push(q);
+        }
+    }
+    let mut twice = remainder;
+    let mut carry = 0;
+    for digit in twice.iter_mut().rev() {
+        let sum = *digit * 2 + carry;
+        *digit = sum % 10;
+        carry = sum / 10;
+    }
+    if carry > 0 {
+        twice.insert(0, carry);
+    }
+    let half = twice
+        .len()
+        .cmp(&divisor.len())
+        .then_with(|| twice.cmp(&divisor));
+    if half.is_gt() || half.is_eq() && quotient.last().is_some_and(|d| d % 2 == 1) {
+        if let Some(i) = quotient.iter().rposition(|d| *d != 9) {
+            quotient[i] += 1;
+            quotient[i + 1..].fill(0);
+        } else {
+            quotient.fill(0);
+            quotient.insert(0, 1);
+        }
+    }
+    let mut result = vec![0u8; quotient.len() + coefficient.len()];
+    for (i, a) in quotient.iter().rev().enumerate() {
+        let mut carry = 0;
+        for (j, b) in coefficient.iter().rev().enumerate() {
+            let sum = result[i + j] + a * b + carry;
+            result[i + j] = sum % 10;
+            carry = sum / 10;
+        }
+        result[i + coefficient.len()] = carry;
+    }
+    while result.last() == Some(&0) {
+        result.pop();
+    }
+    if result.is_empty() {
+        *digits = vec![b'0'];
+        *power = 0;
+    } else {
+        *power = magnitude + result.len() as i32 - 1;
+        result.reverse();
+        while result.len() > 1 && result.last() == Some(&0) {
+            result.pop();
+        }
+        for digit in &mut result {
+            *digit += b'0';
+        }
+        *digits = result;
+    }
+    Ok(())
 }

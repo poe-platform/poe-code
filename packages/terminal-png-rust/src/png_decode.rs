@@ -1,6 +1,7 @@
 //! PNG pixel decoding, including palette/alpha, 16-bit samples and Adam7.
 use crate::{image::DecodedImage, inflate::inflate_raw_bounded_async, png::adler32_async};
 use mcp_protocol_rust::cooperate::{block_on, yield_now};
+use std::borrow::Cow;
 pub fn decode(bytes: &[u8], limit: usize) -> Result<DecodedImage, &'static str> {
     block_on(decode_async(bytes, limit))
 }
@@ -16,12 +17,30 @@ async fn decode_pixels_async(
     limit: usize,
     display: bool,
 ) -> Result<DecodedImage, &'static str> {
-    let mut idat = Vec::new();
+    let mut idat: Cow<'_, [u8]> = Cow::Borrowed(&[]);
     let header = crate::image_header::Png::read_async(bytes, |data| {
         if data.len() > limit - idat.len() {
             return Err("image exceeds memory budget");
         }
-        idat.extend_from_slice(data);
+        match &mut idat {
+            Cow::Borrowed([]) => idat = Cow::Borrowed(data),
+            Cow::Borrowed(previous) if previous.as_ptr_range().end == data.as_ptr() => {
+                // The header reader yields each IDAT in bounded pieces of the
+                // original input. Adjacent pieces need no intermediate copy.
+                let start = previous.as_ptr().addr() - bytes.as_ptr().addr();
+                idat = Cow::Borrowed(&bytes[start..start + previous.len() + data.len()]);
+            }
+            Cow::Borrowed(previous) => {
+                // Match bounded-piece Vec growth when a second IDAT requires
+                // ownership, instead of doubling an arbitrary first-chunk size.
+                let mut owned =
+                    Vec::with_capacity((previous.len() + data.len()).next_power_of_two());
+                owned.extend_from_slice(previous);
+                owned.extend_from_slice(data);
+                idat = Cow::Owned(owned);
+            }
+            Cow::Owned(owned) => owned.extend_from_slice(data),
+        }
         Ok(())
     })
     .await?;
@@ -117,7 +136,7 @@ async fn decode_pixels_async(
     if idat.len() < 6
         || idat[0] & 15 != 8
         || idat[0] >> 4 > 7
-        || u16::from_be_bytes([idat[0], idat[1]]) % 31 != 0
+        || !u16::from_be_bytes([idat[0], idat[1]]).is_multiple_of(31)
         || idat[1] & 32 != 0
     {
         return Err("Invalid zlib header");

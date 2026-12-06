@@ -15,13 +15,13 @@ pub struct Png<'a> {
 impl<'a> Png<'a> {
     pub fn read(
         bytes: &'a [u8],
-        idat: impl FnMut(&[u8]) -> Result<(), &'static str>,
+        idat: impl FnMut(&'a [u8]) -> Result<(), &'static str>,
     ) -> Result<Self, &'static str> {
         block_on(Self::read_async(bytes, idat))
     }
     pub async fn read_async(
         bytes: &'a [u8],
-        mut idat: impl FnMut(&[u8]) -> Result<(), &'static str>,
+        mut idat: impl FnMut(&'a [u8]) -> Result<(), &'static str>,
     ) -> Result<Self, &'static str> {
         let mut chunks = bytes
             .strip_prefix(b"\x89PNG\r\n\x1a\n")

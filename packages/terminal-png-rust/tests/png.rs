@@ -1,15 +1,16 @@
 use terminal_png_rust::png::{deflate, encode};
 
+fn chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut bytes = (data.len() as u32).to_be_bytes().to_vec();
+    bytes.extend_from_slice(name);
+    bytes.extend_from_slice(data);
+    let crc = terminal_png_rust::png::crc32(&bytes[4..]);
+    bytes.extend_from_slice(&crc.to_be_bytes());
+    bytes
+}
+
 #[test]
 fn png_requires_one_leading_thirteen_byte_header() {
-    fn chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
-        let mut bytes = (data.len() as u32).to_be_bytes().to_vec();
-        bytes.extend_from_slice(name);
-        bytes.extend_from_slice(data);
-        let crc = terminal_png_rust::png::crc32(&bytes[4..]);
-        bytes.extend_from_slice(&crc.to_be_bytes());
-        bytes
-    }
     let source = encode(3, 1, &[70; 12]).unwrap();
     let header = &source[8..33];
     let text = chunk(b"tEXt", b"Title\0Sample");
@@ -54,6 +55,63 @@ fn png_requires_one_leading_thirteen_byte_header() {
         assert!(
             terminal_png_rust::png::decode(&invalid, 1024).is_err(),
             "{name}: decoder accepted invalid structure"
+        );
+    }
+}
+
+#[test]
+fn png_idat_boundaries_preserve_pixels_limits_and_checksums() {
+    let mut pixels = vec![0; 257 * 257 * 4];
+    let mut seed = 12345u32;
+    for byte in &mut pixels {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        *byte = seed as u8;
+    }
+    let source = encode(257, 257, &pixels).unwrap();
+    assert_eq!(&source[37..41], b"IDAT");
+    let idat = &source[41..source.len() - 16];
+    assert!(idat.len() > 65537);
+    for split in [
+        0,
+        1,
+        2,
+        65535,
+        65536,
+        65537,
+        idat.len() - 4,
+        idat.len() - 1,
+        idat.len(),
+    ] {
+        let assemble = |data: &[u8]| {
+            [
+                &source[..33],
+                &chunk(b"IDAT", &data[..split]),
+                &chunk(b"IDAT", &data[split..]),
+                &source[source.len() - 12..],
+            ]
+            .concat()
+        };
+        let mut png = assemble(idat);
+        let decoded = terminal_png_rust::png::decode(&png, 2 * pixels.len()).unwrap();
+        assert_eq!(decoded.pixels.as_flattened(), pixels, "split {split}");
+        assert_eq!(
+            terminal_png_rust::png::decode(&png, idat.len() - 1).unwrap_err(),
+            "image exceeds memory budget"
+        );
+        // Reject corruption in a later IDAT, even after the first was borrowed.
+        let second_crc = 33 + split + 12 + idat.len() - split + 8;
+        png[second_crc] ^= 1;
+        assert_eq!(
+            terminal_png_rust::png::decode(&png, 2 * pixels.len()).unwrap_err(),
+            "PNG critical chunk CRC mismatch"
+        );
+        let mut bad_adler = idat.to_vec();
+        *bad_adler.last_mut().unwrap() ^= 1;
+        assert_eq!(
+            terminal_png_rust::png::decode(&assemble(&bad_adler), 2 * pixels.len()).unwrap_err(),
+            "incorrect data check"
         );
     }
 }

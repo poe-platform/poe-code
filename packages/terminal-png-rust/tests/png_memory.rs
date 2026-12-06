@@ -59,12 +59,44 @@ fn png_working_buffers_do_not_overlap_after_their_last_use() {
     let decoding = PEAK.load(Relaxed) - baseline;
     assert_eq!(decoded.pixels.as_flattened(), rgba);
     // Encoding needs scanlines plus compressor output, then compressed bytes
-    // plus the final PNG. Decoding needs IDAT plus scanlines, then pixels plus
-    // scanlines. Completed buffers must not survive into the next phase.
+    // plus the final PNG. A single IDAT is borrowed from the input; decoding
+    // needs scanlines plus pixels. Completed buffers must not survive into
+    // the next phase.
     // Include Vec growth slack and the compressor/decoder's fixed workspace.
-    // IDAT and inflated data can each reserve twice their length while growing.
+    // Inflated data can reserve twice its length while growing.
     assert!(
-        encoding <= rgba.len() * 3 + 524288 && decoding <= rgba.len() * 4 + 131072,
+        encoding <= rgba.len() * 3 + 524288 && decoding <= rgba.len() * 3 + 131072,
         "encoding peak: {encoding}; decoding peak: {decoding}"
+    );
+
+    // A large first IDAT followed by a short tail must not introduce a larger
+    // allocation than the decoder's former bounded-piece Vec growth.
+    let mut rgba = vec![0; 640 * 640 * 4];
+    for byte in &mut rgba {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        *byte = seed as u8;
+    }
+    let encoded = png::encode(640, 640, &rgba).unwrap();
+    let payload = &encoded[41..encoded.len() - 16];
+    let mut split = encoded[..33].to_vec();
+    let cut = payload.len() * 9 / 10;
+    for part in [&payload[..cut], &payload[cut..]] {
+        split.extend((part.len() as u32).to_be_bytes());
+        let start = split.len();
+        split.extend(b"IDAT");
+        split.extend(part);
+        split.extend(png::crc32(&split[start..]).to_be_bytes());
+    }
+    split.extend_from_slice(&encoded[encoded.len() - 12..]);
+    let baseline = LIVE.load(Relaxed);
+    PEAK.store(baseline, Relaxed);
+    let decoded = png::decode(&split, 8 * 1024 * 1024).unwrap();
+    let decoding = PEAK.load(Relaxed) - baseline;
+    assert_eq!(decoded.pixels.as_flattened(), rgba);
+    assert!(
+        decoding <= 4 * 1024 * 1024 + 131072,
+        "split decoding peak: {decoding}"
     );
 }

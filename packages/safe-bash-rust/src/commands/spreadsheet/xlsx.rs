@@ -423,6 +423,8 @@ pub struct Sheet<S> {
     pub scenarios: Option<super::Scenarios>,
     pub sparkline_extensions: Option<String>,
     pub hyperlinks: Vec<Hyperlink>,
+    /// None denotes an older JSON document eligible for source-package recovery.
+    pub ignored_errors: Option<Vec<super::IgnoredError>>,
     pub validations: Vec<super::validation::DataValidation>,
     pub name: S,
     pub state: &'static str,
@@ -1417,7 +1419,7 @@ pub(in crate::commands) fn write_cells(
             let number = idx + 1;
             write!(sheet_rels,r#"<Relationship Id="chartDrawing" Type="{REL}/drawing" Target="../drawings/drawing{number}.xml"/>"#).ok()?;
         }
-        let mut drawing_tag = String::new();
+        let mut drawing_tag = super::ignored_errors::write(sh.ignored_errors.as_deref().unwrap_or_default(), &mut work)?;
         if drawings.contains_key(&idx) {
             drawing_tag.push_str(r#"<drawing r:id="chartDrawing"/>"#);
         }

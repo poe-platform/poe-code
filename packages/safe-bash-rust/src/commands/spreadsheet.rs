@@ -296,6 +296,9 @@ pub use model::{
 mod json;
 #[path = "spreadsheet/validation.rs"]
 mod validation;
+#[path = "spreadsheet/ignored_errors.rs"]
+mod ignored_errors;
+pub use ignored_errors::IgnoredError;
 #[path = "spreadsheet/scenarios.rs"]
 mod scenarios;
 pub use scenarios::{Scenario, ScenarioInput, Scenarios};

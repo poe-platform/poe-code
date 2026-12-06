@@ -336,6 +336,7 @@ fn styled_map<K: Key, T>(values: &BTreeMap<K, T>, write: impl Fn(&T) -> Json) ->
             .collect(),
     )
 }
+structure!(super::IgnoredError { ranges, flags });
 structure!(super::DataValidation {
     ranges,
     kind,
@@ -680,6 +681,7 @@ impl Sheet<String> {
                     self.validations.json()
                 },
             ),
+            ("ignored_errors", self.ignored_errors.json()),
             ("empty_headers", self.empty_headers.json()),
             ("header_footer", self.header_footer.json()),
             ("scenarios", self.scenarios.json()),
@@ -732,6 +734,7 @@ impl Sheet<String> {
                 .map(Codec::read)
                 .transpose()?
                 .unwrap_or_default(),
+            ignored_errors: Codec::read(v.get("ignored_errors").unwrap_or(&Json::Null))?,
             validations: v
                 .get("validations")
                 .map(Codec::read)
@@ -1710,6 +1713,7 @@ let mut book = Self {
             |(s, r, c): (usize, usize, usize)| s < book.sheets.len() && r < 1_048_576 && c < 16_384;
         for sheet in &book.sheets {
             if sheet.validations.iter().any(|rule| !rule.valid())
+                || sheet.ignored_errors.iter().flatten().any(|rule| !rule.valid())
                 || sheet.frozen_rows >= 1_048_576
                 || sheet.frozen_columns >= 16_384
                 || [sheet.default_row_height, sheet.default_column_width]
@@ -1803,6 +1807,7 @@ let mut book = Self {
         {
             return Err("Invalid workbook reference".into());
         }
+        book.migrate_xlsx_ignored_errors(limit)?;
         book.upgrade_regex_formulas(&mut work)?;
         book.options.recalculate = true;
         book.spills = super::formulas::cache(&mut book.sheets, &book.options, None, work, true)

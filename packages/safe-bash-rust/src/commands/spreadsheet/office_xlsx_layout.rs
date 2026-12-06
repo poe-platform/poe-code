@@ -848,6 +848,7 @@ pub(super) fn retain(
                 }
             }
         }
+        sheet.ignored_errors = Some(super::super::ignored_errors::read(&nodes, &mut imported.remaining)?);
         sheet.validations = super::super::validation::read(&nodes, &mut imported.remaining)?;
         }
         let (directory, name) = path.rsplit_once('/').unwrap_or(("", path));

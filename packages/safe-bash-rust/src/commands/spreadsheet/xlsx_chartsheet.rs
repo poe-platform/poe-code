@@ -87,6 +87,7 @@ pub(in crate::commands::spreadsheet) fn validate(
                 || !sheet.columns.is_empty()
                 || sheet.filter.is_some()
                 || !sheet.validations.is_empty()
+                || sheet.ignored_errors.as_ref().is_some_and(|rules| !rules.is_empty())
                 || !sheet.comments.is_empty()
                 || !sheet.hyperlinks.is_empty()
                 || sheet.legacy_buttons.is_some()

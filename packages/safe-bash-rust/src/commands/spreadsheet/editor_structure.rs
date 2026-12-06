@@ -236,6 +236,9 @@ impl Spreadsheet {
                     .iter()
                     .flat_map(|rule| &rule.ranges)
                     .any(|area| edit.point(area[index + 2]).is_none())
+                || source.ignored_errors.iter().flatten().flat_map(|rule| &rule.ranges)
+                    .any(|area| !(area[index] == 0 && area[index + 2] == edit.maximum() - 1)
+                        && edit.point(area[index + 2]).is_none())
                 || self
                     .options
                     .tables
@@ -578,6 +581,15 @@ impl Spreadsheet {
             source_sheet
                 .validations
                 .retain(|rule| !rule.ranges.is_empty());
+        }
+        if let Some(rules) = &mut next.sheets[sheet].ignored_errors {
+            for rule in rules.iter_mut() {
+                rule.ranges = rule.ranges.iter().filter_map(|&area| {
+                    if area[index] == 0 && area[index + 2] == edit.maximum() - 1 { Some(area) }
+                    else { edit.area(area) }
+                }).collect();
+            }
+            rules.retain(|rule| !rule.ranges.is_empty());
         }
         let mut template_offsets = Vec::new();
         for (table_index, table) in next.options.tables.iter_mut().enumerate() {

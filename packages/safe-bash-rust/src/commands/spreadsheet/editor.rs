@@ -165,6 +165,7 @@ impl Spreadsheet {
             chart_sheet: None,
             named_sheet_views: None,
             single_xml_cells: None,
+            ignored_errors: Some(Vec::new()),
             validations: Vec::new(),
             hyperlinks: Vec::new(),
             empty_headers: false,

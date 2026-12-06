@@ -450,3 +450,58 @@ fn spill_operators_and_indirect_text_keep_their_formula_meaning() {
         "SUM(Other!D4#)+@Other!E5+INDIRECT(\"A1\")"
     );
 }
+
+#[test]
+fn axis_permutations_keep_multisheet_rectangles_fixed() {
+    // LibreOffice token.cxx MoveReferenceRowReorder/MoveReferenceColReorder,
+    // d5c36526e8cd74b16bcb9964d3ecd69d13b9e32a (MPL-2.0).
+    // A permutation on one sheet cannot move an entire multisheet reference.
+    for columns in [false, true] {
+        for sheet in 0..3 {
+            for (start, count, to) in [(2, 1, 8), (6, 2, 1), (0, 2, 5), (2, 3, 10)] {
+                for formula in [
+                    "SUM(Data:'Q1''s plan'!$C$3:E5)",
+                    "SUM('Q1''s plan':Data!E5:$C$3)",
+                    "SUM(Data:Other!C3)",
+                    "SUM(Data:Other!$3:5)",
+                    "SUM(Data:Other!$C:E)",
+                ] {
+                    let edit = super::AxisMove {sheet, columns, start, count, to};
+                    assert_eq!(super::move_axis_formula_references(formula, &sheets(), 0, edit, &mut {LIMIT}).unwrap(), formula);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn axis_permutations_follow_single_sheet_cells_and_keep_absolute_markers() {
+    for (columns, formula, expected) in [
+        (false, "Data!$C$3+Other!C3+SUM(Data!C3:E5)", "Data!$C$8+Other!C3+SUM(Data!C3:E4)"),
+        (true, "Data!$C$3+Other!C3+SUM(Data!C3:E5)", "Data!$H$3+Other!C3+SUM(Data!C3:D5)"),
+        (false, "SUM(Data!$3:5)+SUM(Data!$C:E)", "SUM(Data!$3:4)+SUM(Data!$C:E)"),
+        (true, "SUM(Data!$3:5)+SUM(Data!$C:E)", "SUM(Data!$3:5)+SUM(Data!$C:D)"),
+        (false, "SUM(Data!E5:C3)", "SUM(Data!E4:C3)"),
+        (true, "SUM(Data!E5:C3)", "SUM(Data!D5:C3)"),
+    ] {
+        let edit = super::AxisMove {sheet:0, columns, start:2, count:1, to:8};
+        assert_eq!(super::move_axis_formula_references(formula, &sheets(), 0, edit, &mut {LIMIT}).unwrap(), expected);
+    }
+}
+
+#[test]
+fn axis_permutation_limits_and_noop_boundaries() {
+    for columns in [false, true] {
+        let maximum = if columns {16_384} else {1_048_576};
+        for (sheet, start, count, to) in [(3, 0, 1, 5), (0, 0, 0, 5), (0, maximum, 1, 0), (0, 0, usize::MAX, 5), (0, 0, 1, maximum+1)] {
+            let edit = super::AxisMove {sheet, columns, start, count, to};
+            assert!(super::move_axis_formula_references("C3", &sheets(), 0, edit, &mut {LIMIT}).is_err());
+        }
+        for to in 2..=5 {
+            let edit = super::AxisMove {sheet:0, columns, start:2, count:3, to};
+            assert_eq!(super::move_axis_formula_references("C3", &sheets(), 0, edit, &mut {LIMIT}).unwrap(), "C3");
+        }
+        let edit = super::AxisMove {sheet:0, columns, start:2, count:1, to:maximum};
+        assert!(super::move_axis_formula_references("SUM(Data:Other!C3:E5)", &sheets(), 0, edit, &mut 0).is_err());
+    }
+}

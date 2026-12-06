@@ -277,6 +277,10 @@ mod editor_sort;
 #[path = "spreadsheet/editor_structure.rs"]
 mod editor_structure;
 pub use editor_structure::edit_sheet_span_range;
+#[path = "spreadsheet/axis_move.rs"]
+mod axis_move;
+pub use axis_move::AxisMove;
+pub use xlsx_references::map_axis_move_references as move_axis_formula_references;
 #[path = "spreadsheet/editor_tables.rs"]
 mod editor_tables;
 #[path = "spreadsheet/office_wildcard.rs"]

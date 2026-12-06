@@ -749,6 +749,36 @@ fn validate_area(area: [usize; 4]) -> Result<(), String> {
     }
 }
 
+/// Rewrite references after a row/column permutation on one worksheet.
+/// Multi-sheet rectangles retain their coordinates, matching LibreOffice's
+/// MoveReferenceRowReorder/MoveReferenceColReorder in token.cxx,
+/// d5c36526e8cd74b16bcb9964d3ecd69d13b9e32a (MPL-2.0).
+pub fn map_axis_move_references(
+    source: &str, sheets: &[String], scope: usize,
+    edit: super::AxisMove, work: &mut usize,
+) -> Result<String, String> {
+    let maximum = if edit.columns { 16_384 } else { 1_048_576 };
+    if edit.sheet >= sheets.len() || edit.count == 0 || edit.start >= maximum
+        || edit.count > maximum - edit.start || edit.to > maximum
+    {
+        return Err("Row or column move is outside the sheet".into());
+    }
+    map_grid_references_in_scope(source, sheets, scope, Some(scope), false, work, |reference, _| {
+        let unchanged = Some((reference.sheets, reference.area));
+        if reference.unresolved || (edit.start..=edit.start + edit.count).contains(&edit.to)
+            || reference.kind == GridReferenceKind::Rows && edit.columns
+            || reference.kind == GridReferenceKind::Columns && !edit.columns {
+            return Ok(unchanged);
+        }
+        let [a,b] = reference.sheets;
+        if a != b || a != edit.sheet { return Ok(unchanged); }
+        let i = usize::from(edit.columns);
+        let mut area = reference.area;
+        (area[i],area[i+2]) = edit.range(area[i],area[i+2]);
+        Ok(Some((reference.sheets,area)))
+    })
+}
+
 pub(super) fn map_axis_references(
     source: &str,
     sheets: &[String],

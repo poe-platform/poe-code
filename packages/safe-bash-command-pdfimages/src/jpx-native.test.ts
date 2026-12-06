@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { PdfDocument, cosDict, cosName, cosNumber, cosStream, dictSet } from "@poe-code/pdf-ast";
+import { PdfDocument, decodeJpxToRgba, cosDict, cosName, cosNumber, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { JpxImage } from "../../pdf-ast/src/vendor/pdfjs-image-decoders.mjs";
 import { createPdfimagesCommand, runPdfimagesCli, runPdfimagesCliSync } from "./index.js";
 
 const encoded = new Uint8Array(readFileSync(new URL("../../pdf-ast/src/fixtures/rgb-lossless.jp2", import.meta.url)));
@@ -24,11 +23,17 @@ function pdf(bytes = encoded, inline = false) {
   dictSet(page.pageDict, "Contents", doc.cos.allocateObject(cosStream(new TextEncoder().encode("q 4 0 0 3 0 0 cm /Im Do Q"))));
   return doc.save();
 }
-afterEach(() => vi.restoreAllMocks());
-it.each(["sync", "async", "command"].flatMap(route => ["rgb-lossless.jp2", "rgb-lossless.j2k", "gray-lossless.jp2", "inline"].map(name => ({route, name}))))("lists and copies JPX without decoding pixels through $route ($name)", async ({route, name}) => {
-  const bytes = name === "inline" ? encoded : new Uint8Array(readFileSync(new URL(`../../pdf-ast/src/fixtures/${name}`, import.meta.url)));
+it.each(["sync", "async", "command"].flatMap(route => ["rgb-lossless.jp2", "rgb-lossless.j2k", "gray-lossless.jp2", "inline"].flatMap(name => [false, true].map(corrupt => ({route, name, corrupt})))))("lists and copies JPX without decoding pixels through $route ($name, corrupt packets: $corrupt)", async ({route, name, corrupt}) => {
+  const bytes = name === "inline" ? encoded.slice() : new Uint8Array(readFileSync(new URL(`../../pdf-ast/src/fixtures/${name}`, import.meta.url)));
+  if (corrupt) {
+    // Preserve the SIZ header and container lengths, but invalidate the first
+    // tile marker. Listing and native copying must not try to decode pixels.
+    const tile = Buffer.from(bytes).indexOf(Uint8Array.of(0xff, 0x90));
+    expect(tile).toBeGreaterThan(0);
+    bytes[tile + 1] = 0xfe;
+    expect(() => decodeJpxToRgba(bytes)).toThrow();
+  }
   const input = pdf(bytes, name === "inline");
-  const decode = vi.spyOn(JpxImage.prototype, "parseSteps").mockImplementation(function* () { yield 0; throw Error("pixel decoding forbidden"); });
   for (const flag of ["-list", "-jp2", "-all"]) {
     const argv = [flag, "in.pdf", ...(flag === "-list" ? [] : ["out"])];
     let stdout = "", stderr = "", exitCode: number;
@@ -46,7 +51,6 @@ it.each(["sync", "async", "command"].flatMap(route => ["rgb-lossless.jp2", "rgb-
     if (flag === "-list") expect(stdout).toContain(name.startsWith("gray") ? "8     6  gray    1   8  jpx" : "8     6  rgb     3   8  jpx");
     else expect(files.get("out-000.jp2")).toEqual(bytes);
   }
-  expect(decode).not.toHaveBeenCalled();
 });
 
 it.each([runPdfimagesCliSync, runPdfimagesCli])("keeps PNG pixel decoding and rejects invalid native headers", async run => {

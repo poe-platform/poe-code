@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
-import fixtures from "../../image-ast/src/fixtures/tiff/logluv.json" with { type: "json" };
+const fixtures: { name: string; base64: string; width: number; height: number; rgba: number[] }[] = JSON.parse(readFileSync(new URL("../../image-ast/src/fixtures/tiff/logluv.json", import.meta.url), "utf8"));
 
 async function command(args: string[], filesystem: MemoryFileSystem) {
     let stdout = "", stderr = "";

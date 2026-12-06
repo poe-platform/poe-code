@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { decodeImage } from "@poe-code/image-ast";
 import { runMagickCli, runMagickCliSync } from "./index.js";
-import cases from "../../image-ast/src/codecs/jpeg-upsampling-cases.json" with { type: "json" };
+const cases: { baseline: string; progressive: string; on: string; off: string }[] = JSON.parse(readFileSync(new URL("../../image-ast/src/codecs/jpeg-upsampling-cases.json", import.meta.url), "utf8"));
 
 for (const api of ["sync", "async", "retained"] as const) {
   it(`honors JPEG read-time fancy upsampling through ${api}`, async () => {

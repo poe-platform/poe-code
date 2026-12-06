@@ -1,9 +1,8 @@
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { gammaChunk, makeChunk } from "../../image-ast/src/codecs/png-chunks.js";
-import { decodePngImage } from "@poe-code/image-ast";
-import { decodeMiffImage } from "../../image-ast/src/codecs/miff-input.js";
+import { makeChunk } from "../tests/png-chunk.js";
+import { decodeImage, decodePngImage } from "@poe-code/image-ast";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
 // LibreOffice vcl/qa/cppunit/png/data/basn2c08.png, revision
@@ -14,7 +13,7 @@ for (const route of ["sync", "async", "retained", "command"] as const) {
   it.each(["linear", "no-gamma", "srgb-gamma", "srgb-intent"])(`reports PNG intent without changing samples (${route}, %s)`, async variant => {
     const linear = variant === "linear";
     const bytes = linear ? source : Buffer.concat([source.subarray(0, 33),
-      ...(variant === "no-gamma" ? [] : [gammaChunk(0.45455)]),
+      ...(variant === "no-gamma" ? [] : [makeChunk("gAMA", Uint8Array.of(0, 0, 177, 143))]),
       ...(variant === "srgb-intent" ? [makeChunk("sRGB", Uint8Array.of(3))] : []), source.subarray(49)]);
     const files = new Map<string, Uint8Array>([["/input.png", bytes]]);
     const fs = new MemoryFileSystem();
@@ -44,7 +43,7 @@ for (const route of ["sync", "async", "retained", "command"] as const) {
     }
     const converted = await run("magick", ["/input.png", "-intent", "Relative", "/output.miff"]);
     expect(converted.exitCode, converted.stderr).toBe(0);
-    const output = decodeMiffImage(route === "command" || route === "retained" ? await fs.readFile("/output.miff") : files.get("/output.miff")!);
+    const output = decodeImage(route === "command" || route === "retained" ? await fs.readFile("/output.miff") : files.get("/output.miff")!);
     expect(output.renderingIntent?.toLowerCase()).toBe("relative");
     expect(output.data).toEqual(decodePngImage(bytes).data);
   });

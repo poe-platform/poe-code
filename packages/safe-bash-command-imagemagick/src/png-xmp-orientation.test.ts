@@ -3,7 +3,7 @@ import { deflateSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { makeChunk, PNG_SIGNATURE } from "../../image-ast/src/codecs/png-chunks.js";
+import { makeChunk, PNG_SIGNATURE } from "../tests/png-chunk.js";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { decodeImage } from "@poe-code/image-ast";
@@ -32,7 +33,7 @@ for (const api of ["command", "sync", "async", "retained"] as const) {
   });
 }
 
-import colorSource from "../../image-ast/src/codecs/jpeg-upsampling-cases.json" with { type: "json" };
+const colorSource: { baseline: string; progressive: string; on: string; off: string }[] = JSON.parse(readFileSync(new URL("../../image-ast/src/codecs/jpeg-upsampling-cases.json", import.meta.url), "utf8"));
 import colorCases from "./jpeg-size-color-cases.json" with { type: "json" };
 for (const api of ["sync", "retained"] as const) {
   it(`scales baseline and progressive chroma through ${api}`, async () => {

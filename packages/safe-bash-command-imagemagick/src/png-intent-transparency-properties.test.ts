@@ -4,9 +4,8 @@ import { deflateSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { makeChunk, PNG_SIGNATURE } from "../../image-ast/src/codecs/png-chunks.js";
-import { decodeMiffImage } from "../../image-ast/src/codecs/miff-input.js";
-import { decodePngImage } from "@poe-code/image-ast";
+import { makeChunk, PNG_SIGNATURE } from "../tests/png-chunk.js";
+import { decodeImage, decodePngImage } from "@poe-code/image-ast";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const route of ["sync", "async", "command"] as const) {
@@ -91,7 +90,7 @@ for (const { name, bytes, intent } of inputs) {
         : route === "async" || route === "retained" ? await runMagickCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files)
         : await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
       expect(result.exitCode, "stderr" in result ? result.stderr : stderr).toBe(0);
-      const output = decodeMiffImage(route === "command" || route === "retained" ? await fs.readFile("/output.miff") : files.get("/output.miff")!);
+      const output = decodeImage(route === "command" || route === "retained" ? await fs.readFile("/output.miff") : files.get("/output.miff")!);
       const input = decodePngImage(bytes);
       const identifyArgs = ["-verbose", "/input.png"];
       let stdout = "";

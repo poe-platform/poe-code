@@ -7,7 +7,7 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { decodeImage, encodeImage } from "./portable.js";
 import { encodePdfFromStorage } from "./codecs/pdf-storage.js";
 import type { RgbaImage } from "./ast.js";
-import profiles from "../../safe-bash-command-imagemagick/src/icc-conversion-fixtures.json" with { type: "json" };
+const profiles: Record<string, string> = JSON.parse(readFileSync(new URL("../../safe-bash-command-imagemagick/src/icc-conversion-fixtures.json", import.meta.url), "utf8"));
 
 // Apache PDFBox, Apache-2.0, commit 289a0b2c5bb15f5657ec8caa12da34532bf72cb9:
 // pdfbox/src/test/resources/org/apache/pdfbox/pdmodel/graphics/image/png_rgb_romm_16bit.png

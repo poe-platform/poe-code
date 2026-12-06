@@ -2,7 +2,7 @@ import { deflateSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { encodePngImage } from "@poe-code/image-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { makeChunk, PNG_SIGNATURE } from "../../image-ast/src/codecs/png-chunks.js";
+import { makeChunk, PNG_SIGNATURE } from "../tests/png-chunk.js";
 import { runIdentifyCli, runMagickCli, runMagickCliSync } from "./index.js";
 
 function png(chunks: Uint8Array[]) {

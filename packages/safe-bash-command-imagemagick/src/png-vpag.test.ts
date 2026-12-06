@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
-import { makeChunk, canvasChunk } from "../../image-ast/src/codecs/png-chunks.js";
+import { makeChunk } from "../tests/png-chunk.js";
 import { decodeImage } from "@poe-code/image-ast";
 import { createIdentifyCommand, createMagickCommand, runConvertCli, runConvertCliSync, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -68,7 +68,7 @@ for (const mode of ["command", "async", "sync"] as const) {
         const length = new DataView(input.buffer, input.byteOffset + offset).getUint32(0);
         const type = new TextDecoder().decode(input.subarray(offset + 4, offset + 8));
         if (type === "vpAg") {
-          if (operation === "canvas") chunks.push(canvasChunk({ width: 128, height: 96, x: 0, y: 0 }));
+          if (operation === "canvas") chunks.push(makeChunk("caNv", Uint8Array.of(0, 0, 0, 128, 0, 0, 0, 96, 0, 0, 0, 0, 0, 0, 0, 0)));
           if (operation === "original") {
             const payload = new Uint8Array(9), view = new DataView(payload.buffer);
             view.setUint32(0, 64); view.setUint32(4, 64);

@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { RustWasmBash } from "./index.js";
+
+test("native Wasm printf preserves negative widths and locale-sensitive quoted numbers", async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
+  try {
+    for (const [script, expected] of [
+      ["printf '%+0*.1f' -8 1.5", "+1.5    "],
+      ["printf '%0*.1a' -12 1.5", "0xc.0p-3    "],
+      [`LC_ALL=C printf '%d|%.0f' "'é" "'é"`, "195|195"],
+      [`LC_ALL=C.UTF-8 printf '%d|%.0f' "'é" "'é"`, "233|233"],
+      ["printf '%d' 0b10", "2"],
+      [String.raw`LC_ALL=C printf '%d|%.0f' $'\x27\xff' $'\x27\xff'`, "255|255"],
+      [String.raw`LC_ALL=C.UTF-8 printf '%d|%.0f' $'\x27\xc3' $'\x27\xc3'`, "195|195"],
+      [String.raw`LC_ALL=C printf '%d' $'\x27\xee\x82\xbf'`, "238"],
+      [String.raw`LC_ALL=C.UTF-8 printf '%d' $'\x27\xee\x82\xbf'`, "57535"],
+      [String.raw`LC_ALL=C.UTF-8 printf '%d' $'\x27\xf0\x9f\xa6\x8a'`, "129418"],
+    ]) {
+      const result = await shell.exec(script);
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, expected, ""], script);
+    }
+    assert.equal(shell._companion, null);
+  } finally { await shell.dispose(); }
+});
+
+test("native Wasm printf rejects fields before 32-bit narrowing", async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
+  try {
+    for (const script of [
+      "printf 'prefix%*f' 4294967296 1",
+      "printf 'prefix%.*d' 4294967296 1",
+      "printf 'prefix%*d' -9223372036854775808 1",
+      "printf 'prefix%9999999999999999999999999999999999999999d' 1",
+      "printf 'prefix%.9999999999999999999999999999999999999999d' 1",
+    ]) {
+      const result = await shell.exec(script);
+      assert.deepEqual([result.exitCode, result.stdout, result.stderr],
+        [1, "prefix", "printf: format width or precision is too large\n"], script);
+    }
+    assert.equal(shell._companion, null);
+  } finally { await shell.dispose(); }
+});

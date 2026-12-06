@@ -4,7 +4,7 @@ use crate::shell::expand::{
     sync_array_metadata, write_dynamic_variable,
 };
 use crate::vfs::{SafeBashFs, resolve_posix_path};
-use safe_bash_command_printf::parse_integer as parse_printf_integer_checked;
+use safe_bash_command_printf::parse_integer;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone)]
@@ -1737,6 +1737,34 @@ pub(super) fn format_printf(
             }
         }
     }
+    let unicode = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .into_iter()
+        .filter_map(|key| env.get(key))
+        .find(|value| !value.is_empty())
+        .is_none_or(|locale| !matches!(locale.as_str(), "C" | "POSIX"));
+    let quoted_number = |operand: &str| {
+        operand.strip_prefix(['\'', '"']).map(|rest| {
+            let end = rest.char_indices().nth(4).map_or(rest.len(), |(i, _)| i);
+            let bytes = crate::vfs::stream_string_to_bytes(&rest[..end]);
+            let first_byte = u32::from(bytes.first().copied().unwrap_or(0));
+            if unicode {
+                bytes
+                    .utf8_chunks()
+                    .next()
+                    .and_then(|chunk| chunk.valid().chars().next())
+                    .map_or(first_byte, u32::from)
+            } else {
+                first_byte
+            }
+        })
+    };
+    let parse_printf_integer_checked = |operand: &str, unsigned| {
+        if let Some(value) = quoted_number(operand) {
+            (i128::from(value), None)
+        } else {
+            parse_integer(operand, unsigned)
+        }
+    };
     let mut out = String::new();
     let mut stderr = String::new();
     let mut exit_code = 0;
@@ -2167,11 +2195,8 @@ pub(super) fn format_printf(
                     let quoted;
                     let operand = if supplied_idx >= val_args.len() {
                         "0"
-                    } else if let Some(rest) = raw_arg
-                        .strip_prefix('\'')
-                        .or_else(|| raw_arg.strip_prefix('"'))
-                    {
-                        quoted = rest.chars().next().map_or(0, |c| c as u32).to_string();
+                    } else if let Some(value) = quoted_number(raw_arg) {
+                        quoted = value.to_string();
                         &quoted
                     } else {
                         raw_arg

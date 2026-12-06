@@ -8,7 +8,7 @@ printf '%#.3a\n' 1.5
 printf '%10s: %.2f\n' total 12.375
 ```
 
-Integer operands accept decimal, octal, hexadecimal, and binary prefixes, with signed or unsigned 64-bit bounds.
+Integer operands accept decimal, octal, hexadecimal, and binary prefixes, with signed or unsigned 64-bit bounds. Quoted numeric operands use the first byte in the C/POSIX locale and the first Unicode code point in UTF-8 locales.
 
 Floating-point operands retain Linux long-double precision and exponent range. Numeric prefixes, signed zero, rounding, alternate forms, and padding work consistently in native and WebAssembly execution.
 

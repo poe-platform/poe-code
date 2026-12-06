@@ -439,7 +439,11 @@ fn zero_width_hairlines_remain_obstacles_but_hidden_markers_do_not() {
     }
     let hidden = source.replace(r#"<c:symbol val="none"/>"#,
         r#"<c:symbol val="square"/><c:size val="48"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>"#);
-    let normal = book.render_chart(0, &source, [800., 480.], LIMIT).unwrap();
+    // Keep the authored radius identical: Excel preserves that anchor offset
+    // even for hidden markers. This checks obstacle collection independently.
+    let absent = source.replace(r#"<c:symbol val="none"/>"#,
+        r#"<c:symbol val="none"/><c:size val="48"/>"#);
+    let normal = book.render_chart(0, &absent, [800., 480.], LIMIT).unwrap();
     let invisible = book.render_chart(0, &hidden, [800., 480.], LIMIT).unwrap();
     assert_eq!(bounds(&normal), bounds(&invisible));
 }

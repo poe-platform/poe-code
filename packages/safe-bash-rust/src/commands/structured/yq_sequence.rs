@@ -3140,7 +3140,10 @@ fn evaluate(
                     };
                     let target = updated.current().property_path(path, vars)?.current();
                     let assigned = target.replace(
-                        replacement, matches!(op, "=" | "=c" | "|="), op == "=c", vars,
+                        replacement,
+                        matches!(op, "=" | "=c" | "|=")
+                            || target.style.as_ref().is_some_and(|style| style.custom_tag.is_some()),
+                        op == "=c", vars,
                     )?;
                     if let Some(source) = updated.source_root()
                         && assigned.source_root().is_some_and(|target| !Rc::ptr_eq(&source, &target))

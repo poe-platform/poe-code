@@ -4501,7 +4501,7 @@ impl<'a> Calculation<'a> {
                 Value::Text(if name == "UPPER" {
                     if excel_case {
                         self.work = self.work.checked_sub(text.len().checked_mul(3)?)?;
-                        text.chars().map(strings::uppercase_char).collect()
+                        text.chars().map(|c| safe_bash_byte_codec_engine::case::map(c, true, true)).collect()
                     } else {
                         super::collation::uppercase(&text, &mut self.work)?
                     }

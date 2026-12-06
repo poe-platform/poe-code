@@ -177,27 +177,6 @@ pub(super) fn concatenate<'a>(
     Some(Value::Text(output))
 }
 
-// Excel simple uppercase, adapted from IronCalc 07bb2b9d (MIT,
-// LICENSE.IronCalc). Expanding mappings such as ß -> SS stay unchanged.
-pub(super) fn uppercase_char(c: char) -> char {
-    // Reuse yq_case's Unicode simple mappings: full casing expands these
-    // Greek letters even though a precomposed capital exists.
-    match c {
-        '\u{1f80}'..='\u{1f87}' | '\u{1f90}'..='\u{1f97}' | '\u{1fa0}'..='\u{1fa7}' => {
-            return char::from_u32(c as u32 + 8).unwrap();
-        }
-        '\u{1fb3}' | '\u{1fc3}' | '\u{1ff3}' => {
-            return char::from_u32(c as u32 + 9).unwrap();
-        }
-        _ => {}
-    }
-    let mut upper = c.to_uppercase();
-    match (upper.next(), upper.next()) {
-        (Some(mapped), None) => mapped,
-        _ => c,
-    }
-}
-
 pub(super) fn text(
     name: &str,
     args: &[&Value],
@@ -506,7 +485,7 @@ pub(super) fn text(
             let mut count = 0;
             if excel_case {
                 mapped[0] = if capitalize {
-                    uppercase_char(c)
+                    safe_bash_byte_codec_engine::case::map(c, true, true)
                 } else {
                     c.to_lowercase().next()?
                 };

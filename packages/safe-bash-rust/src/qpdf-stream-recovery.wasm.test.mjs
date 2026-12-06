@@ -6,12 +6,13 @@ import {createRustWasmBash} from "./index.js";
 const {cases} = JSON.parse(readFileSync(new URL("../tests/fixtures/stream-recovery.json", import.meta.url), "utf8"));
 const {cases: reference} = JSON.parse(readFileSync(new URL("../tests/fixtures/qpdf-stream-parity.json", import.meta.url), "utf8"));
 
-for (const [name, {pdf}] of Object.entries(cases)) test(`qpdf stream recovery matches JavaScript: ${name}`, async () => {
+for (const [name, {pdf}] of Object.entries(cases)) test(`qpdf stream recovery preserves reports and native output routing: ${name}`, async () => {
   const {reports, rewritten} = reference[name];
   const bytes = Buffer.from(pdf, "base64");
   const bash = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes}});
   try {
-    for (const [flags, want] of Object.entries(reports)) for (const zero of [false, true]) {
+    for (const [flags, reference] of Object.entries(reports)) for (const zero of [false, true]) {
+      const want = reference.native ?? reference;
       const result = await bash.exec(`qpdf in.pdf ${flags}${zero ? " --warning-exit-0" : ""}`);
       assert.deepEqual([result.exitCode, Buffer.from(result.stdoutBytes), result.stderr],
         [zero && want.status === 3 ? 0 : want.status, Buffer.from(want.stdout, "base64"), want.stderr], `${flags}/${zero}`);

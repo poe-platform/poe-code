@@ -1,5 +1,5 @@
 {
-  "source": "safe-bash-command-qpdf streaming and buffered routes at e840fc52ef22919bfecaf5119d144874ea533c9a; PDF inputs from stream-recovery.json",
+  "source": "safe-bash-command-qpdf streaming and buffered routes at e840fc52ef22919bfecaf5119d144874ea533c9a; PDF inputs from stream-recovery.json; native combined-inspection overrides follow qpdf 11.9.0 status and routing, retaining the established recovery diagnostics",
   "cases": {
     "short": {
       "reports": {
@@ -51,7 +51,12 @@
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n",
+          "native": {
+            "status": 2,
+            "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n"
+          }
         }
       },
       "rewritten": {
@@ -109,7 +114,12 @@
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: operation succeeded with warnings\n",
+          "native": {
+            "status": 2,
+            "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 253\nqpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n"
+          }
         }
       },
       "rewritten": {
@@ -167,7 +177,12 @@
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: operation succeeded with warnings\n",
+          "native": {
+            "status": 2,
+            "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 248\nqpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n"
+          }
         }
       },
       "rewritten": {
@@ -225,7 +240,12 @@
         "--check --show-object=4 --raw-stream-data": {
           "status": 0,
           "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-          "stderr": ""
+          "stderr": "",
+          "native": {
+            "status": 2,
+            "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
+            "stderr": "qpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n"
+          }
         }
       },
       "rewritten": {
@@ -283,7 +303,12 @@
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: operation succeeded with warnings\n",
+          "native": {
+            "status": 2,
+            "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n"
+          }
         }
       },
       "rewritten": {
@@ -341,7 +366,12 @@
         "--check --show-object=4 --raw-stream-data": {
           "status": 0,
           "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-          "stderr": ""
+          "stderr": "",
+          "native": {
+            "status": 2,
+            "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
+            "stderr": "qpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n"
+          }
         }
       },
       "rewritten": {
@@ -389,7 +419,12 @@
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n",
+          "native": {
+            "status": 2,
+            "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n"
+          }
         }
       },
       "rewritten": {
@@ -437,7 +472,12 @@
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n",
+          "native": {
+            "status": 2,
+            "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n"
+          }
         }
       },
       "rewritten": {
@@ -485,7 +525,12 @@
         "--check --show-object=4 --raw-stream-data": {
           "status": 0,
           "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-          "stderr": ""
+          "stderr": "",
+          "native": {
+            "status": 2,
+            "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
+            "stderr": "qpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n"
+          }
         }
       },
       "rewritten": {
@@ -533,7 +578,12 @@
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: operation succeeded with warnings\n",
+          "native": {
+            "status": 2,
+            "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 276\nqpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n"
+          }
         }
       },
       "rewritten": {
@@ -581,7 +631,12 @@
         "--check --show-object=4 --raw-stream-data": {
           "status": 0,
           "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
-          "stderr": ""
+          "stderr": "",
+          "native": {
+            "status": 2,
+            "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQKTm8gc3ludGF4IG9yIHN0cmVhbSBlbmNvZGluZyBlcnJvcnMgZm91bmQ7IHRoZSBmaWxlIG1heSBzdGlsbCBjb250YWluCmVycm9ycyB0aGF0IHFwZGYgY2Fubm90IGRldGVjdAo=",
+            "stderr": "qpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n"
+          }
         }
       },
       "rewritten": {
@@ -639,7 +694,12 @@
         "--check --show-object=4 --raw-stream-data": {
           "status": 3,
           "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
-          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings\n"
+          "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: operation succeeded with warnings\n",
+          "native": {
+            "status": 2,
+            "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+            "stderr": "WARNING: in.pdf: Recovered stream length at byte offset 265\nqpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n"
+          }
         }
       },
       "rewritten": {
@@ -747,6 +807,11 @@
             "status": 3,
             "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
             "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nqpdf: operation succeeded with warnings\n"
+          },
+          "native": {
+            "status": 2,
+            "stdout": "Y2hlY2tpbmcgaW4ucGRmClBERiBWZXJzaW9uOiAxLjcKRmlsZSBpcyBub3QgZW5jcnlwdGVkCkZpbGUgaXMgbm90IGxpbmVhcml6ZWQK",
+            "stderr": "WARNING: in.pdf: Damaged cross-reference data; reconstructing cross-reference table\nWARNING: in.pdf: Recovered stream length at byte offset 249\nqpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n"
           }
         }
       },

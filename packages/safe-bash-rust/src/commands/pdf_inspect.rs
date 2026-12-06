@@ -154,7 +154,7 @@ impl<'a> PageSource<'a> {
         selector: &str,
         raw: bool,
         filtered: bool,
-    ) -> Option<String> {
+    ) -> Option<(String, bool)> {
         if selector == "trailer" {
             // The merged security/catalog trailer omits xref-stream fields.
             // Inspection exposes the actual latest revision dictionary.
@@ -168,24 +168,24 @@ impl<'a> PageSource<'a> {
             let mut text = String::new();
             display(original.as_ref().unwrap_or(&self.trailer), &mut text);
             text.push('\n');
-            return Some(text);
+            return Some((text, false));
         }
         let (number, generation) = selector.split_once(',').unwrap_or((selector, "0"));
         let integer = |value: &str| crate::commands::archive::qpdf_decimal(value)
             .filter(|n| n.is_finite() && *n >= 0. && *n <= 9_007_199_254_740_991. && *n <= usize::MAX as f64)
             .map(|n| n as usize);
-        let Some(number) = integer(number) else { return Some("null\n".into()); };
-        if number == 0 { return Some(String::new()); }
-        let Some(generation) = integer(generation) else { return Some("null\n".into()); };
+        let Some(number) = integer(number) else { return Some(("null\n".into(), false)); };
+        if number == 0 { return Some((String::new(), false)); }
+        let Some(generation) = integer(generation) else { return Some(("null\n".into(), false)); };
         let id = (number, generation);
         if !self.objects.xref.contains_key(&id) {
             if generation == 0 && let Some(Some(node)) = self.tree.get(&id) {
                 let mut text = String::new();
                 display(node, &mut text);
                 text.push('\n');
-                return Some(text);
+                return Some((text, false));
             }
-            return Some("null\n".into());
+            return Some(("null\n".into(), false));
         }
         let (mut node, mut cursor) = self.objects.object(id)?;
         cursor.skip();
@@ -193,12 +193,12 @@ impl<'a> PageSource<'a> {
         if cursor.0.starts_with(b"stream") {
             let bytes = self.objects.raw_stream(id, &mut node, cursor)?;
             if filtered {
-                return Some(crate::vfs::bytes_to_stream_string(
+                return Some((crate::vfs::bytes_to_stream_string(
                     &self.objects.decode(&node, bytes)?,
-                ));
+                ), true));
             }
             if raw {
-                return Some(crate::vfs::bytes_to_stream_string(&bytes));
+                return Some((crate::vfs::bytes_to_stream_string(&bytes), true));
             }
             out.push_str("Object is stream.  Dictionary:\n");
             display(&node, &mut out);
@@ -206,7 +206,7 @@ impl<'a> PageSource<'a> {
             display(&node, &mut out);
         }
         out.push('\n');
-        Some(out)
+        Some((out, false))
     }
 
     pub(in crate::commands::archive) fn qpdf_xref(&mut self) -> Option<String> {

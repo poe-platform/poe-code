@@ -7705,41 +7705,50 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
                     );
                 }
                 if let Ok(mut source) = source {
-                    let out = if show_lin || check_mode {
-                        source.qpdf_summary(input, check_mode, show_lin)
-                    } else if show_pages {
-                        source.qpdf_pages(with_images)
-                    } else if show_npages {
-                        source.qpdf_summary(input, false, false)
-                    } else if show_enc {
-                        Some(source.encryption_description())
-                    } else if show_xref {
-                        source.qpdf_xref()
-                    } else if let Some(spec) = &show_object {
-                        source.qpdf_object(spec, raw_stream_data, filtered_stream_data)
-                    } else {
-                        match source.qpdf_attachments(
-                            show_att.as_deref(),
-                            if empty_input { "" } else { input },
-                        ) {
-                            Some(None) => {
-                                return err_out(
-                                    &format!(
-                                        "qpdf: attachment {} not found\n",
-                                        show_att.as_deref().unwrap_or("")
-                                    ),
-                                    2,
-                                );
+                    let mut out = ok_out("");
+                    let mut binary_output = show_att.is_some();
+                    let complete = (|| {
+                        let text = if binary_output { &mut out.stderr } else { &mut out.stdout };
+                        if check_mode { text.push_str(&source.qpdf_summary(input, true, false)?); }
+                        if show_npages { text.push_str(&source.qpdf_summary(input, false, false)?); }
+                        if show_enc { text.push_str(&source.encryption_description()); }
+                        if show_lin { text.push_str(&source.qpdf_summary(input, false, true)?); }
+                        if show_xref { text.push_str(&source.qpdf_xref()?); }
+                        if let Some(spec) = &show_object {
+                            let (report, stream) = source.qpdf_object(spec, raw_stream_data, filtered_stream_data)?;
+                            if stream {
+                                if !binary_output && !out.stdout.is_empty() {
+                                    out.stderr.push_str("qpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n");
+                                    out.exit_code = 2;
+                                    return Some(());
+                                }
+                                binary_output = true;
+                                out.stdout.push_str(&report);
+                            } else if binary_output {
+                                out.stderr.push_str(&report);
+                            } else {
+                                out.stdout.push_str(&report);
                             }
-                            result => result.flatten(),
                         }
-                    };
-                    return match out {
-                        Some(out) => ok_out(&out),
-                        None => {
-                            err_out(&format!("qpdf: {input}: invalid PDF object or stream\n"), 2)
+                        let text = if binary_output { &mut out.stderr } else { &mut out.stdout };
+                        if show_pages { text.push_str(&source.qpdf_pages(with_images)?); }
+                        if list_att { text.push_str(&source.qpdf_attachments(None, if empty_input { "" } else { input })??); }
+                        if let Some(key) = &show_att {
+                            match source.qpdf_attachments(Some(key), input)? {
+                                Some(report) => out.stdout.push_str(&report),
+                                None => {
+                                    out.stderr.push_str(&format!("qpdf: attachment {key} not found\n"));
+                                    out.exit_code = 2;
+                                }
+                            }
                         }
-                    };
+                        Some(())
+                    })();
+                    if complete.is_none() {
+                        out.stderr.push_str(&format!("qpdf: {input}: invalid PDF object or stream\n"));
+                        out.exit_code = 2;
+                    }
+                    return out;
                 }
             }
         }
@@ -24969,7 +24978,7 @@ mod media_unit_tests {
             let bytes = fs.read_file("/part-1.pdf").unwrap();
             let mut source = pdf_reader::PageSource::open(&bytes, "", false).unwrap();
             let raw = (1..10)
-                .filter_map(|n| source.qpdf_object(&n.to_string(), true, false))
+                .filter_map(|n| source.qpdf_object(&n.to_string(), true, false).map(|(text, _)| text))
                 .collect::<Vec<_>>();
             assert_eq!(
                 raw.iter().any(|value| value == "payload"),
@@ -24978,7 +24987,7 @@ mod media_unit_tests {
             );
             assert!(raw.iter().any(|value| value == "7061796c6f6164>"), "{mode}");
             let decoded = (1..10)
-                .filter_map(|n| source.qpdf_object(&n.to_string(), false, true))
+                .filter_map(|n| source.qpdf_object(&n.to_string(), false, true).map(|(text, _)| text))
                 .filter(|v| v == "payload")
                 .count();
             assert_eq!(decoded, 2, "{mode}");

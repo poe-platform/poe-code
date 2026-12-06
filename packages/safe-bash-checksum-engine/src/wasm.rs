@@ -48,6 +48,14 @@ pub unsafe extern "C" fn crypt_destroy(state: *mut crate::CryptPassword) {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn ed25519_public_key() {
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 65536) };
+    let public_key = crate::ed25519_pubkey_from_seed(buffer[..32].try_into().unwrap());
+    buffer.fill(0);
+    buffer[..32].copy_from_slice(&public_key);
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn ed25519_sign(length: usize) {
     assert!(length <= 65504);
     let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 65536) };

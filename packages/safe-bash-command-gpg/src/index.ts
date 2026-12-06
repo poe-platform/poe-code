@@ -1,4 +1,4 @@
-import { verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
+import { deriveEd25519PublicKey, verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
 import { RustAes } from "safe-bash-checksum-engine/aes";
 import { RustHash } from "safe-bash-checksum-engine/hash";
 import { encodeBase64 as bytesToBase64 } from "safe-bash-byte-codec-engine";
@@ -119,15 +119,23 @@ function fromHex(hex: string) {
   return Uint8Array.from(hex.match(/../gu)!, b => Number.parseInt(b, 16));
 }
 
-async function privateKey(k: StoredGpgKey) {
+function privateSeed(k: StoredGpgKey) {
   if (!k.seedHex) throw new PublicDiagnostic("No secret key");
-  const url = (hex: string) => bytesToBase64(fromHex(hex)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-  return crypto.subtle.importKey("jwk", { kty: "OKP", crv: "Ed25519", x: url(k.pubHex), d: url(k.seedHex) }, "Ed25519", false, ["sign"]);
+  const seed = fromHex(k.seedHex);
+  try {
+    if (bytesToHex(deriveEd25519PublicKey(seed)) !== k.pubHex.toLowerCase()) throw new PublicDiagnostic("secret key does not match public key");
+    return seed;
+  } catch (error) { seed.fill(0); throw error; }
 }
 
 async function certificate(k: StoredGpgKey) {
-  const bytes = k.certHex ? fromHex(k.certHex) :
-    (await certify(k.uid, fromHex(k.pubHex), await privateKey(k), 0x60000000)).bytes;
+  let bytes: Uint8Array;
+  if (k.certHex) bytes = fromHex(k.certHex);
+  else {
+    const seed = privateSeed(k);
+    try { bytes = (await certify(k.uid, fromHex(k.pubHex), seed, 0x60000000)).bytes; }
+    finally { seed.fill(0); }
+  }
   const certs = await readCertificates(bytes);
   const cert = certs[0]!;
   if (certs.length !== 1 || cert.uid !== k.uid || bytesToHex(cert.publicKey) !== k.pubHex) throw new PublicDiagnostic("certificate does not match keyring");
@@ -359,17 +367,16 @@ async function generateKey(context: CommandContext, uid: string): Promise<Stored
     if (!found.seedHex || !/^[0-9a-f]{64}$/iu.test(found.seedHex)) throw new PublicDiagnostic("No secret key");
     return found;
   }
-  const kp = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]) as CryptoKeyPair;
-  const jwk = await crypto.subtle.exportKey("jwk", kp.privateKey);
-  const seed = base64ToBytes(jwk.d!);
-  const pub = base64ToBytes(jwk.x!);
-  if (seed.length !== 32 || pub.length !== 32) throw new PublicDiagnostic("invalid generated Ed25519 key");
-  const cert = await certify(uid, pub, kp.privateKey, Math.floor(Date.now() / 1000));
-  const key = { uid, keyIdHex: bytesToHex(cert.fp.subarray(12)).toUpperCase(), seedHex: bytesToHex(seed),
-    pubHex: bytesToHex(pub), certHex: bytesToHex(cert.bytes) };
-  keys.push(key);
-  await saveKeyring(context, keys, keys.length - 1);
-  return key;
+  const seed = crypto.getRandomValues(new Uint8Array(32));
+  try {
+    const pub = deriveEd25519PublicKey(seed);
+    const cert = await certify(uid, pub, seed, Math.floor(Date.now() / 1000));
+    const key = { uid, keyIdHex: bytesToHex(cert.fp.subarray(12)).toUpperCase(), seedHex: bytesToHex(seed),
+      pubHex: bytesToHex(pub), certHex: bytesToHex(cert.bytes) };
+    keys.push(key);
+    await saveKeyring(context, keys, keys.length - 1);
+    return key;
+  } finally { seed.fill(0); }
 }
 
 async function collectSourceBytes(source: ByteSource, maxBytes: number, signal: AbortSignal): Promise<Uint8Array> {
@@ -667,7 +674,10 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           }
           const cert = await certificate(key);
           const time = Math.floor(Date.now() / 1000);
-          const packet = await sign(0, cert.fp, time, await privateKey(key), payload);
+          const seed = privateSeed(key);
+          let packet: Uint8Array;
+          try { packet = await sign(0, cert.fp, time, seed, payload); }
+          finally { seed.fill(0); }
           const signature = armor ? textEncoder.encode(armorPacket("SIGNATURE", packet)) : packet;
           const last = positionals.at(-1);
           const dest = outFile ?? (last && last !== "-" ? last + (armor ? ".asc" : ".sig") : undefined);

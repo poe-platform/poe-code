@@ -313,3 +313,62 @@ test("legacy public-only keyrings verify independent Ed25519 signatures through 
   assert.notEqual(rejected.exitCode, 0);
   assert.doesNotMatch(rejected.stdout, /GOODSIG/);
 });
+
+test("gpg generates and signs OpenPGP keys without WebCrypto Ed25519", async t => {
+  for (const method of ["generateKey", "exportKey", "importKey", "sign", "verify"] as const) {
+    t.mock.method(globalThis.crypto.subtle, method, () => { throw new Error("WebCrypto Ed25519 unavailable"); });
+  }
+  const fs = createMemoryFileSystem();
+  const generated = await runGpg(fs, ["--quick-generate-key", "Rust Alice"]);
+  assert.equal(generated.exitCode, 0, generated.stderr);
+  const signed = await runGpg(fs, ["--armor", "--detach-sign"], "signed data");
+  assert.equal(signed.exitCode, 0, signed.stderr);
+  const exported = await runGpg(fs, ["--armor", "--export"]);
+  const recipient = createMemoryFileSystem();
+  assert.equal((await runGpg(recipient, ["--import"], exported.stdout)).exitCode, 0);
+  await recipient.writeFile("/signature", new TextEncoder().encode(signed.stdout));
+  const verified = await runGpg(recipient, ["--verify", "/signature", "-"], "signed data");
+  assert.equal(verified.exitCode, 0, verified.stderr);
+  assert.match(verified.stderr, /Rust Alice/);
+});
+
+test("gpg rejects mismatched stored secret keys before replacing signatures", async () => {
+  const fs = createMemoryFileSystem();
+  assert.equal((await runGpg(fs, ["--quick-generate-key", "Alice"])).exitCode, 0);
+  const path = "/home/user/.gnupg/keyring.json";
+  const keys = JSON.parse(new TextDecoder().decode(await fs.readFile(path))) as {seedHex: string}[];
+  keys[0]!.seedHex = "42".repeat(32);
+  await fs.writeFile(path, new TextEncoder().encode(JSON.stringify(keys)));
+  await fs.writeFile("/signature", new TextEncoder().encode("preserve"));
+  const result = await runGpg(fs, ["--yes", "--detach-sign", "-o", "/signature"], "signed data");
+  assert.notEqual(result.exitCode, 0);
+  assert.equal(new TextDecoder().decode(await fs.readFile("/signature")), "preserve");
+});
+
+test("gpg erases generated seed bytes after saving the matching Rust-derived public key", async t => {
+  let entropy: Uint8Array | undefined;
+  t.mock.method(crypto, "getRandomValues", <T extends ArrayBufferView | null>(array: T): T => {
+    assert.ok(array instanceof Uint8Array);
+    entropy = array;
+    array.fill(19);
+    return array;
+  });
+  const fs = createMemoryFileSystem();
+  const result = await runGpg(fs, ["--quick-generate-key", "Alice"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(entropy && entropy.length === 32 && entropy.every(byte => byte === 0));
+  const keys = JSON.parse(new TextDecoder().decode(await fs.readFile("/home/user/.gnupg/keyring.json"))) as {seedHex: string; pubHex: string}[];
+  const seed = Buffer.alloc(32, 19);
+  const key = createPrivateKey({key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]), type: "pkcs8", format: "der"});
+  assert.equal(keys[0]!.seedHex, seed.toString("hex"));
+  assert.equal(keys[0]!.pubHex, createPublicKey(key).export({type: "spki", format: "der"}).subarray(-32).toString("hex"));
+});
+
+test("gpg refuses key generation when host entropy fails", async t => {
+  t.mock.method(crypto, "getRandomValues", () => { throw new Error("entropy unavailable"); });
+  const fs = createMemoryFileSystem();
+  const result = await runGpg(fs, ["--quick-generate-key", "Alice"]);
+  assert.notEqual(result.exitCode, 0);
+  assert.match(result.stderr, /entropy unavailable/);
+  await assert.rejects(fs.readFile("/home/user/.gnupg/keyring.json"));
+});

@@ -1,5 +1,17 @@
 import {checksumRuntime} from "./runtime.js";
 
+/** Derive the 32-byte public key for an Ed25519 seed. */
+export function deriveEd25519PublicKey(seed: Uint8Array): Uint8Array {
+  if (!ArrayBuffer.isView(seed) || Object.prototype.toString.call(seed) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
+  if (seed.length !== 32) throw new RangeError("Invalid Ed25519 seed length");
+  const wasm = checksumRuntime();
+  try {
+    new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 32).set(seed);
+    wasm.ed25519_public_key();
+    return new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 32).slice();
+  } finally { new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536).fill(0); }
+}
+
 /** Sign up to 65504 message bytes with a 32-byte Ed25519 seed. */
 export function signEd25519(message: Uint8Array, seed: Uint8Array): Uint8Array {
   for (const bytes of [message, seed]) {

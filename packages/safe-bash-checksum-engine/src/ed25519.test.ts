@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createPrivateKey, createPublicKey, sign, verify} from "node:crypto";
 import test from "node:test";
-import {signEd25519, verifyEd25519} from "./ed25519.js";
+import {deriveEd25519PublicKey, signEd25519, verifyEd25519} from "./ed25519.js";
 import {checksumRuntime} from "./runtime.js";
 
 test("Rust Ed25519 signatures match independent Node signing across transfer sizes", () => {
@@ -74,4 +74,18 @@ test("Rust Ed25519 verification rejects small-order points and noncanonical scal
   }
   signature.set(Buffer.from("edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010", "hex"), 32);
   assert.equal(verifyEd25519(signature, message, publicKey), false);
+});
+
+test("Rust Ed25519 derives public keys from seeds without changing caller bytes", () => {
+  for (const value of [0, 1, 19, 255]) {
+    const seed = Buffer.alloc(34, value).subarray(1, -1), original = Buffer.from(seed);
+    const key = createPrivateKey({key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]), format: "der", type: "pkcs8"});
+    const expected = createPublicKey(key).export({format: "der", type: "spki"}).subarray(-32);
+    assert.deepEqual(deriveEd25519PublicKey(seed), new Uint8Array(expected));
+    assert.deepEqual(seed, original);
+    const wasm = checksumRuntime();
+    assert.ok(new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536).every(byte => byte === 0));
+  }
+  for (const size of [0, 31, 33, 64]) assert.throws(() => deriveEd25519PublicKey(new Uint8Array(size)), /seed length/);
+  assert.throws(() => deriveEd25519PublicKey("seed" as unknown as Uint8Array), TypeError);
 });

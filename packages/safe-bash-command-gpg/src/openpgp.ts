@@ -1,5 +1,5 @@
 // V4 EdDSALegacy signing certificates (RFC 9580), with one self-certified user ID.
-import { verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
+import { signEd25519, verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 
 const curve = [22, 9, 0x2b, 6, 1, 4, 1, 0xda, 0x47, 0x0f, 1, 1, 7, 0x40];
@@ -71,10 +71,10 @@ async function digest(payload: Uint8Array, head: Uint8Array) {
   return new Uint8Array(await crypto.subtle.digest(alg, concat(payload, head, [4, 255, ...u32(head.length)])));
 }
 
-export async function sign(kind: number, fp: Uint8Array, time: number, privateKey: CryptoKey, payload: Uint8Array) {
+export async function sign(kind: number, fp: Uint8Array, time: number, seed: Uint8Array, payload: Uint8Array) {
   const head = header(kind, fp, time);
   const hash = await digest(payload, head);
-  const sig = new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, hash));
+  const sig = signEd25519(hash, seed);
   return packet(2, concat(head, [0, 10, 9, 16], fp.subarray(12), hash.subarray(0, 2), mpi(sig.subarray(0, 32)), mpi(sig.subarray(32))));
 }
 
@@ -122,7 +122,7 @@ async function verify(body: Uint8Array, kind: number, fp: Uint8Array, pub: Uint8
   return { time, hashAlgorithm, lifetime };
 }
 
-export async function certify(name: string, pub: Uint8Array, secret: CryptoKey, time: number) {
+export async function certify(name: string, pub: Uint8Array, secret: Uint8Array, time: number) {
   const body = concat([4, ...u32(time), ...curve], pub);
   const fp = new Uint8Array(await crypto.subtle.digest("SHA-1", keyHashInput(body)));
   const uid = new TextEncoder().encode(name);

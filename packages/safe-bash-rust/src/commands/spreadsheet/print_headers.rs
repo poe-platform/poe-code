@@ -20,6 +20,121 @@ pub struct PrintHeaderRun {
     pub text: String,
     pub style: Style,
 }
+
+// Section selectors are controls only outside quoted font names and escaped
+// ampersands. Return byte positions so untouched Excel controls remain exact.
+fn next_section(
+    source: &str,
+    mut at: usize,
+    replacement: bool,
+) -> Result<Option<(usize, usize)>, String> {
+    while at < source.len() {
+        let Some(offset) = source[at..].find('&') else {
+            break;
+        };
+        at += offset;
+        let Some(code) = source[at + 1..].chars().next() else {
+            if replacement {
+                return Err("Escape a literal header/footer ampersand as &&".into());
+            }
+            break;
+        };
+        match code.to_ascii_uppercase() {
+            'L' => return Ok(Some((at, 0))),
+            'C' => return Ok(Some((at, 1))),
+            'R' => return Ok(Some((at, 2))),
+            '"' => {
+                if let Some(end) = source[at + 2..].find('"') {
+                    at += end + 3;
+                    continue;
+                }
+                if replacement {
+                    return Err("Close the header/footer font control".into());
+                }
+            }
+            _ => {}
+        }
+        at += 1 + code.len_utf8();
+    }
+    Ok(None)
+}
+
+/// Replace selected left/center/right header or footer contents in one pass.
+/// `None` retains a section; an empty replacement clears it. Replacements use
+/// Excel's existing header/footer control syntax, without section selectors.
+/// Other sections retain their exact controls, including pictures and fields.
+/// Malformed literal controls are escaped so newly added text cannot complete them.
+pub fn replace_print_header_sections(
+    source: &str,
+    replacements: [Option<&str>; 3],
+    mut limit: usize,
+) -> Result<String, String> {
+    pay(&mut limit, source.len().saturating_mul(2))?;
+    if replacements.iter().all(Option::is_none) {
+        return Ok(source.into());
+    }
+    for replacement in replacements.into_iter().flatten() {
+        pay(
+            &mut limit,
+            replacement.len().saturating_mul(2).saturating_add(2),
+        )?;
+        if next_section(replacement, 0, true)?.is_some() {
+            return Err("A header/footer section cannot contain another section selector".into());
+        }
+    }
+    let mut result = String::new();
+    let mut inserted = [false; 3];
+    let mut section = 1;
+    let mut start = 0;
+    loop {
+        let next = next_section(source, start, false)?;
+        let end = next.map_or(source.len(), |(at, _)| at);
+        if let Some(replacement) = replacements[section] {
+            if !inserted[section] {
+                result.push_str(replacement);
+                inserted[section] = true;
+            }
+        } else {
+            let fragment = &source[start..end];
+            let mut at = 0;
+            while let Some(offset) = fragment[at..].find('&') {
+                let control = at + offset;
+                result.push_str(&fragment[at..control]);
+                let Some(code) = fragment[control + 1..].chars().next() else {
+                    result.push_str("&&");
+                    at = fragment.len();
+                    break;
+                };
+                at = control + 1 + code.len_utf8();
+                if code == '"' {
+                    if let Some(end) = fragment[at..].find('"') {
+                        at += end + 1;
+                    } else {
+                        result.push('&');
+                    }
+                }
+                result.push_str(&fragment[control..at]);
+            }
+            result.push_str(&fragment[at..]);
+        }
+        let Some((at, next)) = next else {
+            break;
+        };
+        // Keep even empty selectors: switching sections resets font state.
+        result.push_str(&source[at..at + 2]);
+        section = next;
+        start = at + 2;
+    }
+    for (section, replacement) in replacements.into_iter().enumerate() {
+        if let Some(replacement) = replacement.filter(|_| !inserted[section]) {
+            result.push('&');
+            result.push(['L', 'C', 'R'][section]);
+            result.push_str(replacement);
+        }
+    }
+    Ok(result)
+}
+
 fn pay(work: &mut usize, bytes: usize) -> Result<(), String> {
     *work = work
         .checked_sub(bytes)
@@ -305,4 +420,147 @@ pub fn print_header_runs(
         &mut limit,
     )?;
     Ok(out)
+}
+
+#[cfg(test)]
+mod editing_tests {
+    use super::*;
+
+    #[test]
+    fn editing_other_sections_keeps_malformed_imported_controls_literal() {
+        let fields = PrintHeaderFields {
+            page: 7,
+            pages: 12,
+            sheet: "Sheet1",
+            file: "Report.xlsx",
+            path: "/",
+            date: "2026-12-06",
+            time: "15:00",
+        };
+        for source in [
+            "Center &",
+            "&\"unfinished",
+            "&\"unfinished&Rright",
+            "&&\"literal &",
+            "&\"Valid,Bold\"bold &\"unfinished",
+        ] {
+            assert_eq!(
+                replace_print_header_sections(source, [None; 3], 100_000).unwrap(),
+                source
+            );
+            let original =
+                print_header_runs(source, &fields, &Style::default(), None, 100_000).unwrap();
+            let changed = replace_print_header_sections(
+                source,
+                [Some("&\"Arial,Bold\"Left"), None, None],
+                100_000,
+            )
+            .unwrap();
+            let rendered =
+                print_header_runs(&changed, &fields, &Style::default(), None, 100_000).unwrap();
+            assert_eq!(
+                rendered[0]
+                    .iter()
+                    .map(|r| r.text.as_str())
+                    .collect::<String>(),
+                "Left",
+                "{source}"
+            );
+            for side in [1, 2] {
+                assert_eq!(rendered[side].len(), original[side].len(), "{source}");
+                for (a, b) in rendered[side].iter().zip(&original[side]) {
+                    assert_eq!(a.text, b.text, "{source}");
+                    assert_eq!(a.image, b.image);
+                    assert!(a.style == b.style, "{source}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn replacing_a_section_keeps_other_fields_pictures_and_font_resets() {
+        let source = r#"Title&L&BLeft&C&"Times &L,Italic"Old center&LAfter&R&G&T"#;
+        let changed =
+            replace_print_header_sections(source, [None, Some("Report &P/&N"), None], 100_000)
+                .unwrap();
+        let fields = PrintHeaderFields {
+            page: 7,
+            pages: 12,
+            sheet: "Sheet1",
+            file: "Report.xlsx",
+            path: "/",
+            date: "2026-12-06",
+            time: "15:00",
+        };
+        let normal = Style::default();
+        let original = print_header_runs(source, &fields, &normal, None, 100_000).unwrap();
+        let rendered = print_header_runs(&changed, &fields, &normal, None, 100_000).unwrap();
+        assert_eq!(
+            rendered[1]
+                .iter()
+                .map(|r| r.text.as_str())
+                .collect::<String>(),
+            "Report 7/12"
+        );
+        for side in [0, 2] {
+            assert_eq!(rendered[side].len(), original[side].len());
+            for (a, b) in rendered[side].iter().zip(&original[side]) {
+                assert_eq!(a.text, b.text);
+                assert_eq!(a.image, b.image);
+                assert!(a.style == b.style);
+            }
+        }
+        assert!(changed.contains("&L&BLeft&C&LAfter&R&G&T"));
+        assert_eq!(
+            replace_print_header_sections(source, [None; 3], 100_000).unwrap(),
+            source
+        );
+    }
+
+    #[test]
+    fn section_edits_respect_quoted_fonts_escaped_controls_and_empty_sections() {
+        let source = r#"&&L literal &"A &R font,Bold"label&lleft&r旧い"#;
+        let changed =
+            replace_print_header_sections(source, [None, None, Some("新しい &&R")], 100_000)
+                .unwrap();
+        assert_eq!(
+            changed,
+            r#"&&L literal &"A &R font,Bold"label&lleft&r新しい &&R"#
+        );
+        assert_eq!(
+            replace_print_header_sections("Center", [Some("Left"), None, Some("Right")], 100_000)
+                .unwrap(),
+            "Center&LLeft&RRight"
+        );
+        assert_eq!(
+            replace_print_header_sections("&LOne&CText&LTwo", [Some(""), None, None], 100_000)
+                .unwrap(),
+            "&L&CText&L"
+        );
+        assert!(
+            replace_print_header_sections("Text", [Some("&ROther section"), None, None], 100_000)
+                .is_err()
+        );
+        assert!(
+            replace_print_header_sections("Text", [None, Some("&lOther section"), None], 100_000)
+                .is_err()
+        );
+        assert!(
+            replace_print_header_sections(
+                "&LLeft&RRight",
+                [Some("Trailing &"), None, None],
+                100_000
+            )
+            .is_err()
+        );
+        assert!(
+            replace_print_header_sections(
+                "&LLeft&RRight",
+                [Some("&\"Unclosed font"), None, None],
+                100_000
+            )
+            .is_err()
+        );
+        assert!(replace_print_header_sections("Text", [Some("too large"), None, None], 1).is_err());
+    }
 }

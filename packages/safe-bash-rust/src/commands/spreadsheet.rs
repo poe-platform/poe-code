@@ -22,7 +22,7 @@ pub use package::XlsxPackage;
 mod print_layout;
 #[path = "spreadsheet/print_headers.rs"]
 mod print_headers;
-pub use print_headers::{PrintHeaderFields, PrintHeaderRun, print_header_runs};
+pub use print_headers::{PrintHeaderFields, PrintHeaderRun, print_header_runs, replace_print_header_sections};
 #[path = "spreadsheet/print_paper.rs"]
 mod print_paper;
 pub use print_paper::print_paper_size;

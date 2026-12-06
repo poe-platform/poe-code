@@ -90,7 +90,8 @@ pub unsafe extern "C" fn ed25519_verify_finish(state: *const crate::ed25519::Ver
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ed25519_verify_destroy(state: *mut crate::ed25519::Verifier) {
-    drop(unsafe { Box::from_raw(state) });
+    let mut state = unsafe { Box::from_raw(state) };
+    clear(&mut state.hash);
 }
 
 #[unsafe(no_mangle)]

@@ -115,3 +115,25 @@ test("Rust Ed25519 verification clears transfer memory when a message chunk fail
   t.mock.restoreAll();
   assert.equal(verifyEd25519(signature, message, publicKey), true);
 });
+
+test("Rust Ed25519 verifier destruction erases buffered message bytes", () => {
+  const key = createPrivateKey({key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.alloc(32, 23)]), format: "der", type: "pkcs8"});
+  const publicKey = new Uint8Array(createPublicKey(key).export({format: "der", type: "spki"})).subarray(-32);
+  const message = Buffer.from("private message still buffered during verification");
+  const wasm = checksumRuntime();
+  const buffer = new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536);
+  buffer.set(sign(null, message, key));
+  buffer.set(publicKey, 64);
+  const pointer = wasm.ed25519_verify_create();
+  assert.notEqual(pointer, 0);
+  let offset = -1;
+  try {
+    new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536).set(message);
+    wasm.ed25519_verify_update(pointer, message.length);
+    offset = Buffer.from(wasm.memory.buffer).indexOf(message, pointer);
+    assert.ok(offset >= pointer, "message is present in the verifier allocation");
+  } finally {
+    wasm.ed25519_verify_destroy(pointer);
+  }
+  assert.ok(new Uint8Array(wasm.memory.buffer, offset, message.length).every(byte => byte === 0));
+});

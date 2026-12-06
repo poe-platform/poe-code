@@ -148,6 +148,91 @@ pub(super) fn text_style<'a>(
         escape(&font), if bold { "bold" } else { "normal" }, if italic { "italic" } else { "normal" }), metrics))
 }
 
+struct RichLine {
+    runs: Vec<(String, usize, f64)>,
+    width: f64,
+    ascent: f64,
+    descent: f64,
+}
+
+struct RichText {
+    styles: Vec<(f64, String, &'static terminal_png_rust::font::Font<'static>)>,
+    lines: Vec<RichLine>,
+}
+
+fn rich_text<'a>(
+    rich: &'a Element,
+    inherited: [Option<&'a Element>; 2],
+    defaults: (u32, Option<&'a Element>),
+    colors: &[String],
+    theme: &[Node],
+    font_scheme: Option<&Element>,
+    work: &mut usize,
+) -> Result<RichText, String> {
+    let mut result = RichText { styles: Vec::new(), lines: Vec::new() };
+    let list = main_child(rich, "lstStyle");
+    for node in &rich.children {
+        pay(work, 1)?;
+        let Node::Element(p) = node else { continue };
+        if p.namespace != MAIN || local(p) != "p" { continue; }
+        let properties = main_child(p, "pPr");
+        let level = properties.and_then(|e| attribute(e, "lvl")).unwrap_or("0")
+            .parse::<usize>().ok().filter(|n| *n <= 8).ok_or("Invalid chart text level")?;
+        let level_name = format!("lvl{}pPr", level + 1);
+        let sources = [properties, list.and_then(|e| main_child(e, &level_name)),
+            list.and_then(|e| main_child(e, "defPPr")), inherited[0], inherited[1]];
+        let (size, _, font) = text_style(sources, defaults, colors, theme, font_scheme, work)?;
+        let ascent = f64::from(font.ascent()) * size / f64::from(font.units_per_em());
+        let descent = -f64::from(font.descent()) * size / f64::from(font.units_per_em());
+        let new_line = || RichLine { runs: Vec::new(), width: 0., ascent, descent };
+        pay(work, 128)?;
+        result.lines.push(new_line());
+        for node in &p.children {
+            pay(work, 1)?;
+            let Node::Element(run) = node else { continue };
+            if run.namespace != MAIN { continue; }
+            if local(run) == "br" {
+                pay(work, 128)?;
+                result.lines.push(new_line());
+                continue;
+            }
+            if !matches!(local(run), "r" | "fld") { continue; }
+            let style = text_style([Some(run)].into_iter().chain(sources), defaults,
+                colors, theme, font_scheme, work)?;
+            let run_ascent = f64::from(style.2.ascent()) * style.0 / f64::from(style.2.units_per_em());
+            let run_descent = -f64::from(style.2.descent()) * style.0 / f64::from(style.2.units_per_em());
+            pay(work, 128)?;
+            let index = result.styles.len();
+            result.styles.push(style);
+            for node in &run.children {
+                pay(work, 1)?;
+                let Node::Element(t) = node else { continue };
+                if t.namespace != MAIN || local(t) != "t" { continue; }
+                // XML has already decoded entities; charge before copying text.
+                for node in &t.children {
+                    let value = match node { Node::Text(s, _) | Node::Cdata(s) => s, _ => continue };
+                    pay(work, value.len().saturating_mul(24))?;
+                    for (i, value) in value.split('\n').enumerate() {
+                        if i > 0 {
+                            pay(work, 128)?;
+                            result.lines.push(new_line());
+                        }
+                        let line = result.lines.last_mut().unwrap();
+                        line.ascent = line.ascent.max(run_ascent);
+                        line.descent = line.descent.max(run_descent);
+                        if value.is_empty() { continue; }
+                        pay(work, 128)?;
+                        let width = shape::text::width(value, result.styles[index].0, result.styles[index].2);
+                        line.width += width;
+                        line.runs.push((value.to_owned(), index, width));
+                    }
+                }
+            }
+        }
+    }
+    Ok(result)
+}
+
 pub(super) enum Position {
     Bar {
         horizontal: bool,
@@ -342,6 +427,9 @@ impl<'a> Labels<'a> {
                 .ok_or(LIMIT)?,
         )?;
 
+        let rich = tx.and_then(|e| children(e, "rich").next()).map(|e| rich_text(e,
+            [point.and_then(|p| p.get("txPr")).copied(), self.base.get("txPr").copied()],
+            text_defaults, colors, theme, font_scheme, work)).transpose()?;
         let (size, text_style, _) = text_style([
             tx,
             point.and_then(|p| p.get("txPr")).copied(),
@@ -361,6 +449,10 @@ impl<'a> Labels<'a> {
             + key_width
             + 6.;
         let height = lines.len() as f64 * size * 1.2 + 4.;
+        let (width, height) = rich.as_ref().map_or((width, height), |rich| (
+            rich.lines.iter().map(|line| line.width).fold(0., f64::max) + key_width + 8.,
+            rich.lines.iter().map(|line| line.ascent + line.descent).sum::<f64>() + 4.,
+        ));
         let bounds = chart::oriented_bounds(chart::OrientedRectangle {
             center: [0., 0.],
             width,
@@ -529,6 +621,21 @@ impl<'a> Labels<'a> {
         write!(out,r#"<rect x="{:.3}" y="{:.3}" width="{width:.3}" height="{height:.3}" fill="{fill}" stroke="{stroke}" stroke-width="{stroke_width:.3}"/>"#,-width/2.,-height/2.).unwrap();
         if key {
             write!(out,r#"<rect data-legend-key="true" x="{:.3}" y="{:.3}" width="{size:.3}" height="{size:.3}" fill="{paint}"/>"#,-width/2.+3.,-size/2.).unwrap();
+        }
+        if let Some(rich) = rich {
+            let mut top = -height / 2. + 2.;
+            for line in rich.lines {
+                let mut x = key_width / 2. - line.width / 2.;
+                let y = top + line.ascent;
+                for (value, style, width) in line.runs {
+                    let attributes = &rich.styles[style].1;
+                    write!(out, r#"<text {attributes} text-anchor="start" xml:space="preserve"><tspan x="{x:.3}" y="{y:.3}" textLength="{width:.3}" lengthAdjust="spacingAndGlyphs">{}</tspan></text>"#, escape(&value)).unwrap();
+                    x += width;
+                }
+                top += line.ascent + line.descent;
+            }
+            out.push_str("</g></g>");
+            return Ok(());
         }
         write!(out,r#"<text {text_style} text-anchor="middle" xml:space="preserve">"#).unwrap();
         for (i, line) in lines.iter().enumerate() {

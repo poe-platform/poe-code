@@ -1,4 +1,4 @@
-The XLSX workbooks in this directory are unchanged Excel comparison fixtures
+Unless described as derived below, the XLSX workbooks in this directory are unchanged Excel comparison fixtures
 from [XlsxWriter](https://github.com/jmcnamara/XlsxWriter), revision
 `238e935a6980b648f7d7d09832f52e6b0565c2e8`, under
 `xlsxwriter/test/comparison/xlsx_files/`.
@@ -44,3 +44,8 @@ Combined-chart regressions retain all eleven original `chart_combined01.xlsx`–
 `11` workbooks. They exercise shared and secondary axes, column/line, bar/line,
 area/column, column/scatter and overlaid doughnut/pie plots. Series geometry is
 checked after live edits, JSON reopening and Excel export/reimport.
+
+`chart_mixed_labels.xlsx` derives from `chart_data_labels28.xlsx` above. Only
+the first custom label’s rich text in `xl/charts/chart1.xml` changes: mixed
+fonts, sizes, colors and alpha, paragraph/list defaults, a field and line
+breaks exercise run inheritance and layout. The other ZIP entries are unchanged.

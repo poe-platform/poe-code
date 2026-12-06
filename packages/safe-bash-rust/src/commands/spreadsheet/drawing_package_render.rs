@@ -99,6 +99,35 @@ fn object(node: &Element) -> bool {
             Some("pic" | "sp" | "graphicFrame" | "grpSp" | "cxnSp")
         )
 }
+// AlternateContent may wrap the object inside an anchor as well as the anchor
+// itself. Retain the selected branch's namespace scope for relationship IDs.
+fn anchor_object<'a>(
+    anchor: &'a Element,
+    scopes: &mut Vec<&'a Element>,
+    work: &mut usize,
+) -> Result<Option<&'a Element>, String> {
+    if scopes.len() > 64 {
+        return Err("Drawing alternate nesting limit exceeded".into());
+    }
+    for node in children(anchor) {
+        pay(work, 128)?;
+        if object(node) {
+            return Ok(Some(node));
+        }
+        if node.namespace == MC && node.tag.rsplit(':').next() == Some("AlternateContent") {
+            let previous = scopes.len();
+            scopes.push(node);
+            if let Some(branch) = alternate(node, scopes) {
+                scopes.push(branch);
+                if let Some(object) = anchor_object(branch, scopes, work)? {
+                    return Ok(Some(object));
+                }
+            }
+            scopes.truncate(previous);
+        }
+    }
+    Ok(None)
+}
 fn hidden(node: &Element) -> bool {
     flag(
         children(node).find_map(|e| child(e, DRAWING, "cNvPr")),
@@ -195,6 +224,75 @@ fn transform(
 }
 
 impl Drawing {
+    /// Map visible, standalone standard-chart frames to their retained part
+    /// paths. Anchor ordinals match rendering, including alternate branches.
+    /// Groups and unavailable relationships keep their ordinary drawing behavior.
+    pub fn chart_frames(&self, work: &mut usize) -> Result<BTreeMap<usize, String>, String> {
+        let (_, bytes) = self.parts.get(&self.root).ok_or("Missing drawing root")?;
+        let nodes = super::super::drawings::parse(&office_xml::decode(bytes)?, work)?;
+        let mut visible = Vec::new();
+        anchors(&nodes, &mut Vec::new(), true, &mut 0, &mut visible, work)?;
+        let relationships = self
+            .parts
+            .get(&rel_path(&self.root))
+            .map(|(_, bytes)| super::super::drawings::parse(&office_xml::decode(bytes)?, work))
+            .transpose()?
+            .unwrap_or_default();
+        let relation_count = super::super::drawings::walk(&relationships).count();
+        let mut frames = BTreeMap::new();
+        for (ordinal, mut scopes) in visible {
+            let anchor = *scopes.last().ok_or("Missing drawing anchor")?;
+            let Some(frame) = anchor_object(anchor, &mut scopes, work)? else {
+                continue;
+            };
+            if frame.tag.rsplit(':').next() != Some("graphicFrame") || hidden(frame) {
+                continue;
+            }
+            scopes.push(frame);
+            let Some(graphic) = child(frame, MAIN, "graphic") else {
+                continue;
+            };
+            scopes.push(graphic);
+            let Some(data) = child(graphic, MAIN, "graphicData") else {
+                continue;
+            };
+            scopes.push(data);
+            let Some(chart) = child(data, CHART, "chart") else {
+                continue;
+            };
+            scopes.push(chart);
+            let Some(id) = relation(chart, &scopes, "id") else {
+                continue;
+            };
+            pay(work, relation_count.saturating_mul(16))?;
+            // The renderer already keeps an unavailable object as a placeholder;
+            // discovering editor targets must not turn it into a sheet error.
+            let Some(relationship) = super::super::drawings::walk(&relationships)
+                .find(|node| attr(node, "Id") == Some(id))
+            else {
+                continue;
+            };
+            if attr(relationship, "TargetMode") == Some("External")
+                || attr(relationship, "Type") != Some(format!("{REL}/chart").as_str())
+            {
+                continue;
+            }
+            let Some(target) = attr(relationship, "Target") else {
+                continue;
+            };
+            let path = resolve(&self.root, target);
+            let Some((kind, _)) = self.parts.get(&path) else {
+                continue;
+            };
+            if kind != "application/vnd.openxmlformats-officedocument.drawingml.chart+xml" {
+                continue;
+            }
+            pay(work, path.len().saturating_add(128))?;
+            frames.insert(ordinal, path);
+        }
+        Ok(frames)
+    }
+
     /// Visible placements use the renderer's alternate-content selection and
     /// object visibility. Printing also excludes anchors whose clientData disables printing.
     pub fn visible_anchors(
@@ -207,15 +305,18 @@ impl Drawing {
         let nodes = super::super::drawings::parse(&office_xml::decode(bytes)?, work)?;
         let mut visible = Vec::new();
         anchors(&nodes, &mut Vec::new(), true, &mut 0, &mut visible, work)?;
-        visible
-            .into_iter()
-            .filter_map(|(_, scopes)| {
-                let anchor = scopes.last().copied()?;
-                (!children(anchor).find(|e| object(e)).is_some_and(hidden)
-                    && (!printing || prints_with_sheet(anchor)))
-                .then(|| super::super::drawings::anchor_api::read(anchor, sheet, work))
-            })
-            .collect()
+        let mut positions = Vec::new();
+        for (_, mut scopes) in visible {
+            let anchor = *scopes.last().ok_or("Missing drawing anchor")?;
+            if !anchor_object(anchor, &mut scopes, work)?.is_some_and(hidden)
+                && (!printing || prints_with_sheet(anchor))
+            {
+                positions.push(super::super::drawings::anchor_api::read(
+                    anchor, sheet, work,
+                )?);
+            }
+        }
+        Ok(positions)
     }
 
     /// Measure printable visual bounds through the renderer's geometry path.
@@ -237,7 +338,7 @@ impl Drawing {
         let mut theme = None;
         for (_, mut scopes) in visible {
             let anchor = *scopes.last().ok_or("Missing drawing anchor")?;
-            let object = children(anchor).find(|e| object(e));
+            let object = anchor_object(anchor, &mut scopes, work)?;
             if !prints_with_sheet(anchor) || object.is_some_and(hidden) {
                 continue;
             }
@@ -326,7 +427,7 @@ impl Drawing {
             }
             let position = super::super::drawings::anchor_api::read(anchor, sheet_source, work)?;
             let mut bounds = coordinates.bounds(&position)?;
-            let object = children(anchor).find(|e| object(e));
+            let object = anchor_object(anchor, &mut scopes, work)?;
             let properties =
                 object.and_then(|e| children(e).find_map(|e| child(e, DRAWING, "cNvPr")));
             if object.is_some_and(hidden) || (object.is_none() && !intersects(bounds, area)) {
@@ -600,5 +701,123 @@ impl Drawing {
         );
         write!(svg,r#"<image x="{:.3}" y="{:.3}" width="{iw:.3}" height="{ih:.3}" preserveAspectRatio="none" xlink:href="data:{kind};base64,{}"/></g>"#,x-left*iw,y-top*ih,base64_encode(bytes)).unwrap();
         Ok(svg)
+    }
+}
+
+#[cfg(test)]
+mod chart_frame_tests {
+    use super::*;
+    const BUDGET: usize = 4 * 1024 * 1024;
+    fn frame(id: &str, hidden: bool) -> String {
+        format!(
+            r#"<xdr:graphicFrame><xdr:nvGraphicFramePr><xdr:cNvPr id="1" name="Chart" hidden="{}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><a:graphic><a:graphicData uri="{CHART}"><c:chart link:id="{id}"/></a:graphicData></a:graphic></xdr:graphicFrame>"#,
+            u8::from(hidden)
+        )
+    }
+    fn anchor(body: &str) -> String {
+        format!(
+            r#"<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="914400" cy="914400"/>{body}<xdr:clientData/></xdr:absoluteAnchor>"#
+        )
+    }
+    fn fixture(body: &str) -> Drawing {
+        let xml = format!(
+            r#"<xdr:wsDr xmlns:xdr="{DRAWING}" xmlns:a="{MAIN}" xmlns:c="{CHART}" xmlns:link="{REL}" xmlns:mc="{MC}">{body}</xdr:wsDr>"#
+        );
+        let rels = format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="first" Type="{REL}/chart" Target="../charts/chart1.xml"/><Relationship Id="second" Type="{REL}/chart" Target="../charts/chart2.xml"/><Relationship Id="external" Type="{REL}/chart" Target="https://example.invalid/chart.xml" TargetMode="External"/></Relationships>"#
+        );
+        let chart = format!(
+            r#"<c:chartSpace xmlns:c="{CHART}"><c:chart><c:plotArea/></c:chart></c:chartSpace>"#
+        );
+        Drawing {
+            root: "xl/drawings/drawing1.xml".into(),
+            parts: [
+                (
+                    "xl/drawings/drawing1.xml".into(),
+                    (
+                        "application/vnd.openxmlformats-officedocument.drawing+xml".into(),
+                        Arc::new(xml.into_bytes()),
+                    ),
+                ),
+                (
+                    "xl/drawings/_rels/drawing1.xml.rels".into(),
+                    (
+                        "application/vnd.openxmlformats-package.relationships+xml".into(),
+                        Arc::new(rels.into_bytes()),
+                    ),
+                ),
+                (
+                    "xl/charts/chart1.xml".into(),
+                    (
+                        "application/vnd.openxmlformats-officedocument.drawingml.chart+xml".into(),
+                        Arc::new(chart.as_bytes().to_vec()),
+                    ),
+                ),
+                (
+                    "xl/charts/chart2.xml".into(),
+                    (
+                        "application/vnd.openxmlformats-officedocument.drawingml.chart+xml".into(),
+                        Arc::new(chart.into_bytes()),
+                    ),
+                ),
+            ]
+            .into(),
+        }
+    }
+    #[test]
+    fn chart_frames_follow_visible_alternates_and_namespace_scopes() {
+        let body = format!(
+            r#"{}<mc:AlternateContent><mc:Choice Requires="c">{}</mc:Choice><mc:Fallback>{}</mc:Fallback></mc:AlternateContent>{}"#,
+            anchor("<xdr:sp/>"),
+            anchor(&frame("first", false)),
+            anchor(&frame("second", false)),
+            anchor(&format!(
+                r#"<mc:AlternateContent><mc:Choice Requires="c" xmlns:link="urn:shadowed">{}</mc:Choice><mc:Fallback><xdr:sp/></mc:Fallback></mc:AlternateContent>"#,
+                frame("second", false)
+                    .replace("link:id=", "other:id=")
+                    .replace("<c:chart ", &format!(r#"<c:chart xmlns:other="{REL}" "#))
+            ))
+        );
+        let drawing = fixture(&body);
+        assert_eq!(
+            drawing.chart_frames(&mut { BUDGET }).unwrap(),
+            [
+                (1, "xl/charts/chart1.xml".into()),
+                (3, "xl/charts/chart2.xml".into())
+            ]
+            .into()
+        );
+        let before = drawing.json();
+        assert!(drawing.chart_frames(&mut 0).is_err());
+        assert_eq!(drawing.json(), before);
+    }
+    #[test]
+    fn chart_frames_do_not_misidentify_groups_hidden_or_unavailable_content() {
+        let drawing = fixture(&format!(
+            "{}{}{}{}{}",
+            anchor(&frame("first", true)),
+            anchor(&format!("<xdr:grpSp>{}</xdr:grpSp>", frame("first", false))),
+            anchor(&frame("missing", false)),
+            anchor(&frame("external", false)),
+            anchor(&frame("second", false))
+        ));
+        assert_eq!(
+            drawing.chart_frames(&mut { BUDGET }).unwrap(),
+            [(4, "xl/charts/chart2.xml".into())].into()
+        );
+    }
+    #[test]
+    fn hidden_alternate_chart_frames_are_not_visible_anchors() {
+        let drawing = fixture(&anchor(&format!(
+            r#"<mc:AlternateContent><mc:Choice Requires="c">{}</mc:Choice><mc:Fallback><xdr:sp/></mc:Fallback></mc:AlternateContent>"#,
+            frame("first", true)
+        )));
+        let book = Spreadsheet::new();
+        assert!(
+            drawing
+                .visible_anchors(&book.sheets[0], false, &mut { BUDGET })
+                .unwrap()
+                .is_empty()
+        );
     }
 }

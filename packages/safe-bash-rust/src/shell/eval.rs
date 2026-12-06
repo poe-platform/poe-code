@@ -993,7 +993,6 @@ pub struct EvalState<'a> {
     pub in_cmdsub_file_shortcut: bool,
     pub isolated_inline_input: bool,
     pub async_default_stdin: bool,
-    pub redirect_assignments: Vec<(String, String)>,
     pub procsub_seq: usize,
     pub cmdsub_seq: usize,
     pub in_prefix_assignment: bool,
@@ -1125,7 +1124,6 @@ impl<'a> EvalState<'a> {
             in_cmdsub_file_shortcut: false,
             isolated_inline_input: false,
             async_default_stdin: false,
-            redirect_assignments: Vec::new(),
             procsub_seq: 0,
             cmdsub_seq: 0,
             in_prefix_assignment: false,
@@ -1287,7 +1285,6 @@ impl<'a> EvalState<'a> {
             in_cmdsub_file_shortcut: false,
             isolated_inline_input: false,
             async_default_stdin: false,
-            redirect_assignments: Vec::new(),
             procsub_seq: self.procsub_seq,
             cmdsub_seq: self.cmdsub_seq,
             in_prefix_assignment: false,
@@ -4711,7 +4708,7 @@ impl<'a> EvalState<'a> {
             && !expanded_words.is_empty()
             && !self.functions.contains_key(&expanded_words[0])
             && !Self::is_shell_builtin_name(&expanded_words[0]);
-        let outer_env = is_external_inline.then(|| self.env.clone());
+        let mut outer_env = None;
         let cache_name = is_external_inline.then(|| expanded_words[0].clone());
         let path_prefix = simple
             .assignments
@@ -4723,7 +4720,7 @@ impl<'a> EvalState<'a> {
             stdin,
             debug_out,
             has_inline_input,
-            is_external_inline,
+            is_external_inline.then_some(&mut outer_env),
         );
         if let Some(mut env) = outer_env {
             if path_prefix {
@@ -4759,8 +4756,9 @@ impl<'a> EvalState<'a> {
         stdin: &mut String,
         mut debug_out: BuiltinOutcome,
         has_inline_input: bool,
-        is_external_inline: bool,
+        saved_inline_env: Option<&mut Option<BTreeMap<String, String>>>,
     ) -> Result<BuiltinOutcome, EvalError> {
+        let is_external_inline = saved_inline_env.is_some();
         let is_posix = self
             .env
             .get("\0set_posix")
@@ -4848,36 +4846,25 @@ impl<'a> EvalState<'a> {
                 self.route_outcome(&mut debug_out);
                 return Ok(debug_out);
             }
-            // Direct redirect words see the outer bindings. Substitutions inside
-            // those words inherit the values actually assigned to the command.
-            self.redirect_assignments = temp_saved
-                .iter()
-                .filter(|binding| {
-                    simple.assignments.iter().any(|(name, _, _)| name.split('[').next() == Some(binding.name.as_str()))
-                        && !binding.values.contains_key(&format!("\0nameref__{}", binding.name))
-                })
-                .filter_map(|binding| {
-                    self.env
-                        .get(&binding.name)
-                        .map(|v| (binding.name.clone(), v.clone()))
-                })
-                .collect();
             for binding in temp_saved.iter_mut().rev() {
                 binding.exchange(self.env);
             }
         }
 
+        // Prefix arithmetic belongs to the invoking shell; only redirect
+        // expansion is isolated for external commands.
+        if let Some(saved_env) = saved_inline_env {
+            *saved_env = Some(self.env.clone());
+        }
         let prev_iso = std::mem::replace(&mut self.isolated_inline_input, is_external_inline);
         let (saved_fds, saved_in, mut local_stdin, use_local, dup_fd, redir_err) =
             match self.setup_redirects(&simple.redirects, stdin) {
                 Ok(res) => {
                     self.isolated_inline_input = prev_iso;
-                    self.redirect_assignments.clear();
                     res
                 }
                 Err(e) => {
                     self.isolated_inline_input = prev_iso;
-                    self.redirect_assignments.clear();
                     return Err(e);
                 }
             };
@@ -5084,12 +5071,23 @@ impl<'a> EvalState<'a> {
                 let literal = word.starts_with('(') && word.ends_with(')');
                 let keys = format!("\0keys__{name}");
                 let assoc = format!("\0assoc__{name}");
-                let array = this.env.contains_key(&keys) || this.env.contains_key(&assoc);
-                let value = if literal {
+                let mut value = if literal {
                     format!("\x00__ARRAY_LITERAL__{word}")
                 } else {
                     this.expand_assignment_rhs(word)?
                 };
+                let integer_append = *append && !literal && !k.contains('[')
+                    && !this.env.contains_key(&keys) && !this.env.contains_key(&assoc)
+                    && !this.env.contains_key(&format!("\0nameref__{name}"))
+                    && this.env.get(&format!("\0attr__{name}")).is_some_and(|attr| {
+                        attr.contains('i') && !attr.contains(['r', 'a', 'A'])
+                    });
+                if integer_append {
+                    let previous = this.env.get(&name).cloned().unwrap_or_default();
+                    value = eval_integer_assignment(&value, Some(&previous), this.env)
+                        .map_err(EvalError::Syntax)?.to_string();
+                }
+                let array = this.env.contains_key(&keys) || this.env.contains_key(&assoc);
                 let mut binding = PrefixBinding::save(
                     this.env,
                     name.clone(),
@@ -5111,7 +5109,7 @@ impl<'a> EvalState<'a> {
                     let prefix = format!("{name}[");
                     this.env.retain(|key, _| !key.starts_with(&prefix));
                 }
-                match this.assign_variable(k, &value, *append) {
+                match this.assign_variable(k, &value, *append && !integer_append) {
                     Ok(()) => saved.push(binding),
                     Err(EvalError::Syntax(msg))
                         if !msg.starts_with("__arith_expansion__")
@@ -6834,7 +6832,6 @@ impl<'a> EvalState<'a> {
                     in_pipeline_producer: false,
                     in_cmdsub_file_shortcut: false,
                     async_default_stdin: false,
-                    redirect_assignments: Vec::new(),
                     procsub_seq: 0,
                     cmdsub_seq: 0,
                     in_prefix_assignment: false,
@@ -14544,10 +14541,6 @@ impl<'a> EvalState<'a> {
         }
         let mut sub_cwd = self.cwd.clone();
         let mut sub_env = self.env.clone();
-        for (rk, rv) in &self.redirect_assignments {
-            sub_env.insert(rk.clone(), rv.clone());
-            sub_env.remove(&format!("\0unexported__{rk}"));
-        }
         let mut sub_in = self.in_fds.remove(&0).unwrap_or_default().take();
         let mut sub = self.make_child(&mut sub_cwd, &mut sub_env);
         // Bash reads through the closing substitution before executing its body.
@@ -20274,7 +20267,7 @@ hash -l
     #[test]
     fn external_inline_input_expansion_keeps_its_variable_changes_local() {
         for (cmd, expected) in [
-            ("i=0; x=$((i++)) cat <<<foo; echo $i", "foo\n0\n"),
+            ("i=0; x=$((i++)) cat <<<foo; echo $i", "foo\n1\n"),
             ("i=0; cat <<<$((i++)); echo $i", "0\n0\n"),
             ("i=0; x=$((i++)) : <<<foo; echo $i", "1\n"),
             (
@@ -20283,7 +20276,7 @@ hash -l
             ),
             (
                 r#"unset x; x=inner cat <<<"${x:=changed}:$(echo $x)"; echo $x"#,
-                "changed:inner\n\n",
+                "changed:changed\n\n",
             ),
         ] {
             let (mut shell, _) = crate::shell::Shell::with_memory_fs();
@@ -20305,11 +20298,11 @@ hash -l
             ),
             (
                 r#"A=outer; A=one A+=two B=$A bash -c 'echo $A:$B; cat' <<<"$A:$(echo $A):$B:$(echo $B)"; echo $A:$B"#,
-                "onetwo:onetwo\nouter:onetwo::onetwo\nouter:\n",
+                "onetwo:onetwo\nouter:outer::\nouter:\n",
             ),
             (
                 r#"declare -i n=2; n+=3 m=$n bash -c 'echo $n:$m; cat' <<<"$n:$(echo $n)"; echo $n"#,
-                "5:5\n2:5\n2\n",
+                "5:5\n2:2\n2\n",
             ),
             (
                 r#"declare -n ref=x; x=old; ref=new bash -c 'echo $x; cat' <<<"$x:$(echo $x)"; echo $x"#,

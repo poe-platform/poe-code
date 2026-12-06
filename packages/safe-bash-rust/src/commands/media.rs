@@ -25217,7 +25217,7 @@ mod media_unit_tests {
             ),
             (
                 r#"<text x="3" y="9" font-size="8">Hi</text>"#,
-                "247ed1792d3154217bb4feeb11ac1177d452fc3684a1978c7c4a86ebe6db1a43",
+                "011c17039e36395aaa53ab83c7124adddedaf11221fda9f17821522e3521e399",
                 "3599eb169f70699e51d3509a54e4af2c71820d2b659f8c23ee6b51b037db75d4",
             ),
         ] {

@@ -4,6 +4,10 @@ use super::*;
 use crate::commands::spreadsheet::number_format;
 use crate::commands::spreadsheet::drawing_package::render::shape::text::{family, fallback};
 
+#[path = "drawing_render_label_layout.rs"]
+mod layout;
+pub(super) use layout::Layout;
+
 type Properties<'a> = BTreeMap<&'a str, &'a Element>;
 
 pub(super) struct TextStyle<'a> {
@@ -514,7 +518,7 @@ impl<'a> Labels<'a> {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn render(
         &self,
-        out: &mut String,
+        layout: &mut Layout,
         series: &Series<'_>,
         index: usize,
         position: Position,
@@ -736,7 +740,7 @@ impl<'a> Labels<'a> {
                     };
                 // Automatic point labels may change sides to avoid axis and
                 // legend space. Explicit positions retain their authored offset.
-                if requested.is_none()
+                if matches!(requested, None | Some("bestFit"))
                     && area_base.is_none()
                     && x >= left
                     && x <= left + width
@@ -835,10 +839,12 @@ impl<'a> Labels<'a> {
                     _ => return None,
                 };
                 coordinate.is_finite().then_some(coordinate)
-            }).unwrap_or(automatic)
+            })
         };
         let placed_x = coordinate("x", "xMode", canvas[0], bounds.x, x);
         let placed_y = coordinate("y", "yMode", canvas[1], bounds.y, y);
+        let authored = placed_x.is_some() || placed_y.is_some();
+        let (placed_x, placed_y) = (placed_x.unwrap_or(x), placed_y.unwrap_or(y));
         let (sin, cos) = rotation.to_radians().sin_cos();
         let closest = |sx: f64, sy: f64| {
             let (dx, dy) = (sx - placed_x, sy - placed_y);
@@ -855,17 +861,22 @@ impl<'a> Labels<'a> {
                 && (near_x - cx).hypot(near_y - cy) > radius)
                 .then_some([cx + radius * angle.cos(), cy + radius * angle.sin()]);
         }
-        let (x, y) = (placed_x, placed_y);
-        write!(out, r#"<g data-label="{index}">"#).unwrap();
-        if let Some([sx, sy]) = leader {
-            let (tx, ty) = closest(sx, sy);
-            write!(out,r#"<path d="M{sx:.3} {sy:.3}L{tx:.3} {ty:.3}" fill="none" stroke="var(--chart-ink)"/>"#).unwrap();
-        }
-        write!(
-            out,
-            r#"<g transform="translate({x:.3} {y:.3}) rotate({rotation:.3})">"#
-        )
-        .unwrap();
+        let limits = match position {
+            Position::Point { plot, .. } => plot,
+            _ => [2., 2., (canvas[0] - 4.).max(0.), (canvas[1] - 4.).max(0.)],
+        };
+        let pie = if enabled(property("showLeaderLines"))
+            && let Position::Pie { center: [cx, cy], radius, angle, .. } = position {
+                Some(([cx, cy], radius, [cx + radius * angle.cos(), cy + radius * angle.sin()]))
+            } else { None };
+        layout.labels.push(layout::Placement {
+            index, start: layout.svg.len(), origin: [placed_x, placed_y],
+            rect: chart::OrientedRectangle { center: [0., 0.], width, height, angle: rotation.to_radians() },
+            text_bounds: [-width / 2., -height / 2., width, height], rotation, limits,
+            fixed: requested.is_some_and(|position| position != "bestFit") || authored,
+            leader, pie,
+        });
+        let out = &mut layout.svg;
         let shape = property("spPr");
         if let Some(shape) = shape {
             for _ in walk(&shape.children) {
@@ -913,7 +924,6 @@ impl<'a> Labels<'a> {
                 }
                 top += line.ascent + line.descent;
             }
-            out.push_str("</g></g>");
             return Ok(());
         }
         let text_start = out.len();
@@ -936,7 +946,6 @@ impl<'a> Labels<'a> {
         }
         style.decorate(out, text_start, [key_width/2.-width/2., -height/2., width, height], rotation,
             theme, &format!("label-{index}-{text_start}"), work)?;
-        out.push_str("</g></g>");
         Ok(())
     }
 }

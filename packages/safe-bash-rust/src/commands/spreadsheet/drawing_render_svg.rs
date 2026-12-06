@@ -680,7 +680,7 @@ pub(in crate::commands::spreadsheet) fn render(
     if !title.is_empty() {
         label(&mut out, width / 2., 24., &title, "middle", 16, None);
     }
-    let mut data_labels = String::new();
+    let mut data_labels = labels::Layout::default();
     if circular {
         for plot in &plots {
             let group = plot.node;
@@ -815,7 +815,7 @@ pub(in crate::commands::spreadsheet) fn render(
             )?;
         }
     }
-    out.push_str(&data_labels);
+    data_labels.render(&mut out, work)?;
     if legend.is_some() {
         let legend_x = if legend_side {
             if legend_position == "l" { if legend_overlay { left + 4. } else { 8. } }
@@ -991,7 +991,7 @@ fn cartesian(
     font_scheme: Option<&Element>,
     text_defaults: (u32, Option<&Element>),
     date1904: bool,
-    data_labels: &mut String,
+    data_labels: &mut labels::Layout,
     canvas: [f64; 2],
     work: &mut usize,
 ) -> Result<(), String> {

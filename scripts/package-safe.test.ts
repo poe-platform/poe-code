@@ -1643,7 +1643,7 @@ describe("scoped safe package artifacts", () => {
       expected["/output/safe-bash/dist/safe-bash-compression-engine/native/" + asset] = data["/repo/packages/safe-bash-compression-engine/dist/native/" + asset]!;
     }
     for (const [name, entries] of [
-      ["safe-bash-byte-codec-engine", ["index", "ssh"]],
+      ["safe-bash-byte-codec-engine", ["index", "ssh", "escapes"]],
       ["safe-bash-checksum-engine", ["adler32", "aes", "blowfish", "crc32-be", "crc32", "crypt", "ed25519", "hash", "index", "md5", "rc4", "sha1", "sha256", "sm3", "zip-crypto"]],
       ["safe-bash-command-git", ["index"]],
       ["safe-bash-command-fold", ["index", "family"]],

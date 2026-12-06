@@ -1,4 +1,7 @@
-use safe_bash_rust::{SafeBashFs, Shell, commands::archive::crop_png};
+use safe_bash_rust::{
+    SafeBashFs, Shell,
+    commands::archive::{crop_png, orient_png, resize_png},
+};
 use terminal_png_rust::png;
 
 fn tagged_png(source: &[u8], orientation: u8) -> Vec<u8> {
@@ -123,4 +126,111 @@ fn direct_crop_rejects_invalid_bounds_and_budgets() {
     assert!(crop_png(b"not a PNG", [0, 0, 1, 1], 1 << 20, 1 << 20).is_err());
     let large = png::encode(256, 256, &[17, 29, 51, 127].repeat(256 * 256)).unwrap();
     assert!(crop_png(&large, [0, 0, 1, 1], 256 * 256 * 4 - 1, 1 << 20).is_err());
+}
+
+#[test]
+fn direct_transforms_match_magick_pixels_channels_and_metadata() {
+    for (width, height) in [(1, 1), (1, 17), (17, 1), (33, 17)] {
+        let rgba: Vec<_> = (0..width * height)
+            .flat_map(|i| {
+                [
+                    (i * 73) as u8,
+                    (i * 59 + 11) as u8,
+                    (i * 31 + 17) as u8,
+                    (i * 47) as u8,
+                ]
+            })
+            .collect();
+        let original = png::encode(width, height, &rgba).unwrap();
+        let (mut shell, fs) = Shell::with_memory_fs();
+        for tag in [1, 6, 8] {
+            fs.write_file("/original.png", &tagged_png(&original, tag))
+                .unwrap();
+            for channels in [
+                "",
+                "-alpha off",
+                "-colorspace gray",
+                "-colorspace gray -alpha off",
+            ] {
+                let result = shell
+                    .exec(&format!("magick /original.png {channels} /input.png"))
+                    .unwrap();
+                assert_eq!(result.exit_code, 0, "{}", result.stderr);
+                let input = fs.read_file("/input.png").unwrap();
+                for (orientation, command) in [
+                    (1, "-rotate 0"),
+                    (2, "-flop"),
+                    (3, "-rotate 180"),
+                    (4, "-flip"),
+                    (5, "-transpose"),
+                    (6, "-rotate 90"),
+                    (7, "-transverse"),
+                    (8, "-rotate 270"),
+                ] {
+                    let result = shell
+                        .exec(&format!("magick /input.png {command} /output.png"))
+                        .unwrap();
+                    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+                    let expected = fs.read_file("/output.png").unwrap();
+                    for output in [
+                        orient_png(&input, orientation, 1 << 20, expected.len()).unwrap(),
+                        orient_png(input.clone(), orientation, 1 << 20, expected.len()).unwrap(),
+                    ] {
+                        assert_eq!(
+                            output, expected,
+                            "{width}x{height} {channels} orientation={orientation}, tag={tag}"
+                        );
+                        let decoded = png::decode(&output, 1 << 20).unwrap();
+                        assert_eq!(decoded.orientation, Some(tag));
+                        assert_eq!(decoded.density, 300);
+                    }
+                    assert!(orient_png(&input, orientation, 1 << 20, expected.len() - 1).is_err());
+                }
+                for (w, h) in [
+                    (width, height),
+                    (1, 1),
+                    (width * 2, height * 2),
+                    (height, width),
+                ] {
+                    let result = shell
+                        .exec(&format!("magick /input.png -resize {w}x{h}! /output.png"))
+                        .unwrap();
+                    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+                    let expected = fs.read_file("/output.png").unwrap();
+                    for output in [
+                        resize_png(&input, w, h, 1 << 20, expected.len()).unwrap(),
+                        resize_png(input.clone(), w, h, 1 << 20, expected.len()).unwrap(),
+                    ] {
+                        assert_eq!(
+                            output, expected,
+                            "{width}x{height} {channels} resize {w}x{h}, tag={tag}"
+                        );
+                    }
+                    assert!(resize_png(&input, w, h, 1 << 20, expected.len() - 1).is_err());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn direct_transforms_reject_invalid_arguments_and_budgets() {
+    let input = png::encode(3, 2, &[17, 29, 51, 127].repeat(6)).unwrap();
+    for (w, h) in [(0, 1), (1, 0), (u32::MAX, u32::MAX)] {
+        assert!(resize_png(&input, w, h, 1 << 20, 1 << 20).is_err());
+    }
+    for code in [0, 9, 255] {
+        assert!(orient_png(&input, code, 1 << 20, 1 << 20).is_err());
+    }
+    for end in 0..input.len() {
+        assert!(resize_png(&input[..end], 1, 1, 1 << 20, 1 << 20).is_err());
+        assert!(orient_png(&input[..end], 6, 1 << 20, 1 << 20).is_err());
+    }
+    assert!(resize_png(&input, 1, 1, input.len() - 1, 1 << 20).is_err());
+    assert!(orient_png(&input, 6, input.len() - 1, 1 << 20).is_err());
+    assert!(resize_png(&input, 1, 1, 1 << 20, 0).is_err());
+    assert!(orient_png(&input, 6, 1 << 20, 0).is_err());
+    let large = png::encode(256, 256, &[17, 29, 51, 127].repeat(256 * 256)).unwrap();
+    assert!(resize_png(&large, 1, 1, 256 * 256 * 4 - 1, 1 << 20).is_err());
+    assert!(orient_png(&large, 6, 256 * 256 * 8 - 1, 1 << 20).is_err());
 }

@@ -37,6 +37,69 @@ pub fn crop_png(
     Ok(output)
 }
 
+/// Resize a PNG to exact dimensions using the command's default Lanczos filter.
+/// Owned input is released after decoding, before resampling and encoding.
+pub fn resize_png(
+    source: impl AsRef<[u8]>,
+    width: u32,
+    height: u32,
+    max_input_bytes: usize,
+    max_output_bytes: usize,
+) -> Result<Vec<u8>, &'static str> {
+    if width == 0 || height == 0 {
+        return Err("invalid resize dimensions");
+    }
+    if source.as_ref().len() > max_input_bytes {
+        return Err("image exceeds memory budget");
+    }
+    if !source.as_ref().starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err("expected a PNG image");
+    }
+    let mut image = Raster::decode(source.as_ref(), max_input_bytes)?;
+    drop(source);
+    image.resize(
+        &format!("{width}x{height}!"),
+        super::magick_resize::Kernel::Lanczos3,
+        max_input_bytes,
+    )?;
+    let output = image.png();
+    if output.len() > max_output_bytes {
+        return Err("output byte limit exceeded");
+    }
+    Ok(output)
+}
+
+/// Apply an EXIF orientation transform (1 through 8) to PNG pixels, preserving
+/// the stored orientation tag as the explicit rotate/flip commands do.
+/// Owned input is released after decoding, before transforming and encoding.
+pub fn orient_png(
+    source: impl AsRef<[u8]>,
+    orientation: u8,
+    max_input_bytes: usize,
+    max_output_bytes: usize,
+) -> Result<Vec<u8>, &'static str> {
+    if !(1..=8).contains(&orientation) {
+        return Err("invalid orientation");
+    }
+    if source.as_ref().len() > max_input_bytes {
+        return Err("image exceeds memory budget");
+    }
+    if !source.as_ref().starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err("expected a PNG image");
+    }
+    let mut image = Raster::decode(source.as_ref(), max_input_bytes)?;
+    drop(source);
+    if orientation >= 5 && image.pixels.len() > max_input_bytes / 8 {
+        return Err("image exceeds memory budget");
+    }
+    image.orient(orientation);
+    let output = image.png();
+    if output.len() > max_output_bytes {
+        return Err("output byte limit exceeded");
+    }
+    Ok(output)
+}
+
 #[derive(Clone)]
 pub(super) struct Raster {
     pub width: usize,

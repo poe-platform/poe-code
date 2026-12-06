@@ -175,7 +175,7 @@ mod netpbm;
 mod png_pixels;
 #[path = "magick_density.rs"]
 mod magick_density;
-pub use png_pixels::crop_png;
+pub use png_pixels::{crop_png, orient_png, resize_png};
 #[path = "spreadsheet/drawing_image_data.rs"]
 pub(in crate::commands) mod drawing_image_data;
 #[path = "qpdf_argfiles.rs"]

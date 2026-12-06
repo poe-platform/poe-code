@@ -4,7 +4,34 @@ import test from "node:test";
 import {readFileSync} from "node:fs";
 import {der} from "./io.js";
 import {importKey, publicPart} from "./keys.js";
-import {normalizeKey} from "./signatures.js";
+import {normalizeKey, RustSigningKey} from "./signatures.js";
+
+test("PKCS8 imports preserve accepted attributes and reject malformed fields", () => {
+  for (const algorithm of ["rsa", "prime256v1", "secp384r1", "secp521r1", "ed25519"]) {
+    const {privateKey, publicKey} = algorithm === "rsa" ? generateKeyPairSync("rsa", {modulusLength: 512})
+      : algorithm === "ed25519" ? generateKeyPairSync("ed25519") : generateKeyPairSync("ec", {namedCurve: algorithm});
+    const original = privateKey.export({type: "pkcs8", format: "der"});
+    const offset = original[1]! < 128 ? 2 : 2 + (original[1]! & 127);
+    for (const [suffix, valid] of [["a000a000", false], ["a001ff", false], ["8000", true], ["800b300906022a0331030c0178", true], ["a016300906022a0331030c0178300906022a0331030c0178", true]] as const) {
+      const body = Buffer.concat([original.subarray(offset), Buffer.from(suffix, "hex")]);
+      const length = body.length < 128 ? [body.length] : body.length < 256 ? [0x81, body.length] : [0x82, body.length >> 8, body.length & 255];
+      const encoded = Buffer.concat([Buffer.from([0x30, ...length]), body]);
+      if (valid) {
+        assert.deepEqual(normalizeKey(encoded, false).bytes, new Uint8Array(encoded));
+        const key = new RustSigningKey(encoded, false);
+        const message = new Uint8Array([0, 255, 1]);
+        try { assert.equal(verify(algorithm === "ed25519" ? null : "sha256", message, publicKey, key.execute(message, "sha256")), true); }
+        finally { key.close(); }
+      } else {
+        assert.throws(() => normalizeKey(encoded, false));
+        assert.throws(() => {
+          const key = new RustSigningKey(encoded, false);
+          key.close();
+        });
+      }
+    }
+  }
+});
 
 for (const algorithm of ["rsa", "prime256v1", "secp384r1", "secp521r1", "ed25519"]) {
   test(`Rust DER normalization retains ${algorithm} key material and role`, async () => {

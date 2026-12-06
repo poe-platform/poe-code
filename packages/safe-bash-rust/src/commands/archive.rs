@@ -13532,10 +13532,10 @@ mod tests {
     fn openssl_ed25519_imports_optional_pkcs8_fields() {
         let seed = [7; 32];
         let public = ed25519_pubkey_from_seed(&seed);
-        for include_public in [false, true] {
+        for (attributes_tag, include_public) in [(0xa0, false), (0xa0, true), (0x80, false), (0x80, true)] {
             let mut der = [ED25519_PKCS8, &seed].concat();
             // An empty optional attributes set remains a valid PKCS#8 key.
-            der.extend_from_slice(&[0xa0, 0]);
+            der.extend_from_slice(&[attributes_tag, 0]);
             if include_public {
                 der[4] = 1;
                 der.extend_from_slice(&[0x81, 33, 0]);
@@ -13561,7 +13561,7 @@ mod tests {
 
     #[test]
     fn openssl_rejects_malformed_ed25519_attributes_without_replacing_output() {
-        for attributes in [&b"\xa0\x00\xa0\x00"[..], &b"\xa0\x01\xff"[..], &b"\x80\x00"[..]] {
+        for attributes in [&b"\xa0\x00\xa0\x00"[..], &b"\xa0\x01\xff"[..]] {
             let mut der = [ED25519_PKCS8, &[7; 32], attributes].concat();
             der[1] = (der.len() - 2) as u8;
             let fs = MemoryVfs::new();

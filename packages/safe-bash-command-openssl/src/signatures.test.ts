@@ -106,7 +106,7 @@ test("Ed25519 PKCS#8 attributes retain unknown OIDs but reject malformed fields"
   const {privateKey, publicKey} = generateKeyPairSync("ed25519");
   const original = privateKey.export({type: "pkcs8", format: "der"});
   const message = new Uint8Array([0, 255, 1]);
-  for (const [suffix, valid] of [["a000", true], ["a00b300906022a0331030c0178", true], ["a000a000", false], ["a001ff", false], ["8000", false]] as const) {
+  for (const [suffix, valid] of [["a000", true], ["a00b300906022a0331030c0178", true], ["a000a000", false], ["a001ff", false], ["8000", true]] as const) {
     const encoded = Buffer.concat([original, Buffer.from(suffix, "hex")]);
     encoded[1] = encoded.length - 2;
     if (valid) assert.equal(verify(null, message, publicKey, signatureOperation(encoded, message, "sha256", false)), true);

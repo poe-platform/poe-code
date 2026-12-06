@@ -8,6 +8,7 @@ use rsa::{
 use safe_bash_checksum_engine::Digest;
 
 mod ec;
+mod pkcs8;
 pub use ec::EcKey;
 pub mod certificates;
 pub mod signatures;
@@ -57,7 +58,7 @@ impl RsaKey {
             return Err("RSA key exceeds supported size".into());
         }
         let max_integer_bytes = modulus_bits.end().div_ceil(8);
-        let private_info = rsa::pkcs8::PrivateKeyInfo::try_from(bytes).ok();
+        let private_info = pkcs8::decode(bytes).ok();
         let private_der = private_info.as_ref().map_or(bytes, |info| info.private_key);
         if let Ok(fields) = rsa::pkcs1::RsaPrivateKey::from_der(private_der) {
             // Bound integers before the decoder validates factors and precomputes CRT values.

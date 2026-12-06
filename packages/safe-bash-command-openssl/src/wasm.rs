@@ -1,9 +1,6 @@
 use crate::certificates::{CertificateDocument, CertificateParameters};
 use crate::signatures::Key;
-use rsa::pkcs8::{
-    PrivateKeyInfo,
-    der::{Decode, Encode},
-};
+use rsa::pkcs8::der::{Decode, Encode};
 
 #[link(wasm_import_module = "env")]
 unsafe extern "C" {
@@ -173,7 +170,7 @@ pub unsafe extern "C" fn signature_parse(request: *mut Request, public: bool) ->
     let result: Result<Key, String> = (|| {
         // Portable input has already passed its byte budget. Drop legal PKCS#8
         // attributes before applying the native EC key-material size bound.
-        if let Ok(info) = PrivateKeyInfo::from_der(&request.buffers[0])
+        if let Ok(info) = crate::pkcs8::decode(&request.buffers[0])
             && info.algorithm.oid.to_string() == "1.2.840.10045.2.1"
         {
             let encoded = info.to_der().map_err(|error| error.to_string())?;

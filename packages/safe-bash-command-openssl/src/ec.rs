@@ -2,7 +2,7 @@ use p256::{
     ecdsa::signature::hazmat::{PrehashVerifier, RandomizedPrehashSigner},
     elliptic_curve::sec1::ToEncodedPoint,
     pkcs8::{
-        DecodePrivateKey, DecodePublicKey, EncodePrivateKey, EncodePublicKey, PrivateKeyInfo,
+        DecodePrivateKey, DecodePublicKey, EncodePrivateKey, EncodePublicKey,
         SubjectPublicKeyInfoRef, der::Decode,
     },
 };
@@ -35,7 +35,7 @@ macro_rules! ec_keys {
                 if bytes.len() > 1024 {
                     return Err("EC key exceeds supported size".into());
                 }
-                let private_info = PrivateKeyInfo::try_from(bytes).ok();
+                let private_info = crate::pkcs8::decode(bytes).ok();
                 let private_der = private_info.as_ref().map_or(bytes, |info| info.private_key);
                 let private = sec1::EcPrivateKey::from_der(private_der).ok();
                 let public_info = SubjectPublicKeyInfoRef::try_from(bytes).ok();

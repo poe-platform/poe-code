@@ -108,7 +108,7 @@ fn ed25519_pkcs8_attributes_must_be_well_formed() {
         ),
         (&b"\xa0\x00\xa0\x00"[..], false),
         (&b"\xa0\x01\xff"[..], false),
-        (&b"\x80\x00"[..], false),
+        (&b"\x80\x00"[..], true),
         (&b"\xa0\x08\x30\x06\x06\x00\x31\x02\x05\x00"[..], false),
         (&b"\xa0\x09\x30\x07\x06\x01\x80\x31\x02\x05\x00"[..], false),
         (
@@ -121,5 +121,35 @@ fn ed25519_pkcs8_attributes_must_be_well_formed() {
         encoded[1] = (encoded.len() - 2) as u8;
         let result = Key::parse(&encoded, 16384, 512..=4096);
         assert_eq!(result.is_ok(), valid, "{attributes:?}: {:?}", result.err());
+    }
+}
+
+#[test]
+fn rsa_and_ec_pkcs8_attributes_are_validated_before_key_import() {
+    use rsa::pkcs8::der::{Decode, Encode, Tag, asn1::AnyRef};
+    use safe_bash_command_openssl::{
+        EcKey,
+        signatures::{Key, normalize_key},
+    };
+    let rsa = RsaKey::generate(512, [7; 32])
+        .unwrap()
+        .to_der(false)
+        .unwrap();
+    let ec = EcKey::generate("prime256v1", [7; 32])
+        .unwrap()
+        .to_der(false)
+        .unwrap();
+    for original in [&rsa, &ec] {
+        for attributes in [&b"\xa0\x00\xa0\x00"[..], &b"\xa0\x01\xff"[..]] {
+            let fields = [AnyRef::from_der(original).unwrap().value(), attributes].concat();
+            let encoded = AnyRef::new(Tag::Sequence, &fields)
+                .unwrap()
+                .to_der()
+                .unwrap();
+            assert!(Key::parse(&encoded, 16384, 512..=4096).is_err());
+            assert!(normalize_key(&encoded, false).is_err());
+            assert!(RsaKey::parse(&encoded, 16384, 512..=4096).is_err());
+            assert!(EcKey::parse(&encoded).is_err());
+        }
     }
 }

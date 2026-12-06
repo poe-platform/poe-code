@@ -2,7 +2,7 @@ use crate::{EcKey, RsaKey};
 use rsa::pkcs8::{
     AlgorithmIdentifierRef, PrivateKeyInfo, SubjectPublicKeyInfoRef,
     der::{
-        Decode, Encode, Reader, SliceReader, Tag, TagNumber, Tagged,
+        Decode, Encode, Reader, SliceReader, Tag, Tagged,
         asn1::{AnyRef, BitStringRef, ObjectIdentifier, OctetStringRef, UintRef},
     },
 };
@@ -82,7 +82,7 @@ pub fn normalize_key(bytes: &[u8], public: bool) -> Result<(i32, Vec<u8>), Strin
             return Ok((0, encoded));
         }
     } else {
-        if let Ok(info) = PrivateKeyInfo::from_der(bytes) {
+        if let Ok(info) = crate::pkcs8::decode(bytes) {
             return Ok((algorithm(info.algorithm)?, bytes.to_vec()));
         }
         if rsa::pkcs1::RsaPrivateKey::from_der(bytes).is_ok() {
@@ -139,64 +139,10 @@ impl Key {
         if let Ok(key) = EcKey::parse(bytes) {
             return Ok(Self::Ec(key));
         }
-        if let Ok(info) = PrivateKeyInfo::from_der(bytes)
+        if let Ok(info) = crate::pkcs8::decode(bytes)
             && info.algorithm.oid.to_string() == "1.3.101.112"
             && info.algorithm.parameters.is_none()
         {
-            // PrivateKeyInfo skips attributes, including malformed/duplicate
-            // blocks. Validate their structure before accepting key material.
-            AnyRef::from_der(bytes)
-                .and_then(|sequence| {
-                    sequence.sequence(|reader| {
-                        for _ in 0..3 {
-                            reader.decode::<AnyRef<'_>>()?;
-                        }
-                        let mut previous = None;
-                        while !reader.is_finished() {
-                            let field: AnyRef<'_> = reader.decode()?;
-                            let tag = field.tag();
-                            if !tag.is_context_specific()
-                                || previous.is_some_and(|number| tag.number() <= number)
-                            {
-                                return Err(tag.value_error());
-                            }
-                            previous = Some(tag.number());
-                            if tag.number() == TagNumber::N0 {
-                                if !tag.is_constructed() {
-                                    return Err(tag.value_error());
-                                }
-                                let mut attributes = SliceReader::new(field.value())?;
-                                while !attributes.is_finished() {
-                                    attributes.sequence(|attribute| {
-                                        // Keep unknown OIDs opaque: const-oid rejects
-                                        // valid short encodings such as 1.2.3.
-                                        let oid: AnyRef<'_> = attribute.decode()?;
-                                        oid.tag().assert_eq(Tag::ObjectIdentifier)?;
-                                        let mut start = true;
-                                        for &byte in oid.value() {
-                                            if start && byte == 0x80 {
-                                                return Err(oid.tag().value_error());
-                                            }
-                                            start = byte & 0x80 == 0;
-                                        }
-                                        if oid.value().is_empty() || !start {
-                                            return Err(oid.tag().value_error());
-                                        }
-                                        let values: AnyRef<'_> = attribute.decode()?;
-                                        values.tag().assert_eq(Tag::Set)?;
-                                        let mut values = SliceReader::new(values.value())?;
-                                        while !values.is_finished() {
-                                            values.decode::<AnyRef<'_>>()?;
-                                        }
-                                        Ok(())
-                                    })?;
-                                }
-                            }
-                        }
-                        Ok(())
-                    })
-                })
-                .map_err(|error| error.to_string())?;
             let private: [u8; 32] = OctetStringRef::from_der(info.private_key)
                 .map_err(|error| error.to_string())?
                 .as_bytes()

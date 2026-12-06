@@ -66,8 +66,30 @@ impl CertificateDocument {
             }),
         }
         .map_err(|error| error.to_string())?;
-        let rsa = matches!(key, Key::Rsa(_));
-        let oid = if matches!(key, Key::Ed25519 { .. }) {
+        let digest = parameters.digest;
+        let mut document =
+            Self::prepare(parameters, public_key, entropy[32..52].try_into().unwrap())?;
+        // Serial-number bytes never expose any of the private-operation blinding seed.
+        let signature = key.sign(
+            digest,
+            &document.signing_data()?,
+            entropy[..32].try_into().unwrap(),
+        )?;
+        document.set_signature(&signature)?;
+        Ok(document)
+    }
+
+    pub fn prepare(
+        parameters: CertificateParameters<'_>,
+        public_key: SubjectPublicKeyInfoOwned,
+        mut serial: [u8; 20],
+    ) -> Result<Self, String> {
+        let key_oid = public_key.algorithm.oid.to_string();
+        let rsa = key_oid == "1.2.840.113549.1.1.1";
+        if !rsa && key_oid != "1.2.840.10045.2.1" && key_oid != "1.3.101.112" {
+            return Err("unsupported certificate public key".into());
+        }
+        let oid = if key_oid == "1.3.101.112" {
             "1.3.101.112"
         } else {
             SIGNATURE_ALGORITHMS
@@ -82,12 +104,7 @@ impl CertificateDocument {
         };
         let subject = parse_subject(parameters.subject)?;
         let extensions = extensions::parse(parameters.extensions, &public_key)?;
-        let sign = |message: &[u8]| -> Result<BitString, String> {
-            // Serial-number bytes never expose any of the private-operation blinding seed.
-            let seed = entropy[..32].try_into().unwrap();
-            let bytes = key.sign(parameters.digest, message, seed)?;
-            BitString::from_bytes(&bytes).map_err(|error| error.to_string())
-        };
+        let signature = BitString::from_bytes(&[]).map_err(|error| error.to_string())?;
         if parameters.request {
             let mut attributes = Default::default();
             if !extensions.is_empty() {
@@ -105,7 +122,6 @@ impl CertificateDocument {
                 public_key,
                 attributes,
             };
-            let signature = sign(&info.to_der().map_err(|error| error.to_string())?)?;
             return Ok(Self::Request(Box::new(CertReq {
                 info,
                 algorithm,
@@ -131,7 +147,6 @@ impl CertificateDocument {
                 Ok(Time::GeneralTime(date))
             }
         };
-        let mut serial = entropy[32..52].to_vec();
         serial[0] &= 0x7f;
         if serial.iter().all(|&byte| byte == 0) {
             serial[19] = 1;
@@ -151,16 +166,28 @@ impl CertificateDocument {
             subject_unique_id: None,
             extensions: (!extensions.is_empty()).then_some(extensions),
         };
-        let signature = sign(
-            &tbs_certificate
-                .to_der()
-                .map_err(|error| error.to_string())?,
-        )?;
         Ok(Self::Certificate(Box::new(Certificate {
             tbs_certificate,
             signature_algorithm: algorithm,
             signature,
         })))
+    }
+
+    pub fn signing_data(&self) -> Result<Vec<u8>, String> {
+        match self {
+            Self::Certificate(value) => value.tbs_certificate.to_der(),
+            Self::Request(value) => value.info.to_der(),
+        }
+        .map_err(|error| error.to_string())
+    }
+
+    pub fn set_signature(&mut self, signature: &[u8]) -> Result<(), String> {
+        let signature = BitString::from_bytes(signature).map_err(|error| error.to_string())?;
+        match self {
+            Self::Certificate(value) => value.signature = signature,
+            Self::Request(value) => value.signature = signature,
+        }
+        Ok(())
     }
 
     pub fn parse(bytes: &[u8], request: bool) -> Result<Self, String> {
@@ -331,6 +358,8 @@ fn display_name(name: &Name) -> String {
 }
 
 fn parse_subject(subject: &str) -> Result<Name, String> {
+    use x509_cert::{attr::AttributeTypeAndValue, der::asn1::Ia5StringRef};
+
     let subject = subject
         .strip_prefix('/')
         .ok_or("subject must use /name=value notation")?;
@@ -364,10 +393,34 @@ fn parse_subject(subject: &str) -> Result<Name, String> {
     if !field.is_empty() {
         fields.push(field);
     }
-    // RFC 4514 spells the most specific RDN first; OpenSSL's slash notation does not reverse its input.
-    fields.reverse();
-    fields
-        .join(",")
-        .parse::<Name>()
-        .map_err(|error| error.to_string())
+    let mut name = Name::default();
+    for field in fields {
+        let (kind, value) = field.split_once('=').ok_or("invalid subject attribute")?;
+        let oid = match kind {
+            "E" => Some("1.2.840.113549.1.9.1"),
+            "G" => Some("2.5.4.42"),
+            "I" => Some("2.5.4.43"),
+            "T" => Some("2.5.4.12"),
+            _ => None,
+        };
+        let field = match oid {
+            Some(oid) => format!("{oid}={value}"),
+            None => field,
+        };
+        let mut attribute = field
+            .parse::<AttributeTypeAndValue>()
+            .map_err(|error| error.to_string())?;
+        if attribute.oid.to_string() == "1.2.840.113549.1.9.1" {
+            attribute.value = Any::encode_from(
+                &Ia5StringRef::new(attribute.value.value()).map_err(|error| error.to_string())?,
+            )
+            .map_err(|error| error.to_string())?;
+        }
+        name.0.push(
+            vec![attribute]
+                .try_into()
+                .map_err(|error: x509_cert::der::Error| error.to_string())?,
+        );
+    }
+    Ok(name)
 }

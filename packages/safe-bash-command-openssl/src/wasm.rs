@@ -1,3 +1,4 @@
+use crate::certificates::{CertificateDocument, CertificateParameters};
 use crate::signatures::Key;
 use rsa::pkcs8::{
     PrivateKeyInfo,
@@ -12,6 +13,8 @@ unsafe extern "C" {
 // The JS adapter owns each request, fills its buffers, then releases it in finally.
 pub struct Request {
     key: Option<Key>,
+    certificate: Option<CertificateDocument>,
+    extensions: Vec<String>,
     buffers: [Vec<u8>; 5], // key DER, message, signature, host entropy, output/error
 }
 
@@ -29,6 +32,8 @@ impl Drop for Request {
 pub extern "C" fn signature_create(key: usize) -> *mut Request {
     Box::into_raw(Box::new(Request {
         key: None,
+        certificate: None,
+        extensions: Vec::new(),
         buffers: [
             vec![0; key],
             Vec::new(),
@@ -37,6 +42,117 @@ pub extern "C" fn signature_create(key: usize) -> *mut Request {
             Vec::new(),
         ],
     }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn certificate_extension(request: *mut Request) -> i32 {
+    let request = unsafe { &mut *request };
+    match String::from_utf8(request.buffers[1].clone()) {
+        Ok(value) => {
+            request.extensions.push(value);
+            1
+        }
+        Err(error) => {
+            request.buffers[4] = error.to_string().into_bytes();
+            -1
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn certificate_prepare(
+    request: *mut Request,
+    timestamp: f64,
+    days: u32,
+    digest: u32,
+    csr: bool,
+) -> i32 {
+    let request = unsafe { &mut *request };
+    let result: Result<_, String> = (|| {
+        if !timestamp.is_finite() || timestamp < 0.0 || timestamp.fract() != 0.0 {
+            return Err("invalid certificate timestamp".into());
+        }
+        let public_key = x509_cert::spki::SubjectPublicKeyInfoOwned::from_der(&request.buffers[0])
+            .map_err(|error| error.to_string())?;
+        let subject =
+            std::str::from_utf8(&request.buffers[1]).map_err(|error| error.to_string())?;
+        let digest = ["sha1", "sha256", "sha384", "sha512"]
+            .get(digest as usize)
+            .ok_or("unsupported signing digest")?;
+        let mut serial = [0; 20];
+        if !csr && unsafe { random_bytes(serial.as_mut_ptr(), serial.len()) } == 0 {
+            return Err("secure randomness unavailable".into());
+        }
+        let document = CertificateDocument::prepare(
+            CertificateParameters {
+                subject,
+                extensions: &request.extensions,
+                timestamp: timestamp as u64,
+                days: u64::from(days),
+                request: csr,
+                digest,
+            },
+            public_key,
+            serial,
+        )?;
+        let bytes = document.signing_data()?;
+        request.certificate = Some(document);
+        Ok(bytes)
+    })();
+    match result {
+        Ok(bytes) => {
+            request.buffers[4] = bytes;
+            1
+        }
+        Err(error) => {
+            request.buffers[4] = error.into_bytes();
+            -1
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn certificate_finish(request: *mut Request, ecdsa: bool) -> i32 {
+    let request = unsafe { &mut *request };
+    let result: Result<_, String> = (|| {
+        let document = request
+            .certificate
+            .as_mut()
+            .ok_or("certificate is not initialized")?;
+        let signature = &request.buffers[1];
+        if ecdsa {
+            use rsa::pkcs8::der::asn1::UintRef;
+            #[derive(der::Sequence)]
+            struct Signature<'a> {
+                r: UintRef<'a>,
+                s: UintRef<'a>,
+            }
+            if !matches!(signature.len(), 64 | 96 | 132) {
+                return Err("invalid ECDSA signature size".into());
+            }
+            let (r, s) = signature.split_at(signature.len() / 2);
+            let encoded = Signature {
+                r: UintRef::new(r).map_err(|error| error.to_string())?,
+                s: UintRef::new(s).map_err(|error| error.to_string())?,
+            }
+            .to_der()
+            .map_err(|error| error.to_string())?;
+            document.set_signature(&encoded)?;
+        } else {
+            document.set_signature(signature)?;
+        }
+        document.to_der()
+    })();
+    match result {
+        Ok(bytes) => {
+            request.buffers[4] = bytes;
+            1
+        }
+        Err(error) => {
+            request.buffers[4] = error.into_bytes();
+            -1
+        }
+    }
 }
 
 #[unsafe(no_mangle)]

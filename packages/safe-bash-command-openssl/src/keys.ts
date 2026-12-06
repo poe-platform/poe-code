@@ -25,10 +25,10 @@ export async function publicPart(privateKey: CryptoKey): Promise<CryptoKey> {
   return crypto.subtle.importKey("jwk", jwk, privateKey.algorithm, true, ["verify"]);
 }
 
-export async function generate(algorithm: string, bits: number, curve: string, maxBits: number): Promise<CryptoKeyPair> {
+export async function generate(algorithm: string, bits: number, curve: string, maxBits: number, hash = "SHA-256"): Promise<CryptoKeyPair> {
   if (algorithm === "RSA") {
     if (!Number.isSafeInteger(bits) || bits < 512 || bits > maxBits || bits % 8) throw new PublicDiagnostic(`RSA size must be a multiple of 8 from 512 to ${maxBits}`);
-    return crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: bits, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+    return crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: bits, publicExponent: new Uint8Array([1, 0, 1]), hash }, true, ["sign", "verify"]);
   }
   if (algorithm === "EC") {
     const selected = curves[curve];

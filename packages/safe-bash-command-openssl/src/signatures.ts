@@ -10,6 +10,56 @@ interface Exports {
   signature_length(request: number): number;
   signature_run(request: number, digest: number, sign: boolean): number;
   signature_destroy(request: number): void;
+  certificate_extension(request: number): number;
+  certificate_prepare(request: number, timestamp: number, days: number, digest: number, csr: boolean): number;
+  certificate_finish(request: number, ecdsa: boolean): number;
+}
+
+export class RustCertificate {
+  private readonly runtime = loadRuntime();
+  private pointer: number;
+
+  constructor(publicKey: Uint8Array, subject: string, extensions: string[], timestamp: number, days: number, hash: string, csr: boolean) {
+    const runtime = this.runtime;
+    this.pointer = runtime.signature_create(publicKey.length);
+    try {
+      new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 0), publicKey.length).set(publicKey);
+      for (const extension of extensions) {
+        this.input(new TextEncoder().encode(extension));
+        this.output(runtime.certificate_extension(this.pointer));
+      }
+      this.input(new TextEncoder().encode(subject));
+      this.output(runtime.certificate_prepare(this.pointer, timestamp, days, ["SHA-1", "SHA-256", "SHA-384", "SHA-512"].indexOf(hash), csr));
+    } catch (error) { this.close(); throw error; }
+  }
+
+  private input(bytes: Uint8Array): void {
+    if (!this.pointer) throw new Error("Certificate is closed");
+    const runtime = this.runtime;
+    runtime.signature_resize(this.pointer, bytes.length, 0);
+    new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 1), bytes.length).set(bytes);
+  }
+
+  private output(status: number): Uint8Array<ArrayBuffer> {
+    const runtime = this.runtime;
+    const bytes = new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 4), runtime.signature_length(this.pointer));
+    if (status < 0) throw new Error(new TextDecoder().decode(bytes));
+    return bytes.slice();
+  }
+
+  signingData(): Uint8Array<ArrayBuffer> {
+    if (!this.pointer) throw new Error("Certificate is closed");
+    return this.output(1);
+  }
+
+  finish(signature: Uint8Array, ecdsa: boolean): Uint8Array<ArrayBuffer> {
+    this.input(signature);
+    return this.output(this.runtime.certificate_finish(this.pointer, ecdsa));
+  }
+
+  close(): void {
+    if (this.pointer) { this.runtime.signature_destroy(this.pointer); this.pointer = 0; }
+  }
 }
 let wasm: Exports | undefined;
 

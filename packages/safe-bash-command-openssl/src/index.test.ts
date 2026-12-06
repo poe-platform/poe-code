@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { X509Certificate, verify as nativeVerify, sign as nativeSign, createHash, createHmac, generateKeyPairSync } from "node:crypto";
 import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
 import type { CommandContext } from "safe-bash-contracts";
@@ -320,6 +321,40 @@ test("req produces a real signed certificate using the requested key, validity a
   assert.ok(csr.stdout.includes("BEGIN CERTIFICATE REQUEST"));
   assert.ok(execFileSync(nativeOpenssl, ["req", "-verify", "-noout"], { input: csr.stdout, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }) !== undefined);
 });
+
+for (const fixture of ["rsa-large-exponent", "rsa-multiprime", "ec-attributes", "rsa-4104"]) {
+  test(`certificate generation preserves ${fixture} input compatibility`, async () => {
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/key", readFileSync(new URL(`../tests/${fixture}.pem`, import.meta.url)));
+    const certificate = await runOpenssl(fs, ["req", "-new", "-x509", "-key", "/key", "-subj", "/CN=test.example/O=Test", "-days", "2",
+      "-addext", "basicConstraints=critical,CA:TRUE,pathlen:256", "-addext", "subjectAltName=DNS:test.example,IP:127.0.0.1"]);
+    assert.equal(certificate.exitCode, 0, certificate.stderr);
+    const parsed = new X509Certificate(certificate.stdout);
+    assert.equal(parsed.verify(parsed.publicKey), true);
+    assert.equal(parsed.subjectAltName, "DNS:test.example, IP Address:127.0.0.1");
+    assert.equal(Date.parse(parsed.validTo) - Date.parse(parsed.validFrom), 2 * 86400000);
+    const request = await runOpenssl(fs, ["req", "-new", "-key", "/key", "-subj", "/CN=test.example"]);
+    assert.equal(request.exitCode, 0, request.stderr);
+    execFileSync(nativeOpenssl, ["req", "-verify", "-noout"], {input: request.stdout, stdio: ["pipe", "pipe", "pipe"]});
+  });
+}
+
+for (const hash of ["sha1", "sha256", "sha384", "sha512"]) {
+  test(`new RSA certificates and requests use ${hash} consistently`, async () => {
+    for (const certificate of [false, true]) {
+      const result = await runOpenssl(createMemoryFileSystem(), ["req", "-new", ...(certificate ? ["-x509"] : []),
+        "-newkey", "rsa:1024", "-subj", "/CN=digest", `-${hash}`]);
+      assert.equal(result.exitCode, 0, result.stderr);
+      if (certificate) {
+        const parsed = new X509Certificate(result.stdout);
+        assert.equal(parsed.verify(parsed.publicKey), true);
+      }
+      const text = execFileSync(nativeOpenssl, [certificate ? "x509" : "req", "-text", "-noout", ...(certificate ? [] : ["-verify"])],
+        {input: result.stdout, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"]});
+      assert.ok(text.includes(`Signature Algorithm: ${hash}WithRSAEncryption`), text);
+    }
+  });
+}
 
 test("openssl dgst, rand, base64, enc -aes-256-cbc -pbkdf2, genpkey/pkey, and req/x509", async () => {
   const fs = createMemoryFileSystem();

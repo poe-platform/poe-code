@@ -1,84 +1,16 @@
 import "reflect-metadata/lite";
 import {
-  BasicConstraintsExtension, ExtendedKeyUsage, ExtendedKeyUsageExtension, KeyUsageFlags,
-  KeyUsagesExtension, Pkcs10CertificateRequest, Pkcs10CertificateRequestGenerator,
-  SubjectAlternativeNameExtension, SubjectKeyIdentifierExtension, X509Certificate,
-  X509CertificateGenerator, type Extension, type GeneralNameType, type JsonName,
+  Pkcs10CertificateRequest, X509Certificate,
 } from "@peculiar/x509";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { Arguments, der, Io, pem, utf8 } from "./io.js";
 import { generate, importKey, publicPart, signingAlgorithm } from "./keys.js";
-
-function subject(value: string): JsonName {
-  if (!value.startsWith("/")) throw new PublicDiagnostic("subject must use /name=value notation");
-  const fields: string[] = [];
-  let field = "";
-  let escaped = false;
-  for (const c of value.slice(1)) {
-    if (escaped) { field += c; escaped = false; }
-    else if (c === "\\") escaped = true;
-    else if (c === "/") { fields.push(field); field = ""; }
-    else field += c;
-  }
-  if (escaped) throw new PublicDiagnostic("incomplete subject escape");
-  fields.push(field);
-  return fields.filter(Boolean).map(part => {
-    const separator = part.indexOf("=");
-    if (separator < 1) throw new PublicDiagnostic("invalid subject attribute");
-    return { [part.slice(0, separator)]: [part.slice(separator + 1)] };
-  });
-}
+import { RustCertificate } from "./signatures.js";
 
 const extensionIds: Record<string, string> = {
   subjectAltName: "2.5.29.17", basicConstraints: "2.5.29.19", keyUsage: "2.5.29.15",
   extendedKeyUsage: "2.5.29.37", subjectKeyIdentifier: "2.5.29.14", authorityKeyIdentifier: "2.5.29.35",
 };
-
-async function extensions(values: string[], publicKey: CryptoKey): Promise<Extension[]> {
-  const result: Extension[] = [];
-  const seen = new Set<string>();
-  for (const value of values) {
-    const separator = value.indexOf("=");
-    const name = value.slice(0, separator).trim();
-    if (separator < 0 || seen.has(name)) throw new PublicDiagnostic("invalid or duplicate extension");
-    seen.add(name);
-    const parts = value.slice(separator + 1).split(",").map(p => p.trim());
-    const critical = parts[0] === "critical";
-    if (critical) parts.shift();
-    if (name === "subjectAltName") {
-      const types: Record<string, GeneralNameType> = { DNS: "dns", IP: "ip", URI: "url", email: "email", RID: "id" };
-      result.push(new SubjectAlternativeNameExtension(parts.map(part => {
-        const colon = part.indexOf(":");
-        const type = types[part.slice(0, colon)];
-        if (!type || colon < 0) throw new PublicDiagnostic(`unsupported subject alternative name: ${part}`);
-        return { type, value: part.slice(colon + 1) };
-      }), critical));
-    } else if (name === "basicConstraints") {
-      if (!parts.some(p => p === "CA:TRUE" || p === "CA:FALSE")) throw new PublicDiagnostic("basicConstraints requires CA:TRUE or CA:FALSE");
-      const path = parts.find(p => p.startsWith("pathlen:"));
-      const pathLength = path === undefined ? undefined : Number(path.slice(8));
-      if (pathLength !== undefined && (!Number.isSafeInteger(pathLength) || pathLength < 0)) throw new PublicDiagnostic("invalid path length");
-      result.push(new BasicConstraintsExtension(parts.includes("CA:TRUE"), pathLength, critical));
-    } else if (name === "keyUsage") {
-      let flags = 0;
-      for (const part of parts) {
-        const flag = KeyUsageFlags[part as keyof typeof KeyUsageFlags];
-        if (typeof flag !== "number") throw new PublicDiagnostic(`unsupported key usage: ${part}`);
-        flags |= flag;
-      }
-      result.push(new KeyUsagesExtension(flags, critical));
-    } else if (name === "extendedKeyUsage") {
-      result.push(new ExtendedKeyUsageExtension(parts.map(part => {
-        const oid = ExtendedKeyUsage[part as keyof typeof ExtendedKeyUsage];
-        if (!oid) throw new PublicDiagnostic(`unsupported extended key usage: ${part}`);
-        return oid;
-      }), critical));
-    } else if (name === "subjectKeyIdentifier" && parts[0] === "hash") {
-      result.push(await SubjectKeyIdentifierExtension.create(publicKey, critical, crypto));
-    } else throw new PublicDiagnostic(`unsupported extension: ${name}`);
-  }
-  return result;
-}
 
 function date(value: Date): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -96,24 +28,40 @@ export async function certificates(sub: string, args: readonly string[], io: Io,
   const outputs: [Uint8Array | string, string?][] = [];
   let object: X509Certificate | Pkcs10CertificateRequest;
   if (a.has("-new") || sub === "req" && (a.has("-x509") || a.has("-newkey"))) {
-    let pair: CryptoKeyPair;
-    if (a.has("-key")) {
-      const privateKey = await importKey(await io.read(a.get("-key")), "PEM", false, hash);
-      pair = { privateKey, publicKey: await publicPart(privateKey) };
-    } else {
-      const requested = a.get("-newkey", "rsa:2048").split(":");
-      pair = await generate(requested[0]!.toUpperCase(), Number(requested[1] ?? 2048), requested[1] ?? "prime256v1", maxBits);
-    }
-    if (!a.has("-subj")) throw new PublicDiagnostic("-subj is required for noninteractive requests");
-    const name = subject(a.get("-subj"));
-    const requestedExtensions = await extensions(a.values.get("-addext") ?? [], pair.publicKey);
-    const algorithm = signingAlgorithm(pair.privateKey, hash);
-    if (sub === "x509" || a.has("-x509")) {
-      const days = a.integer("-days", 30, 365000);
-      const notBefore = new Date(Math.floor(Date.now() / 1000) * 1000);
-      object = await X509CertificateGenerator.createSelfSigned({ name, keys: pair, notBefore, notAfter: new Date(notBefore.getTime() + days * 86400000), extensions: requestedExtensions, signingAlgorithm: algorithm }, crypto);
-    } else object = await Pkcs10CertificateRequestGenerator.create({ name, keys: pair, extensions: requestedExtensions, signingAlgorithm: algorithm }, crypto);
-    if (a.has("-keyout")) outputs.push([pem("PRIVATE KEY", new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey))), a.get("-keyout")]);
+    let prepared: RustCertificate | undefined, closed = false;
+    const close = (): void => { if (!closed) { closed = true; prepared?.close(); } };
+    const checkOpen = (): void => {
+      io.context.signal.throwIfAborted();
+      if (closed) throw new PublicDiagnostic("certificate operation is closed");
+    };
+    io.context.registerCleanup?.(close);
+    try {
+      checkOpen();
+      let pair: CryptoKeyPair;
+      if (a.has("-key")) {
+        const input = await io.read(a.get("-key"));
+        checkOpen();
+        const privateKey = await importKey(input, "PEM", false, hash);
+        checkOpen();
+        pair = { privateKey, publicKey: await publicPart(privateKey) };
+      } else {
+        const requested = a.get("-newkey", "rsa:2048").split(":");
+        pair = await generate(requested[0]!.toUpperCase(), Number(requested[1] ?? 2048), requested[1] ?? "prime256v1", maxBits, hash);
+      }
+      checkOpen();
+      if (!a.has("-subj")) throw new PublicDiagnostic("-subj is required for noninteractive requests");
+      const algorithm = signingAlgorithm(pair.privateKey, hash);
+      const csr = sub !== "x509" && !a.has("-x509");
+      const publicKey = new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey));
+      checkOpen();
+      prepared = new RustCertificate(publicKey, a.get("-subj"), a.values.get("-addext") ?? [], Math.floor(Date.now() / 1000), csr ? 30 : a.integer("-days", 30, 365000), hash, csr);
+      const signature = new Uint8Array(await crypto.subtle.sign(algorithm, pair.privateKey, prepared.signingData()));
+      checkOpen();
+      const encoded = prepared.finish(signature, pair.privateKey.algorithm.name === "ECDSA");
+      object = csr ? new Pkcs10CertificateRequest(encoded) : new X509Certificate(encoded);
+      if (a.has("-keyout")) outputs.push([pem("PRIVATE KEY", new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey))), a.get("-keyout")]);
+      checkOpen();
+    } finally { close(); }
   } else {
     const input = der(await io.read(a.get("-in")), a.get("-inform", "PEM"));
     const parseOptions = { berOptions: { maxDepth: 32, maxNodes: 10000, maxContentLength: io.maxBytes } };

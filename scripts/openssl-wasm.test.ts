@@ -1,6 +1,6 @@
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
-import {generateKeyPairSync, sign, verify, webcrypto} from "node:crypto";
+import {generateKeyPairSync, sign, verify, webcrypto, X509Certificate} from "node:crypto";
 import {runInNewContext} from "node:vm";
 import {expect, it} from "vitest";
 import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
@@ -12,6 +12,8 @@ const commands = [
   ["passwd", "-1", "-salt", "salt", "password"],
   ["passwd", "-6", "-salt", "rounds=1000$salt", "password"],
   ["enc", "-aes-256-cbc", "-nosalt", "-k", "password", "-a", "-A"],
+  ["req", "-new", "-newkey", "ed25519", "-subj", "/CN=portable-request", "-verify", "-noout"],
+  ["req", "-new", "-x509", "-newkey", "ec:secp521r1", "-subj", "/CN=portable.test", "-days", "2", "-addext", "subjectAltName=DNS:portable.test"],
 ];
 // Native OpenSSL 3, with stdin "abc".
 const expected = [
@@ -20,6 +22,8 @@ const expected = [
   "$1$salt$qJH7.N4xYta3aEG/dfqo/0\n",
   "$6$rounds=1000$salt$O0nhCLTaysO7YRx7RhswA9LUudDbe8n/29Fg0mCv48MlTSygeX82/gn5a5m7.zIERei.MTm0LX6AbQbQLYGS5.\n",
   "9hutjDzui/Mkow4qTTvuxQ==",
+  "",
+  expect.stringContaining("-----BEGIN CERTIFICATE-----"),
 ];
 const source = `
 import {createOpensslCommand} from "safe-bash-command-openssl";
@@ -41,7 +45,7 @@ export async function run() {
   return results;
 }`;
 
-it.each(["browser", "workerd"] as const)("OpenSSL reuses Rust digests in %s", async condition => {
+it.each(["browser", "workerd"] as const)("OpenSSL reuses Rust crypto and certificate encoding in %s", async condition => {
   const result = await build({stdin: {contents: source, resolveDir: process.cwd()}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "openssl"} : {}), outdir: "/memory/openssl",
@@ -50,20 +54,26 @@ it.each(["browser", "workerd"] as const)("OpenSSL reuses Rust digests in %s", as
     Object.entries(output.inputs).filter(([, input]) => input.bytesInOutput > 0).map(([name]) => name));
   expect(inputs.some(name => name.includes("safe-bash-checksum-engine/dist/hash.js"))).toBe(true);
   expect(inputs.some(name => name.endsWith("/@noble/hashes/legacy.js") || name.endsWith("/@noble/hashes/sha2.js"))).toBe(false);
+  let results: string[];
   if (condition === "browser") {
     const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob, btoa,
       AbortSignal, AbortController, setTimeout, clearTimeout, crypto: webcrypto,
       openssl: undefined as {run(): Promise<string[]>} | undefined};
     runInNewContext(result.outputFiles![0]!.text, context);
-    expect(Array.from(await context.openssl!.run())).toEqual(expected);
+    results = Array.from(await context.openssl!.run());
   } else {
     const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
       ...workerdBundle(result, 'export default {async fetch() { return Response.json(await api.run()); }};')});
     try {
       const response = await runtime.dispatchFetch("https://openssl.test");
-      expect(await response.json()).toEqual(expected);
+      results = await response.json();
     } finally { await runtime.dispose(); }
   }
+  expect(results).toEqual(expected);
+  const certificate = new X509Certificate(results.at(-1)!);
+  expect(certificate.verify(certificate.publicKey)).toBe(true);
+  expect(certificate.subjectAltName).toBe("DNS:portable.test");
+  expect(Date.parse(certificate.validTo) - Date.parse(certificate.validFrom)).toBe(2 * 86400000);
 });
 
 const signatureSource = 'export {RustSigningKey} from "./packages/safe-bash-command-openssl/src/signatures.ts";';

@@ -96,11 +96,42 @@ pub(super) fn parse(
                             ObjectIdentifier::new(value).map_err(|error| error.to_string())?,
                         ),
                         "IP" => {
-                            let bytes =
-                                match value.parse::<IpAddr>().map_err(|error| error.to_string())? {
-                                    IpAddr::V4(ip) => ip.octets().to_vec(),
-                                    IpAddr::V6(ip) => ip.octets().to_vec(),
-                                };
+                            let ip = value.parse::<IpAddr>().or_else(|_| {
+                                // OpenSSL accepts zero-padded decimal IPv4 octets,
+                                // including dotted tails in otherwise valid IPv6.
+                                let (prefix, dotted) = value
+                                    .rsplit_once(':')
+                                    .map_or((None, value), |(prefix, tail)| (Some(prefix), tail));
+                                let mut parts = dotted.split('.');
+                                let mut octets = [0; 4];
+                                for octet in &mut octets {
+                                    let part = parts
+                                        .next()
+                                        .filter(|part| {
+                                            !part.is_empty()
+                                                && part.bytes().all(|byte| byte.is_ascii_digit())
+                                        })
+                                        .ok_or("invalid IP address syntax")?;
+                                    *octet = part
+                                        .parse::<u8>()
+                                        .map_err(|_| "invalid IP address syntax")?;
+                                }
+                                if parts.next().is_some() {
+                                    return Err("invalid IP address syntax");
+                                }
+                                match prefix {
+                                    Some(prefix) => {
+                                        format!("{prefix}:{}", std::net::Ipv4Addr::from(octets))
+                                            .parse::<IpAddr>()
+                                            .map_err(|_| "invalid IP address syntax")
+                                    }
+                                    None => Ok(IpAddr::from(octets)),
+                                }
+                            })?;
+                            let bytes = match ip {
+                                IpAddr::V4(ip) => ip.octets().to_vec(),
+                                IpAddr::V6(ip) => ip.octets().to_vec(),
+                            };
                             GeneralName::IpAddress(
                                 OctetString::new(bytes).map_err(|error| error.to_string())?,
                             )
@@ -115,8 +146,8 @@ pub(super) fn parse(
                 let mut path_len_constraint = None;
                 for part in parts {
                     match part {
-                        "CA:TRUE" | "CA:FALSE" if ca.is_none() => ca = Some(part == "CA:TRUE"),
-                        value if value.starts_with("pathlen:") && path_len_constraint.is_none() => {
+                        "CA:TRUE" | "CA:FALSE" => ca = Some(part == "CA:TRUE"),
+                        value if value.starts_with("pathlen:") => {
                             path_len_constraint =
                                 Some(value[8..].parse().map_err(|_| "invalid path length")?);
                         }
@@ -124,9 +155,6 @@ pub(super) fn parse(
                     }
                 }
                 let ca = ca.ok_or("basicConstraints requires CA:TRUE or CA:FALSE")?;
-                if !ca && path_len_constraint.is_some() {
-                    return Err("path length requires CA:TRUE".into());
-                }
                 (
                     "2.5.29.19",
                     BasicConstraints {

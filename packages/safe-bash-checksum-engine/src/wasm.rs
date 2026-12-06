@@ -128,7 +128,7 @@ pub unsafe extern "C" fn ed25519_sign_finish(state: *const crate::ed25519::Signe
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ed25519_sign_destroy(state: *mut crate::ed25519::Signer) {
     let mut state = unsafe { Box::from_raw(state) };
-    clear(&mut state.hash);
+    state.hash.clear();
 }
 
 #[unsafe(no_mangle)]
@@ -158,7 +158,7 @@ pub unsafe extern "C" fn ed25519_verify_finish(state: *const crate::ed25519::Ver
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ed25519_verify_destroy(state: *mut crate::ed25519::Verifier) {
     let mut state = unsafe { Box::from_raw(state) };
-    clear(&mut state.hash);
+    state.hash.clear();
 }
 
 #[unsafe(no_mangle)]
@@ -441,44 +441,8 @@ pub unsafe extern "C" fn checksum_derive_rounds(hash: *const Hash, iterations: u
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn checksum_destroy(hash: *mut Hash) {
     let mut hash = unsafe { Box::from_raw(hash) };
-    clear(&mut hash.inner);
+    hash.inner.clear();
     if let Some(outer) = &mut hash.outer {
-        clear(outer);
-    }
-}
-
-fn clear(digest: &mut Digest) {
-    // Volatile writes keep cleanup from being removed before deallocation.
-    match &mut digest.state {
-        crate::State::Crc(h)
-        | crate::State::Crc32b(h)
-        | crate::State::Bsd(h)
-        | crate::State::Sysv(h) => unsafe { std::ptr::write_volatile(h, 0) },
-        crate::State::Md5(h) => h
-            .iter_mut()
-            .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
-        crate::State::Ripemd(h) => h
-            .state
-            .iter_mut()
-            .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
-        crate::State::Murmur3(h) => h
-            .0
-            .iter_mut()
-            .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
-        crate::State::Sha1(h) => h
-            .iter_mut()
-            .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
-        crate::State::Sha256(h) | crate::State::Sm3(h) => h
-            .iter_mut()
-            .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
-        crate::State::Sha512(h) | crate::State::Blake2b(h) => h
-            .iter_mut()
-            .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
-        crate::State::Sha3(h) => h
-            .iter_mut()
-            .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
-    }
-    for byte in &mut digest.tail {
-        unsafe { std::ptr::write_volatile(byte, 0) };
+        outer.clear();
     }
 }

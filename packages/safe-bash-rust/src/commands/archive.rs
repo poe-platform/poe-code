@@ -12169,7 +12169,7 @@ fn cmd_gpg(
         };
         let time = (crate::vfs::now_ms() / 1000.) as u32;
         let fingerprint = openssl_hex_encode(&cert.fingerprint).to_uppercase();
-        let pkt_bytes = openpgp::sign(0, &cert.fingerprint, time, &seed, &payload);
+        let pkt_bytes = openpgp::sign(0, &cert.fingerprint, time, &seed, |hash| hash.update(&payload));
         let bytes = if armor {
             let b64 = openssl_b64_encode(&pkt_bytes, true);
             let crc = pgp_crc24(&pkt_bytes);
@@ -12293,7 +12293,7 @@ fn verify_gpg_signature(
             continue;
         }
         if let Ok(cert) = key.certificate()
-            && let Some(verified) = openpgp::verify_message(pkt, &cert.fingerprint, &cert.public, data_bytes)
+            && let Some(verified) = openpgp::verify_message(pkt, &cert.fingerprint, &cert.public, |hash| hash.update(data_bytes))
                 .filter(|verified| verified.time >= cert.created)
         {
             let time = verified.time;

@@ -4,6 +4,26 @@ import test from "node:test";
 import {readFileSync} from "node:fs";
 import {certify, readCertificates, sign as signPacket, verifyMessage} from "./openpgp.js";
 
+test("OpenPGP hashes large payloads through bounded Wasm transfer buffers", async t => {
+  const Instance = WebAssembly.Instance, memories: WebAssembly.Memory[] = [];
+  t.mock.method(WebAssembly, "Instance", class extends Instance {
+    constructor(module: WebAssembly.Module, imports?: WebAssembly.Imports) {
+      super(module, imports);
+      memories.push(this.exports.memory as WebAssembly.Memory);
+    }
+  });
+  const seed = Buffer.alloc(32, 19), fp = Buffer.alloc(20, 42);
+  const key = createPrivateKey({key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]), format: "der", type: "pkcs8"});
+  const publicKey = createPublicKey(key).export({format: "der", type: "spki"}).subarray(-32);
+  await signPacket(0, fp, 1, seed, new Uint8Array());
+  assert.equal(memories.length, 1);
+  const before = memories[0]!.buffer.byteLength;
+  const payload = Buffer.alloc(8 * 1024 * 1024, 197);
+  const signature = await signPacket(0, fp, 1, seed, payload);
+  assert.equal((await verifyMessage(signature, fp, publicKey, payload))?.time, 1);
+  assert.ok(memories[0]!.buffer.byteLength - before <= 256 * 1024, "payload copies must not grow Wasm memory with the input length");
+});
+
 for (const [id, algorithm] of [[8, "sha256"], [9, "sha384"], [10, "sha512"]] as const) {
   test(`OpenPGP verifies independent ${algorithm} signatures across Rust transfer boundaries`, async t => {
     t.mock.method(crypto.subtle, "digest", () => { throw new Error("WebCrypto hashing unavailable"); });

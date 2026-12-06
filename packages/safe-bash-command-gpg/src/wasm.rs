@@ -2,10 +2,14 @@
 pub struct Request {
     buffers: [Vec<u8>; 5],
     values: [f64; 3],
+    hash: Option<safe_bash_checksum_engine::Digest>,
 }
 
 impl Drop for Request {
     fn drop(&mut self) {
+        if let Some(hash) = &mut self.hash {
+            hash.clear();
+        }
         for byte in self.buffers.iter_mut().flatten() {
             unsafe { std::ptr::write_volatile(byte, 0) };
         }
@@ -17,6 +21,7 @@ pub extern "C" fn gpg_create() -> *mut Request {
     Box::into_raw(Box::new(Request {
         buffers: std::array::from_fn(|_| Vec::new()),
         values: [0.0; 3],
+        hash: None,
     }))
 }
 
@@ -47,6 +52,42 @@ pub unsafe extern "C" fn gpg_value(request: *const Request, field: usize) -> f64
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpg_prepare(
+    request: *mut Request,
+    class: u8,
+    time: u32,
+    verify: bool,
+) -> bool {
+    let request = unsafe { &mut *request };
+    request.hash = if verify {
+        let mut bytes = request.buffers[2].as_slice();
+        let Some(body) = crate::take_packet(&mut bytes, 2) else {
+            return false;
+        };
+        if !bytes.is_empty() {
+            return false;
+        }
+        crate::signature_hash(body)
+    } else {
+        let Ok(fp) = request.buffers[0].as_slice().try_into() else {
+            return false;
+        };
+        crate::signature_hash(&crate::header(class, fp, time))
+    };
+    request.hash.is_some()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpg_update(request: *mut Request, length: usize) {
+    let request = unsafe { &mut *request };
+    request
+        .hash
+        .as_mut()
+        .unwrap()
+        .update(&request.buffers[3][..length]);
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpg_sign(request: *mut Request, class: u8, time: u32) -> bool {
     let request = unsafe { &mut *request };
     let Ok(fp) = request.buffers[0].as_slice().try_into() else {
@@ -55,7 +96,10 @@ pub unsafe extern "C" fn gpg_sign(request: *mut Request, class: u8, time: u32) -
     let Ok(seed) = request.buffers[1].as_slice().try_into() else {
         return false;
     };
-    request.buffers[4] = crate::sign(class, fp, time, seed, &request.buffers[2]);
+    let Some(hash) = &request.hash else {
+        return false;
+    };
+    request.buffers[4] = crate::sign(class, fp, time, seed, |state| *state = hash.clone());
     true
 }
 
@@ -108,9 +152,12 @@ pub unsafe extern "C" fn gpg_verify(request: *mut Request) -> bool {
     let Ok(public) = request.buffers[1].as_slice().try_into() else {
         return false;
     };
-    let Some(verified) =
-        crate::verify_message(&request.buffers[3], fp, public, &request.buffers[2])
-    else {
+    let Some(hash) = &request.hash else {
+        return false;
+    };
+    let Some(verified) = crate::verify_message(&request.buffers[2], fp, public, |state| {
+        *state = hash.clone()
+    }) else {
         return false;
     };
     request.values = [f64::from(verified.time), f64::from(verified.hash), 0.0];

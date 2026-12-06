@@ -77,15 +77,19 @@ fn header(class: u8, fp: &[u8; 20], time: u32) -> Vec<u8> {
     .concat()
 }
 
-fn digest(input: &[u8], head: &[u8]) -> Option<Vec<u8>> {
+fn signature_hash(head: &[u8]) -> Option<Digest> {
     let algorithm = match head.get(3)? {
         8 => "sha256",
         9 => "sha384",
         10 => "sha512",
         _ => return None,
     };
-    let mut hash = Digest::checksum(algorithm, 512)?;
-    hash.update(input);
+    Digest::checksum(algorithm, 512)
+}
+
+fn digest(input: impl FnOnce(&mut Digest), head: &[u8]) -> Option<Vec<u8>> {
+    let mut hash = signature_hash(head)?;
+    input(&mut hash);
     hash.update(head);
     hash.update(&[4, 255]);
     hash.update(&(head.len() as u32).to_be_bytes());
@@ -124,7 +128,13 @@ fn read_mpi(rest: &mut &[u8]) -> Option<[u8; 32]> {
     Some(out)
 }
 
-pub fn sign(class: u8, fp: &[u8; 20], time: u32, seed: &[u8; 32], input: &[u8]) -> Vec<u8> {
+pub fn sign(
+    class: u8,
+    fp: &[u8; 20],
+    time: u32,
+    seed: &[u8; 32],
+    input: impl FnOnce(&mut Digest),
+) -> Vec<u8> {
     let mut body = header(class, fp, time);
     let hash = digest(input, &body).expect("signature header specifies SHA-256");
     let sig = ed25519_sign(&hash, seed);
@@ -144,13 +154,9 @@ pub fn certify(uid: &str, public: &[u8; 32], seed: &[u8; 32], time: u32) -> ([u8
     let mut out = Vec::new();
     packet(&mut out, 6, &body);
     packet(&mut out, 13, uid.as_bytes());
-    out.extend(sign(
-        0x13,
-        &fp,
-        time,
-        seed,
-        &certification_input(&body, uid.as_bytes()),
-    ));
+    out.extend(sign(0x13, &fp, time, seed, |hash| {
+        hash.update(&certification_input(&body, uid.as_bytes()))
+    }));
     (fp, out)
 }
 
@@ -165,7 +171,7 @@ fn verify(
     class: u8,
     fp: &[u8; 20],
     public: &[u8; 32],
-    input: &[u8],
+    input: impl FnOnce(&mut Digest),
 ) -> Option<Verified> {
     if body.get(..3)? != [4, class, 22] {
         return None;
@@ -241,13 +247,9 @@ pub fn read_certificate(rest: &mut &[u8]) -> Option<Certificate> {
     let uid = std::str::from_utf8(take_packet(rest, 13)?).ok()?;
     let signature = take_packet(rest, 2)?;
     let fingerprint = fingerprint(body);
-    let binding = verify(
-        signature,
-        0x13,
-        &fingerprint,
-        public,
-        &certification_input(body, uid.as_bytes()),
-    )?;
+    let binding = verify(signature, 0x13, &fingerprint, public, |hash| {
+        hash.update(&certification_input(body, uid.as_bytes()))
+    })?;
     let created = u32::from_be_bytes(body.get(1..5)?.try_into().ok()?);
     if binding.time < created {
         return None;
@@ -268,7 +270,7 @@ pub fn verify_message(
     mut signature: &[u8],
     fingerprint: &[u8; 20],
     public: &[u8; 32],
-    input: &[u8],
+    input: impl FnOnce(&mut Digest),
 ) -> Option<Verified> {
     let body = take_packet(&mut signature, 2)?;
     if !signature.is_empty() {

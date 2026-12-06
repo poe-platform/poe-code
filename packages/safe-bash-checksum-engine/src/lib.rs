@@ -153,6 +153,43 @@ pub struct Digest {
 }
 
 impl Digest {
+    /// Wipe retained state before disposal. The digest must not be reused.
+    pub fn clear(&mut self) {
+        // Volatile writes keep cleanup from being removed before deallocation.
+        match &mut self.state {
+            crate::State::Crc(h)
+            | crate::State::Crc32b(h)
+            | crate::State::Bsd(h)
+            | crate::State::Sysv(h) => unsafe { std::ptr::write_volatile(h, 0) },
+            crate::State::Md5(h) => h
+                .iter_mut()
+                .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
+            crate::State::Ripemd(h) => h
+                .state
+                .iter_mut()
+                .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
+            crate::State::Murmur3(h) => h
+                .0
+                .iter_mut()
+                .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
+            crate::State::Sha1(h) => h
+                .iter_mut()
+                .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
+            crate::State::Sha256(h) | crate::State::Sm3(h) => h
+                .iter_mut()
+                .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
+            crate::State::Sha512(h) | crate::State::Blake2b(h) => h
+                .iter_mut()
+                .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
+            crate::State::Sha3(h) => h
+                .iter_mut()
+                .for_each(|v| unsafe { std::ptr::write_volatile(v, 0) }),
+        }
+        for byte in &mut self.tail {
+            unsafe { std::ptr::write_volatile(byte, 0) };
+        }
+    }
+
     fn new(state: State, output_size: usize) -> Self {
         let size = match state {
             State::Murmur3(_) => 16,

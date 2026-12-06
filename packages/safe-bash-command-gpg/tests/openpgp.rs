@@ -38,12 +38,20 @@ fn packets_preserve_portable_bytes_and_verified_metadata() {
             (time, time, None)
         );
         assert_eq!(
-            sign(0, &cert.fingerprint, time + 1, &seed, &payload),
+            sign(0, &cert.fingerprint, time + 1, &seed, |hash| hash
+                .update(&payload)),
             signature
         );
-        let verified = verify_message(&signature, &cert.fingerprint, &public, &payload).unwrap();
+        let verified = verify_message(&signature, &cert.fingerprint, &public, |hash| {
+            hash.update(&payload)
+        })
+        .unwrap();
         assert_eq!((verified.time, verified.hash), (time + 1, 8));
-        assert!(verify_message(&signature, &cert.fingerprint, &public, b"tampered").is_none());
+        assert!(
+            verify_message(&signature, &cert.fingerprint, &public, |hash| hash
+                .update(b"tampered"))
+            .is_none()
+        );
         for end in 0..bytes.len() {
             assert!(
                 read_certificate(&mut &bytes[..end]).is_none(),
@@ -52,7 +60,9 @@ fn packets_preserve_portable_bytes_and_verified_metadata() {
         }
         for end in 0..signature.len() {
             assert!(
-                verify_message(&signature[..end], &cert.fingerprint, &public, &payload).is_none(),
+                verify_message(&signature[..end], &cert.fingerprint, &public, |hash| hash
+                    .update(&payload))
+                .is_none(),
                 "signature prefix {end}"
             );
         }

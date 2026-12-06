@@ -14101,9 +14101,10 @@ impl<'a> EvalState<'a> {
                         seg_res?;
                         continue;
                     }
-                    for tk in temp_keys {
-                        self.env.remove(&tk);
-                    }
+                    idx = probe_idx;
+                    let exp = self.expand_prepared_parameter(&pre_expr, temp_keys)?;
+                    segments.push(WordSeg::Split(exp));
+                    continue;
                 }
                 let exp = self.expand_dollar(&chars, &mut idx)?;
                 segments.push(WordSeg::Split(exp));
@@ -14393,35 +14394,7 @@ impl<'a> EvalState<'a> {
         if chars[*idx] == '{' {
             let expr = scan_nested_brace_sub(chars, idx)?;
             let (pre_expr, temp_keys) = self.preprocess_param_expr_cmdsubs(&expr)?;
-            let var_end = find_var_name_end(&pre_expr);
-            if var_end > 0 {
-                let var_part = &pre_expr[..var_end];
-                let op_rest = &pre_expr[var_end..];
-                if let Some(pat_raw) = op_rest
-                    .strip_prefix("##")
-                    .or_else(|| op_rest.strip_prefix('#'))
-                    .or_else(|| op_rest.strip_prefix("%%"))
-                    .or_else(|| op_rest.strip_prefix('%'))
-                {
-                    let val_len = self.env.get(var_part).map(|s| s.len()).unwrap_or(0);
-                    if 128 + (val_len + pat_raw.len()) * 4 > self.budget.limits.max_expansion_bytes
-                    {
-                        for tk in temp_keys {
-                            self.env.remove(&tk);
-                        }
-                        return Err(EvalError::Budget(format!(
-                            "Execution aborted: Shell limit exceeded: maxExpansionBytes ({})",
-                            self.budget.limits.max_expansion_bytes
-                        )));
-                    }
-                }
-            }
-            let res = expand_parameter_expr(&pre_expr, self.env, self.last_exit, &self.pos_args)
-                .map_err(EvalError::Syntax);
-            for tk in temp_keys {
-                self.env.remove(&tk);
-            }
-            return res;
+            return self.expand_prepared_parameter(&pre_expr, temp_keys);
         }
         let first = chars[*idx];
         if matches!(first, '?' | '#' | '@' | '*' | '!' | '-') || first.is_ascii_digit() {
@@ -14441,6 +14414,41 @@ impl<'a> EvalState<'a> {
                 .map_err(EvalError::Syntax);
         }
         Ok("$".to_string())
+    }
+
+    fn expand_prepared_parameter(
+        &mut self,
+        expr: &str,
+        temp_keys: Vec<String>,
+    ) -> Result<String, EvalError> {
+        let result = (|| {
+            let var_end = find_var_name_end(expr);
+            if var_end > 0 {
+                let var_part = &expr[..var_end];
+                let op_rest = &expr[var_end..];
+                if let Some(pat_raw) = op_rest
+                    .strip_prefix("##")
+                    .or_else(|| op_rest.strip_prefix('#'))
+                    .or_else(|| op_rest.strip_prefix("%%"))
+                    .or_else(|| op_rest.strip_prefix('%'))
+                {
+                    let val_len = self.env.get(var_part).map(|s| s.len()).unwrap_or(0);
+                    if 128 + (val_len + pat_raw.len()) * 4 > self.budget.limits.max_expansion_bytes
+                    {
+                        return Err(EvalError::Budget(format!(
+                            "Execution aborted: Shell limit exceeded: maxExpansionBytes ({})",
+                            self.budget.limits.max_expansion_bytes
+                        )));
+                    }
+                }
+            }
+            expand_parameter_expr(expr, self.env, self.last_exit, &self.pos_args)
+                .map_err(EvalError::Syntax)
+        })();
+        for key in temp_keys {
+            self.env.remove(&key);
+        }
+        result
     }
 
     fn preprocess_param_expr_cmdsubs(

@@ -51,5 +51,12 @@
 {"name":"external-errexit-condition","source":"set -e; readonly v; if cat <<< \"${v:=x}\"; then printf BAD; else printf \"else=%s;\" \"$?\"; fi; printf after","stdin":"","stdout":"else=1;after","stderr":"shell: line 1: v: readonly variable\n","exitCode":0},
 {"name":"source","source":"source /dev/stdin; printf \"outer=%s\" \"$?\"","stdin":"readonly v; : \"${v:=x}\"; printf BAD\nprintf \"inner=%s;\" \"$?\"","stdout":"inner=1;outer=0","stderr":"/dev/stdin: line 1: v: readonly variable\n","exitCode":0},
 {"name":"source-subshell","source":"readonly v; source /dev/stdin; printf after","stdin":"( : \"${v:=x}\" ); printf \"%s\" \"$?\"","stdout":"2after","stderr":"/dev/stdin: line 1: v: readonly variable\n","exitCode":0},
-{"name":"pending-stderr","source":"readonly v; : \"${v:=$(printf side >&2)}\"; printf BAD\nprintf after","stdin":"","stdout":"after","stderr":"sideshell: line 1: v: readonly variable\n","exitCode":0}
+{"name":"pending-stderr","source":"readonly v; : \"${v:=$(printf side >&2)}\"; printf BAD\nprintf after","stdin":"","stdout":"after","stderr":"sideshell: line 1: v: readonly variable\n","exitCode":0},
+{"name":"unquoted-rhs-stderr-:=","source":"result=${v:=$(printf side >&2; printf value)}\nprintf '%s|%s' \"$?\" \"$v\"","stdin":"","stdout":"0|value","stderr":"side","exitCode":0},
+{"name":"unquoted-rhs-stderr-=","source":"result=${v=$(printf side >&2; printf value)}\nprintf '%s|%s' \"$?\" \"$v\"","stdin":"","stdout":"0|value","stderr":"side","exitCode":0},
+{"name":"readonly-unquoted-rhs-stderr-:=","source":"readonly v; result=${v:=$(printf side >&2; printf value)}\nprintf '%s|%s' \"$?\" \"$v\"","stdin":"","stdout":"1|","stderr":"sideshell: line 1: v: readonly variable\n","exitCode":0},
+{"name":"readonly-unquoted-rhs-stderr-=","source":"readonly v; result=${v=$(printf side >&2; printf value)}\nprintf '%s|%s' \"$?\" \"$v\"","stdin":"","stdout":"1|","stderr":"sideshell: line 1: v: readonly variable\n","exitCode":0},
+{"name":"unquoted-substitution-status","source":"true; a=${v:=$(printf '%s' \"$?\"; false)}; printf '%s:%s:%s\\n' \"$?\" \"$a\" \"$v\"","stdin":"","stdout":"1:0:0\n","stderr":"","exitCode":0},
+{"name":"unquoted-array-index","source":"a=(first); printf '<%s>' ${a[$(printf 0; printf index >&2)]}","stdin":"","stdout":"<first>","stderr":"index","exitCode":0},
+{"name":"unquoted-pattern-operand","source":"v=prefix; printf '<%s>' ${v#$(printf pre; printf pattern >&2)}","stdin":"","stdout":"<fix>","stderr":"pattern","exitCode":0}
 ]

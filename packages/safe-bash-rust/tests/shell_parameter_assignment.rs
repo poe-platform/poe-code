@@ -1,5 +1,5 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, Shell};
+use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
 
 #[test]
 fn parameter_assignment_returns_the_converted_value() {
@@ -80,4 +80,20 @@ fn readonly_parameter_assignment_matches_bash_input_modes() {
         assert!(!result.used_typescript_bridge);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn unquoted_parameter_assignment_evaluates_its_operand_once() {
+    for readonly in [false, true] {
+        for operator in [":=", "="] {
+            let (mut shell, fs) = Shell::with_memory_fs();
+            let source = format!("{}result=${{v{operator}$(printf x >> /calls; printf side >&2; printf value)}}\nprintf '%s|%s' \"$?\" \"$v\"",
+                if readonly { "readonly v; " } else { "" });
+            let result = shell.exec(&source).unwrap();
+            assert_eq!(fs.read_file("/calls").unwrap(), b"x", "{source}");
+            assert_eq!(result.stdout, if readonly { "1|" } else { "0|value" });
+            assert_eq!(result.stderr, if readonly { "sideshell: line 1: v: readonly variable\n" } else { "side" });
+            assert_eq!(result.exit_code, 0);
+        }
+    }
 }

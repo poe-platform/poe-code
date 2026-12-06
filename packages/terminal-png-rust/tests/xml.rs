@@ -30,3 +30,12 @@ fn xml_depth_and_entities_are_bounded() {
     );
     assert!(parse("<svg>&#x110000;</svg>").is_err());
 }
+#[test]
+fn normalizes_literal_xml_whitespace_without_changing_character_references() {
+    let root = terminal_png_rust::xml::parse(
+        "<m value=\"a\r\nb\rc\td&#10;e&#13;f&#9;g\">a\r\nb\rc&#13;d</m>",
+    )
+    .unwrap();
+    assert_eq!(root.attribute("value"), Some("a b c d\ne\rf\tg"));
+    assert_eq!(root.text(), "a\nb\nc\rd");
+}

@@ -165,7 +165,14 @@ impl Reader<'_> {
                 .rest()
                 .find(char::from(quote))
                 .ok_or("unterminated XML attribute")?;
-            let value = decode(&self.rest()[..end])?;
+            let raw = &self.rest()[..end];
+            // Literal attribute whitespace is normalized before entity decoding;
+            // character references must retain their requested character.
+            let value = if raw.contains(['\n', '\t']) {
+                decode(&raw.replace(['\n', '\t'], " "))?
+            } else {
+                decode(raw)?
+            };
             if self.rest()[..end].contains('<') {
                 return Err("invalid XML attribute");
             }
@@ -216,6 +223,13 @@ pub fn parse(input: &str) -> Result<Element, &'static str> {
     if input.len() > 2 * 1024 * 1024 {
         return Err("SVG exceeds input budget");
     }
+    let normalized;
+    let input = if input.contains('\r') {
+        normalized = input.replace("\r\n", "\n").replace('\r', "\n");
+        normalized.as_str()
+    } else {
+        input
+    };
     let input = input.strip_prefix('\u{feff}').unwrap_or(input);
     let mut reader = Reader {
         input,

@@ -1,12 +1,12 @@
+use crate::signatures::Key;
 use crate::{EcKey, RsaKey};
-use rsa::pkcs8::PrivateKeyInfo;
-use safe_bash_checksum_engine::{ed25519_pubkey_from_seed, ed25519_sign, ed25519_verify};
+use safe_bash_checksum_engine::ed25519_verify;
 use std::time::Duration;
 use x509_cert::{
     Certificate, TbsCertificate, Version,
     der::{
         Decode, Encode,
-        asn1::{Any, BitString, GeneralizedTime, ObjectIdentifier, OctetStringRef, UtcTime},
+        asn1::{Any, BitString, GeneralizedTime, ObjectIdentifier, UtcTime},
     },
     name::Name,
     request::{CertReq, CertReqInfo, ExtensionReq},
@@ -31,12 +31,6 @@ pub enum CertificateDocument {
     Request(Box<CertReq>),
 }
 
-enum SigningKey {
-    Rsa(RsaKey),
-    Ec(EcKey),
-    Ed25519([u8; 32]),
-}
-
 // RSA uses PKCS#1 v1.5; the remaining entries use ECDSA.
 const SIGNATURE_ALGORITHMS: &[(bool, &str, &str)] = &[
     (true, "sha1", "1.2.840.113549.1.1.5"),
@@ -55,47 +49,25 @@ impl CertificateDocument {
         private_key: &[u8],
         entropy: [u8; 64],
     ) -> Result<Self, String> {
-        let key = if let Ok(key) = RsaKey::parse(private_key) {
-            if !matches!(key, RsaKey::Private(_)) {
-                return Err("private RSA key required".into());
-            }
-            SigningKey::Rsa(key)
-        } else if let Ok(key) = EcKey::parse(private_key) {
-            if !key.is_private() {
-                return Err("private EC key required".into());
-            }
-            SigningKey::Ec(key)
-        } else {
-            let info = PrivateKeyInfo::from_der(private_key).map_err(|error| error.to_string())?;
-            if info.algorithm.oid.to_string() != "1.3.101.112"
-                || info.algorithm.parameters.is_some()
-            {
-                return Err("unsupported certificate key".into());
-            }
-            let bytes =
-                OctetStringRef::from_der(info.private_key).map_err(|error| error.to_string())?;
-            SigningKey::Ed25519(
-                bytes
-                    .as_bytes()
-                    .try_into()
-                    .map_err(|_| "invalid Ed25519 key")?,
-            )
-        };
+        let key = Key::parse(private_key, 16_384, 512..=4096)?;
+        if !key.is_private() {
+            return Err("private certificate key required".into());
+        }
         let public_key = match &key {
-            SigningKey::Rsa(key) => SubjectPublicKeyInfoOwned::from_der(&key.to_der(true)?),
-            SigningKey::Ec(key) => SubjectPublicKeyInfoOwned::from_der(&key.to_der(true)?),
-            SigningKey::Ed25519(seed) => Ok(SubjectPublicKeyInfoOwned {
+            Key::Rsa(key) => SubjectPublicKeyInfoOwned::from_der(&key.to_der(true)?),
+            Key::Ec(key) => SubjectPublicKeyInfoOwned::from_der(&key.to_der(true)?),
+            Key::Ed25519 { public, .. } => Ok(SubjectPublicKeyInfoOwned {
                 algorithm: AlgorithmIdentifierOwned {
                     oid: ObjectIdentifier::new_unwrap("1.3.101.112"),
                     parameters: None,
                 },
-                subject_public_key: BitString::from_bytes(&ed25519_pubkey_from_seed(seed))
+                subject_public_key: BitString::from_bytes(public)
                     .map_err(|error| error.to_string())?,
             }),
         }
         .map_err(|error| error.to_string())?;
-        let rsa = matches!(key, SigningKey::Rsa(_));
-        let oid = if matches!(key, SigningKey::Ed25519(_)) {
+        let rsa = matches!(key, Key::Rsa(_));
+        let oid = if matches!(key, Key::Ed25519 { .. }) {
             "1.3.101.112"
         } else {
             SIGNATURE_ALGORITHMS
@@ -113,11 +85,7 @@ impl CertificateDocument {
         let sign = |message: &[u8]| -> Result<BitString, String> {
             // Serial-number bytes never expose any of the private-operation blinding seed.
             let seed = entropy[..32].try_into().unwrap();
-            let bytes = match &key {
-                SigningKey::Rsa(key) => key.sign(parameters.digest, message, seed)?,
-                SigningKey::Ec(key) => key.sign(parameters.digest, message, seed)?,
-                SigningKey::Ed25519(seed) => ed25519_sign(message, seed).to_vec(),
-            };
+            let bytes = key.sign(parameters.digest, message, seed)?;
             BitString::from_bytes(&bytes).map_err(|error| error.to_string())
         };
         if parameters.request {
@@ -326,7 +294,7 @@ impl CertificateDocument {
             return Err("invalid request signature parameters".into());
         }
         if rsa {
-            RsaKey::parse(&public)?.verify(digest, &message, signature)
+            RsaKey::parse(&public, 16_384, 512..=4096)?.verify(digest, &message, signature)
         } else {
             EcKey::parse(&public)?.verify(digest, &message, signature)
         }

@@ -842,7 +842,7 @@ describe("isolated private command consumers", () => {
     manifest.exports = Object.fromEntries(Object.entries(manifest.exports).filter(([route]) => [".", "./contracts/*", "./commands/exiftool", "./commands/csvgrep", "./commands/csvcut", "./commands/line-endings", "./commands/mdq", "./commands/sed", "./commands/wget", "./commands/expr", "./commands/html-to-markdown", "./commands/find", "./commands/xq"].includes(route)));
     volume.rmSync("/repo/packages/safe-bash/dist", { recursive: true });
     volume.mkdirSync("/repo/packages/safe-bash/dist", { recursive: true });
-    const wasmFiles = ["checksum/module.js", "checksum/module.workerd.js", "byte-codec/module.js", "byte-codec/module.workerd.js"];
+    const wasmFiles = ["checksum/module.js", "checksum/module.workerd.js", "byte-codec/module.js", "byte-codec/module.workerd.js", "openssl/module.js", "openssl/module.workerd.js"];
     for (const filename of wasmFiles) {
       const destination = `/repo/packages/safe-bash/dist/${filename}`;
       if (volume.existsSync(destination)) continue;

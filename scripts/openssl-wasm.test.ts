@@ -1,8 +1,9 @@
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
-import {webcrypto} from "node:crypto";
+import {generateKeyPairSync, sign, verify, webcrypto} from "node:crypto";
 import {runInNewContext} from "node:vm";
 import {expect, it} from "vitest";
+import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const commands = [
@@ -63,4 +64,51 @@ it.each(["browser", "workerd"] as const)("OpenSSL reuses Rust digests in %s", as
       expect(await response.json()).toEqual(expected);
     } finally { await runtime.dispose(); }
   }
+});
+
+const signatureSource = 'export {RustSigningKey} from "./packages/safe-bash-command-openssl/src/signatures.ts";';
+
+it("keeps the OpenSSL Wasm loader conditional in the shared shell bundle", async () => {
+  const options = resolveBrowserShellBuild(process.cwd());
+  const bundle = await build({...options, entryPoints: undefined, outdir: undefined,
+    outfile: "/memory/openssl.js", splitting: false,
+    stdin: {contents: signatureSource, resolveDir: process.cwd()}});
+  expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports))
+    .toEqual([{path: "#openssl-wasm", kind: "import-statement", external: true}]);
+  expect(options.entryPoints["openssl/module"]).toContain("safe-bash-command-openssl/dist/module.js");
+  expect(options.entryPoints["openssl/module.workerd"]).toContain("safe-bash-command-openssl/dist/module.workerd.js");
+});
+
+it.each(["browser", "workerd"])("signs and verifies with shared Rust in %s", async condition => {
+  const {privateKey, publicKey} = generateKeyPairSync("rsa", {modulusLength: 1024});
+  const message = Buffer.from("portable signed message\0\xff");
+  const contents = `import {RustSigningKey} from './packages/safe-bash-command-openssl/src/signatures.ts';
+    export function result() {
+      const message = Uint8Array.from(${JSON.stringify([...message])});
+      const key = Uint8Array.from(${JSON.stringify([...privateKey.export({format: "der", type: "pkcs8"})])});
+      const publicKey = Uint8Array.from(${JSON.stringify([...publicKey.export({format: "der", type: "spki"})])});
+      const signature = Uint8Array.from(${JSON.stringify([...sign("md5", message, privateKey)])});
+      const signer = new RustSigningKey(key, false), verifier = new RustSigningKey(publicKey, true);
+      try { return {signature: Array.from(signer.execute(message, 'md5')),
+        verified: verifier.execute(message, 'md5', signature)}; }
+      finally {signer.close(); verifier.close();}
+    }`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], write: false,
+    format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "openssl"} : {outdir: "/memory/openssl", loader: {".wasm": "copy" as const}})});
+  let result: {signature: number[]; verified: boolean};
+  if (condition === "browser") {
+    const context = {Uint8Array, TextDecoder, atob, crypto: webcrypto,
+      openssl: undefined as {result(): typeof result} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    result = context.openssl!.result();
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.result());}};')});
+    try {result = await (await runtime.dispatchFetch("https://openssl.test")).json();}
+    finally {await runtime.dispose();}
+  }
+  expect(result.verified).toBe(true);
+  expect(verify("md5", message, publicKey, Uint8Array.from(result.signature))).toBe(true);
 });

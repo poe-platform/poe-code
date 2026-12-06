@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
-import { X509Certificate, verify as nativeVerify, sign as nativeSign, createHash, createHmac } from "node:crypto";
+import { X509Certificate, verify as nativeVerify, sign as nativeSign, createHash, createHmac, generateKeyPairSync } from "node:crypto";
 import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
 import type { CommandContext } from "safe-bash-contracts";
 import { createOpensslCommand, settings } from "./index.js";
@@ -70,6 +70,56 @@ test("openssl command definition exports standard contract and settings", () => 
   }
   for (const value of [-Infinity, NaN, -1, 0, 1.5]) {
     assert.throws(() => settings({ maxBufferedBytes: value }), RangeError);
+  }
+});
+
+for (const algorithm of ["rsa", "ec"] as const) {
+  test(`MD5 ${algorithm} signatures interoperate with OpenSSL and preserve output without entropy`, async t => {
+    const pair = algorithm === "rsa"
+      ? generateKeyPairSync("rsa", { modulusLength: 1024 })
+      : generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const fs = createMemoryFileSystem();
+    const message = Buffer.from("signed message\0\xff\n");
+    await fs.writeFile("/key", Buffer.from(pair.privateKey.export({ type: "pkcs8", format: "pem" })));
+    await fs.writeFile("/public", Buffer.from(pair.publicKey.export({ type: "spki", format: "pem" })));
+    await fs.writeFile("/message", message);
+    const signed = await runOpenssl(fs, ["dgst", "-md5", "-sign", "/key", "-out", "/signature", "/message"]);
+    assert.deepEqual(signed, { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal(nativeVerify("md5", message, pair.publicKey, await fs.readFile("/signature")), true);
+    await fs.writeFile("/signature", nativeSign("md5", message, pair.privateKey));
+    for (const [option, key] of [["-verify", "/public"], ["-prverify", "/key"]]) {
+      assert.deepEqual(await runOpenssl(fs, ["dgst", "-md5", option!, key!, "-signature", "/signature", "/message"]), {
+        exitCode: 0, stdout: "Verified OK\n", stderr: "",
+      });
+    }
+    const signature = await fs.readFile("/signature");
+    t.mock.method(crypto, "getRandomValues", () => { throw new Error("host entropy unavailable"); });
+    const failed = await runOpenssl(fs, ["dgst", "-md5", "-sign", "/key", "-out", "/signature", "/message"]);
+    assert.equal(failed.exitCode, 1);
+    assert.match(failed.stderr, /secure randomness unavailable/);
+    assert.deepEqual(await fs.readFile("/signature"), signature);
+    assert.equal((await runOpenssl(fs, ["dgst", "-md5", "-verify", "/public", "-signature", "/signature", "/message"])).exitCode, 0);
+  });
+}
+
+test("invalid signing keys fail before consuming stdin", async () => {
+  const {publicKey} = generateKeyPairSync("ed25519");
+  for (const key of ["-----BEGIN PRIVATE KEY-----\nAQID\n-----END PRIVATE KEY-----\n", publicKey.export({type: "spki", format: "pem"})]) {
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/key", Buffer.from(key));
+    await fs.writeFile("/signature", Buffer.from("existing signature"));
+    let consumed = false, stderr = "";
+    const result = await createOpensslCommand().execute({
+      args: ["dgst", "-sign", "/key", "-out", "/signature"], cwd: "/", env: {}, fs,
+      signal: new AbortController().signal,
+      stdin: (async function* () { consumed = true; yield new Uint8Array(); throw new Error("input must not be read"); })(),
+      stdout: {async write() { throw new Error("unexpected output"); }},
+      stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }},
+    } as unknown as CommandContext);
+    assert.equal(result.exitCode, 1);
+    assert.equal(consumed, false, stderr);
+    assert.match(stderr, /supported key|incompatible key/);
+    assert.equal(new TextDecoder().decode(await fs.readFile("/signature")), "existing signature");
   }
 });
 

@@ -1,0 +1,56 @@
+import {loadWasm} from "#openssl-wasm";
+
+interface Exports {
+  memory: WebAssembly.Memory;
+  signature_create(key: number): number;
+  signature_parse(request: number, publicKey: boolean): number;
+  signature_resize(request: number, message: number, signature: number): void;
+  signature_data(request: number, field: number): number;
+  signature_length(request: number): number;
+  signature_run(request: number, digest: number, sign: boolean): number;
+  signature_destroy(request: number): void;
+}
+let wasm: Exports | undefined;
+
+export class RustSigningKey {
+  private readonly runtime: Exports;
+  private pointer: number;
+
+  constructor(key: Uint8Array, publicKey: boolean) {
+    this.runtime = wasm ??= new WebAssembly.Instance(loadWasm(), {env: {
+      random_bytes(pointer: number, length: number): number {
+        try {
+          crypto.getRandomValues(new Uint8Array(wasm!.memory.buffer, pointer, length));
+          return 1;
+        } catch { return 0; }
+      },
+    }}).exports as unknown as Exports;
+    const runtime = this.runtime;
+    this.pointer = runtime.signature_create(key.length);
+    try {
+      new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 0), key.length).set(key);
+      if (runtime.signature_parse(this.pointer, publicKey) < 0) {
+        throw new Error(new TextDecoder().decode(new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 4), runtime.signature_length(this.pointer))));
+      }
+    } catch (error) { this.close(); throw error; }
+  }
+
+  execute(message: Uint8Array, digest: string): Uint8Array;
+  execute(message: Uint8Array, digest: string, signature: Uint8Array): boolean;
+  execute(message: Uint8Array, digest: string, signature?: Uint8Array): Uint8Array | boolean {
+    if (!this.pointer) throw new Error("Signing key is closed");
+    const runtime = this.runtime;
+    runtime.signature_resize(this.pointer, message.length, signature?.length ?? 0);
+    for (const [field, bytes] of [message, signature].entries()) {
+      if (bytes) new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, field + 1), bytes.length).set(bytes);
+    }
+    const status = runtime.signature_run(this.pointer, ["md5", "sha1", "sha256", "sha384", "sha512"].indexOf(digest), !signature);
+    const output = new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 4), runtime.signature_length(this.pointer));
+    if (status < 0) throw new Error(new TextDecoder().decode(output));
+    return signature ? status === 1 : output.slice();
+  }
+
+  close(): void {
+    if (this.pointer) { this.runtime.signature_destroy(this.pointer); this.pointer = 0; }
+  }
+}

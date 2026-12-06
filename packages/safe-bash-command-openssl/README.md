@@ -1,14 +1,14 @@
 # safe-bash-command-openssl
 
-Compute digests, encrypt files, generate keys, and create or inspect real certificates inside the `@poe-platform/safe-bash` virtual filesystem. The `openssl` command uses shared Rust/WebAssembly Base64 encoding, digests, HMAC, PBKDF2 and AES alongside Web Crypto; it never launches a host executable or reads host files or environment variables.
+Compute digests, encrypt files, generate keys, and create or inspect real certificates inside the `@poe-platform/safe-bash` virtual filesystem. The `openssl` command uses shared Rust/WebAssembly Base64 encoding, digests, HMAC, PBKDF2, AES and RSA/ECDSA/Ed25519 signatures alongside Web Crypto; it never launches a host executable or reads host files or environment variables.
 
-The native runtime uses Rust for two-prime RSA keys from 512 through 4096 bits, PKCS#1/PKCS#8/SPKI imports, public-key extraction and PKCS#1 v1.5 signatures. Key generation and signing use host entropy, and malformed or oversized keys fail before output files change. RSA and P-256/P-384/P-521 ECDSA signing use the same shared Rust digest implementation as `dgst`. Native EC keys accept SEC1/PKCS#8/SPKI imports, export PKCS#8/SPKI, and use host entropy for generation and signing. Curve parameters and public points are validated on import. Native `req` and `x509` use the same Rust key and digest implementations to create signed PKCS#10 requests and self-signed X.509 certificates. Imported certificates retain their subject, issuer, validity, serial and extensions; `req -verify` checks the request signature, including with DER output. Malformed certificates and invalid generation options fail before replacing output files.
+The native runtime uses Rust for two-prime RSA keys from 512 through 4096 bits, PKCS#1/PKCS#8/SPKI imports, public-key extraction and PKCS#1 v1.5 signatures. Key generation and signing use host entropy, and malformed or oversized keys fail before output files change. Both runtimes use the same Rust signing and verification code for RSA and P-256/P-384/P-521 ECDSA, including MD5 and SHA digests. Portable RSA imports retain support for larger keys within the input-byte budget; `maxKeyBits` controls generation. Native EC keys accept SEC1/PKCS#8/SPKI imports, export PKCS#8/SPKI, and use host entropy for generation and signing. Curve parameters and public points are validated on import. Native `req` and `x509` use the same Rust key and digest implementations to create signed PKCS#10 requests and self-signed X.509 certificates. Imported certificates retain their subject, issuer, validity, serial and extensions; `req -verify` checks the request signature, including with DER output. Malformed certificates and invalid generation options fail before replacing output files.
 
 ## Features
 
 | Commands | Supported workflows |
 | --- | --- |
-| `dgst`, `md5`, `sha1`, `sha256`, `sha384`, `sha512` | Digests/HMAC, `-binary`, `-hex`, `-r`, `-out`; RSA and ECDSA SHA signatures with `-sign`, `-verify`, `-signature` |
+| `dgst`, `md5`, `sha1`, `sha256`, `sha384`, `sha512` | Digests/HMAC, `-binary`, `-hex`, `-r`, `-out`; RSA and ECDSA MD5/SHA signatures with `-sign`, `-verify`, `-signature` |
 | `rand` | Secure raw bytes, `-hex`, `-base64`, `-out` |
 | `enc`, `aes-128-cbc`, `aes-256-cbc`, `aes-256-ctr` | AES-128-CBC, AES-256-CBC, AES-256-CTR; cipher-free Base64 with `-a`/`-base64`; `-e`/`-d`, `-a`/`-base64`, `-A`, raw `-K`/`-iv`, passwords, salts, PBKDF2 |
 | `base64` | Encode/decode binary stdin or `-in`, optionally write `-out`; `-A` disables wrapping |

@@ -4151,6 +4151,10 @@
     "#byte-codec-wasm": {
       "workerd": "./dist/byte-codec/module.workerd.js",
       "default": "./dist/byte-codec/module.js"
+    },
+    "#openssl-wasm": {
+      "workerd": "./dist/openssl/module.workerd.js",
+      "default": "./dist/openssl/module.js"
     }
   },
   "name": "@poe-platform/safe-bash",

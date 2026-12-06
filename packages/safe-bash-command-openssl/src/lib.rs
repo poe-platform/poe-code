@@ -1,15 +1,18 @@
 use rand_chacha::{ChaCha20Rng, rand_core::SeedableRng};
 pub use rsa::traits::PublicKeyParts;
 use rsa::{
-    Pkcs1v15Sign, RsaPrivateKey, RsaPublicKey,
-    pkcs1::{DecodeRsaPrivateKey, DecodeRsaPublicKey},
-    pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePrivateKey, EncodePublicKey, der::Decode},
+    BigUint, Pkcs1v15Sign, RsaPrivateKey, RsaPublicKey,
+    pkcs1::DecodeRsaPrivateKey,
+    pkcs8::{DecodePrivateKey, EncodePrivateKey, EncodePublicKey, der::Decode},
 };
 use safe_bash_checksum_engine::Digest;
 
 mod ec;
 pub use ec::EcKey;
 pub mod certificates;
+pub mod signatures;
+#[cfg(all(target_arch = "wasm32", feature = "wasm"))]
+mod wasm;
 
 pub enum RsaKey {
     Private(Box<RsaPrivateKey>),
@@ -27,10 +30,15 @@ impl RsaKey {
             .map_err(|error| error.to_string())
     }
 
-    pub fn parse(bytes: &[u8]) -> Result<Self, String> {
-        if bytes.len() > 16384 {
+    pub fn parse(
+        bytes: &[u8],
+        max_bytes: usize,
+        modulus_bits: std::ops::RangeInclusive<usize>,
+    ) -> Result<Self, String> {
+        if bytes.len() > max_bytes {
             return Err("RSA key exceeds supported size".into());
         }
+        let max_integer_bytes = modulus_bits.end().div_ceil(8);
         let private_info = rsa::pkcs8::PrivateKeyInfo::try_from(bytes).ok();
         let private_der = private_info.as_ref().map_or(bytes, |info| info.private_key);
         if let Ok(fields) = rsa::pkcs1::RsaPrivateKey::from_der(private_der) {
@@ -46,7 +54,7 @@ impl RsaKey {
                     fields.coefficient,
                 ]
                 .iter()
-                .any(|value| value.as_bytes().len() > 512)
+                .any(|value| value.as_bytes().len() > max_integer_bytes)
                 || fields.other_prime_infos.is_some()
             {
                 return Err("RSA key exceeds supported size".into());
@@ -56,8 +64,8 @@ impl RsaKey {
             } else {
                 RsaPrivateKey::from_pkcs1_der(bytes).map_err(|error| error.to_string())?
             };
-            if key.n().bits() < 512 {
-                return Err("RSA key is smaller than 512 bits".into());
+            if !modulus_bits.contains(&key.n().bits()) {
+                return Err("RSA key outside supported bit range".into());
             }
             return Ok(Self::Private(Box::new(key)));
         }
@@ -68,16 +76,27 @@ impl RsaKey {
             .unwrap_or(bytes);
         let fields = rsa::pkcs1::RsaPublicKey::from_der(public_der)
             .map_err(|_| "invalid RSA key".to_string())?;
-        if fields.modulus.as_bytes().len() > 512 || fields.public_exponent.as_bytes().len() > 8 {
+        if fields.modulus.as_bytes().len() > max_integer_bytes
+            || fields.public_exponent.as_bytes().len() > 8
+        {
             return Err("RSA key exceeds supported size".into());
         }
-        let key = if public_info.is_some() {
-            RsaPublicKey::from_public_key_der(bytes).map_err(|error| error.to_string())?
-        } else {
-            RsaPublicKey::from_pkcs1_der(bytes).map_err(|error| error.to_string())?
-        };
-        if key.n().bits() < 512 {
-            return Err("RSA key is smaller than 512 bits".into());
+        if public_info.as_ref().is_some_and(|info| {
+            info.algorithm.oid != rsa::pkcs1::ALGORITHM_OID
+                || info.algorithm.parameters != Some(rsa::pkcs8::der::asn1::Null.into())
+        }) {
+            return Err("invalid RSA key algorithm".into());
+        }
+        // The library's DER public decoder adds an implicit 4096-bit ceiling.
+        // Use the caller's admitted bound while retaining its algorithm checks.
+        let key = RsaPublicKey::new_with_max_size(
+            BigUint::from_bytes_be(fields.modulus.as_bytes()),
+            BigUint::from_bytes_be(fields.public_exponent.as_bytes()),
+            *modulus_bits.end(),
+        )
+        .map_err(|error| error.to_string())?;
+        if !modulus_bits.contains(&key.n().bits()) {
+            return Err("RSA key outside supported bit range".into());
         }
         Ok(Self::Public(key))
     }

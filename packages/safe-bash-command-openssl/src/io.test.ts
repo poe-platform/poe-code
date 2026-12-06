@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { generateKeyPairSync } from "node:crypto";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import type { CommandContext } from "safe-bash-contracts";
+import type { CommandContext, InvocationCleanup } from "safe-bash-contracts";
 import { createOpensslCommand } from "./index.js";
 import { Io, pem } from "./io.js";
+import { RustSigningKey } from "./signatures.js";
 
 test("input owns producer fragments before advancing a reused buffer", async () => {
   const buffer = new Uint8Array([1, 2]);
@@ -46,6 +48,48 @@ test("cancellation stops source collection and prevents output", async () => {
   } as unknown as CommandContext;
   await assert.rejects(async () => createOpensslCommand().execute(context), (error: unknown) => error === reason);
 });
+
+for (const held of ["/key", "/message"]) {
+  test(`signing cleanup closes admission and keys during a pending ${held} read`, async t => {
+    const {privateKey} = generateKeyPairSync("ed25519");
+    const fs = createMemoryFileSystem();
+    const encoded = Buffer.from(privateKey.export({type: "pkcs8", format: "pem"}));
+    await fs.writeFile("/key", encoded);
+    let release!: (value: Uint8Array) => void, started!: () => void;
+    const pending = new Promise<Uint8Array>(resolve => { release = resolve; });
+    const reading = new Promise<void>(resolve => { started = resolve; });
+    const read = fs.readFile.bind(fs);
+    t.mock.method(fs, "readFile", (path: string) => {
+      if (path === held) { started(); return pending; }
+      return read(path);
+    });
+    const close = t.mock.method(RustSigningKey.prototype, "close");
+    const execute = t.mock.method(RustSigningKey.prototype, "execute");
+    const controller = new AbortController(), reason = new Error("cancelled signing");
+    const cleanups: InvocationCleanup[] = [];
+    const context = {
+      args: ["pkeyutl", "-sign", "-rawin", "-inkey", "/key", "-in", "/message"],
+      cwd: "/", env: {}, fs, signal: controller.signal,
+      registerCleanup(cleanup: InvocationCleanup) { cleanups.push(cleanup); },
+      stdin: (async function* () {})(),
+      stdout: {async write() { assert.fail("no output after cleanup"); }},
+      stderr: {async write() { assert.fail("preserve cancellation"); }},
+    } as unknown as CommandContext;
+    const result = createOpensslCommand().execute(context);
+    const rejected = assert.rejects(async () => result, error => error === reason);
+    await reading;
+    try {
+      controller.abort(reason);
+      for (const cleanup of cleanups) await cleanup();
+      assert.equal(cleanups.length, 1);
+      assert.equal(close.mock.callCount(), held === "/key" ? 0 : 1);
+    } finally {
+      release(held === "/key" ? encoded : new Uint8Array([1]));
+      await rejected;
+    }
+    assert.equal(execute.mock.callCount(), 0);
+  });
+}
 
 test("OpenSSL PEM encoding works without the host btoa helper", t => {
   t.mock.method(globalThis, "btoa", () => { throw new Error("btoa unavailable"); });

@@ -56,7 +56,7 @@ it("exposes the complete default shell under browser conditions without Node bui
   expect(manifest.exports["."].types.browser).toBe("./dist/core.d.ts");
   const result = portableBuild;
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
-  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#byte-codec-wasm", "#checksum-wasm", "#document-converter-wasm", "#ffmpeg-morphology-wasm", "poe-code/safe-fs/core"]);
+  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#byte-codec-wasm", "#checksum-wasm", "#document-converter-wasm", "#ffmpeg-morphology-wasm", "#openssl-wasm", "poe-code/safe-fs/core"]);
   expect(result.outputFiles!.some(output => output.path.endsWith("/core.browser.js"))).toBe(true);
 });
 
@@ -162,7 +162,7 @@ beforeAll(async () => {
       setup(builder) {
         builder.onLoad({ filter: /\.wasm$/ }, async args => ({
           contents: args.path.endsWith("/checksum.wasm") ? "export default globalThis.checksumModule;"
-            : `export default new WebAssembly.Module(Uint8Array.from(${JSON.stringify([...await readFile(args.path)])}));`, loader: "js",
+            : `export default new WebAssembly.Module(Uint8Array.from(${JSON.stringify([...(portableBuild.outputFiles!.find(output => output.path === args.path)?.contents ?? await readFile(args.path))])}));`, loader: "js",
         }));
         builder.onResolve({ filter: /^poe-code\/safe-fs\/core$/ }, () => ({ path: "@poe-platform/safe-fs/core", external: true }));
         builder.onResolve({ filter: /^public-consumer$/ }, () => ({ path: "public-consumer", namespace: "consumer" }));
@@ -406,7 +406,7 @@ it("builds the portable shell without Node workers, adapters, or duplicate files
   expect(inputs.some(input => input.includes("fs/real/") || input.includes("transport/owner.ts"))).toBe(false);
   expect(inputs.some(input => input.includes("safe-fs/src"))).toBe(false);
   const imports = [...reachable].flatMap(filename => outputs[filename]!.imports);
-  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#byte-codec-wasm", "#checksum-wasm", "#document-converter-wasm", "#ffmpeg-morphology-wasm", "poe-code/safe-fs/core"]);
+  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#byte-codec-wasm", "#checksum-wasm", "#document-converter-wasm", "#ffmpeg-morphology-wasm", "#openssl-wasm", "poe-code/safe-fs/core"]);
   expect(result.outputFiles!.some(output => output.path.endsWith("core.browser.js"))).toBe(true);
 });
 
@@ -445,6 +445,8 @@ it("bundles the complete portable preset with one owned-argument identity", asyn
     "checksum/module.workerd": path.join(root, "packages/safe-bash-checksum-engine/dist/module.workerd.js"),
     "byte-codec/module": path.join(root, "packages/safe-bash-byte-codec-engine/dist/module.js"),
     "byte-codec/module.workerd": path.join(root, "packages/safe-bash-byte-codec-engine/dist/module.workerd.js"),
+    "openssl/module": path.join(root, "packages/safe-bash-command-openssl/dist/module.js"),
+    "openssl/module.workerd": path.join(root, "packages/safe-bash-command-openssl/dist/module.workerd.js"),
     "document-converter/module": path.join(root, "packages/document-converter-rust/dist/module.js"),
     "document-converter/module.workerd": path.join(root, "packages/document-converter-rust/dist/module.workerd.js"),
     "commands/csvkit/index.browser": path.join(root, "packages/safe-bash/src/commands/csvkit/index.ts"),
@@ -504,7 +506,7 @@ it("bundles the complete portable preset with one owned-argument identity", asyn
   });
   const result = portableBuild;
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
-  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#byte-codec-wasm", "#checksum-wasm", "#document-converter-wasm", "#ffmpeg-morphology-wasm", "poe-code/safe-fs/core"]);
+  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#byte-codec-wasm", "#checksum-wasm", "#document-converter-wasm", "#ffmpeg-morphology-wasm", "#openssl-wasm", "poe-code/safe-fs/core"]);
   expect(browser.posixPath).toBe(filesystem.posixPath);
   expect(browser.posixPath.join("/a", "..", "b")).toBe("/b");
   const names = browser.createAgentCommands().map(command => command.name).sort();
@@ -677,7 +679,7 @@ beforeAll(async () => {
       name: "maintained-browser-fixture-entries",
       setup(builder) {
         builder.onLoad({ filter: /\.wasm$/ }, async args => ({
-          contents: `export default new WebAssembly.Module(Uint8Array.from(${JSON.stringify([...await readFile(args.path)])}));`,
+          contents: `export default new WebAssembly.Module(Uint8Array.from(${JSON.stringify([...(portableBuild.outputFiles!.find(output => output.path === args.path)?.contents ?? await readFile(args.path))])}));`,
           loader: "js",
         }));
         builder.onResolve({ filter: /^safe-bash-contracts(?:\/command)?$/ }, args => ({

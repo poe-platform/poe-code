@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import type { CommandContext } from "safe-bash-contracts";
 import { createOpensslCommand, type OpensslCommandsOptions } from "./index.js";
-import { ecdsaRaw } from "./keys.js";
 
 const openssl = process.env.OPENSSL_TEST_BINARY ?? (process.platform === "darwin" ? "/opt/homebrew/opt/openssl@3/bin/openssl" : "openssl");
 
-async function run(args: string[], input: Uint8Array = new Uint8Array(), options: OpensslCommandsOptions = {}) {
+async function run(args: string[], input: Uint8Array = new Uint8Array(), options: OpensslCommandsOptions = {}, fs = createMemoryFileSystem()) {
   const chunks: Uint8Array[] = [];
   const errors: Uint8Array[] = [];
   const context = {
-    args, cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: (async function* () { yield input; })(),
     stdout: { async write(chunk: Uint8Array) { chunks.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk: Uint8Array) { errors.push(new Uint8Array(chunk)); } },
@@ -67,9 +67,15 @@ test("review: password hashes match native for empty and UTF8 passwords", async 
   }
 });
 
-test("review: ECDSA rejects negative and noncanonical signature integers", () => {
+test("review: ECDSA rejects negative and noncanonical signature integers", async () => {
+  const { publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/key", Buffer.from(publicKey.export({ type: "spki", format: "pem" })));
   for (const encoded of ["3006020180020101", "300702020001020101", "30050200020101"]) {
-    assert.throws(() => ecdsaRaw(Buffer.from(encoded, "hex"), 32), /invalid signature/);
+    await fs.writeFile("/signature", Buffer.from(encoded, "hex"));
+    const result = await run(["dgst", "-verify", "/key", "-signature", "/signature"], Buffer.from("message"), {}, fs);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.output.toString(), "Verification Failure\n");
   }
 });
 

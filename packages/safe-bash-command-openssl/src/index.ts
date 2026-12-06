@@ -6,9 +6,10 @@ import { concatBytes } from "@noble/hashes/utils.js";
 import { commandRuntimeIdentity, getCommandArguments, writeText, type CommandContext, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { Arguments, hex, Io, text, unbase64, utf8 } from "./io.js";
+import { Arguments, der, hex, Io, text, unbase64, utf8 } from "./io.js";
 import { cipherFlags, encrypt } from "./encryption.js";
-import { ecdsaDer, ecdsaRaw, importKey, keys, publicPart, signingAlgorithm } from "./keys.js";
+import { keys } from "./keys.js";
+import { RustSigningKey } from "./signatures.js";
 import { certificates } from "./certificates.js";
 import { cryptPassword } from "./password.js";
 
@@ -51,24 +52,35 @@ async function signatureOperation(a: Arguments, io: Io, pkeyutl: boolean, hash: 
   const keyFile = pkeyutl ? a.get("-inkey") : a.get("-sign") || a.get("-verify") || a.get("-prverify");
   const signatureFile = a.get(pkeyutl ? "-sigfile" : "-signature");
   if (!keyFile || (!sign && !signatureFile)) throw new PublicDiagnostic("sign/verify requires a key and verification requires a signature");
-  let key = await importKey(await io.read(keyFile), "PEM", pkeyutl ? a.has("-pubin") : a.has("-verify"), hash);
-  const input = await io.read(pkeyutl ? a.get("-in") : a.positional[0]);
-  if (sign) {
-    let signature = new Uint8Array(await crypto.subtle.sign(signingAlgorithm(key, hash), key, input));
-    if (key.algorithm.name === "ECDSA") signature = ecdsaDer(signature);
-    await io.write(a.has("-hex") ? `${hex(signature)}\n` : signature, a.get("-out"));
-    return 0;
-  }
-  if (key.type === "private") key = await publicPart(key);
-  let signature = await io.read(signatureFile);
-  if (key.algorithm.name === "ECDSA") {
-    const curve = (key.algorithm as EcKeyAlgorithm).namedCurve;
-    signature = ecdsaRaw(signature, curve === "P-521" ? 66 : curve === "P-384" ? 48 : 32);
-  }
-  const valid = await crypto.subtle.verify(signingAlgorithm(key, hash), key, signature, input);
-  if (pkeyutl && !valid) await writeText(io.context.stderr, "Signature Verification Failure\n");
-  else await io.write(pkeyutl ? "Signature Verified Successfully\n" : valid ? "Verified OK\n" : "Verification Failure\n", a.get("-out"));
-  return valid ? 0 : 1;
+  const publicKey = pkeyutl ? a.has("-pubin") : a.has("-verify");
+  let key: RustSigningKey | undefined;
+  let closed = false;
+  const close = (): void => {
+    if (closed) return;
+    closed = true;
+    key?.close();
+  };
+  io.context.registerCleanup?.(close);
+  try {
+    if (closed) throw new PublicDiagnostic("signing operation is closed");
+    const encoded = await io.read(keyFile);
+    io.context.signal.throwIfAborted();
+    if (closed) throw new PublicDiagnostic("signing operation is closed");
+    key = new RustSigningKey(der(encoded, "PEM"), publicKey);
+    const input = await io.read(pkeyutl ? a.get("-in") : a.positional[0]);
+    io.context.signal.throwIfAborted();
+    if (sign) {
+      const signature = key.execute(input, hash);
+      await io.write(a.has("-hex") ? `${hex(signature)}\n` : signature, a.get("-out"));
+      return 0;
+    }
+    const signature = await io.read(signatureFile);
+    io.context.signal.throwIfAborted();
+    const valid = key.execute(input, hash, signature);
+    if (pkeyutl && !valid) await writeText(io.context.stderr, "Signature Verification Failure\n");
+    else await io.write(pkeyutl ? "Signature Verified Successfully\n" : valid ? "Verified OK\n" : "Verification Failure\n", a.get("-out"));
+    return valid ? 0 : 1;
+  } finally { close(); }
 }
 
 async function digest(sub: string, args: readonly string[], io: Io): Promise<number> {
@@ -77,7 +89,7 @@ async function digest(sub: string, args: readonly string[], io: Io): Promise<num
   for (const option of a.values.keys()) if (Object.hasOwn(hashes, option.slice(1))) name = option.slice(1) as HashName;
   if (a.has("-sign") || a.has("-verify") || a.has("-prverify")) {
     if (a.positional.length > 1 || a.has("-sign") && (a.has("-verify") || a.has("-prverify"))) throw new PublicDiagnostic("sign/verify requires one input and one operation");
-    return signatureOperation(a, io, false, name === "md5" ? "MD5" : `SHA-${name.slice(3)}`);
+    return signatureOperation(a, io, false, name);
   }
   if (a.has("-signature")) throw new PublicDiagnostic("-signature requires -verify");
   const output: Uint8Array[] = [];
@@ -145,7 +157,7 @@ async function execute(context: CommandContext, limits: OpensslLimits): Promise<
     if (!a.has("-inkey") || a.has("-sign") === a.has("-verify")) throw new PublicDiagnostic("pkeyutl requires -inkey and one of -sign/-verify");
     const requestedHash = a.get("-digest", "sha256");
     if (!Object.hasOwn(hashes, requestedHash) || requestedHash === "md5") throw new PublicDiagnostic("unsupported signing digest");
-    return signatureOperation(a, io, true, `SHA-${requestedHash.slice(3)}`);
+    return signatureOperation(a, io, true, requestedHash);
   } else throw new PublicDiagnostic(`Invalid command '${sub}'; type "openssl help" for a list.`);
   return 0;
 }

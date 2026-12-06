@@ -1,0 +1,129 @@
+use crate::signatures::Key;
+
+#[link(wasm_import_module = "env")]
+unsafe extern "C" {
+    fn random_bytes(pointer: *mut u8, length: usize) -> i32;
+}
+
+// The JS adapter owns each request, fills its buffers, then releases it in finally.
+pub struct Request {
+    key: Option<Key>,
+    buffers: [Vec<u8>; 5], // key DER, message, signature, host entropy, output/error
+}
+
+impl Drop for Request {
+    fn drop(&mut self) {
+        for buffer in &mut self.buffers {
+            for byte in buffer {
+                unsafe { std::ptr::write_volatile(byte, 0) };
+            }
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn signature_create(key: usize) -> *mut Request {
+    Box::into_raw(Box::new(Request {
+        key: None,
+        buffers: [
+            vec![0; key],
+            Vec::new(),
+            Vec::new(),
+            vec![0; 32],
+            Vec::new(),
+        ],
+    }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn signature_data(request: *mut Request, field: usize) -> *mut u8 {
+    unsafe { &mut *request }.buffers[field].as_mut_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn signature_length(request: *const Request) -> usize {
+    unsafe { &*request }.buffers[4].len()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn signature_parse(request: *mut Request, public: bool) -> i32 {
+    let request = unsafe { &mut *request };
+    let bytes = &request.buffers[0];
+    // The portable caller already admitted this DER through its input-byte budget.
+    // Keep maxKeyBits generation-only; native callers retain their smaller bounds.
+    let result: Result<Key, String> = (|| {
+        let bits = bytes
+            .len()
+            .checked_mul(8)
+            .ok_or("RSA key exceeds supported size")?;
+        let key = Key::parse(bytes, bytes.len(), 0..=bits)?;
+        if key.is_private() == public {
+            return Err("incompatible key for operation".into());
+        }
+        Ok(key)
+    })();
+    match result {
+        Ok(key) => {
+            request.key = Some(key);
+            1
+        }
+        Err(error) => {
+            request.buffers[4] = error.into_bytes();
+            -1
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn signature_resize(request: *mut Request, message: usize, signature: usize) {
+    let request = unsafe { &mut *request };
+    for (buffer, length) in request.buffers[1..3].iter_mut().zip([message, signature]) {
+        for byte in buffer.iter_mut() {
+            unsafe { std::ptr::write_volatile(byte, 0) };
+        }
+        buffer.resize(length, 0);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn signature_run(request: *mut Request, digest: u32, sign: bool) -> i32 {
+    let request = unsafe { &mut *request };
+    let result = (|| {
+        let digest = ["md5", "sha1", "sha256", "sha384", "sha512"]
+            .get(digest as usize)
+            .ok_or("unsupported signing digest")?;
+        let [_, message, signature, entropy, _] = &mut request.buffers;
+        let key = request
+            .key
+            .as_ref()
+            .ok_or("signing key is not initialized")?;
+        if sign
+            && !matches!(key, Key::Ed25519 { .. })
+            && unsafe { random_bytes(entropy.as_mut_ptr(), entropy.len()) } == 0
+        {
+            return Err("secure randomness unavailable".into());
+        }
+        if sign {
+            key.sign(digest, message, entropy.as_slice().try_into().unwrap())
+                .map(|bytes| (1, bytes))
+        } else {
+            key.verify(digest, message, signature)
+                .map(|valid| (i32::from(valid), Vec::new()))
+        }
+    })();
+    match result {
+        Ok((status, output)) => {
+            request.buffers[4] = output;
+            status
+        }
+        Err(error) => {
+            request.buffers[4] = error.into_bytes();
+            -1
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn signature_destroy(request: *mut Request) {
+    drop(unsafe { Box::from_raw(request) });
+}

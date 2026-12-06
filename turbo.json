@@ -993,6 +993,18 @@
       "dependsOn": [
         "^build"
       ]
+    },
+    "safe-bash-command-openssl#build": {
+      "cache": false,
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "safe-bash-command-openssl#test:unit": {
+      "dependsOn": [
+        "build"
+      ],
+      "cache": false
     }
   }
 }

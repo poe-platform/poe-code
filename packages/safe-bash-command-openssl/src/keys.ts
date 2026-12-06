@@ -115,49 +115,6 @@ export function signingAlgorithm(key: CryptoKey, hash = "SHA-256"): Algorithm | 
   return key.algorithm.name === "ECDSA" ? { name: "ECDSA", hash } : key.algorithm;
 }
 
-// Web Crypto represents ECDSA signatures as r||s; OpenSSL uses ASN.1 integers.
-export function ecdsaDer(raw: Uint8Array): Uint8Array<ArrayBuffer> {
-  const integer = (value: Uint8Array): Uint8Array => {
-    let first = 0;
-    while (first + 1 < value.length && value[first] === 0) first++;
-    const body = value.slice(first);
-    const encoded = sequence(...(body[0]! & 128 ? [new Uint8Array([0]), body] : [body]));
-    encoded[0] = 2;
-    return encoded;
-  };
-  return sequence(integer(raw.slice(0, raw.length / 2)), integer(raw.slice(raw.length / 2)));
-}
-
-export function ecdsaRaw(encoded: Uint8Array, size: number): Uint8Array<ArrayBuffer> {
-  let offset = 0;
-  const length = (): number => {
-    const first = encoded[offset++]!;
-    if (first < 128) return first;
-    const count = first & 127;
-    if (!count || count > 2 || encoded[offset] === 0) throw new PublicDiagnostic("invalid signature");
-    let n = 0;
-    for (let i = 0; i < count; i++) n = n * 256 + encoded[offset++]!;
-    if (!Number.isSafeInteger(n) || n < 128) throw new PublicDiagnostic("invalid signature");
-    return n;
-  };
-  if (encoded[offset++] !== 48) throw new PublicDiagnostic("invalid signature");
-  const total = length();
-  if (total !== encoded.length - offset) throw new PublicDiagnostic("invalid signature");
-  const result = new Uint8Array(size * 2);
-  for (let i = 0; i < 2; i++) {
-    if (encoded[offset++] !== 2) throw new PublicDiagnostic("invalid signature");
-    const n = length();
-    let value = encoded.slice(offset, offset + n);
-    offset += n;
-    if (!n || !value.length || value[0]! & 128 || value.length > 1 && value[0] === 0 && !(value[1]! & 128)) throw new PublicDiagnostic("invalid signature integer");
-    if (value[0] === 0) value = value.slice(1);
-    if (value.length > size || offset > encoded.length) throw new PublicDiagnostic("invalid signature");
-    result.set(value, (i + 1) * size - value.length);
-  }
-  if (offset !== encoded.length) throw new PublicDiagnostic("invalid signature");
-  return result;
-}
-
 export async function keys(sub: string, args: readonly string[], io: Io, maxBits: number): Promise<void> {
   const a = new Arguments(args, "-pubout -pubin -noout -text -modulus -check -genkey -noenc -nodes", "-in -out -inform -outform -algorithm -pkeyopt -name");
   const generating = ["genrsa", "genpkey", "ecparam"].includes(sub);

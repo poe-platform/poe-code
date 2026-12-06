@@ -186,6 +186,8 @@ export function resolveBrowserShellBuild(rootDir, { alias = {}, external = [], i
       "checksum/module.workerd": path.join(rootDir, "packages/safe-bash-checksum-engine/dist/module.workerd.js"),
       "byte-codec/module": path.join(rootDir, "packages/safe-bash-byte-codec-engine/dist/module.js"),
       "byte-codec/module.workerd": path.join(rootDir, "packages/safe-bash-byte-codec-engine/dist/module.workerd.js"),
+      "openssl/module": path.join(rootDir, "packages/safe-bash-command-openssl/dist/module.js"),
+      "openssl/module.workerd": path.join(rootDir, "packages/safe-bash-command-openssl/dist/module.workerd.js"),
       "document-converter/module": path.join(rootDir, "packages/document-converter-rust/dist/module.js"),
       "document-converter/module.workerd": path.join(rootDir, "packages/document-converter-rust/dist/module.workerd.js"),
       "commands/pandoc/index.browser": path.join(directory, "src/commands/pandoc/index.ts"),
@@ -268,7 +270,7 @@ export function resolveBrowserShellBuild(rootDir, { alias = {}, external = [], i
     sourcemap: true,
     metafile: true,
     write: false,
-    external: [...new Set(["poe-code/safe-fs/core", "#document-converter-wasm", "#checksum-wasm", "#byte-codec-wasm", "#ffmpeg-morphology-wasm", ...external, ...runtimeImports])],
+    external: [...new Set(["poe-code/safe-fs/core", "#document-converter-wasm", "#checksum-wasm", "#byte-codec-wasm", "#openssl-wasm", "#ffmpeg-morphology-wasm", ...external, ...runtimeImports])],
     alias: aliases,
     plugins: [portableLuaLibraries, {
       name: "portable-shell-capabilities",

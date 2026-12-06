@@ -2,6 +2,14 @@ import {loadWasm} from "#byte-codec-wasm";
 
 export interface Exports {
   memory: WebAssembly.Memory;
+  codec_escape(length: number, flags: number): number;
+  codec_escape_data(result: number): number;
+  codec_escape_length(result: number): number;
+  codec_escape_warnings(result: number): number;
+  codec_escape_warning_length(result: number): number;
+  codec_escape_read(result: number): number;
+  codec_escape_stop(result: number): number;
+  codec_escape_destroy(result: number): void;
   ssh_key_create(length: number): number;
   ssh_key_data(buffer: number): number;
   ssh_key_length(buffer: number): number;

@@ -388,159 +388,19 @@ fn decode_c_escapes_inner(
     truncate_on_nul: bool,
     byte_locale: bool,
 ) -> String {
-    let mut out_bytes: Vec<u8> = Vec::with_capacity(input.len());
-    let mut chars = input.chars().peekable();
-    let push_char = |buf: &mut Vec<u8>, ch: char| {
-        let mut tmp = [0u8; 4];
-        buf.extend_from_slice(ch.encode_utf8(&mut tmp).as_bytes());
-    };
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            match chars.next() {
-                Some('n') => out_bytes.push(b'\n'),
-                Some('r') => out_bytes.push(b'\r'),
-                Some('t') => out_bytes.push(b'\t'),
-                Some('a') => out_bytes.push(0x07),
-                Some('b') => out_bytes.push(0x08),
-                Some('f') => out_bytes.push(0x0c),
-                Some('v') => out_bytes.push(0x0b),
-                Some('e') | Some('E') => out_bytes.push(0x1b),
-                Some('\\') => out_bytes.push(b'\\'),
-                Some('\'') => out_bytes.push(b'\''),
-                Some('"') => out_bytes.push(b'"'),
-                Some('?') => out_bytes.push(b'?'),
-                Some('c') => {
-                    if let Some(ctrl) = chars.next() {
-                        if ctrl == '\\' && chars.peek() == Some(&'\\') {
-                            chars.next();
-                        }
-                        let b = if ctrl == '?' {
-                            0x7f
-                        } else {
-                            (ctrl as u8) & 0x1f
-                        };
-                        if b == 0 && truncate_on_nul {
-                            break;
-                        }
-                        out_bytes.push(b);
-                    } else {
-                        out_bytes.push(b'\\');
-                        out_bytes.push(b'c');
-                    }
-                }
-                Some('x') => {
-                    let mut hex = String::new();
-                    for _ in 0..2 {
-                        if let Some(&hc) = chars.peek()
-                            && hc.is_ascii_hexdigit()
-                        {
-                            hex.push(chars.next().unwrap());
-                        }
-                    }
-                    if hex.is_empty() {
-                        out_bytes.push(b'\\');
-                        out_bytes.push(b'x');
-                    } else if let Ok(val) = u8::from_str_radix(&hex, 16) {
-                        if val == 0 && truncate_on_nul {
-                            break;
-                        }
-                        out_bytes.push(val);
-                    }
-                }
-                Some('u') => {
-                    let mut hex = String::new();
-                    for _ in 0..4 {
-                        if let Some(&hc) = chars.peek()
-                            && hc.is_ascii_hexdigit()
-                        {
-                            hex.push(chars.next().unwrap());
-                        }
-                    }
-                    if hex.is_empty() {
-                        out_bytes.push(b'\\');
-                        out_bytes.push(b'u');
-                    } else if let Ok(val) = u32::from_str_radix(&hex, 16) {
-                        if val == 0 && truncate_on_nul {
-                            break;
-                        }
-                        if byte_locale && val > 127 {
-                            out_bytes.extend_from_slice(format!("\\u{val:04X}").as_bytes());
-                        } else if let Some(ch) = char::from_u32(val) {
-                            push_char(&mut out_bytes, ch);
-                        }
-                    }
-                }
-                Some('U') => {
-                    let mut hex = String::new();
-                    for _ in 0..8 {
-                        if let Some(&hc) = chars.peek()
-                            && hc.is_ascii_hexdigit()
-                        {
-                            hex.push(chars.next().unwrap());
-                        }
-                    }
-                    if hex.is_empty() {
-                        out_bytes.push(b'\\');
-                        out_bytes.push(b'U');
-                    } else if let Ok(val) = u32::from_str_radix(&hex, 16) {
-                        if val == 0 && truncate_on_nul {
-                            break;
-                        }
-                        if byte_locale && val > 127 {
-                            if val <= 0xffff {
-                                out_bytes.extend_from_slice(format!("\\u{val:04X}").as_bytes());
-                            } else {
-                                out_bytes.extend_from_slice(format!("\\U{val:08X}").as_bytes());
-                            }
-                        } else if let Some(ch) = char::from_u32(val) {
-                            push_char(&mut out_bytes, ch);
-                        }
-                    }
-                }
-                Some(oct) if ('0'..='7').contains(&oct) => {
-                    let mut s = String::from(oct);
-                    let max_more = if leading_zero_octal && oct == '0' {
-                        3
-                    } else {
-                        2
-                    };
-                    for _ in 0..max_more {
-                        if let Some(&oc) = chars.peek()
-                            && ('0'..='7').contains(&oc)
-                        {
-                            s.push(chars.next().unwrap());
-                        }
-                    }
-                    if let Ok(val) = u16::from_str_radix(&s, 8) {
-                        let b = (val & 0xff) as u8;
-                        if b == 0 && truncate_on_nul {
-                            break;
-                        }
-                        out_bytes.push(b);
-                    }
-                }
-                Some(other) => {
-                    out_bytes.push(b'\\');
-                    if crate::vfs::is_stream_byte(other) {
-                        out_bytes.push(other as u8);
-                    } else {
-                        push_char(&mut out_bytes, other);
-                    }
-                }
-                None => out_bytes.push(b'\\'),
-            }
-        } else {
-            if c == '\0' && truncate_on_nul {
-                break;
-            }
-            if crate::vfs::is_stream_byte(c) {
-                out_bytes.push(c as u8);
-            } else {
-                push_char(&mut out_bytes, c);
-            }
-        }
-    }
-    crate::vfs::bytes_to_stream_string(&out_bytes)
+    let bytes = crate::vfs::stream_string_to_bytes(input);
+    let decoded = safe_bash_byte_codec_engine::escapes::decode(
+        &bytes,
+        usize::MAX,
+        safe_bash_byte_codec_engine::escapes::Options {
+            zero_octal: leading_zero_octal,
+            bare_octal: true,
+            unicode: Some(!byte_locale),
+            literal: !leading_zero_octal && !truncate_on_nul,
+            ansi_c: truncate_on_nul,
+        },
+    );
+    crate::vfs::bytes_to_stream_string(&decoded.bytes)
 }
 
 pub fn eval_arith(expr: &str, env: &mut BTreeMap<String, String>) -> Result<i64, String> {
@@ -4858,7 +4718,7 @@ fn expand_glob_segments(
     }
 }
 
-fn is_c_locale(env: &BTreeMap<String, String>) -> bool {
+pub(super) fn is_c_locale(env: &BTreeMap<String, String>) -> bool {
     matches!(
         env.get("LC_ALL")
             .filter(|s| !s.is_empty())

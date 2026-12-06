@@ -1,0 +1,63 @@
+use safe_bash_rust::{Shell, vfs::stream_string_to_bytes};
+
+#[test]
+fn printf_and_echo_decode_escapes_without_confusing_literal_backslashes_with_stop() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    for (script, expected, diagnostic) in [
+        (r"printf '%b' '\\cTAIL'", &b"\\cTAIL"[..], ""),
+        (r"echo -e '\\cTAIL'", &b"\\cTAIL\n"[..], ""),
+        (r"printf 'a\cZ'", &b"a\\cZ"[..], ""),
+        (r"echo -e '\1|\01'", &b"\\1|\x01\n"[..], ""),
+        (r"printf '%b' '\1|\01'", &b"\x01|\x01"[..], ""),
+        (r"printf '[%5.1b]after' 'ab\c'", &b"[    a"[..], ""),
+        (r"printf '%.1b' '\xc3\xa9'", &b"\xc3"[..], ""),
+        (
+            r"LC_ALL=C.UTF-8 printf '%b' '\ud800\U00110000'",
+            &b"\xed\xa0\x80\xf4\x90\x80\x80"[..],
+            "",
+        ),
+        (
+            r"LC_ALL=C printf '%b' '\uE9\U200000'",
+            &b"\\u00E9\\U00200000"[..],
+            "",
+        ),
+        (r"LC_ALL=C printf '\uE9'", &b"\\u00E9"[..], ""),
+        (r"LC_ALL=C printf '%b' '\U80000000tail'", &b"tail"[..], ""),
+        (
+            r"printf '%b' '\x|\u|\U'",
+            &b"\\x|\\u|\\U"[..],
+            "printf: missing hex digit for \\x\nprintf: missing unicode digit for \\u\nprintf: missing unicode digit for \\U\n",
+        ),
+    ] {
+        let result = shell.exec(script).unwrap();
+        assert_eq!(stream_string_to_bytes(&result.stdout), expected, "{script}");
+        assert_eq!(result.stderr, diagnostic, "{script}");
+        assert_eq!(result.exit_code, 0, "{script}");
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn ansi_c_quoting_preserves_gnu_extended_bytes_and_byte_control_escapes() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    for (script, expected) in [
+        (
+            r"printf %s $'\ud800\U00110000\U200000\U4000000'",
+            &b"\xed\xa0\x80\xf4\x90\x80\x80\xf8\x88\x80\x80\x80\xfc\x84\x80\x80\x80\x80"[..],
+        ),
+        (r"printf %s $'\cé'", &b"\x03\xa9"[..]),
+        (r"printf %s $'a\c@tail'", &b"a"[..]),
+        (r"printf %s $'\x|\u|\U'", &b"\\x|\\u|\\U"[..]),
+    ] {
+        let result = shell.exec(script).unwrap();
+        assert_eq!(stream_string_to_bytes(&result.stdout), expected, "{script}");
+        assert_eq!(result.stderr, "", "{script}");
+        assert_eq!(result.exit_code, 0, "{script}");
+        assert!(!result.used_typescript_bridge);
+    }
+    shell.exec("export LC_ALL=C").unwrap();
+    let result = shell.exec(r"printf %s $'\uE9\U200000\U80000000'").unwrap();
+    assert_eq!(result.stdout, r"\u00E9\U00200000");
+    assert_eq!(result.stderr, "");
+    assert_eq!(result.exit_code, 0);
+}

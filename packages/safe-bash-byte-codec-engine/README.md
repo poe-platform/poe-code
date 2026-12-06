@@ -2,7 +2,8 @@
 
 Encode and decode TIFF/PSD PackBits, PDF RunLength and TIFF/PDF LZW; decode
 GIF LZW and PDF ASCIIHex/ASCII85; encode and decode GNU Base64, Base32,
-hexadecimal, binary and Z85 encodings, plus PEM decoding and streaming raw DEFLATE, zlib and gzip.
+hexadecimal, binary and Z85 encodings, plus PEM decoding, shell escape decoding
+and streaming raw DEFLATE, zlib and gzip.
 The shared Rust implementations run through WebAssembly in Node,
 browsers and Workers, or directly from Rust.
 
@@ -55,6 +56,14 @@ adding a trailing newline; the default leaves the text unwrapped.
 `decodePem(input)` validates a single PEM envelope and returns owned decoded bytes.
 BEGIN/END labels must match; whitespace and arbitrary Base64 line wrapping are accepted.
 Rust callers use `pem::decode(input)` to retain the label alongside the decoded bytes.
+
+`safe-bash-byte-codec-engine/escapes` exports `escapeBytes(input, zeroOctal?,
+bareOctal?, unicode?, literalFormat?)` for `echo` and `printf` escape rules.
+It accepts strings or raw bytes and returns owned `bytes` plus a `stop` flag for
+`\c`. Set `unicode` to `{utf8, missingDigit}` to enable locale-aware Unicode
+escapes and missing-digit diagnostics. Rust callers use `escapes::decode`, which
+also supports ANSI-C quoting and stops at a caller-selected work boundary after
+finishing the current escape.
 
 `RustInflater(windowBits)` decodes raw DEFLATE (`-15`), zlib (`15`), gzip (`31`)
 or either wrapper (`47`). `push(input, output)` returns zlib's numeric `status`,

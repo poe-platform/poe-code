@@ -1,9 +1,10 @@
 use crate::commands::search::regex_captures;
 use crate::shell::expand::{
-    decode_echo_b_escapes, decode_printf_escapes, eval_arith, glob_match_ext, resolve_nameref_base,
-    sync_array_metadata, write_dynamic_variable,
+    eval_arith, glob_match_ext, is_c_locale, resolve_nameref_base, sync_array_metadata,
+    write_dynamic_variable,
 };
 use crate::vfs::{SafeBashFs, resolve_posix_path};
+use safe_bash_byte_codec_engine::escapes;
 use safe_bash_command_printf::parse_integer;
 use std::collections::BTreeMap;
 
@@ -215,12 +216,17 @@ pub fn try_run_builtin(
             }
             let raw = args[idx..].join(" ");
             let mut body = if interpret_escapes {
-                if let Some((before_c, _)) = raw.split_once("\\c") {
-                    newline = false;
-                    decode_echo_b_escapes(before_c)
-                } else {
-                    decode_echo_b_escapes(&raw)
-                }
+                let decoded = escapes::decode(
+                    &crate::vfs::stream_string_to_bytes(&raw),
+                    usize::MAX,
+                    escapes::Options {
+                        zero_octal: true,
+                        unicode: Some(!is_c_locale(env)),
+                        ..Default::default()
+                    },
+                );
+                newline &= !decoded.stop;
+                crate::vfs::bytes_to_stream_string(&decoded.bytes)
             } else {
                 raw
             };
@@ -1685,11 +1691,28 @@ pub(super) fn format_printf(
             }
         }
     }
-    let unicode = ["LC_ALL", "LC_CTYPE", "LANG"]
-        .into_iter()
-        .filter_map(|key| env.get(key))
-        .find(|value| !value.is_empty())
-        .is_none_or(|locale| !matches!(locale.as_str(), "C" | "POSIX"));
+    let unicode = !is_c_locale(env);
+    let decode_escapes = |input: &str, literal: bool, stderr: &mut String| {
+        let decoded = escapes::decode(
+            &crate::vfs::stream_string_to_bytes(input),
+            usize::MAX,
+            escapes::Options {
+                zero_octal: !literal,
+                bare_octal: true,
+                unicode: Some(unicode),
+                literal,
+                ..Default::default()
+            },
+        );
+        for &warning in &decoded.warnings {
+            let kind = if warning == b'x' { "hex" } else { "unicode" };
+            stderr.push_str(&format!(
+                "printf: missing {kind} digit for \\{}\n",
+                char::from(warning)
+            ));
+        }
+        decoded
+    };
     let quoted_number = |operand: &str| {
         operand.strip_prefix(['\'', '"']).map(|rest| {
             let end = rest.char_indices().nth(6).map_or(rest.len(), |(i, _)| i);
@@ -1723,7 +1746,8 @@ pub(super) fn format_printf(
                     .map(|p| offset + p)
                     .unwrap_or(raw_fmt.len());
                 let literal = &raw_fmt[offset..next_pct];
-                out.push_str(&decode_printf_escapes(literal));
+                let decoded = decode_escapes(literal, true, &mut stderr);
+                out.push_str(&crate::vfs::bytes_to_stream_string(&decoded.bytes));
                 offset = next_pct;
                 continue;
             }
@@ -1973,14 +1997,18 @@ pub(super) fn format_printf(
                     }
                 }
                 'b' => {
-                    if let Some((before_c, _)) = raw_arg.split_once("\\c") {
-                        let s = decode_echo_b_escapes(before_c);
-                        out.push_str(&pad_string(&s, w_usize, left_align, false));
-                        stop_all = true;
-                        break;
+                    let decoded = decode_escapes(raw_arg, false, &mut stderr);
+                    stop_all = decoded.stop;
+                    let bytes = &decoded.bytes[..precision
+                        .unwrap_or(decoded.bytes.len())
+                        .min(decoded.bytes.len())];
+                    let padding = " ".repeat(w_usize.saturating_sub(bytes.len()));
+                    let text = crate::vfs::bytes_to_stream_string(bytes);
+                    if left_align {
+                        format!("{text}{padding}")
+                    } else {
+                        format!("{padding}{text}")
                     }
-                    let s = decode_echo_b_escapes(raw_arg);
-                    pad_string(&s, w_usize, left_align, false)
                 }
                 'q' | 'Q' => {
                     let bytes = crate::vfs::stream_string_to_bytes(raw_arg);

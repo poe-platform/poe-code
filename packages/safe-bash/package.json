@@ -1002,7 +1002,8 @@
             "safe-bash-query-engine": "*",
             "safe-bash-byte-engine": "*",
             "safe-bash-calendar-engine": "*",
-            "safe-bash-regex-engine": "*"
+            "safe-bash-regex-engine": "*",
+            "safe-bash-byte-codec-engine": "*"
           },
           "portable": true
         },

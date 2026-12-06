@@ -2,6 +2,28 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { RustWasmBash } from "./index.js";
 
+test("native Wasm shares byte escape rules across printf, echo and ANSI-C quoting", async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
+  try {
+    for (const [script, expected] of [
+      [String.raw`printf '%b' '\\cTAIL'`, Buffer.from(String.raw`\cTAIL`)],
+      [String.raw`echo -e '\1|\01|\\cTAIL'`, Buffer.from("\\1|\x01|\\cTAIL\n")],
+      [String.raw`printf '[%5.1b]after' 'ab\c'`, Buffer.from("[    a")],
+      [String.raw`printf '%.1b' '\xc3\xa9'`, Buffer.from([195])],
+      [String.raw`LC_ALL=C.UTF-8 printf '%b' '\ud800\U00110000'`, Buffer.from([237, 160, 128, 244, 144, 128, 128])],
+      [String.raw`LC_ALL=C printf '\uE9|%b' '\U200000\U80000000'`, Buffer.from(String.raw`\u00E9|\U00200000`)],
+      [String.raw`printf %s $'\cé'`, Buffer.from([3, 169])],
+    ]) {
+      const result = await shell.exec(script);
+      assert.deepEqual([result.exitCode, Buffer.from(result.stdoutBytes), result.stderr], [0, expected, ""], script);
+    }
+    const result = await shell.exec(String.raw`printf '%b' '\x|\u|\U'`);
+    assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, String.raw`\x|\u|\U`,
+      "printf: missing hex digit for \\x\nprintf: missing unicode digit for \\u\nprintf: missing unicode digit for \\U\n"]);
+    assert.equal(shell._companion, null);
+  } finally { await shell.dispose(); }
+});
+
 test("native Wasm printf preserves negative widths and locale-sensitive quoted numbers", async () => {
   const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {

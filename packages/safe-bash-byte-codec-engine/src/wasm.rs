@@ -4,6 +4,55 @@ static mut INPUT: [u8; 65536] = [0; 65536];
 static mut OUTPUT: [u8; 65536] = [0; 65536];
 static mut PACKBITS_WRITTEN: usize = 0;
 
+#[unsafe(no_mangle)]
+pub extern "C" fn codec_escape(length: usize, flags: u32) -> *mut crate::escapes::Escaped {
+    assert!(length <= 1034);
+    let options = crate::escapes::Options {
+        zero_octal: flags & 1 != 0,
+        bare_octal: flags & 2 != 0,
+        unicode: (flags & 4 != 0).then_some(flags & 8 != 0),
+        literal: flags & 16 != 0,
+        ansi_c: false,
+    };
+    let input = unsafe { std::slice::from_raw_parts(lzw_input(), length) };
+    Box::into_raw(Box::new(crate::escapes::decode(input, 1024, options)))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_escape_data(result: *const crate::escapes::Escaped) -> *const u8 {
+    unsafe { &*result }.bytes.as_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_escape_length(result: *const crate::escapes::Escaped) -> usize {
+    unsafe { &*result }.bytes.len()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_escape_warnings(result: *const crate::escapes::Escaped) -> *const u8 {
+    unsafe { &*result }.warnings.as_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_escape_warning_length(result: *const crate::escapes::Escaped) -> usize {
+    unsafe { &*result }.warnings.len()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_escape_read(result: *const crate::escapes::Escaped) -> usize {
+    unsafe { &*result }.read
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_escape_stop(result: *const crate::escapes::Escaped) -> bool {
+    unsafe { &*result }.stop
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_escape_destroy(result: *mut crate::escapes::Escaped) {
+    drop(unsafe { Box::from_raw(result) });
+}
+
 pub struct DeflateSession {
     encoder: crate::zlib::Encoder,
     step: Step,

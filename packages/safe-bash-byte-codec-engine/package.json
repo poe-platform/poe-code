@@ -14,6 +14,10 @@
     "./ssh": {
       "types": "./dist/ssh.d.ts",
       "import": "./dist/ssh.js"
+    },
+    "./escapes": {
+      "types": "./dist/escapes.d.ts",
+      "import": "./dist/escapes.js"
     }
   },
   "files": [

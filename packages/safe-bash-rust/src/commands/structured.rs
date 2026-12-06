@@ -23220,13 +23220,13 @@ fn resolve_sql_relation_name<'a>(
     views: &'a BTreeMap<String, String>,
     name: &'a str,
 ) -> &'a str {
-    let quoted = name.starts_with(['"', '`', '[']).then(|| sql_identifier(name)).flatten();
+    let quoted = name.starts_with(['"', '\'', '`', '[']).then(|| sql_identifier(name)).flatten();
     let schema = if let Some((first, rest)) = &quoted {
         rest.strip_prefix('.').map(|rest| (first.as_str(), rest.trim_start()))
     } else {
         name.split_once('.')
     };
-    let object = schema.and_then(|(_, rest)| rest.starts_with(['"', '`', '[']).then(|| sql_identifier(rest)).flatten());
+    let object = schema.and_then(|(_, rest)| rest.starts_with(['"', '\'', '`', '[']).then(|| sql_identifier(rest)).flatten());
     let main = schema.is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("main"));
     let temp = schema.is_some_and(|(schema, _)| schema.eq_ignore_ascii_case("temp"));
     let unqualified = if main || temp {

@@ -208,5 +208,23 @@
     "setup": "CREATE TABLE \"a\"\"b\"(n,\"c,d\");",
     "reopen": "INSERT INTO \"a\"\"b\"(\"c,d\",n) VALUES(7,9); SELECT * FROM \"a\"\"b\";",
     "stdout": "9|7\n"
+  },
+  {
+    "name": "single-quoted schema and table",
+    "setup": "CREATE TABLE \"a'b\"(n);",
+    "reopen": "INSERT INTO 'main'.'a''b' VALUES(7); SELECT * FROM 'main'.'a''b';",
+    "stdout": "7\n"
+  },
+  {
+    "name": "single-quoted table containing dot",
+    "setup": "CREATE TABLE \"a.b\"(n);",
+    "reopen": "INSERT INTO 'a.b' VALUES(7); SELECT * FROM 'a.b';",
+    "stdout": "7\n"
+  },
+  {
+    "name": "foreign-key parent containing quotes",
+    "setup": "CREATE TABLE a(n PRIMARY KEY); INSERT INTO a VALUES(1); CREATE TABLE \"'a'\"(n PRIMARY KEY); INSERT INTO \"'a'\" VALUES(2); CREATE TABLE child(n REFERENCES \"'a'\"(n));",
+    "reopen": "PRAGMA foreign_keys=ON; INSERT INTO child VALUES(2); SELECT * FROM child;",
+    "stdout": "2\n"
   }
 ]

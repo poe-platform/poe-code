@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 #[path = "office_query_parser.rs"]
 mod parser;
-#[path = "office_query_scientific.rs"]
-mod scientific;
+#[path = "office_query_numbers.rs"]
+mod numeric;
 use parser::{Error, Node, Query, charge};
 type Result<T> = std::result::Result<T, Error>;
 
@@ -724,7 +724,7 @@ impl<'a> Evaluator<'a> {
                     && let Value::Number(n) = value
                     && let Some(pattern) = column_formats.get(id)
                 {
-                    scientific::format(pattern, *n, self.work)?
+                    numeric::format(pattern, *n, self.work)?
                 } else {
                     None
                 };
@@ -1025,7 +1025,7 @@ fn format_pattern(pattern: &str, kind: Kind, work: &mut usize) -> Result<Option<
             } else {
                 quoted = !quoted;
             }
-        } else if quoted || matches!(c, '_' | '*' | '"' | '\\' | '[' | ']' | '@') {
+        } else if quoted || matches!(c, '_' | '*' | '"' | '\\' | '[' | ']') {
             output.push('\\');
             output.push(c);
         } else {

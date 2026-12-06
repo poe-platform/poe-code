@@ -1535,6 +1535,20 @@ fn apply_arith_binary(op: &str, left: i64, right: i64, right_start: usize) -> Re
     }
 }
 
+pub(super) fn eval_integer_assignment(
+    value: &str,
+    previous: Option<&str>,
+    env: &mut BTreeMap<String, String>,
+) -> Result<i64, String> {
+    previous.map_or(Ok(0), |previous| eval_arith_formatted(previous, env))
+        .and_then(|previous| eval_arith_formatted(value, env).map(|value| previous.wrapping_add(value)))
+        .map_err(|error| {
+            if let Some(name) = error.strip_prefix("__nounset__") {
+                format!("__param_err__{name}")
+            } else { error }
+        })
+}
+
 pub fn apply_var_attributes(
     base: &str,
     raw_val: &str,
@@ -1546,20 +1560,7 @@ pub fn apply_var_attributes(
         .unwrap_or_default();
     let mut final_val = raw_val.to_string();
     if attr.contains('i') {
-        let trimmed = final_val.trim();
-        final_val = if trimmed.is_empty() {
-            "0".to_string()
-        } else {
-            eval_arith_formatted(trimmed, env)
-                .map_err(|e| {
-                    if let Some(nu) = e.strip_prefix("__nounset__") {
-                        format!("__param_err__{nu}")
-                    } else {
-                        e
-                    }
-                })?
-                .to_string()
-        };
+        final_val = eval_integer_assignment(final_val.trim(), None, env)?.to_string();
     }
     if attr.contains('l') || attr.contains('u') {
         final_val = bash_case_mode(!attr.contains('l'), &final_val, None, true, is_c_locale(env), false);

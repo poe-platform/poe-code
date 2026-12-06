@@ -14,7 +14,7 @@ use crate::shell::builtins::{
 };
 use crate::shell::expand::{
     apply_var_attributes, bash_case_mode, bash_quote_value_mode, decimal_index, decode_ansi_c_escapes,
-    decode_shell_escapes, effective_ifs, eval_arith, eval_arith_formatted,
+    decode_shell_escapes, effective_ifs, eval_arith, eval_arith_formatted, eval_integer_assignment,
     expand_double_quoted_at_expr, expand_globs_in_word_with_projection, expand_parameter_expr,
     expand_tilde_prefix, find_var_name_end, get_var_meta_info, glob_match_ext, glob_match_full,
     has_glob_meta_ext, indexed_array_index, is_c_locale, is_param_operand_active, resolve_nameref_base,
@@ -3794,31 +3794,9 @@ impl<'a> EvalState<'a> {
             .cloned()
             .unwrap_or_default();
         let val = if attr.contains('i') {
-            let map_int_err = |e: String| {
-                let msg = if let Some(nu) = e.strip_prefix("__nounset__") {
-                    format!("__param_err__{nu}")
-                } else {
-                    e
-                };
-                EvalError::Syntax(msg)
-            };
-            let rhs_num = if raw_val.trim().is_empty() {
-                0
-            } else {
-                eval_arith_formatted(&raw_val, self.env).map_err(map_int_err)?
-            };
-            let num = if append {
-                let prev_str = self.env.get(&key).cloned().unwrap_or_default();
-                let cur = if prev_str.trim().is_empty() {
-                    0
-                } else {
-                    eval_arith_formatted(&prev_str, self.env).map_err(map_int_err)?
-                };
-                cur.wrapping_add(rhs_num)
-            } else {
-                rhs_num
-            };
-            num.to_string()
+            let previous = append.then(|| self.env.get(&key).cloned().unwrap_or_default());
+            eval_integer_assignment(&raw_val, previous.as_deref(), self.env)
+                .map_err(EvalError::Syntax)?.to_string()
         } else {
             let mut s = if append {
                 let cur = self.env.get(&key).cloned().unwrap_or_default();
@@ -4026,26 +4004,9 @@ impl<'a> EvalState<'a> {
                         .unwrap_or_default();
                     let final_item_val = if item_append {
                         if attr.contains('i') {
-                            let map_int_err = |e: String| {
-                                let msg = if let Some(nu) = e.strip_prefix("__nounset__") {
-                                    format!("__param_err__{nu}")
-                                } else {
-                                    e
-                                };
-                                EvalError::Syntax(msg)
-                            };
                             let prev_str = self.env.get(&elem_key).cloned().unwrap_or_default();
-                            let cur = if prev_str.trim().is_empty() {
-                                0
-                            } else {
-                                eval_arith_formatted(&prev_str, self.env).map_err(map_int_err)?
-                            };
-                            let add = if item_val.trim().is_empty() {
-                                0
-                            } else {
-                                eval_arith_formatted(&item_val, self.env).map_err(map_int_err)?
-                            };
-                            cur.wrapping_add(add).to_string()
+                            eval_integer_assignment(&item_val, Some(&prev_str), self.env)
+                                .map_err(EvalError::Syntax)?.to_string()
                         } else {
                             let cur = self.env.get(&elem_key).cloned().unwrap_or_default();
                             apply_var_attributes(&resolved, &format!("{cur}{item_val}"), self.env)
@@ -4100,21 +4061,8 @@ impl<'a> EvalState<'a> {
             || self.env.contains_key(&format!("\0assoc__{resolved}"))
             || self.env.keys().any(|k| k.starts_with(&arr_prefix));
         let final_val = if attr.contains('i') {
-            let map_int_err = |e: String| {
-                let msg = if let Some(nu) = e.strip_prefix("__nounset__") {
-                    format!("__param_err__{nu}")
-                } else {
-                    e
-                };
-                EvalError::Syntax(msg)
-            };
-            let rhs_num = if raw_val.trim().is_empty() {
-                0
-            } else {
-                eval_arith_formatted(raw_val, self.env).map_err(map_int_err)?
-            };
-            let num = if append {
-                let prev_str = if is_existing_array {
+            let previous = append.then(|| {
+                if is_existing_array {
                     self.env
                         .get(&format!("{resolved}[0]"))
                         .or_else(|| self.env.get(&resolved))
@@ -4122,17 +4070,10 @@ impl<'a> EvalState<'a> {
                     self.env.get(&resolved)
                 }
                 .cloned()
-                .unwrap_or_default();
-                let cur = if prev_str.trim().is_empty() {
-                    0
-                } else {
-                    eval_arith_formatted(&prev_str, self.env).map_err(map_int_err)?
-                };
-                cur.wrapping_add(rhs_num)
-            } else {
-                rhs_num
-            };
-            num.to_string()
+                .unwrap_or_default()
+            });
+            eval_integer_assignment(raw_val, previous.as_deref(), self.env)
+                .map_err(EvalError::Syntax)?.to_string()
         } else {
             let mut s = if append {
                 let cur = if is_existing_array {

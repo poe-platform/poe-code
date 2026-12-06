@@ -79,6 +79,7 @@ export { createShufCommand, createShufCommands, shufCommands, type ShufCommandsO
 export { createYesCommand, createYesCommands, yesCommands, type YesCommandOptions, type YesCommandsOptions, type YesLimits, type YesOptions } from "./yes.js";
 export { createDdCommand, createDdCommands, ddCommands, type DdFileHandle, type DdFileOpener, type DdFileRequest, type DdCommandsOptions, type DdLimits, type DdOptions } from "./dd.js";
 export { createNumfmtCommand, createNumfmtCommands, numfmtCommands, type NumfmtCommandsOptions, type NumfmtLimits, type NumfmtOptions } from "./commands/numfmt/index.js";
+export { createPrintfCommand, createPrintfCommands, printfCommands, type PrintfCommandsOptions, type PrintfLimits } from "./commands/printf/index.js";
 export { createEnvsubstCommand, createEnvsubstCommands, envsubstCommands, type EnvsubstCommandsOptions, type EnvsubstLimits, type EnvsubstOptions } from "./commands/envsubst/index.js";
 export { createCalCommand, createNcalCommand, createCalCommands, calCommands, type CalCommandsOptions, type CalLimits, type CalOptions } from "./commands/cal/index.js";
 export { createPathchkCommand, createPathchkCommands, pathchkCommands, type PathchkCommandsOptions, type PathchkLimits, type PathchkOptions } from "./commands/pathchk/index.js";

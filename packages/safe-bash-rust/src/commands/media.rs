@@ -173,6 +173,8 @@ mod jbig2;
 mod netpbm;
 #[path = "png_pixels.rs"]
 mod png_pixels;
+#[path = "magick_density.rs"]
+mod magick_density;
 pub use png_pixels::crop_png;
 #[path = "spreadsheet/drawing_image_data.rs"]
 pub(in crate::commands) mod drawing_image_data;
@@ -12589,7 +12591,9 @@ fn cmd_magick(
     let mut output_msb = true;
     let mut info_format: Option<&str> = None;
     let (mut delay, mut repeat) = (None, None);
+    let mut resolution_settings = magick_density::Settings::default();
     enum PixelOp<'a> {
+        Resolution(magick_density::Settings),
         Draw(Vec<magick_draw::Primitive>, [u8; 4]),
         Modulate([f64; 3]),
         Tint([u8; 4]),
@@ -12681,11 +12685,40 @@ fn cmd_magick(
                 size,
             ));
             stack_steps.push((ops.len(), magick_stack::Step::Input(arg, size, kernel)));
+            if resolution_settings.density.is_some() || resolution_settings.unit.is_some() {
+                ops.push(PixelOp::Resolution(resolution_settings));
+            }
             has_pseudo_input = true;
             i += 1;
             continue;
         }
         match args[i].as_str() {
+            "-density" | "-units" => {
+                let Some(value) = args.get(i + 1)
+                    .filter(|_| i + 1 < args.len() - usize::from(!is_mogrify)) else {
+                    return err_out(&format!("magick: missing argument for '{arg}'\n"), 1);
+                };
+                let result = if arg == "-density" {
+                    magick_density::Settings::density(value)
+                        .map(|density| resolution_settings.density = Some(density))
+                } else {
+                    magick_density::Settings::unit(value)
+                        .map(|unit| resolution_settings.unit = Some(unit))
+                };
+                if let Err(error) = result {
+                    return err_out(&format!("magick: {error} '{value}'\n"), 1);
+                }
+                ops.push(PixelOp::Resolution(resolution_settings));
+                i += 2;
+            }
+            "+density" => {
+                resolution_settings.density = None;
+                i += 1;
+            }
+            "+units" => {
+                resolution_settings.unit = None;
+                i += 1;
+            }
             "-size" if i + 1 < args.len() => {
                 size_opt = Some(Geometry::canvas_size(&args[i + 1]));
                 i += 2;
@@ -13311,7 +13344,7 @@ fn cmd_magick(
                 }
                 i += 2;
             }
-            "-density" | "-pointsize" | "-font" | "-stroke" | "-strokewidth"
+            "-pointsize" | "-font" | "-stroke" | "-strokewidth"
             | "-annotate" | "-define"
                 if i + 1 < args.len() =>
             {
@@ -13334,6 +13367,9 @@ fn cmd_magick(
                         ops.len(),
                         magick_stack::Step::Input(arg, size_opt.unwrap_or((1, 1)), kernel),
                     ));
+                    if resolution_settings.density.is_some() || resolution_settings.unit.is_some() {
+                        ops.push(PixelOp::Resolution(resolution_settings));
+                    }
                 }
                 pos_files.push(a.to_string());
                 i += 1;
@@ -13408,10 +13444,11 @@ fn cmd_magick(
                         _ => return Err("Invalid stored image dimensions"),
                     }
                 }
-                if image.quantum.is_some() && !matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..) | PixelOp::Type(..)) {
+                if image.quantum.is_some() && !matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..) | PixelOp::Type(..) | PixelOp::Resolution(..)) {
                     return Err("operator does not support retained quantum samples");
                 }
                 match op {
+                    PixelOp::Resolution(settings) => settings.apply(image),
                     PixelOp::Clahe(g) => magick_clahe::apply(image, g, fs.max_input_bytes())?,
                     PixelOp::Cycle(n) => magick_clahe::cycle(image, *n, fs.max_input_bytes())?,
                     PixelOp::Type(kind) => {
@@ -14243,6 +14280,7 @@ fn cmd_montage(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
     {
         let mut sheet = png_pixels::Raster {
             quantum: None,
+            resolution: Default::default(),
             width: canvas_w,
             height: canvas_h,
             density: 72,
@@ -14648,11 +14686,12 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
         } else {
             &meta.cs
         };
+        let resolution = magick_density::Resolution::read(&bytes, dpi);
         if let Some(ref fmt_str) = fmt_opt {
             if let Err(e) = identify::format(
                 fmt_str,
                 operand,
-                (&meta, depth, channels, dpi),
+                (&meta, depth, channels, resolution),
                 bytes.len(),
                 &mut out,
                 fs.shell_limits().max_output_bytes,
@@ -14685,8 +14724,9 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
             } else {
                 format!("  Filesize: {}B\n", bytes.len())
             };
+            let ([x, y], units) = resolution.values();
             out.push_str(&format!(
-                "Image: {f}\n  Format: {}\n  Geometry: {}x{}+0+0\n  Resolution: {dpi}x{dpi}\n  Colorspace: {}\n  Depth: {display_depth}-bit\n{details}",
+                "Image: {f}\n  Format: {}\n  Geometry: {}x{}+0+0\n  Resolution: {x}x{y}\n  Units: {units}\n  Colorspace: {}\n  Depth: {display_depth}-bit\n{details}",
                 meta.fmt, meta.w, meta.h, space
             ));
         } else {
@@ -15072,8 +15112,10 @@ fn cmd_sips(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
                     expanded_props.push(p.as_str());
                 }
             }
+            let dpi_axes = magick_density::Resolution::read(&bytes, dpi).dpi(dpi);
             let mut kvs = Vec::new();
             for p in expanded_props {
+                let dpi = dpi_axes[usize::from(p == "dpiHeight")];
                 let val = if let Some((_, value)) = props
                     .get(p)
                     .filter(|_| !xml || !matches!(p, "hasAlpha" | "path"))
@@ -21961,6 +22003,7 @@ mod media_unit_tests {
     fn reads_image_ast_heif_by_content() {
         let im = png_pixels::Raster {
             quantum: None,
+            resolution: Default::default(),
             width: 4,
             height: 5,
             gray: false,
@@ -22056,6 +22099,7 @@ mod media_unit_tests {
         let fs = MemoryVfs::new();
         let im = png_pixels::Raster {
             quantum: None,
+            resolution: Default::default(),
             width: 2,
             height: 1,
             gray: false,
@@ -22097,6 +22141,7 @@ mod media_unit_tests {
         let fs = MemoryVfs::new();
         let im = png_pixels::Raster {
             quantum: None,
+            resolution: Default::default(),
             width: 9,
             height: 7,
             gray: false,
@@ -22135,15 +22180,16 @@ mod media_unit_tests {
         for (orientation, hash) in [
             (
                 5,
-                "bb06d9e93eb6395502c886b418d2c1276bb54d9bf1e149afc730ae64cbee199b",
+                "26c92938058635b1bbe9c97f3f23da3a52cf4b125c6f059c5f7e303ce73116fa",
             ),
             (
                 7,
-                "90ddc92fc4b2a6e5882bf38d2443cd48f2fe108ea7e700f10954a668e199dea0",
+                "971f1058e0782f54b8e9a18834c65c4e97c43938b0d4d977f67d3ee2aafc99ff",
             ),
         ] {
             let im = png_pixels::Raster {
                 quantum: None,
+                resolution: Default::default(),
                 width: 9,
                 height: 7,
                 gray: false,
@@ -22175,6 +22221,7 @@ mod media_unit_tests {
         let fs = MemoryVfs::new();
         let im = png_pixels::Raster {
             quantum: None,
+            resolution: Default::default(),
             width: 3,
             height: 1,
             gray: false,
@@ -22233,6 +22280,7 @@ mod media_unit_tests {
         let fs = MemoryVfs::new();
         let im = png_pixels::Raster {
             quantum: None,
+            resolution: Default::default(),
             width: 9,
             height: 7,
             gray: false,
@@ -22251,91 +22299,91 @@ mod media_unit_tests {
         for (args, hash) in [
             (
                 "-linear-stretch 2x4",
-                "6e1fe018a27711f8603e02e6f5ed6e83ef2ea54582d985f717b6ac77199dd0ce",
+                "c588607827fe7e0b40fe60b72cf976c310ba945ebc15cf5200bbc83e0caf746a",
             ),
             (
                 "-auto-level",
-                "7594945043560a81da49d44735698a8d8c9a0bd72d764b7e025d1e9b4546c1a2",
+                "3f57423277bda57c8a83bbf6649408ee47d0ecf42f98a28af5083d875ffb9223",
             ),
             (
                 "-channel RGBA -auto-level",
-                "81e6c495641e9899fe254b43c1bff29d77d987e74bfe06b769ca117fe12d4317",
+                "846fa349bd2a47bde683a5e75aad332e6483dd4f44dd7bbd9ade5b5f1be8d7ef",
             ),
             (
                 "-channel red -auto-level",
-                "21d60a268632ed1c676d9da48857d18dc14316703e297402b01fcd03ab7303e4",
+                "8a58518bd829862b0c602485be9d1d5a4d685394ca7941b20ac6de2cd6052160",
             ),
             (
                 "-channel blue +channel -auto-level",
-                "7594945043560a81da49d44735698a8d8c9a0bd72d764b7e025d1e9b4546c1a2",
+                "3f57423277bda57c8a83bbf6649408ee47d0ecf42f98a28af5083d875ffb9223",
             ),
             (
                 "-auto-gamma",
-                "b67a0ce36678b1de87b0c99b0bd6ce500cce1f8b17e82fcbf0b2ccbc301032a8",
+                "1495e11d44201fcd2eb02af1b88f5b41b8d91fe1114fa1f08cffc6825f1ead39",
             ),
             (
                 "-alpha off -auto-gamma",
-                "36aeae1286c384172ce3b9e0d5a0fa65f2a0a8ede49067cd5b55c4eb9651dc39",
+                "6f300a88eac21d14424bbaec23ef9955ab1bd241b21ca082818ded3cf56c87b1",
             ),
             (
                 "-contrast",
-                "d839e2bef30aa797ce5c1385e8cbb042fb8b48ce783f25c4ec10aaaac4a45bf0",
+                "c565a70b69ea18d030b969a232ee4264a70b60f14d64e48bfa6c384fdbabb86d",
             ),
             (
                 "+contrast",
-                "6fd74a06040b443800a4a44c78c5373693cdd5c5c5536bb83e6f086a7eefff5e",
+                "12fd0fbfc12aa4a17dbcc3fbba7d663157348b8551a2a2a65c66e258eda249a7",
             ),
             (
                 "-brightness-contrast 20x30",
-                "2e3fd488fdb1d53be1e2a00a70f45eda0b3d69f4dd877b09f9e833434f6af1f3",
+                "d4878b27c3b9ab5141158482b99a99603ce849ab27ba4fe9e61486fa3438cf6b",
             ),
             (
                 "-sigmoidal-contrast 3x50%",
-                "9281a32abf3300f643eeabf3a3773c5758363506f4a62c4f6f9390f89f460565",
+                "0ec69dba6229973c13ef890beba5c68623f513f0bfcf53547dcd26739fac6f19",
             ),
             (
                 "+sigmoidal-contrast 5x128",
-                "3d8c491d323e730d88b4618dd7c9e8777abb33f1c7539d642b3b11c8a389315f",
+                "914e6c9427eee3f8a840a535462a7c8c1316037832afd406839df0e0fe59dd96",
             ),
             (
                 "-sigmoidal-contrast bad",
-                "4e88ad87f95d02d56459852692e80f7c31de6eb0ab9f25d02ee6fb8444d68029",
+                "87a9b5314e9f7b00a0d00673dd8c6108d014778852bdb8e726ebcf073aa94c22",
             ),
             (
                 "-level 10%,90%,1.2",
-                "78a47083ba5012cae73d0a1ffab797ce0c395558efcafcc2169241a1615413a4",
+                "c0e79e38143667fda72596cf87abf9d1a42dcf52b2fdda5ad9d5252d89bd6333",
             ),
             (
                 "+level 23,210,2",
-                "4569b0902dc1aea104aa9ee9d6a3b357e8d86f08a6ff2bebe4ba0bb4eb77636c",
+                "aa21d6987f25a5ef303edbe66991ef327d36d7bd401f1db842d15451dbdefa77",
             ),
             (
                 "-level 80%,20%",
-                "4e88ad87f95d02d56459852692e80f7c31de6eb0ab9f25d02ee6fb8444d68029",
+                "87a9b5314e9f7b00a0d00673dd8c6108d014778852bdb8e726ebcf073aa94c22",
             ),
             (
                 "-level bad",
-                "4e88ad87f95d02d56459852692e80f7c31de6eb0ab9f25d02ee6fb8444d68029",
+                "87a9b5314e9f7b00a0d00673dd8c6108d014778852bdb8e726ebcf073aa94c22",
             ),
             (
                 "-level 0,255,bad",
-                "4e88ad87f95d02d56459852692e80f7c31de6eb0ab9f25d02ee6fb8444d68029",
+                "87a9b5314e9f7b00a0d00673dd8c6108d014778852bdb8e726ebcf073aa94c22",
             ),
             (
                 "-fill red -tint 50%",
-                "96ddf2981989e9315c5d2f3eefa889ab99da74bd6fb75317c6e89842174d6b8a",
+                "73f28d803a8e57a596f42a6cbade4d26d2875656f357b8dd31e6b6387a9222b5",
             ),
             (
                 "-fill orange -colorize 10",
-                "a55085f6fc477c3ac1ee19aee8701f1f6ab7f4662310e32bd874612ed38ccc33",
+                "a083079966ed24abf8a941859e00e8c8dac551d9405c6e9f1af659423809afe6",
             ),
             (
                 "-tint 50",
-                "ddf09e5bd917164aca1d92df5df371a8186e2697875d38cce839f5f880b57b24",
+                "60c422be3c8f457a56c0a23aa4d81da09966909eced19c5e548f37dfe416f12a",
             ),
             (
                 "-modulate bad",
-                "4e88ad87f95d02d56459852692e80f7c31de6eb0ab9f25d02ee6fb8444d68029",
+                "87a9b5314e9f7b00a0d00673dd8c6108d014778852bdb8e726ebcf073aa94c22",
             ),
         ] {
             let argv = format!("rgba.png {args} out.png");
@@ -22360,6 +22408,7 @@ mod media_unit_tests {
         let fs = MemoryVfs::new();
         let im = png_pixels::Raster {
             quantum: None,
+            resolution: Default::default(),
             width: 9,
             height: 7,
             gray: false,
@@ -22375,97 +22424,97 @@ mod media_unit_tests {
             (
                 "-blur",
                 "1",
-                "be65db888bbc0dc82a813c79455fb6a5df24fad09642071cf6e6d92ac1060561",
+                "e8d461adf433b0008c905d834fabdbaaf1df9bd1d4e755918b94aeff03ff1b07",
             ),
             (
                 "-gaussian-blur",
                 "100x1.7",
-                "2ff2bbaad0911f538d3d36e323f92b5d50314463d018d7ba805364695b9c8da0",
+                "a94ebc1402a0355146b8e8ff10e461fde9f28558854e460b5f0511d4112da4e9",
             ),
             (
                 "-blur",
                 "9999",
-                "3be977a5595a280adc3aee39542b4e9960fd2ea6058dc27d7cf03f19cc8f6268",
+                "abd1a4bb99756c6b5b6ab4ebf3ac3200f74f0fba9895849edcce635db65eac08",
             ),
             (
                 "-sharpen",
                 "1",
-                "06f986f420aaeaef006daeee450018f070c494e5a5c98ed3fb99fb0de7fb336d",
+                "abde7bbd16aadbabd50e838a0c1c8a370419e2ccace22301b02b702a6d19492b",
             ),
             (
                 "-sharpen",
                 "2x2",
-                "ab3e4e4f0a8a8c548e949990aea2fd37d587135091a82a0b7f15de969536f276",
+                "38b9d70f245decbf7b2365af83522a4888b32b0a1fc8175b828f32b8f799068c",
             ),
             (
                 "-convolve",
                 "kernel:0,-0.5,0,-0.5,3,-0.5,0,-0.5,0",
-                "bce53d74e61984832333c8698a388cc62df23233f16a4d29edfa0b7b16f61cd3",
+                "7971952a9acd6d5d804defcdba9bed3c1043e45039289ce42335dfd2d38b5fd3",
             ),
             (
                 "-emboss",
                 "1",
-                "ef02bbf605818a213082a6e017cee44f6473fed7280ea0d92e21370b68cf541b",
+                "5d2812e324fe24259f134d665c21c7563a59d6b366d3678ead77b41bb3064a48",
             ),
             (
                 "-charcoal",
                 "3",
-                "8a1580317c6741ed2575d2e209fde930616fe14a339f147722085d26863beb0c",
+                "81b840651b18f67aafdf8c5c5b8dc6e0413a006b1f8bb0b6a56f5e3e8e5838db",
             ),
             (
                 "-sepia-tone",
                 "80%",
-                "ed5058da3aeabc1f6b111e66250f2887996da2e2f39ac0edab51f49ed48c86ad",
+                "d11327f6d2f621b00c1f1077205173d4d7825a30edb90cdee5546891f33c59cc",
             ),
             (
                 "-sepia-tone",
                 "190",
-                "39f67318552108d8bad1a94b0052bd7f00d7bcd884bc888a502a5cbdc711ce4a",
+                "2a0f5966b431cc38b550f1962692fe065ed7694baf1492a713538ce21815e995",
             ),
             (
                 "-solarize",
                 "50%",
-                "6f3ee9373dbb0dc29519804f454ee5013e8ba8d10fb1ad3546a4268b73099123",
+                "f93de3f701daa27cb2492edcbf14be8557e85f9e20690630e6a51bd2f48f9e3e",
             ),
             (
                 "-posterize",
                 "3",
-                "dfa5bd3287caf41b024721f14a6421ebf9dea37c58a79e81bb915eb2af78a330",
+                "ef2ec718a4948e64591826872be0b7cc556ebba76e19f0b2ffff5e43a01a6306",
             ),
             (
                 "-posterize",
                 "bad",
-                "8e5b0cf987a3ea83587fc54935404493515a26ab7c4de26bf7937da4fb873e9a",
+                "528de11924ff264a05c8aeeacc383cee9199fff93bc1eca0069af48f5f888c17",
             ),
             (
                 "-colors",
                 "8",
-                "a6bd911babfcec31663227e993e5b1b4eab338043f1e33507193b1dcbbb5b0ec",
+                "d16032ea4f076b4ab36b99817665922f45bc6919de5bc098012826d64ab08e9c",
             ),
             (
                 "+raise",
                 "2x1",
-                "200068a2f163dbab4e2966127928c81a3ff2da135d7fc513c552b204c7a63ee4",
+                "0ae62ebe83a5496a9b824ce41a6e35aee67686026bbab4875f038ba4d9af10a5",
             ),
             (
                 "-vignette",
                 "1",
-                "89bd20d8f2bf9c1b51d6976f7e8aab3b4972b3138d3a26498486fd1203661ee0",
+                "32e70be85313b0dfe2b360fb07e1b7a2acbe624091c8a39c75ac80399bf52abb",
             ),
             (
                 "-shadow",
                 "80x3+5+5",
-                "9c67c2734993d22e8246b504ba5e355a2f93b90b4e118b0fb4d4ea90a8a4363d",
+                "75b65e1868ebeb17e5f8c748985f2683cd9bef12cec69a23709a3e7e75027038",
             ),
             (
                 "-median",
                 "2",
-                "439bd584fc3408ccee67057dbb7236968b1ef9f7bf138957b007ccb6131056fd",
+                "720f5c6f8b25acf0c2ed1ff330db93402987941aaaf3058e46b11c680ef4de3f",
             ),
             (
                 "-median",
                 "bad",
-                "7cda6eaacffa551be22c6ff0a34d609ba788dcf99bd6d54b65e2648ef82d421b",
+                "eaf103d9cd22b6f1048e5ecd1a3206df6becfd612ed2d04675c40c459ba316df",
             ),
         ] {
             let r = cmd_media_doc(
@@ -22487,13 +22536,13 @@ mod media_unit_tests {
                 "-statistic",
                 "Median",
                 "3x5",
-                "4595c1f7f56758db29b63dbe4f7a1e82e7142453c4d5fe8ef2993505beeb08b4",
+                "b6df09eff0670d24d145efc835fc96b801ca6e0f97466202537bfa404b990bd1",
             ),
             (
                 "-morphology",
                 "TopHat",
                 "2x3",
-                "bb3ed8a7f04d9786fed4beb90ed4e03230446c36e46a992c36598194c0f8e310",
+                "f74b2c3c977254ce4047d68b49698272181c52d2d269ea9d23d23e13076ecc28",
             ),
         ] {
             let r = cmd_media_doc(
@@ -22759,7 +22808,7 @@ mod media_unit_tests {
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
             hex_enc(&sha256_bytes(&fs.read_file("/turned.heic").unwrap())),
-            "90223b6f0ffcd837c5f901689974f35f879689ed810db2e1c3bab2a6f512b018"
+            "fc2bf5673538c31d9cf481cacd29113c49538afb7c349cf28367925587bcf36a"
         );
     }
 
@@ -23527,15 +23576,15 @@ mod media_unit_tests {
         for (quality, expected) in [
             (
                 "35",
-                "deb751e6dfd9dea608baf38cec494084985eebe96c29538c3eb7c3dc64ba3950",
+                "38f67942a48d1a54daead8ff05ff663b0723a47a5075d9b4bbee6e79779702ab",
             ),
             (
                 "66.7",
-                "e6c41ddca922d73758fc5906eed10150bf01165466a2e0bcd123ea009e65e2d7",
+                "f071ee4e9062eef8049362a724bca417e77ae4a9784d48fc0616954fc9b05582",
             ),
             (
                 "bogus",
-                "dae4ecf44407349b6baa0d480eaf26487334a07b55219525530d03e57a004f94",
+                "e844b3d7db90ca2b44f93b925feb7edf7355c5bb8a85e8cfc52cf1010813c217",
             ),
         ] {
             run(&["a.png", "-flop", "-quality", quality, "JPEG:o.bin"]);
@@ -23742,7 +23791,7 @@ mod media_unit_tests {
             "/",
             &fs,
         );
-        assert_eq!(r.stdout, "JPEG 8x5 300 cmyk");
+        assert_eq!(r.stdout, "JPEG 8x5 118 cmyk");
         let r = cmd_media_doc(
             "sips",
             &media_args(&[
@@ -23829,7 +23878,7 @@ mod media_unit_tests {
             "/",
             &fs,
         );
-        assert!(r.stdout.contains("  Resolution: 300x300\n"));
+        assert!(r.stdout.contains("  Resolution: 118.11x118.11\n  Units: PixelsPerCentimeter\n"));
         assert!(r.stdout.contains("  Channels: 4\n  Alpha: True\n"));
         assert!(r.stdout.ends_with("  Entropy: 1.0000\n"));
     }
@@ -28147,6 +28196,7 @@ mod media_unit_tests {
             let fs = MemoryVfs::new();
             let red = png_pixels::Raster {
                 quantum: None,
+                resolution: Default::default(),
                 width: 1,
                 height: 1,
                 alpha: false,
@@ -28323,6 +28373,7 @@ mod media_unit_tests {
     fn soffice_docx_table_pictures_preserve_content_and_atomic_failure() {
         let raster = png_pixels::Raster {
             quantum: None,
+            resolution: Default::default(),
             width: 1,
             height: 1,
             alpha: false,
@@ -28423,6 +28474,7 @@ mod media_unit_tests {
     fn soffice_docx_picture_dimensions() {
         let raster = png_pixels::Raster {
             quantum: None,
+            resolution: Default::default(),
             width: 1,
             height: 1,
             alpha: false,
@@ -28574,6 +28626,7 @@ mod media_unit_tests {
             let fs = MemoryVfs::new();
             let blue = png_pixels::Raster {
                 quantum: None,
+                resolution: Default::default(),
                 width: 1,
                 height: 1,
                 alpha: false,
@@ -37907,6 +37960,7 @@ mod media_unit_tests {
         let pixels = vec![[230, 40, 80, 120], [10, 20, 30, 0]];
         let image = png_pixels::Raster {
             quantum: None,
+            resolution: Default::default(),
             width: 2, height: 1, alpha: true, gray: false,
             density: 72, orientation: None, pixels: pixels.clone(),
         };

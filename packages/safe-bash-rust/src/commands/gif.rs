@@ -286,7 +286,7 @@ pub(super) fn decode(
 ) -> Result<Raster, &'static str> {
     let (width, height) = dimensions(bytes)?;
     if width == 0 || height == 0 {
-        return Ok(Raster { quantum: None, width: width as usize, height: height as usize, alpha: false,
+        return Ok(Raster { quantum: None, resolution: Default::default(), width: width as usize, height: height as usize, alpha: false,
             gray: false, density: 72, orientation: None, pixels: Vec::new() });
     }
     terminal_png_rust::gif::decode(bytes, remaining_frames, limit, visit).map(Into::into)
@@ -310,6 +310,7 @@ pub(super) fn scenes(
 
         let frame = Raster {
             quantum: None,
+            resolution: Default::default(),
             width: w as usize,
             height: h as usize,
             density: 72,
@@ -564,6 +565,7 @@ impl Animation {
     pub fn image(&self, i: usize) -> Raster {
         Raster {
             quantum: None,
+            resolution: Default::default(),
             width: self.width,
             height: self.height,
             alpha: true,

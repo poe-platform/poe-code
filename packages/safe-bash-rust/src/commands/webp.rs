@@ -70,8 +70,12 @@ pub(super) fn encode(im: &Raster, density: u32, limit: usize) -> Result<Vec<u8>,
     }
     let alpha = im.pixels.iter().any(|p| p[3] != 255);
     let orientation = im.orientation.unwrap_or(1);
-    let exif = (orientation != 1 || density != 72)
-        .then(|| image_header::encode_exif(orientation, density));
+    let exif = (orientation != 1 || density != 72 || density == im.density && im.resolution.present)
+        .then(|| {
+            let mut exif = image_header::encode_exif(orientation, density);
+            if density == im.density {im.resolution.write_tiff(&mut exif, None);}
+            exif
+        });
     // 5 header bytes, 3 flags, four literal Huffman trees (42 bits each
     // plus one bit per alphabet entry), then the four-bit distance tree.
     const PREFIX_BITS: usize = 40 + 3 + 4 * 42 + 280 + 3 * 256 + 4;
@@ -213,6 +217,7 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
         .ok_or("image exceeds memory budget")?;
     let mut im = Raster {
         quantum: None,
+        resolution: Default::default(),
         width: w,
         height: h,
         alpha: hdr.alpha,

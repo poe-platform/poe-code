@@ -90,7 +90,8 @@ pub(super) fn encode(
             }
         });
     });
-    let exif = image_header::encode_exif(im.orientation.unwrap_or(1), density);
+    let mut exif = image_header::encode_exif(im.orientation.unwrap_or(1), density);
+    if density == im.density {im.resolution.write_tiff(&mut exif, None);}
     let exif_size = 10 + exif.len();
     let offset = out.len() + 8;
     let size = offset.saturating_add(primary).saturating_add(exif_size);
@@ -180,6 +181,7 @@ fn meta(bytes: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
 }
 
 pub(super) struct Header {
+    pub(super) resolution: super::magick_density::Resolution,
     pub width: u32,
     pub height: u32,
     pub density: u32,
@@ -266,6 +268,7 @@ fn associations(p: &[u8], primary: u64, indices: &mut Option<Vec<usize>>) -> Opt
 pub(super) fn header(bytes: &[u8]) -> Header {
     use std::collections::{BTreeMap, BTreeSet};
     let mut h = Header {
+        resolution: Default::default(),
         width: 0,
         height: 0,
         channels: 3,
@@ -406,6 +409,9 @@ fn read_locations(
         };
         let off = u64::from(u32::from_be_bytes(data[..4].try_into().unwrap())) + 4;
         let skip = if off < len { off as usize } else { 4 };
+        if let Some(resolution) = super::magick_density::Resolution::tiff(&data[skip..], None) {
+            h.resolution = resolution;
+        }
         if let Some((density, orientation)) = image_header::exif(&data[skip..]) {
             h.density = density.unwrap_or(h.density);
             h.orientation = orientation.or(h.orientation);
@@ -440,6 +446,7 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
     };
     Ok(Raster {
         quantum: None,
+        resolution: h.resolution,
         width,
         height,
         alpha: h.alpha,

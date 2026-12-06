@@ -93,7 +93,7 @@ fn ancillary_crc_errors_skip_metadata_but_keep_pixels() {
         let info =
             try_run_archive_command("identify", &args, "", "/", &Default::default(), &fs).unwrap();
         assert_eq!(info.exit_code, 0, "{}", info.stderr);
-        assert_eq!(info.stdout, if corrupt { "8 6 72" } else { "8 6 144" });
+        assert_eq!(info.stdout, if corrupt { "8 6 72" } else { "8 6 56.69" });
         let args = ["/source.png", "/result.ppm"].map(String::from);
         let out =
             try_run_archive_command("convert", &args, "", "/", &Default::default(), &fs).unwrap();

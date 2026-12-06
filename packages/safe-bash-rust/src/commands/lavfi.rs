@@ -171,6 +171,7 @@ impl Video {
         };
         Raster {
             quantum: None,
+            resolution: Default::default(),
             width: w,
             height: h,
             alpha: false,

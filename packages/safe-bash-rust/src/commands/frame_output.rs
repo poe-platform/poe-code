@@ -55,6 +55,7 @@ pub(super) fn tiff<'a>(
             strip,
             limit,
         )?;
+        if density == im.density {im.resolution.write_tiff(&mut out, Some(directory));}
         out[next..next + 4].copy_from_slice(&(directory as u32).to_le_bytes());
         next = directory + 2 + 15 * 12;
     }
@@ -122,7 +123,7 @@ pub(super) fn encode(
     if w.saturating_mul(h) > limit / 4 {
         return Err("image exceeds memory budget");
     }
-    let data = match format {
+    let mut data = match format {
         "rgb" | "rgba" => {
             let channels = if format == "rgba" { 4 } else { 3 };
             let mut out = Vec::with_capacity(im.pixels.len() * channels);
@@ -214,6 +215,9 @@ pub(super) fn encode(
         }
         _ => return Err("unsupported frame image format"),
     };
+    if density == im.density && matches!(format, "png" | "jpeg" | "bmp") {
+        im.resolution.write(&mut data);
+    }
     if data.len() > limit {
         return Err("output byte limit exceeded");
     }
@@ -407,6 +411,7 @@ pub(super) fn decode_still(bytes: &[u8], limit: usize) -> Result<Raster, &'stati
             let (w, h, _) = still_info(bytes, limit)?;
             Raster {
                 quantum: None,
+                resolution: Default::default(),
                 width: w,
                 height: h,
                 alpha: true,

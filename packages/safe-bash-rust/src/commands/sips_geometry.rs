@@ -166,6 +166,7 @@ pub(super) fn transform<'a>(
                     source = None;
                     raster.orientation = None;
                     raster.density = 72;
+                    raster.resolution = Default::default();
                     if raster.alpha {
                         raster.gray = false;
                     }

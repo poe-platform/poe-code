@@ -156,6 +156,7 @@ mod tests {
     fn jpeg_strips_share_tables_from_the_tiff_directory() {
         let im = Raster {
             quantum: None,
+            resolution: Default::default(),
             width: 3,
             height: 1,
             alpha: false,

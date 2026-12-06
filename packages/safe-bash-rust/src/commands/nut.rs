@@ -1272,6 +1272,7 @@ impl Track<'_> {
         }
         Ok(super::png_pixels::Raster {
             quantum: None,
+            resolution: Default::default(),
             width: self.width,
             height: self.height,
             alpha: false,

@@ -39,11 +39,12 @@ pub(super) fn operand(name: &str) -> (&str, f64) {
 pub(super) fn format(
     mut template: &str,
     (file, scene): (&str, f64),
-    (meta, depth, channels, dpi): (&ImageMeta, u8, u8, u32),
+    (meta, depth, channels, resolution): (&ImageMeta, u8, u8, super::magick_density::Resolution),
     size: usize,
     out: &mut String,
     limit: usize,
 ) -> Result<(), &'static str> {
+    let ([x, y], units) = resolution.values();
     let name = file.rsplit('/').next().unwrap_or(file);
     let (stem, ext) = name.rsplit_once('.').unwrap_or((name, ""));
     let compression = match meta.fmt.as_str() {
@@ -108,7 +109,9 @@ pub(super) fn format(
             "%i" => file.into(),
             "%g" => format!("{}x{}+0+0", meta.w, meta.h).into(),
             "%P" => format!("{}x{}", meta.w, meta.h).into(),
-            "%x" | "%y" => dpi.to_string().into(),
+            "%x" => x.to_string().into(),
+            "%y" => y.to_string().into(),
+            "%U" => units.into(),
             "%C" | "%[compression]" => compression.into(),
             "%Q" | "%[quality]" => "92".into(),
             "%n" => "1".into(),

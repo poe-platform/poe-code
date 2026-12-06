@@ -99,6 +99,7 @@ pub(super) fn read<'a>(
         raster.alpha = true;
         raster.gray = false;
         raster.density = 72;
+        raster.resolution = Default::default();
         raster.orientation = None;
         *remaining -= size;
         images.push(Image {
@@ -178,6 +179,7 @@ fn dib(data: &[u8], width: usize, height: usize) -> Result<Raster, &'static str>
     }
     Ok(Raster {
         quantum: None,
+        resolution: Default::default(),
         width,
         height,
         pixels,

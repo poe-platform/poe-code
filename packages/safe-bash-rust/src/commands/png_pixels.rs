@@ -1,6 +1,6 @@
 impl From<terminal_png_rust::image::DecodedImage> for Raster {
     fn from(image: terminal_png_rust::image::DecodedImage) -> Self {
-        Self { quantum: None, width: image.width, height: image.height, alpha: image.alpha, gray: image.gray,
+        Self { quantum: None, resolution: Default::default(), width: image.width, height: image.height, alpha: image.alpha, gray: image.gray,
             density: image.density, orientation: image.orientation, pixels: image.pixels }
     }
 }
@@ -48,6 +48,7 @@ pub(super) struct Raster {
     pub pixels: Vec<[u8; 4]>,
     // Q16-HDRI samples retained by precision-sensitive ImageMagick operators.
     pub quantum: Option<Box<super::magick_clahe::Quantum>>,
+    pub resolution: super::magick_density::Resolution,
 }
 
 pub(super) fn still_format(bytes: &[u8]) -> Option<&'static str> {
@@ -110,6 +111,7 @@ impl Raster {
         if let Some(canvas) = super::Canvas::parse(spec) {
             return Ok(Some(Self {
                 quantum: None,
+                resolution: Default::default(),
                 width: 1,
                 height: 1,
                 alpha: true,
@@ -162,6 +164,7 @@ impl Raster {
             (false, true) => 4,
         };
         let encoding = super::PngEncoding::Raster(self.density, self.orientation);
+        let resolution = self.resolution;
         let mut raw = std::mem::take(&mut self.pixels).into_flattened();
         drop(self);
         // Compact gray/RGB channels before adding the scanline filter bytes.
@@ -188,9 +191,17 @@ impl Raster {
             }
             raw[start] = 1;
         }
-        super::pixel_png_scanlines(width, height, channels, encoding, raw)
+        let mut output = super::pixel_png_scanlines(width, height, channels, encoding, raw);
+        resolution.write(&mut output);
+        output
     }
     pub fn decode(bytes: &[u8], limit: usize) -> Result<Self, &'static str> {
+        let mut image = Self::decode_pixels(bytes, limit)?;
+        let resolution = super::magick_density::Resolution::read(bytes, image.density);
+        if resolution.present || !image.resolution.present {image.resolution = resolution;}
+        Ok(image)
+    }
+    fn decode_pixels(bytes: &[u8], limit: usize) -> Result<Self, &'static str> {
         if bytes.starts_with(b"qoif") { return Ok(super::qoi::Image::read(bytes,limit)?.decode()); }
         if super::gif::signature(bytes) { return super::gif::decode(bytes,1,limit, |_,_| Ok(())); }
         if super::webp::signature(bytes) { return super::webp::decode(bytes,limit); }
@@ -233,7 +244,7 @@ mod tests {
                     (false, false) => super::super::pixel_png(width, height, encoding, |x,y| {let p=pixel(x,y);[p[0],p[1],p[2]]}),
                     (false, true) => super::super::pixel_png(width, height, encoding, pixel),
                 };
-                let actual = Raster {width, height, gray, alpha, density:300, orientation:Some(6), pixels, quantum:None}.png();
+                let actual = Raster {width, height, gray, alpha, density:300, orientation:Some(6), pixels, quantum:None, resolution:Default::default()}.png();
                 assert_eq!(actual, expected, "{width}x{height} gray={gray} alpha={alpha} translucent={translucent}");
             }
         }

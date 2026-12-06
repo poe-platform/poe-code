@@ -536,6 +536,7 @@ impl Pcm {
         }
         Ok(Raster {
             quantum: None,
+            resolution: Default::default(),
             width: w,
             height: h,
             pixels,

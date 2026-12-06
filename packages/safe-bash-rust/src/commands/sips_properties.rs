@@ -129,7 +129,10 @@ pub(super) fn edit(
                     .ok()
                     .filter(|v| v.is_finite() && *v > 0.)
                 {
-                    raster.density = dpi.round() as u32;
+                    super::magick_density::Settings {
+                        density: Some(if key == "dpiWidth" {[Some(dpi), None]} else {[None, Some(dpi)]}),
+                        unit: Some(1),
+                    }.apply(&mut raster);
                     set(&mut props, key.clone(), Some(format!("{dpi:.3}")));
                 }
             }

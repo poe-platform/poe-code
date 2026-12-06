@@ -75,6 +75,7 @@ impl Raster {
             self.alpha = true;
             self.gray = false;
             self.density = 72;
+            self.resolution = Default::default();
             self.orientation = None;
             modifier.geometry(self, kernel, limit)?;
         }
@@ -565,7 +566,9 @@ pub(super) fn evaluate(
                         }
                         let im =
                             super::tiff::Tiff::parse_directory(bytes, directory, limit)?.decode()?;
-                        push(Raster::from(im), "tiff", None)?;
+                        let mut im = Raster::from(im);
+                        im.resolution = super::magick_density::Resolution::tiff(bytes, Some(directory)).unwrap_or_default();
+                        push(im, "tiff", None)?;
                     }
                     if let Some(selected) = selected {
                         order = Some(
@@ -756,6 +759,7 @@ pub(super) fn evaluate(
                 }
                 let mut out = Raster {
                     quantum: None,
+                    resolution: stack[0].0.image.resolution,
                     width: w,
                     height: h,
                     gray: false,

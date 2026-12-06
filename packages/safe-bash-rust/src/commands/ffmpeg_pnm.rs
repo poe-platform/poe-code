@@ -210,6 +210,7 @@ impl<'a> Image<'a> {
             .collect();
         Raster {
             quantum: None,
+            resolution: Default::default(),
             width: self.width,
             height: self.height,
             pixels,

@@ -26,6 +26,7 @@ impl Canvas {
             .collect();
         Ok(super::png_pixels::Raster {
             quantum: None,
+            resolution: Default::default(),
             width,
             height,
             density: 72,

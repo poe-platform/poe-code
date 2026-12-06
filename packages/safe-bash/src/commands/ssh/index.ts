@@ -1,7 +1,7 @@
 import { sshEd25519PubkeyBlob, parseOpenSshEd25519PrivateKey, parseOpenSshEd25519PublicKey } from "safe-bash-byte-codec-engine/ssh";
 import { createHasher } from "safe-bash-checksum-engine";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
-import { signEd25519 } from "safe-bash-checksum-engine/ed25519";
+import { deriveEd25519PublicKey, signEd25519 } from "safe-bash-checksum-engine/ed25519";
 import { encodeBase64 } from "safe-bash-byte-codec-engine";
 const sha512 = /* @__PURE__ */ createHasher("sha512");
 import { builtInDirectContextExecutors, syncCommandEvaluators } from "../internal.js";
@@ -117,6 +117,8 @@ export function evalSyncSshKeygen(
         if (!keyBytes) return undefined;
         const parsed = parseOpenSshEd25519PrivateKey(syncSshDecoder.decode(keyBytes));
         if (!parsed) return undefined;
+        const publicKey = deriveEd25519PublicKey(parsed.seed);
+        if (!publicKey.every((byte, index) => byte === parsed.pubKey[index])) return undefined;
         const msgHash = sha512(payload);
         const toSign: number[] = [];
         for (const b of syncSshEncoder.encode("SSHSIG")) toSign.push(b);

@@ -13790,12 +13790,12 @@ test("awk splits fields on AWK whitespace or individual bytes for an empty separ
 });
 
 
-test("awk integer formats retain big signed values and wrap unsigned values to 32 bits", async () => {
+test("awk integer formats retain big signed values and use 64-bit unsigned conversion", async () => {
   const sh = new RustWasmBash();
   try {
     const r = await sh.exec(`awk '{printf "%+d %u %#x %#o %X\\n",$0,$0,$0,$0,$0}'`, {stdin:"-1\n18446744073709551616\n4294967297\n-0.25\n"});
     assert.deepEqual([r.exitCode,r.stderr,r.stdout], [0,"",
-      "-1 4294967295 0xffffffff 037777777777 FFFFFFFF\n+18446744073709551616 0 0x0 00 0\n+4294967297 1 0x1 01 1\n0 0 0x0 00 0\n"]);
+      "-1 18446744073709551615 0xffffffffffffffff 01777777777777777777777 FFFFFFFFFFFFFFFF\n+18446744073709551616 1.84467e+19 1.84467e+19 1.84467e+19 1.84467e+19\n+4294967297 4294967297 0x100000001 040000000001 100000001\n+0 0 0x0 0 0\n"]);
   } finally { sh.dispose(); }
 });
 

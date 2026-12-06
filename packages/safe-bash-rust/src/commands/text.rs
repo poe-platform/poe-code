@@ -4839,28 +4839,17 @@ fn format_awk_printf(
                 continue;
             }
             i += 1;
-            let mut left_align = false;
-            let mut force_sign = false;
-            let mut space_sign = false;
-            let mut alt_form = false;
-            let mut zero_pad = false;
-            while i < chars.len() {
-                match chars[i] {
-                    '-' => left_align = true,
-                    '+' => force_sign = true,
-                    ' ' => space_sign = true,
-                    '#' => alt_form = true,
-                    '0' => zero_pad = true,
-                    _ => break,
-                }
+            let start = i;
+            while i < chars.len() && matches!(chars[i], '-' | '+' | ' ' | '#' | '0') {
                 i += 1;
             }
+            let mut flags: String = chars[start..i].iter().collect();
             let width: usize = if i < chars.len() && chars[i] == '*' {
                 i += 1;
                 let w_val = vals.get(arg_idx).map(|s| s.number() as i64).unwrap_or(0);
                 arg_idx += 1;
                 if w_val < 0 {
-                    left_align = true;
+                    flags.push('-');
                     (-w_val) as usize
                 } else {
                     w_val as usize
@@ -4903,34 +4892,12 @@ fn format_awk_printf(
             };
             let val = vals.get(arg_idx).unwrap_or(&Scalar::Unset);
             arg_idx += 1;
-            let (mut raw_body, is_num, mut allow_sign) = match conv {
-                'd' | 'i' | 'u' | 'x' | 'X' | 'o' | 'f' | 'F' | 'e' | 'E' | 'g' | 'G' => {
-                    let n = val.number();
-                    if !n.is_finite() {
-                        (awk_float::format(n, conv, 0, false, |_| true)
-                            .map_err(|message| (2, message))?, false, false)
-                    } else {
-                        match conv {
-                            'd' | 'i' => {
-                                let integer = n.trunc();
-                                let text = if integer == 0.0 { "0".into() } else { format!("{integer:.0}") };
-                                (text, true, n >= 0.0)
-                            }
-                            'u' | 'x' | 'X' | 'o' => {
-                                let unsigned = (n.trunc() % 4294967296.0) as i64 as u32;
-                                let text = match conv {
-                                    'x' => format!("{unsigned:x}"),
-                                    'X' => format!("{unsigned:X}"),
-                                    'o' => format!("{unsigned:o}"),
-                                    _ => unsigned.to_string(),
-                                };
-                                (text, true, false)
-                            }
-                            _ => (awk_float::format(n, conv, prec.unwrap_or(6), alt_form, |_| true)
-                                .map_err(|message| (2, message))?, true, true),
-                        }
-                    }
-                }
+            if matches!(conv, 'd' | 'i' | 'u' | 'x' | 'X' | 'o' | 'f' | 'F' | 'e' | 'E' | 'g' | 'G') {
+                out.push_str(&awk_float::format_number(val.number(), conv, prec, &flags, width, |_| true)
+                    .map_err(|message| (2, message))?);
+                continue;
+            }
+            let body = match conv {
                 'c' => {
                     let byte = match val {
                         Scalar::Text(s) => crate::vfs::stream_string_to_bytes(s)
@@ -4939,86 +4906,24 @@ fn format_awk_printf(
                             .unwrap_or(0),
                         v => (v.number().trunc() % 256.0) as i32 as u8,
                     };
-                    (crate::vfs::bytes_to_stream_string(&[byte]), false, false)
+                    crate::vfs::bytes_to_stream_string(&[byte])
                 }
                 _ => {
                     let val = val.text(convfmt)?;
-                    let truncated = if let Some(p) = prec
+                    if let Some(p) = prec
                         && p < crate::vfs::stream_byte_len(&val)
                     {
                         let bytes = crate::vfs::stream_string_to_bytes(&val);
                         crate::vfs::bytes_to_stream_string(&bytes[..p])
                     } else {
                         val
-                    };
-                    (truncated, false, false)
+                    }
                 }
             };
-            if is_num && matches!(conv, 'd' | 'i' | 'u' | 'o' | 'x' | 'X') {
-                if let Some(precision) = prec {
-                    zero_pad = false;
-                    if precision == 0 && raw_body == "0" && (!alt_form || matches!(conv, 'd' | 'i'))
-                    {
-                        raw_body.clear();
-                        allow_sign = false;
-                    } else {
-                        let sign_len = usize::from(raw_body.starts_with('-'));
-                        let digit_len = raw_body.len() - sign_len;
-                        if precision > digit_len {
-                            raw_body.insert_str(sign_len, &"0".repeat(precision - digit_len));
-                        }
-                    }
-                }
-                if alt_form && val.number() != 0.0 {
-                    raw_body.insert_str(
-                        0,
-                        match conv {
-                            'x' => "0x",
-                            'X' => "0X",
-                            'o' => "0",
-                            _ => "",
-                        },
-                    );
-                }
-            }
-            let signed_val =
-                if allow_sign && !raw_body.starts_with('-') && !raw_body.starts_with('+') {
-                    if force_sign {
-                        format!("+{raw_body}")
-                    } else if space_sign {
-                        format!(" {raw_body}")
-                    } else {
-                        raw_body
-                    }
-                } else {
-                    raw_body
-                };
-            let len = crate::vfs::stream_byte_len(&signed_val);
-            if width <= len {
-                out.push_str(&signed_val);
-            } else {
-                let pad_len = width - len;
-                if left_align {
-                    out.push_str(&signed_val);
-                    out.push_str(&" ".repeat(pad_len));
-                } else if zero_pad && is_num {
-                    if let Some(rest) = signed_val.strip_prefix('-') {
-                        out.push('-');
-                        out.push_str(&"0".repeat(pad_len));
-                        out.push_str(rest);
-                    } else if let Some(rest) = signed_val.strip_prefix('+') {
-                        out.push('+');
-                        out.push_str(&"0".repeat(pad_len));
-                        out.push_str(rest);
-                    } else {
-                        out.push_str(&"0".repeat(pad_len));
-                        out.push_str(&signed_val);
-                    }
-                } else {
-                    out.push_str(&" ".repeat(pad_len));
-                    out.push_str(&signed_val);
-                }
-            }
+            let padding = width.saturating_sub(crate::vfs::stream_byte_len(&body));
+            if !flags.contains('-') { out.push_str(&" ".repeat(padding)); }
+            out.push_str(&body);
+            if flags.contains('-') { out.push_str(&" ".repeat(padding)); }
         } else {
             out.push(chars[i]);
             i += 1;

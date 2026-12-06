@@ -1,4 +1,4 @@
-import { parseNumber, preciseFloat } from "./float.js";
+import { parseNumber, formatNumber } from "./float.js";
 import { ProgramError,type Budget } from "safe-bash-io-engine/commands/text-programs/shared";
 
 export type Scalar = { readonly kind: "number"; readonly number: number }
@@ -146,44 +146,15 @@ export function formatted(format: string, values: readonly Scalar[], text: (valu
       admit(1);
       part = value.kind === "string" ? value.text[0] ?? "\0" : String.fromCharCode(Math.trunc(amountOf(value)) & 255);
     } else {
-      let amount = amountOf(value);
-      // Charge requested rendering work before numeric formatting or padding.
+      const amount = amountOf(value);
       budget?.step(1 + (Number.isFinite(amount) && "fFeEgG".includes(conversion) ? precision ?? 6 : 0));
-      if (!Number.isFinite(amount)) {
-        part = preciseFloat(amount, 0, conversion, false, admit);
-        flags = flags.includes("-") ? "-" : "";
-      } else if ("fFeEgG".includes(conversion)) {
-        part = preciseFloat(amount, precision ?? 6, conversion, flags.includes("#"), admit);
-      } else {
-        if (amount < 0 && "uoxX".includes(conversion)) amount = 0;
-        const radix = conversion === "o" ? 8 : conversion === "x" || conversion === "X" ? 16 : 10;
-        const integer = BigInt(Math.trunc(amount));
-        part = (/[uoxX]/u.test(conversion) ? BigInt.asUintN(32, integer) : integer).toString(radix);
-        if (precision !== undefined) {
-          const negative = part.startsWith("-");
-          admit(amount === 0 && precision === 0 ? 0 : Math.max(part.length, precision + Number(negative)));
-          part = amount === 0 && precision === 0 ? "" : negative ? `-${part.slice(1).padStart(precision, "0")}` : part.padStart(precision, "0");
-        }
-        if (flags.includes("#") && amount !== 0) {
-          const prefix = radix === 16 ? "0x" : radix === 8 ? "0" : "";
-          admit(prefix.length + part.length);
-          part = prefix + part;
-        }
-      }
-      admit(part.length);
-      if (conversion === "X") { admit(part.length); part = part.toUpperCase(); }
-      if (Number.isFinite(amount) && amount >= 0 && !part.startsWith("-") && !/[uoxX]/u.test(conversion)) {
-        const prefix = flags.includes("+") ? "+" : flags.includes(" ") ? " " : "";
-        admit(prefix.length + part.length);
-        part = prefix + part;
-      }
+      part = formatNumber(amount, precision, conversion, flags, width, admit);
+      result += part;
+      continue;
     }
     admit(Math.max(part.length, width));
     if (flags.includes("-")) part = part.padEnd(width, " ");
-    else if (flags.includes("0") && /[diuoxXfFeEgG]/u.test(conversion) && (precision === undefined || /[fFeEgG]/u.test(conversion))) {
-      const prefix = /^(?:[+ -]|0[xX])/u.exec(part)?.[0] ?? "";
-      part = prefix + part.slice(prefix.length).padStart(Math.max(0, width - prefix.length), "0");
-    } else part = part.padStart(width, " ");
+    else part = part.padStart(width, " ");
     admit(part.length);
     result += part;
   }

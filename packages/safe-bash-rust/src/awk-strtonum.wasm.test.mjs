@@ -7,7 +7,7 @@ let shell;
 before(async () => { shell = await createRustWasmBash({forceNative: true, cwd: "/"}); });
 after(async () => { await shell?.dispose(); });
 
-for (const fixture of ["strtonum", "comparisons", "numbers", "arithmetic", "nonfinite", "bitwise"]) {
+for (const fixture of ["strtonum", "comparisons", "numbers", "arithmetic", "nonfinite", "bitwise", "integer"]) {
   const cases = JSON.parse(readFileSync(new URL(`../../safe-bash-command-awk/tests/${fixture}.json`, import.meta.url), "utf8"));
   for (const {name, program, stdin, stdout} of cases) {
     test(`Rust awk ${fixture}: ${name}`, async () => {

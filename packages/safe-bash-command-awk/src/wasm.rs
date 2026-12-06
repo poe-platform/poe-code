@@ -30,13 +30,19 @@ pub extern "C" fn awk_format(
     value: f64,
     conversion: u8,
     precision: f64,
-    alternate: bool,
+    flags: u8,
+    width: f64,
 ) -> *mut String {
-    match crate::format(
+    let mut spelling = [0; 5];
+    for (index, flag) in b"-+ #0".iter().enumerate() {
+        spelling[index] = if flags & (1 << index) != 0 { *flag } else { 0 };
+    }
+    match crate::format_number(
         value,
         conversion as char,
-        precision as usize,
-        alternate,
+        (precision >= 0.0).then_some(precision as usize),
+        std::str::from_utf8(&spelling).unwrap(),
+        width as usize,
         |length| unsafe { admit(length) },
     ) {
         Ok(value) => Box::into_raw(Box::new(value)),

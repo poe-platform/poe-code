@@ -8,7 +8,7 @@ interface Exports {
   awk_bitwise(operation: number, values: number, length: number): number;
   awk_operands_destroy(values: number, length: number): void;
   awk_arithmetic(operator: number, left: number, right: number): number;
-  awk_format(value: number, conversion: number, precision: number, alternate: boolean): number;
+  awk_format(value: number, conversion: number, precision: number, flags: number, width: number): number;
   awk_data(value: number): number;
   awk_length(value: number): number;
   awk_destroy(value: number): void;
@@ -58,7 +58,7 @@ export function parseNumber(value: string): {number: number; numeric: boolean} {
   } finally { wasm.awk_destroy(pointer); }
 }
 
-export function preciseFloat(value: number, precision: number, conversion: string, alternate: boolean, admit: (length: number) => void): string {
+export function formatNumber(value: number, precision: number | undefined, conversion: string, flags: string, width: number, admit: (length: number) => void): string {
   const wasm = runtime();
   const previous = admission;
   let failure: {error: unknown} | undefined;
@@ -69,7 +69,9 @@ export function preciseFloat(value: number, precision: number, conversion: strin
   };
   let pointer = 0;
   try {
-    pointer = wasm.awk_format(value, conversion.charCodeAt(0), precision, alternate);
+    let bits = 0;
+    for (let index = 0; index < 5; index++) if (flags.includes("-+ #0"[index]!)) bits |= 1 << index;
+    pointer = wasm.awk_format(value, conversion.charCodeAt(0), precision ?? -1, bits, width);
     if (!pointer) {
       if (failure) throw failure.error;
       throw new ProgramError("text buffer limit exceeded");

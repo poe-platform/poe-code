@@ -3,7 +3,7 @@ import test from "node:test";
 import type { CommandContext } from "safe-bash-contracts";
 import { Budget } from "safe-bash-io-engine/commands/text-programs/shared";
 import { string, inputValue, inputValueFromSlice, formatted, numeric, text, number } from "./awk-values.js";
-import { preciseFloat } from "./float.js";
+import { formatNumber } from "./float.js";
 
 test("dynamic scalars do not share tenant data through module caches", () => {
   for (const value of ["tenant-secret", "\ud800", "\u0100", "a\udfff"]) {
@@ -60,19 +60,19 @@ for (const [format, value, expected] of [
 
 test("float admission preserves thrown values and restores nested calls", () => {
   for (const failure of [undefined, null, new Error("cancelled")]) {
-    assert.throws(() => preciseFloat(1, 1_000_000_000, "f", false, () => { throw failure; }), error => error === failure);
-    assert.equal(preciseFloat(2.5, 0, "f", false, () => {}), "2");
+    assert.throws(() => formatNumber(1, 1_000_000_000, "f", "", 0, () => { throw failure; }), error => error === failure);
+    assert.equal(formatNumber(2.5, 0, "f", "", 0, () => {}), "2");
   }
-  assert.equal(preciseFloat(1.25, 1, "f", false, length => {
+  assert.equal(formatNumber(1.25, 1, "f", "", 0, length => {
     assert.equal(length, 3);
-    assert.equal(preciseFloat(2.5, 0, "f", false, inner => { assert.equal(inner, 1); }), "2");
+    assert.equal(formatNumber(2.5, 0, "f", "", 0, inner => { assert.equal(inner, 1); }), "2");
   }), "1.2");
 });
 
 test("Wasm output admission preserves unsigned lengths above 2 GiB", () => {
   const denied = new Error("denied before allocation");
   for (const [conversion, precision, alternate] of [["f", 2147483646, false], ["g", 2147483647, true]] as const) {
-    assert.throws(() => preciseFloat(1, precision, conversion, alternate, length => {
+    assert.throws(() => formatNumber(1, precision, conversion, alternate ? "#" : "", 0, length => {
       assert.equal(length, 2147483648);
       throw denied;
     }), error => error === denied);
@@ -88,4 +88,15 @@ test("nonfinite formatting ignores precision and admits padding before allocatin
   }
   assert.throws(() => formatted("%1000000000g", [numeric(Infinity)], text, new Budget(context, {maxBufferBytes: 4, maxSteps: 100})), /text buffer limit exceeded/);
   assert.throws(() => formatted("%.1000000000g", [numeric(1)], text, new Budget(context, {maxBufferBytes: 4, maxSteps: 100})), /step limit exceeded/);
+});
+
+test("numeric formatting admits complete fields without wrapping Wasm widths", () => {
+  const context = {signal: new AbortController().signal} as CommandContext;
+  for (const format of ["%1000000000d", "%4294967296u", "%9007199254740991x", "%.1000000000d", "%#.2147483647x"]) {
+    assert.throws(() => formatted(format, [numeric(-1)], text, new Budget(context, {maxBufferBytes: 1024})), /text buffer limit exceeded/);
+  }
+  for (const [format, expected] of [["%+#012.5x", "     0x00001"], ["%+012d", "+00000000001"], ["%#.0o", "01"]]) {
+    assert.equal(formatted(format!, [numeric(1)], text, new Budget(context, {maxBufferBytes: expected!.length})), expected);
+    assert.throws(() => formatted(format!, [numeric(1)], text, new Budget(context, {maxBufferBytes: expected!.length - 1})), /text buffer limit exceeded/);
+  }
 });

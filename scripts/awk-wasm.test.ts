@@ -18,6 +18,8 @@ export function run() {
     ]),
     formatting: [["%.0f", 2.5], ["%+.0f", -0], ["%.0f", 1e21], ["%.100g", .000125], ["%.1g", Number.MIN_VALUE]]
       .map(([format, value]) => formatted(format, [numeric(value)], text)),
+    integers: [["%#.0o", 0], ["%#.0x", 0], ["%+012d", -.5], ["%u", -1], ["%x", 4294967296], ["%#o", 1e20]]
+      .map(([format, value]) => formatted(format, [numeric(value)], text)),
     nonfinite: ["%010g", "%10.8d", "%#x", "%G", "%8s", "%.2s"]
       .map(format => formatted(format, [numeric(strtonum("-nan"))], text)),
     conversions: [strtonum("0777"), strtonum("0129"), strtonum("0x10000000000000000")],
@@ -51,6 +53,7 @@ it.each(["browser", "workerd"] as const)("shares AWK numeric behavior in %s", as
   expect(results).toEqual({
     initialNaNs: Array.from({length: 16}, (_, index) => Array(3).fill(index % 2 ? "+nan" : "-nan")),
     formatting: ["2", "-0", "1000000000000000000000", "0.000125000000000000002602085213965210641617886722087860107421875", "5e-324"],
+    integers: ["0", "", "+00000000000", "18446744073709551615", "100000000", "1.00000e+20"],
     nonfinite: ["      -nan", "      -nan", "-nan", "-NAN", "    -nan", "-n"],
     conversions: [511, 129, 18446744073709551616],
     input: ["numeric", -2, "numeric", true, true, "string", 2, 0],

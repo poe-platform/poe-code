@@ -5,7 +5,7 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition, type ByteSource } from "safe-bash-contracts";
 import { createAwkCommand, createAwkCommands, awkCommands } from "./index.js";
 
-for (const fixture of ["strtonum", "comparisons", "numbers", "arithmetic", "nonfinite", "bitwise"]) for (const entry of JSON.parse(readFileSync(new URL(`../tests/${fixture}.json`, import.meta.url), "utf8")) as {name: string; program: string; stdin: string; stdout: string}[]) {
+for (const fixture of ["strtonum", "comparisons", "numbers", "arithmetic", "nonfinite", "bitwise", "integer"]) for (const entry of JSON.parse(readFileSync(new URL(`../tests/${fixture}.json`, import.meta.url), "utf8")) as {name: string; program: string; stdin: string; stdout: string}[]) {
   test(`${fixture} follows GNU awk: ${entry.name}`, async () => {
     const result = await run(createAwkCommand(), [entry.program], entry.stdin);
     assert.deepEqual(result, {exitCode: 0, stdout: entry.stdout, stderr: ""});
@@ -69,11 +69,16 @@ for (const [program, expected] of [
   assert.equal(result.stderr, "");
 });
 
-for (const value of [-2, -1, -0.5, 0, 1]) {
+for (const [value, expected] of [
+  [-2, "18446744073709551614|fffffffffffffffe|FFFFFFFFFFFFFFFE|1777777777777777777776|0xfffffffffffffffe|01777777777777777777776|18446744073709551614|18446744073709551614|-2"],
+  [-1, "18446744073709551615|ffffffffffffffff|FFFFFFFFFFFFFFFF|1777777777777777777777|0xffffffffffffffff|01777777777777777777777|18446744073709551615|18446744073709551615|-1"],
+  [-0.5, "0|0|0|0|0x0|0|0|00000|0"],
+  [0, "0|0|0|0|0|0||00000|0"],
+  [1, "1|1|1|1|0x1|01|1|00001|1"],
+] as const) {
   for (const output of ['printf format, x, x, x, x, x, x, x, x, x', 'print sprintf(format, x, x, x, x, x, x, x, x, x)']) {
-    test(`unsigned formatting clamps negatives: ${output}, ${value}`, async () => {
+    test(`unsigned formatting follows GNU conversion: ${output}, ${value}`, async () => {
       const program = `BEGIN { x = ${value}; format = "%u|%x|%X|%o|%#x|%#o|%.0u|%05u|%d"; ${output} }`;
-      const expected = value > 0 ? "1|1|1|1|0x1|01|1|00001|1" : `0|0|0|0|0|0||00000|${Math.trunc(value)}`;
       const result = await run(createAwkCommand(), [program]);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, expected + (output.startsWith("print ") ? "\n" : ""));

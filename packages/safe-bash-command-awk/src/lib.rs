@@ -70,6 +70,74 @@ pub fn decimal_len(bytes: &[u8]) -> usize {
     end
 }
 
+/// Render a numeric printf field, admitting the complete output before padding.
+pub fn format_number(
+    n: f64,
+    conversion: char,
+    precision: Option<usize>,
+    flags: &str,
+    width: usize,
+    mut admit: impl FnMut(usize) -> bool,
+) -> Result<String, &'static str> {
+    let denied = "text buffer limit exceeded";
+    let integer = matches!(conversion, 'd' | 'i' | 'u' | 'o' | 'x' | 'X');
+    let unsigned = matches!(conversion, 'u' | 'o' | 'x' | 'X');
+    let truncated = n.trunc();
+    let fallback = unsigned && !(-9223372036854775808.0..18446744073709551616.0).contains(&truncated);
+    let alternate = flags.contains('#') && !matches!(conversion, 'd' | 'i' | 'u');
+    let digits = if !n.is_finite() {
+        format(n, conversion, 0, false, &mut admit)?
+    } else if integer && !fallback {
+        if unsigned {
+            let value = if truncated < 0.0 { truncated as i64 as u64 } else { truncated as u64 };
+            match conversion {
+                'o' => format!("{value:o}"),
+                'x' => format!("{value:x}"),
+                'X' => format!("{value:X}"),
+                _ => value.to_string(),
+            }
+        } else if (-9223372036854775808.0..9223372036854775808.0).contains(&truncated) {
+            (truncated as i64).to_string()
+        } else {
+            format!("{truncated:.0}")
+        }
+    } else {
+        format(n, if fallback { 'g' } else { conversion }, precision.unwrap_or(6), alternate, &mut admit)?
+    };
+    let (mut prefix, mut digits) = if digits.starts_with(['-', '+']) {
+        (&digits[..1], &digits[1..])
+    } else {
+        ("", digits.as_str())
+    };
+    let mut zeroes = 0;
+    if integer && !fallback && n.is_finite() {
+        if precision == Some(0) && n == 0.0 { digits = ""; }
+        zeroes = precision.unwrap_or(0).saturating_sub(digits.len());
+        if alternate && conversion == 'o' && zeroes == 0 && !digits.starts_with('0') {
+            zeroes = 1;
+        }
+        if alternate && n != 0.0 {
+            prefix = match conversion { 'x' => "0x", 'X' => "0X", _ => prefix };
+        }
+    }
+    if prefix.is_empty() && (!unsigned || fallback) && n.is_finite() {
+        prefix = if flags.contains('+') { "+" } else if flags.contains(' ') { " " } else { "" };
+    }
+    let length = prefix.len().checked_add(zeroes).and_then(|n| n.checked_add(digits.len())).ok_or(denied)?;
+    let length = length.max(width);
+    if !admit(length) { return Err(denied); }
+    let padding = length - prefix.len() - zeroes - digits.len();
+    let left = flags.contains('-');
+    let zero_pad = flags.contains('0') && !left && n.is_finite() && (!integer || precision.is_none());
+    let mut result = String::with_capacity(length);
+    if !left && !zero_pad { result.extend(std::iter::repeat_n(' ', padding)); }
+    result.push_str(prefix);
+    result.extend(std::iter::repeat_n('0', zeroes + if zero_pad { padding } else { 0 }));
+    result.push_str(digits);
+    if left { result.extend(std::iter::repeat_n(' ', padding)); }
+    Ok(result)
+}
+
 /// Format binary64 with decimal ties to even. Admit padding before allocating it.
 pub fn format(
     n: f64,

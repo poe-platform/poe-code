@@ -238,59 +238,74 @@ impl Drawing {
             .map(|(_, bytes)| super::super::drawings::parse(&office_xml::decode(bytes)?, work))
             .transpose()?
             .unwrap_or_default();
-        let relation_count = super::super::drawings::walk(&relationships).count();
         let mut frames = BTreeMap::new();
         for (ordinal, mut scopes) in visible {
             let anchor = *scopes.last().ok_or("Missing drawing anchor")?;
             let Some(frame) = anchor_object(anchor, &mut scopes, work)? else {
                 continue;
             };
-            if frame.tag.rsplit(':').next() != Some("graphicFrame") || hidden(frame) {
-                continue;
+            if let Some(path) = self.chart_frame_path(frame, &mut scopes, &relationships, work)? {
+                frames.insert(ordinal, path);
             }
-            scopes.push(frame);
-            let Some(graphic) = child(frame, MAIN, "graphic") else {
-                continue;
-            };
-            scopes.push(graphic);
-            let Some(data) = child(graphic, MAIN, "graphicData") else {
-                continue;
-            };
-            scopes.push(data);
-            let Some(chart) = child(data, CHART, "chart") else {
-                continue;
-            };
-            scopes.push(chart);
-            let Some(id) = relation(chart, &scopes, "id") else {
-                continue;
-            };
-            pay(work, relation_count.saturating_mul(16))?;
-            // The renderer already keeps an unavailable object as a placeholder;
-            // discovering editor targets must not turn it into a sheet error.
-            let Some(relationship) = super::super::drawings::walk(&relationships)
-                .find(|node| attr(node, "Id") == Some(id))
-            else {
-                continue;
-            };
-            if attr(relationship, "TargetMode") == Some("External")
-                || attr(relationship, "Type") != Some(format!("{REL}/chart").as_str())
-            {
-                continue;
-            }
-            let Some(target) = attr(relationship, "Target") else {
-                continue;
-            };
-            let path = resolve(&self.root, target);
-            let Some((kind, _)) = self.parts.get(&path) else {
-                continue;
-            };
-            if kind != "application/vnd.openxmlformats-officedocument.drawingml.chart+xml" {
-                continue;
-            }
-            pay(work, path.len().saturating_add(128))?;
-            frames.insert(ordinal, path);
         }
         Ok(frames)
+    }
+
+    fn chart_frame_path<'a>(
+        &self,
+        frame: &'a Element,
+        scopes: &mut Vec<&'a Element>,
+        relationships: &[Node],
+        work: &mut usize,
+    ) -> Result<Option<String>, String> {
+        if frame.tag.rsplit(':').next() != Some("graphicFrame") || hidden(frame) {
+            return Ok(None);
+        }
+        scopes.push(frame);
+        let Some(graphic) = child(frame, MAIN, "graphic") else {
+            return Ok(None);
+        };
+        scopes.push(graphic);
+        let Some(data) = child(graphic, MAIN, "graphicData") else {
+            return Ok(None);
+        };
+        scopes.push(data);
+        let Some(chart) = child(data, CHART, "chart") else {
+            return Ok(None);
+        };
+        scopes.push(chart);
+        let Some(id) = relation(chart, scopes, "id") else {
+            return Ok(None);
+        };
+        pay(
+            work,
+            super::super::drawings::walk(relationships)
+                .count()
+                .saturating_mul(32),
+        )?;
+        // Missing, external and unsupported content remains an ordinary drawing.
+        let Some(relationship) =
+            super::super::drawings::walk(relationships).find(|node| attr(node, "Id") == Some(id))
+        else {
+            return Ok(None);
+        };
+        if attr(relationship, "TargetMode") == Some("External")
+            || attr(relationship, "Type") != Some(format!("{REL}/chart").as_str())
+        {
+            return Ok(None);
+        }
+        let Some(target) = attr(relationship, "Target") else {
+            return Ok(None);
+        };
+        let path = resolve(&self.root, target);
+        let Some((kind, _)) = self.parts.get(&path) else {
+            return Ok(None);
+        };
+        if kind != "application/vnd.openxmlformats-officedocument.drawingml.chart+xml" {
+            return Ok(None);
+        }
+        pay(work, path.len().saturating_add(128))?;
+        Ok(Some(path))
     }
 
     /// Visible placements use the renderer's alternate-content selection and

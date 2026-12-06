@@ -90,3 +90,14 @@ for (const curve of ["prime256v1", "secp384r1", "secp521r1"]) {
     assert.equal(verify("sha256", message, publicKey, signature), true);
   });
 }
+
+test("Ed25519 PKCS#8 public-key fields must agree with the private seed", () => {
+  const {privateKey, publicKey} = generateKeyPairSync("ed25519");
+  const seed = privateKey.export({type: "pkcs8", format: "der"}).subarray(-32);
+  const publicBytes = publicKey.export({type: "spki", format: "der"}).subarray(-32);
+  const encoded = Buffer.concat([Buffer.from("3051020101300506032b657004220420", "hex"), seed, Buffer.from("812100", "hex"), publicBytes]);
+  const message = new Uint8Array([0, 255, 1]);
+  assert.equal(verify(null, message, publicKey, signatureOperation(encoded, message, "sha256", false)), true);
+  encoded[encoded.length - 1]! ^= 1;
+  assert.throws(() => signatureOperation(encoded, message, "sha256", false), /public key does not match private seed/);
+});

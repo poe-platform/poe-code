@@ -98,8 +98,12 @@ impl Key {
                 .as_bytes()
                 .try_into()
                 .map_err(|_| "invalid Ed25519 key")?;
+            let public = ed25519_pubkey_from_seed(&private);
+            if info.public_key.is_some_and(|provided| provided != public) {
+                return Err("Ed25519 public key does not match private seed".into());
+            }
             return Ok(Self::Ed25519 {
-                public: ed25519_pubkey_from_seed(&private),
+                public,
                 private: Some(private),
             });
         }

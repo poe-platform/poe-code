@@ -61,3 +61,33 @@ fn sec1_private_keys_without_optional_curve_parameters_retain_their_curve() {
         assert!(EcKey::parse(&sec1.to_der().unwrap()).is_err());
     }
 }
+
+#[test]
+fn ed25519_pkcs8_public_field_must_match_the_private_seed() {
+    use rsa::pkcs8::{
+        AlgorithmIdentifierRef, PrivateKeyInfo,
+        der::{
+            Encode,
+            asn1::{ObjectIdentifier, OctetStringRef},
+        },
+    };
+    use safe_bash_checksum_engine::ed25519_pubkey_from_seed;
+    use safe_bash_command_openssl::signatures::Key;
+    let seed = [7; 32];
+    let secret = OctetStringRef::new(&seed).unwrap().to_der().unwrap();
+    let mut info = PrivateKeyInfo::new(
+        AlgorithmIdentifierRef {
+            oid: ObjectIdentifier::new_unwrap("1.3.101.112"),
+            parameters: None,
+        },
+        &secret,
+    );
+    let public = ed25519_pubkey_from_seed(&seed);
+    info.public_key = Some(&public);
+    let encoded = info.to_der().unwrap();
+    assert!(Key::parse(&encoded, 16384, 512..=4096).is_ok());
+    let other = ed25519_pubkey_from_seed(&[8; 32]);
+    info.public_key = Some(&other);
+    let encoded = info.to_der().unwrap();
+    assert!(Key::parse(&encoded, 16384, 512..=4096).is_err());
+}

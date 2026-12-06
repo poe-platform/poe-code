@@ -486,18 +486,19 @@ pub fn read(source: &[u8], limit: usize) -> Result<Vec<u8>, &'static str> {
 /// Attach camera metadata to a newly encoded PNG/JPEG/TIFF containing upright
 /// sRGB pixels. GPS is explicit; source thumbnails and maker notes are discarded.
 /// This rewrites EXIF, not arbitrary XMP/IPTC from an unrelated source container.
-pub fn write(
-    image: &[u8],
+pub fn write<'a>(
+    image: impl Into<std::borrow::Cow<'a, [u8]>>,
     metadata: &[u8],
     include_gps: bool,
     swap_axes: bool,
     limit: usize,
 ) -> Result<Vec<u8>, &'static str> {
+    let image = image.into();
     if image.len() > limit {
         return Err(BUDGET);
     }
     if metadata.is_empty() {
-        return Ok(image.to_vec());
+        return Ok(image.into_owned());
     }
     let mut photo = Photo::parse(metadata, MAX_EXIF)?;
     let (width, height) = if image.starts_with(b"\x89PNG\r\n\x1a\n") {
@@ -510,10 +511,10 @@ pub fn write(
             u32::from_be_bytes(h[12..16].try_into().unwrap()),
         )
     } else if image.starts_with(b"\xff\xd8") {
-        let h = image_header::jpeg(image)?;
+        let h = image_header::jpeg(&image)?;
         (h.width, h.height)
     } else {
-        let tiff = Tiff::new(image)?;
+        let tiff = Tiff::new(&image)?;
         let mut remaining = MAX_EXIF;
         let fields = tiff.fields(
             tiff.u32(4)? as usize,
@@ -538,7 +539,7 @@ pub fn write(
         let mut output = Vec::with_capacity(image.len().saturating_add(exif.len() + 33).min(limit));
         output.extend(&image[..8]);
         let mut inserted = false;
-        png_chunks(image, |kind, data, start, end| {
+        png_chunks(&image, |kind, data, start, end| {
             let copied = if matches!(kind, b"eXIf" | b"pHYs") {
                 0
             } else {
@@ -591,7 +592,7 @@ pub fn write(
         output.extend(b"Exif\0\0");
         output.extend(exif);
         let mut copied = 2;
-        let end = jpeg_segments(image, |marker, start, end| {
+        let end = jpeg_segments(&image, |marker, start, end| {
             let data = &image[start..end];
             if marker == 0xe1 && data.starts_with(b"Exif\0\0") {
                 copied = end;
@@ -631,7 +632,7 @@ pub fn write(
     } else {
         // Preserve encoded strips at their existing offsets. Append a replacement
         // IFD and metadata, then redirect the little-endian output's header.
-        let tiff = Tiff::new(image)?;
+        let tiff = Tiff::new(&image)?;
         let mut remaining = MAX_EXIF;
         if !tiff.little {
             return Err("Metadata writing requires little-endian TIFF output");
@@ -642,7 +643,7 @@ pub fn write(
             &mut remaining,
         )?;
         photo.primary.extend(fields);
-        let mut output = image.to_vec();
+        let mut output = image.into_owned();
         if !output.len().is_multiple_of(2) {
             output.reserve_exact(1);
             output.push(0);

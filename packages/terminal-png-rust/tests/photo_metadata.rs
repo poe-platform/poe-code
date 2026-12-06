@@ -34,7 +34,10 @@ fn metadata_is_bounded_and_malformed_offsets_do_not_panic() {
     for i in 0..metadata.len() {
         let mut damaged = metadata.clone();
         damaged[i] ^= 255;
-        let _ = photo_metadata::write(&pixels, &damaged, false, false, 1 << 20);
+        assert_eq!(
+            photo_metadata::write(pixels.clone(), &damaged, false, false, 1 << 20),
+            photo_metadata::write(&pixels, &damaged, false, false, 1 << 20)
+        );
     }
 }
 
@@ -170,6 +173,61 @@ fn large_tiff_metadata_does_not_reserve_another_pixel_buffer() {
                 output
             );
             assert!(photo_metadata::write(&image, &metadata, gps, true, output.len() - 1).is_err());
+            let mut owned = image.clone();
+            owned.reserve_exact(65527);
+            let pointer = owned.as_ptr();
+            let attached =
+                photo_metadata::write(owned, &metadata, gps, true, output.len()).unwrap();
+            assert_eq!(
+                attached.as_ptr(),
+                pointer,
+                "metadata copied the TIFF strip allocation"
+            );
+            assert_eq!(attached, output);
+            assert!(
+                photo_metadata::write(image.clone(), &metadata, gps, true, output.len() - 1)
+                    .is_err()
+            );
         }
+    }
+}
+
+#[test]
+fn owned_metadata_inputs_match_borrowed_png_jpeg_and_empty_outputs() {
+    let metadata = photo_metadata::read(CAMERA, 65527).unwrap();
+    let pixels = png::encode(2, 3, &[21, 51, 81, 127].repeat(6)).unwrap();
+    for image in [pixels.as_slice(), CAMERA] {
+        for gps in [false, true] {
+            for swap_axes in [false, true] {
+                let expected =
+                    photo_metadata::write(image, &metadata, gps, swap_axes, 1 << 20).unwrap();
+                assert_eq!(
+                    photo_metadata::write(
+                        image.to_vec(),
+                        &metadata,
+                        gps,
+                        swap_axes,
+                        expected.len().max(image.len())
+                    )
+                    .unwrap(),
+                    expected
+                );
+                assert!(
+                    photo_metadata::write(
+                        image.to_vec(),
+                        &metadata,
+                        gps,
+                        swap_axes,
+                        expected.len() - 1
+                    )
+                    .is_err()
+                );
+            }
+        }
+        let owned = image.to_vec();
+        let pointer = owned.as_ptr();
+        let output = photo_metadata::write(owned, &[], true, false, image.len()).unwrap();
+        assert_eq!(output.as_ptr(), pointer);
+        assert_eq!(output, image);
     }
 }

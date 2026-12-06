@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {readFileSync} from "node:fs";
 import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
 import type { CommandContext, CommandDefinition } from "safe-bash-contracts";
 import { createSshCommand, createSshKeygenCommand, settings } from "./index.js";
@@ -222,3 +223,21 @@ test("ssh-keygen bounds signing payloads and allowed signer files", async () => 
   }
   await assert.rejects(fs.readFile("/large.sig"));
 });
+
+const signatures: {payload: string; publicKey: string; vectors: {algorithm: string; valid: boolean; armor: string}[]} = JSON.parse(readFileSync(new URL("../tests/fixtures/sshsig.json", import.meta.url), "utf8"));
+for (const vector of signatures.vectors) {
+  test(`SSHSIG verifies the declared ${vector.algorithm} hash`, async () => {
+    const fs = createMemoryFileSystem();
+    await fs.writeFile("/signature", new TextEncoder().encode(vector.armor));
+    await fs.writeFile("/allowed", new TextEncoder().encode(`alice ${signatures.publicKey}\n`));
+    for (const mode of ["verify", "check-novalidate"]) {
+      const args = ["-Y", mode, "-n", "file", "-s", "/signature"];
+      if (mode === "verify") args.push("-I", "alice", "-f", "/allowed");
+      const result = await runCmd(createSshKeygenCommand(), fs, args, signatures.payload);
+      assert.equal(result.exitCode, vector.valid ? 0 : 1, result.stderr);
+      if (vector.valid) assert.match(result.stdout, /Good "file" signature/);
+      else assert.equal(result.stdout, "");
+      assert.equal((await runCmd(createSshKeygenCommand(), fs, args, "tampered")).exitCode, 1);
+    }
+  });
+}

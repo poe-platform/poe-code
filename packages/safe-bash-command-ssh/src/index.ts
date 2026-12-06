@@ -696,9 +696,11 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
               }
             }
 
+            const hashName = textDecoder.decode(hashAlg);
+            if (hashName !== "sha256" && hashName !== "sha512") throw new PublicDiagnostic("unsupported SSHSIG hash algorithm");
             const payload = await collectSourceBytes(context.stdin, maxBytes, context.signal);
             const payloadBuf = payload.buffer.slice(payload.byteOffset, payload.byteOffset + payload.byteLength) as ArrayBuffer;
-            const msgHash = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-512", payloadBuf));
+            const msgHash = new Uint8Array(await globalThis.crypto.subtle.digest(hashName === "sha256" ? "SHA-256" : "SHA-512", payloadBuf));
             const toVerify: number[] = [];
             for (const b of textEncoder.encode("SSHSIG")) toVerify.push(b);
             writeSshString(toVerify, sigNs);

@@ -6,6 +6,7 @@ import "./openssl-ec.wasm.test.mjs";
 import "./gpg-symmetric.wasm.test.mjs";
 import "./gpg-output-errors.wasm.test.mjs";
 import "./ssh-sign-output-errors.wasm.test.mjs";
+import "./ssh-signature-hash.wasm.test.mjs";
 import "./openssl-certificates.wasm.test.mjs";
 import "./openssl-password.wasm.test.mjs";
 import "./yq-octal-arithmetic.wasm.test.mjs";

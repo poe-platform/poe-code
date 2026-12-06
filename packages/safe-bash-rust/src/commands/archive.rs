@@ -13545,8 +13545,13 @@ fn cmd_ssh_keygen(
                 }
             }
 
+            let hash_name = match hash_alg.as_slice() {
+                b"sha256" => "sha256",
+                b"sha512" => "sha512",
+                _ => return err_out("ssh-keygen: unsupported SSHSIG hash algorithm\n", 1),
+            };
             let payload = crate::vfs::stream_string_to_bytes(stdin);
-            let msg_hash = sha512_bytes(&payload);
+            let msg_hash = openssl_hash(hash_name, &payload);
             let mut to_verify = Vec::new();
             to_verify.extend_from_slice(b"SSHSIG");
             ssh_write_str(&mut to_verify, &sig_ns);

@@ -1,22 +1,23 @@
 use safe_bash_byte_codec_engine::{
     Status,
-    deflate::{Encoder, deflate},
+    deflate::{Encoder, deflate, deflate_chunks},
 };
 
 #[test]
 fn compression_matches_production_legacy_hash_at_each_level() {
     // CRCs over all four patterns and levels 1–9, generated independently with
     // @poe-code/compression transformBytes (pako with legacyHash enabled).
-    for (size, expected) in [
-        (0, 0x2e652bb4),
-        (3, 0x0cd314f6),
-        (258, 0xcac7566f),
-        (262, 0xf46453f6),
-        (16383, 0x3fbfd288),
-        (65536, 0xb52e266a),
-        (131073, 0x67790053),
+    for (size, expected, expected_layout) in [
+        (0, 0x2e652bb4, 0xc4491d55),
+        (3, 0x0cd314f6, 0xf64fee8a),
+        (258, 0xcac7566f, 0x66fa6449),
+        (262, 0xf46453f6, 0x4bcd3444),
+        (16383, 0x3fbfd288, 0x10cf7ddc),
+        (65536, 0xb52e266a, 0x78e5b05f),
+        (131073, 0x67790053, 0x80f62a7b),
     ] {
         let mut checksum = 0;
+        let mut layout_checksum = 0;
         for pattern in 0..4 {
             let mut seed = 1u32;
             let data: Vec<u8> = (0..size)
@@ -39,6 +40,18 @@ fn compression_matches_production_legacy_hash_at_each_level() {
                     emitted.extend_from_slice(chunk);
                 });
                 assert!(output.starts_with(&emitted));
+                let mut streamed = Vec::new();
+                let mut final_chunks = 0;
+                deflate_chunks(&data, level, |chunk, last| {
+                    assert_eq!(final_chunks, 0);
+                    final_chunks += usize::from(last);
+                    streamed.extend_from_slice(chunk);
+                    layout_checksum =
+                        zlib_rs::crc32::crc32(layout_checksum, &(chunk.len() as u32).to_be_bytes());
+                    layout_checksum = zlib_rs::crc32::crc32(layout_checksum, &[u8::from(last)]);
+                });
+                assert_eq!(final_chunks, 1);
+                assert_eq!(streamed, output);
                 checksum = zlib_rs::crc32::crc32(checksum, &output);
                 let mut decoded = vec![0; size + 1];
                 let mut decoder = zlib_rs::Inflate::new(false, 15);
@@ -73,6 +86,11 @@ fn compression_matches_production_legacy_hash_at_each_level() {
             }
         }
         assert_eq!(checksum, expected, "size={size}");
+        // Captured from the collecting encoder before bounded emission.
+        assert_eq!(
+            layout_checksum, expected_layout,
+            "chunk layout at size={size}"
+        );
     }
 }
 

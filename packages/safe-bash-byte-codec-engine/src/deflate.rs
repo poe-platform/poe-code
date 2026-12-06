@@ -635,16 +635,27 @@ pub fn deflate(
     mut header: Vec<u8>,
     mut emit: impl FnMut(&[u8]),
 ) -> Vec<u8> {
+    deflate_chunks(data, level, |block, last| {
+        header.extend_from_slice(block);
+        if !last {
+            emit(block);
+        }
+    });
+    header
+}
+
+/// Emit completed compressed chunks without retaining the output stream.
+/// Chunk boundaries match `deflate`; the final callback is marked `true` and
+/// includes the final byte even when the input is empty.
+pub fn deflate_chunks(data: &[u8], level: u8, mut emit: impl FnMut(&[u8], bool)) {
     let mut encoder = Encoder::new(level);
     let mut read = 0;
     loop {
         read += encoder.advance(&data[read..], true);
-        let start = header.len();
-        header.extend_from_slice(&encoder.writer.bytes[..encoder.available]);
+        emit(&encoder.writer.bytes[..encoder.available], encoder.finished);
         if encoder.finished {
-            return header;
+            return;
         }
-        emit(&header[start..]);
         encoder.discard_output();
     }
 }

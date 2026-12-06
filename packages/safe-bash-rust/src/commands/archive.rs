@@ -10191,35 +10191,33 @@ fn openssl_extract_key_seed(raw: &[u8]) -> Result<(String, Vec<u8>), String> {
     let trimmed = text.trim();
     let (label, decoded) = if trimmed.starts_with("-----BEGIN ") {
         let (label, bytes) = safe_bash_byte_codec_engine::pem::decode(raw)?;
-        (Some(label.to_owned()), bytes)
+        (Some(label), bytes)
     } else {
         (None, raw.to_vec())
     };
-    for (prefix, role) in [(ED25519_PKCS8, "PRIVATE"), (ED25519_SPKI, "PUBLIC")] {
-        if let Some(key) = decoded.strip_prefix(prefix) {
-            if key.len() != 32
-                || label.as_ref().is_some_and(|label| label != &format!("{role} KEY"))
-            {
-                return Err("invalid Ed25519 key".into());
+    let key = OpensslKey::parse(&decoded, 16_384, 512..=4096)
+        .map_err(|_| "invalid or unsupported key".to_string())?;
+    let role = if key.is_private() { "PRIVATE" } else { "PUBLIC" };
+    match &key {
+        OpensslKey::Ed25519 { private, public } => {
+            if label.is_some_and(|label| label != format!("{role} KEY")) {
+                return Err("invalid Ed25519 key label".into());
             }
-            return Ok((format!("ED25519:{role}:256"), key.to_vec()));
+            Ok((format!("ED25519:{role}:256"), private.as_ref().unwrap_or(public).to_vec()))
+        }
+        OpensslKey::Rsa(key) => {
+            if label.is_some_and(|label| label != format!("{role} KEY") && label != format!("RSA {role} KEY")) {
+                return Err("invalid RSA key label".into());
+            }
+            Ok((format!("RSA:{role}:{}", key.public_key().n().bits()), key.to_der(false)?))
+        }
+        OpensslKey::Ec(key) => {
+            if label.is_some_and(|label| label != format!("{role} KEY") && label != format!("EC {role} KEY")) {
+                return Err("invalid EC key label".into());
+            }
+            Ok((format!("EC:{role}:{}", key.curve_name()), key.to_der(false)?))
         }
     }
-    if let Ok(key) = RsaKey::parse(&decoded, 16_384, 512..=4096) {
-        let role = if matches!(key, RsaKey::Private(_)) { "PRIVATE" } else { "PUBLIC" };
-        if label.as_ref().is_some_and(|label| label != &format!("{role} KEY") && label != &format!("RSA {role} KEY")) {
-            return Err("invalid RSA key label".into());
-        }
-        return Ok((format!("RSA:{role}:{}", key.public_key().n().bits()), key.to_der(false)?));
-    }
-    if let Ok(key) = EcKey::parse(&decoded) {
-        let role = if key.is_private() { "PRIVATE" } else { "PUBLIC" };
-        if label.as_ref().is_some_and(|label| label != &format!("{role} KEY") && label != &format!("EC {role} KEY")) {
-            return Err("invalid EC key label".into());
-        }
-        return Ok((format!("EC:{role}:{}", key.curve_name()), key.to_der(false)?));
-    }
-    Err("invalid or unsupported key".into())
 }
 
 fn openssl_key_payload(alg: &str, role_tag: &str, seed: &[u8]) -> Vec<u8> {
@@ -13527,6 +13525,51 @@ mod tests {
             assert_eq!(result.stdout, "");
             assert_eq!(result.stderr, "ssh-keygen: invalid OpenSSH Ed25519 key: /key\n");
             assert_eq!(fs.read_file("/message.sig").unwrap(), b"keep signature");
+        }
+    }
+
+    #[test]
+    fn openssl_ed25519_imports_optional_pkcs8_fields() {
+        let seed = [7; 32];
+        let public = ed25519_pubkey_from_seed(&seed);
+        for include_public in [false, true] {
+            let mut der = [ED25519_PKCS8, &seed].concat();
+            // An empty optional attributes set remains a valid PKCS#8 key.
+            der.extend_from_slice(&[0xa0, 0]);
+            if include_public {
+                der[4] = 1;
+                der.extend_from_slice(&[0x81, 33, 0]);
+                der.extend_from_slice(&public);
+            }
+            der[1] = (der.len() - 2) as u8;
+            let fs = MemoryVfs::new();
+            fs.write_file("/key", &der).unwrap();
+            let argv = args(&["pkey", "-inform", "DER", "-in", "/key", "-pubout", "-outform", "DER", "-out", "/public"]);
+            let result = try_run_archive_command("openssl", &argv, "", "/", &BTreeMap::new(), &fs).unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            assert_eq!(fs.read_file("/public").unwrap(), [ED25519_SPKI, &public].concat());
+            if include_public {
+                *der.last_mut().unwrap() ^= 1;
+                fs.write_file("/key", &der).unwrap();
+                fs.write_file("/public", b"keep output").unwrap();
+                let result = try_run_archive_command("openssl", &argv, "", "/", &BTreeMap::new(), &fs).unwrap();
+                assert_eq!(result.exit_code, 1);
+                assert_eq!(fs.read_file("/public").unwrap(), b"keep output");
+            }
+        }
+    }
+
+    #[test]
+    fn openssl_rejects_malformed_ed25519_attributes_without_replacing_output() {
+        for attributes in [&b"\xa0\x00\xa0\x00"[..], &b"\xa0\x01\xff"[..], &b"\x80\x00"[..]] {
+            let mut der = [ED25519_PKCS8, &[7; 32], attributes].concat();
+            der[1] = (der.len() - 2) as u8;
+            let fs = MemoryVfs::new();
+            fs.write_file("/key", &der).unwrap();
+            fs.write_file("/output", b"keep output").unwrap();
+            let result = try_run_archive_command("openssl", &args(&["pkey", "-inform", "DER", "-in", "/key", "-out", "/output"]), "", "/", &BTreeMap::new(), &fs).unwrap();
+            assert_eq!(result.exit_code, 1);
+            assert_eq!(fs.read_file("/output").unwrap(), b"keep output");
         }
     }
 

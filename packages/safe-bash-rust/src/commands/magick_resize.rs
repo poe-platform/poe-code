@@ -69,6 +69,29 @@ fn cubic(phase: usize) -> [i32; 4] {
     let d = c3 - c0;
     [c0, (u - c0) + d, (s - c3) - d, c3].map(|c| (c * 4096.) as i32)
 }
+fn alpha_pixel(samples: impl Iterator<Item = ([u8; 4], i64)>) -> [u8; 4] {
+    // Keep color * alpha at full precision until the final division. An 8-bit
+    // premultiplied raster loses most color information at low opacity.
+    let mut sums = [0i64; 4];
+    let mut weights = 0;
+    for (pixel, weight) in samples {
+        let alpha = i64::from(pixel[3]) * weight;
+        for (sum, value) in sums[..3].iter_mut().zip(pixel) {
+            *sum += i64::from(value) * alpha;
+        }
+        sums[3] += alpha;
+        weights += weight;
+    }
+    let alpha = sums[3];
+    if alpha <= 0 || weights <= 0 {
+        return [0; 4];
+    }
+    for sum in &mut sums[..3] {
+        *sum = (*sum + alpha / 2) / alpha;
+    }
+    sums[3] = (alpha + weights / 2) / weights;
+    sums.map(|value| value.clamp(0, 255) as u8)
+}
 impl Raster {
     fn at(&self, x: isize, y: isize) -> [u8; 4] {
         self.pixels[y.clamp(0, self.height as isize - 1) as usize * self.width
@@ -135,14 +158,6 @@ impl Raster {
             1. / (self.height as f64 / h as f64),
         );
         let alpha = self.pixels.iter().any(|p| p[3] != 255);
-        if alpha {
-            for p in &mut self.pixels {
-                let f = f32::from(p[3]) / 255.;
-                for c in &mut p[..3] {
-                    *c = (f32::from(*c) * f) as u8;
-                }
-            }
-        }
         if kernel == Kernel::Nearest {
             let ix = (self.width / w / 2).max(1);
             let iy = (self.height / h / 2).max(1);
@@ -199,6 +214,16 @@ impl Raster {
                         (n, self.height)
                     };
                     self.remap(ow, oh, |im, x, y| {
+                        if alpha {
+                            return alpha_pixel((0..integer).map(|k| {
+                                let p = if vertical {
+                                    im.at(x as isize, (y * integer + k) as isize)
+                                } else {
+                                    im.at((x * integer + k) as isize, y as isize)
+                                };
+                                (p, 1)
+                            }));
+                        }
                         let mut sums = [0u64; 4];
                         for k in 0..integer {
                             let p = if vertical {
@@ -249,6 +274,19 @@ impl Raster {
                 };
                 self.remap(ow, oh, |im, x, y| {
                     let (start, off) = coordinates[if vertical { y } else { x }];
+                    if alpha {
+                        return alpha_pixel(table[off..off + taps].iter().enumerate().map(
+                            |(j, &wt)| {
+                                let coord = start + j as isize;
+                                let p = if vertical {
+                                    im.at(x as isize, coord)
+                                } else {
+                                    im.at(coord, y as isize)
+                                };
+                                (p, i64::from(wt))
+                            },
+                        ));
+                    }
                     let mut sums = [2048; 4];
                     for (j, &wt) in table[off..off + taps].iter().enumerate() {
                         let coord = start + j as isize;
@@ -276,6 +314,43 @@ impl Raster {
                     }
                     let dy = y as f64 * (rx * inv) + offset;
                     let (ix, iy) = (dx as isize, dy as isize);
+                    if alpha {
+                        let pixel = if linear {
+                            let sy = (dy.fract() * 4096.) as i32;
+                            let sx = (dx.fract() * 4096.) as i32;
+                            let c3 = (sy * sx) >> 12;
+                            let c1 = ((4096 - sy) * sx) >> 12;
+                            alpha_pixel(
+                                [4096 - sy - c1, c1, sy - c3, c3]
+                                    .into_iter()
+                                    .enumerate()
+                                    .map(|(j, wt)| {
+                                        (
+                                            im.at(
+                                                ix - 1 + (j % 2) as isize,
+                                                iy - 1 + (j / 2) as isize,
+                                            ),
+                                            i64::from(wt),
+                                        )
+                                    }),
+                            )
+                        } else {
+                            let cx = cubic(phase(dx));
+                            let cy = cubic(phase(dy));
+                            // Keep both convolution axes in Q24; rounding the
+                            // intermediate row would lose low-alpha colors again.
+                            alpha_pixel(cy.into_iter().enumerate().flat_map(|(j, wy)| {
+                                cx.into_iter().enumerate().map(move |(i, wx)| {
+                                    (
+                                        im.at(ix - 3 + i as isize, iy - 3 + j as isize),
+                                        i64::from(wx) * i64::from(wy),
+                                    )
+                                })
+                            }))
+                        };
+                        dx += ry * inv;
+                        return pixel;
+                    }
                     let mut sum = [2048; 4];
                     if linear {
                         let sy = (dy.fract() * 4096.) as i32;
@@ -311,18 +386,6 @@ impl Raster {
                     dx += ry * inv;
                     sum.map(|v| (v >> 12).clamp(0, 255) as u8)
                 });
-            }
-        }
-        if alpha {
-            for p in &mut self.pixels {
-                let f = if p[3] == 0 {
-                    0.
-                } else {
-                    255. / f32::from(p[3])
-                };
-                for c in &mut p[..3] {
-                    *c = (f32::from(*c) * f) as u8;
-                }
             }
         }
         Ok(())

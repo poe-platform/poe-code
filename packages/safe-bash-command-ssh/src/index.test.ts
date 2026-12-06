@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createHash, createHmac, createPrivateKey, createPublicKey} from "node:crypto";
+import {createHash, createHmac, createPrivateKey, createPublicKey, verify} from "node:crypto";
 import {RustHash} from "safe-bash-checksum-engine/hash";
 import {readFileSync} from "node:fs";
 import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
@@ -339,16 +339,29 @@ test("SSH key generation fails without host entropy before writing a key", async
   await assert.rejects(fs.readFile("/key.pub"));
 });
 
-test("Rust SSHSIG verification preserves namespaces larger than the transfer buffer", async t => {
+test("Rust SSHSIG signing and verification preserve namespaces larger than the transfer buffer", async t => {
+  for (const method of ["sign", "verify", "importKey"] as const) {
+    t.mock.method(crypto.subtle, method, () => { throw new Error("WebCrypto signatures unavailable"); });
+  }
   const fs = createMemoryFileSystem(), command = createSshKeygenCommand();
   const namespace = "file:" + "λ".repeat(35000);
   assert.equal((await runCmd(command, fs, ["-f", "/key"])).exitCode, 0);
   const signature = await runCmd(command, fs, ["-Y", "sign", "-f", "/key", "-n", namespace], "signed data");
   assert.equal(signature.exitCode, 0, signature.stderr);
+  const raw = Buffer.from(signature.stdout.split("\n").filter(line => !line.startsWith("-----")).join(""), "base64");
+  let offset = 10;
+  const pubBlob = raw.subarray(offset + 4, offset + 4 + raw.readUInt32BE(offset));
+  const key = createPublicKey({key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), pubBlob.subarray(-32)]), format: "der", type: "spki"});
+  offset += 4 + pubBlob.length;
+  const fieldsStart = offset;
+  for (let i = 0; i < 3; i++) offset += 4 + raw.readUInt32BE(offset);
+  const sigBlob = raw.subarray(offset + 4, offset + 4 + raw.readUInt32BE(offset));
+  const digest = createHash("sha512").update("signed data").digest();
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(digest.length);
+  const signedBytes = Buffer.concat([raw.subarray(0, 6), raw.subarray(fieldsStart, offset), length, digest]);
+  assert.equal(verify(null, signedBytes, key, sigBlob.subarray(8 + sigBlob.readUInt32BE(0))), true);
   await fs.writeFile("/signature", new TextEncoder().encode(signature.stdout));
-  for (const method of ["verify", "importKey"] as const) {
-    t.mock.method(crypto.subtle, method, () => { throw new Error("WebCrypto verification unavailable"); });
-  }
   const args = ["-Y", "check-novalidate", "-n", namespace, "-s", "/signature"];
   const result = await runCmd(command, fs, args, "signed data");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -356,4 +369,24 @@ test("Rust SSHSIG verification preserves namespaces larger than the transfer buf
   const tampered = await runCmd(command, fs, args, "altered data");
   assert.equal(tampered.exitCode, 1);
   assert.equal(tampered.stdout, "");
+});
+
+test("SSHSIG signing rejects a private key with a mismatched public key", async () => {
+  const fs = createMemoryFileSystem(), command = createSshKeygenCommand();
+  assert.equal((await runCmd(command, fs, ["-f", "/key"])).exitCode, 0);
+  const pem = new TextDecoder().decode(await fs.readFile("/key"));
+  const raw = Buffer.from(pem.split("\n").filter(line => !line.startsWith("-----")).join(""), "base64");
+  let offset = 15;
+  for (let i = 0; i < 3; i++) offset += 4 + raw.readUInt32BE(offset);
+  offset += 4; // number of keys
+  offset += 4 + raw.readUInt32BE(offset); // public key blob
+  offset += 4 + 8; // private blob length and check integers
+  offset += 4 + raw.readUInt32BE(offset); // key type
+  raw[offset + 4]! ^= 1; // public key inside the private section
+  await fs.writeFile("/key", new TextEncoder().encode(`-----BEGIN OPENSSH PRIVATE KEY-----\n${raw.toString("base64")}\n-----END OPENSSH PRIVATE KEY-----\n`));
+  await fs.writeFile("/message", new TextEncoder().encode("message"));
+  const result = await runCmd(command, fs, ["-Y", "sign", "-f", "/key", "-n", "file", "/message"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  await assert.rejects(fs.readFile("/message.sig"));
 });

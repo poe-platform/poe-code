@@ -1,5 +1,5 @@
 import { RustHash, hmac } from "safe-bash-checksum-engine/hash";
-import { deriveEd25519PublicKey, verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
+import { deriveEd25519PublicKey, signEd25519, verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
 import { encodeBase64 } from "safe-bash-byte-codec-engine";
 import {
   FsError,
@@ -350,27 +350,6 @@ function computeFingerprintSha256(pubKey: Uint8Array): string {
   return `SHA256:${encodeBase64(digest).replace(/=+$/g, "")}`;
 }
 
-async function importEd25519FromSeedAndPub(seed: Uint8Array, pubKey: Uint8Array): Promise<{ privateKey: CryptoKey; publicKey: CryptoKey }> {
-  const toB64Url = (b: Uint8Array) => encodeBase64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-  const d = toB64Url(seed);
-  const x = toB64Url(pubKey);
-  const privateKey = await globalThis.crypto.subtle.importKey(
-    "jwk",
-    { kty: "OKP", crv: "Ed25519", d, x, key_ops: ["sign"] },
-    { name: "Ed25519" },
-    false,
-    ["sign"],
-  );
-  const publicKey = await globalThis.crypto.subtle.importKey(
-    "jwk",
-    { kty: "OKP", crv: "Ed25519", x, key_ops: ["verify"] },
-    { name: "Ed25519" },
-    false,
-    ["verify"],
-  );
-  return { privateKey, publicKey };
-}
-
 async function collectSourceBytes(source: ByteSource, maxBytes: number, signal: AbortSignal): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -600,48 +579,53 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             const keyPem = textDecoder.decode(await readLimitedFile(context, keyPath, maxBytes));
             const parsed = parseOpenSshEd25519PrivateKey(keyPem);
             if (!parsed) throw new PublicDiagnostic(`invalid OpenSSH Ed25519 key: ${keyPath}`);
-            const { privateKey } = await importEd25519FromSeedAndPub(parsed.seed, parsed.pubKey);
+            try {
+              const publicKey = deriveEd25519PublicKey(parsed.seed);
+              if (parsed.pubKey.length !== publicKey.length || !publicKey.every((byte, i) => byte === parsed.pubKey[i])) {
+                throw new PublicDiagnostic(`invalid OpenSSH Ed25519 key: ${keyPath}`);
+              }
 
-            const targetFile = positionalFiles[0];
-            const payload = targetFile
-              ? await readLimitedFile(context, pathPosix.resolve(context.cwd, targetFile), maxBytes)
-              : await collectSourceBytes(context.stdin, maxBytes, context.signal);
-            const msgHash = new RustHash("sha512").update(payload).digest();
+              const targetFile = positionalFiles[0];
+              const payload = targetFile
+                ? await readLimitedFile(context, pathPosix.resolve(context.cwd, targetFile), maxBytes)
+                : await collectSourceBytes(context.stdin, maxBytes, context.signal);
+              const msgHash = new RustHash("sha512").update(payload).digest();
 
-            const toSign: number[] = [];
-            for (const b of textEncoder.encode("SSHSIG")) toSign.push(b);
-            writeSshString(toSign, textEncoder.encode(namespace));
-            writeSshString(toSign, new Uint8Array(0));
-            writeSshString(toSign, textEncoder.encode("sha512"));
-            writeSshString(toSign, msgHash);
-            const toSignBytes = new Uint8Array(toSign);
-            const toSignBuf = toSignBytes.buffer.slice(toSignBytes.byteOffset, toSignBytes.byteOffset + toSignBytes.byteLength) as ArrayBuffer;
-            const rawSig = new Uint8Array(await globalThis.crypto.subtle.sign({ name: "Ed25519" }, privateKey, toSignBuf));
+              const toSign: number[] = [];
+              for (const b of textEncoder.encode("SSHSIG")) toSign.push(b);
+              writeSshString(toSign, textEncoder.encode(namespace));
+              writeSshString(toSign, new Uint8Array(0));
+              writeSshString(toSign, textEncoder.encode("sha512"));
+              writeSshString(toSign, msgHash);
+              const rawSig = signEd25519(new Uint8Array(toSign), parsed.seed);
 
-            const sigBlob: number[] = [];
-            writeSshString(sigBlob, textEncoder.encode("ssh-ed25519"));
-            writeSshString(sigBlob, rawSig);
+              const sigBlob: number[] = [];
+              writeSshString(sigBlob, textEncoder.encode("ssh-ed25519"));
+              writeSshString(sigBlob, rawSig);
 
-            const outer: number[] = [];
-            for (const b of textEncoder.encode("SSHSIG")) outer.push(b);
-            writeSshU32(outer, 1);
-            writeSshString(outer, sshEd25519PubkeyBlob(parsed.pubKey));
-            writeSshString(outer, textEncoder.encode(namespace));
-            writeSshString(outer, new Uint8Array(0));
-            writeSshString(outer, textEncoder.encode("sha512"));
-            writeSshString(outer, new Uint8Array(sigBlob));
+              const outer: number[] = [];
+              for (const b of textEncoder.encode("SSHSIG")) outer.push(b);
+              writeSshU32(outer, 1);
+              writeSshString(outer, sshEd25519PubkeyBlob(parsed.pubKey));
+              writeSshString(outer, textEncoder.encode(namespace));
+              writeSshString(outer, new Uint8Array(0));
+              writeSshString(outer, textEncoder.encode("sha512"));
+              writeSshString(outer, new Uint8Array(sigBlob));
 
-            const armor = `-----BEGIN SSH SIGNATURE-----\n${encodeBase64(new Uint8Array(outer), 70)}\n-----END SSH SIGNATURE-----\n`;
-            if (targetFile) {
-              const sigOutPath = `${pathPosix.resolve(context.cwd, targetFile)}.sig`;
-              await writeFileOutput(context, textEncoder.encode(armor), data =>
-                context.fs.writeFile(sigOutPath, data, { signal: context.signal }),
-              );
-              await writeText(context.stdout, `Signing file ${targetFile}\nWrite signature to ${targetFile}.sig\n`);
-            } else {
-              await writeText(context.stdout, armor);
+              const armor = `-----BEGIN SSH SIGNATURE-----\n${encodeBase64(new Uint8Array(outer), 70)}\n-----END SSH SIGNATURE-----\n`;
+              if (targetFile) {
+                const sigOutPath = `${pathPosix.resolve(context.cwd, targetFile)}.sig`;
+                await writeFileOutput(context, textEncoder.encode(armor), data =>
+                  context.fs.writeFile(sigOutPath, data, { signal: context.signal }),
+                );
+                await writeText(context.stdout, `Signing file ${targetFile}\nWrite signature to ${targetFile}.sig\n`);
+              } else {
+                await writeText(context.stdout, armor);
+              }
+              return { exitCode: 0 };
+            } finally {
+              parsed.seed.fill(0);
             }
-            return { exitCode: 0 };
           }
 
           if (yAction === "verify" || yAction === "check-novalidate" || yAction === "find-principals") {

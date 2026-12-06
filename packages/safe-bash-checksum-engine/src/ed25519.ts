@@ -29,19 +29,28 @@ export function signEd25519(message: Uint8Array, seed: Uint8Array): Uint8Array {
   } finally { new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536).fill(0); }
 }
 
-/** Verify up to 65440 message bytes with a 32-byte public key and a 64-byte signature. */
+/** Verify message bytes through bounded transfer buffers with a 32-byte public key and a 64-byte signature. */
 export function verifyEd25519(signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array): boolean {
   for (const bytes of [signature, message, publicKey]) {
     if (!ArrayBuffer.isView(bytes) || Object.prototype.toString.call(bytes) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
   }
   if (signature.length !== 64 || publicKey.length !== 32) return false;
-  if (message.length > 65440) throw new RangeError("Invalid Ed25519 message length");
   const wasm = checksumRuntime();
+  let pointer = 0;
   try {
     const buffer = new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536);
-    buffer.set(message);
-    buffer.set(signature, 65440);
-    buffer.set(publicKey, 65504);
-    return wasm.ed25519_verify(message.length) !== 0;
-  } finally { new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536).fill(0); }
+    buffer.set(signature);
+    buffer.set(publicKey, 64);
+    pointer = wasm.ed25519_verify_create();
+    if (!pointer) return false;
+    for (let offset = 0; offset < message.length; offset += 65536) {
+      const part = message.subarray(offset, offset + 65536);
+      new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536).set(part);
+      wasm.ed25519_verify_update(pointer, part.length);
+    }
+    return wasm.ed25519_verify_finish(pointer) !== 0;
+  } finally {
+    if (pointer) wasm.ed25519_verify_destroy(pointer);
+    new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536).fill(0);
+  }
 }

@@ -23,7 +23,10 @@ export interface Exports {
   checksum_destroy(pointer: number): void;
   ed25519_sign(length: number): void;
   ed25519_public_key(): void;
-  ed25519_verify(length: number): number;
+  ed25519_verify_create(): number;
+  ed25519_verify_update(pointer: number, length: number): void;
+  ed25519_verify_finish(pointer: number): number;
+  ed25519_verify_destroy(pointer: number): void;
   aes_create(length: number): number;
   aes_zip_ctr(pointer: number, length: number, position: bigint): void;
   aes_ctr(pointer: number, length: number): void;

@@ -30,7 +30,7 @@ test("Rust Ed25519 verifies independent signatures and rejects tampering across 
   const seed = Uint8Array.from({length: 32}, (_, i) => i * 19 + 3);
   const key = createPrivateKey({key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]), format: "der", type: "pkcs8"});
   const publicKey = new Uint8Array(createPublicKey(key).export({format: "der", type: "spki"})).subarray(-32);
-  for (const length of [0, 1, 32, 64, 1023, 65440]) {
+  for (const length of [0, 1, 32, 64, 1023, 65440, 65441, 65536, 65537, 131073]) {
     const message = Uint8Array.from({length: length + 2}, (_, i) => i * 197 + 11).subarray(1, -1);
     const signature = new Uint8Array(sign(null, message, key));
     const original = signature.slice();
@@ -47,10 +47,10 @@ test("Rust Ed25519 verifies independent signatures and rejects tampering across 
   }
 });
 
-test("Rust Ed25519 verification rejects malformed lengths and excessive messages", () => {
+test("Rust Ed25519 verification rejects malformed lengths before processing messages", () => {
   for (const length of [0, 31, 33, 64]) assert.equal(verifyEd25519(new Uint8Array(64), new Uint8Array(), new Uint8Array(length)), false);
   for (const length of [0, 32, 63, 65]) assert.equal(verifyEd25519(new Uint8Array(length), new Uint8Array(), new Uint8Array(32)), false);
-  assert.throws(() => verifyEd25519(new Uint8Array(64), new Uint8Array(65441), new Uint8Array(32)), /message length/);
+  assert.equal(verifyEd25519(new Uint8Array(64), new Uint8Array(65441), new Uint8Array(32)), false);
   assert.throws(() => verifyEd25519("signature" as unknown as Uint8Array, new Uint8Array(), new Uint8Array(32)), TypeError);
 });
 
@@ -88,4 +88,30 @@ test("Rust Ed25519 derives public keys from seeds without changing caller bytes"
   }
   for (const size of [0, 31, 33, 64]) assert.throws(() => deriveEd25519PublicKey(new Uint8Array(size)), /seed length/);
   assert.throws(() => deriveEd25519PublicKey("seed" as unknown as Uint8Array), TypeError);
+});
+
+test("Rust Ed25519 verification rejects invalid points without consuming the message", t => {
+  const message = new Uint8Array(131073);
+  t.mock.method(message, "subarray", () => { throw new Error("message consumed"); });
+  assert.equal(verifyEd25519(new Uint8Array(64), message, new Uint8Array(32)), false);
+  const wasm = checksumRuntime();
+  assert.ok(new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536).every(byte => byte === 0));
+});
+
+test("Rust Ed25519 verification clears transfer memory when a message chunk fails", t => {
+  const key = createPrivateKey({key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.alloc(32, 19)]), format: "der", type: "pkcs8"});
+  const publicKey = new Uint8Array(createPublicKey(key).export({format: "der", type: "spki"})).subarray(-32);
+  const message = new Uint8Array(131073).fill(197);
+  const signature = new Uint8Array(sign(null, message, key));
+  const subarray = message.subarray.bind(message);
+  const failure = new Error("chunk failed");
+  t.mock.method(message, "subarray", (start: number, end: number) => {
+    if (start > 0) throw failure;
+    return subarray(start, end);
+  });
+  assert.throws(() => verifyEd25519(signature, message, publicKey), error => error === failure);
+  const wasm = checksumRuntime();
+  assert.ok(new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 65536).every(byte => byte === 0));
+  t.mock.restoreAll();
+  assert.equal(verifyEd25519(signature, message, publicKey), true);
 });

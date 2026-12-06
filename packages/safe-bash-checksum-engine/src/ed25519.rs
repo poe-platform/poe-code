@@ -343,34 +343,60 @@ pub fn ed25519_sign(msg: &[u8], seed: &[u8; 32]) -> [u8; 64] {
 }
 
 pub fn ed25519_verify(sig: &[u8], msg: &[u8], pub_key: &[u8]) -> bool {
-    if sig.len() != 64 || pub_key.len() != 32 {
-        return false;
-    }
-    let Some(r_pt) = ed_decode_pt(&sig[0..32]) else {
+    let Some(mut verifier) = Verifier::new(sig, pub_key) else {
         return false;
     };
-    let Some(a_pt) = ed_decode_pt(pub_key) else {
-        return false;
-    };
-    // A low-order public key (in particular the identity) can satisfy the
-    // verification equation without knowing any signing secret.
-    for point in [a_pt, r_pt] {
-        let p = ed_pt_mul(point, [8, 0, 0, 0]);
-        if p.0 == [0; 4] && p.1 == p.2 {
-            return false;
+    verifier.hash.update(msg);
+    verifier.finish()
+}
+
+pub(crate) struct Verifier {
+    r_pt: EdPt,
+    a_pt: EdPt,
+    scalar: [u64; 4],
+    pub(crate) hash: Digest,
+}
+
+impl Verifier {
+    pub(crate) fn new(sig: &[u8], pub_key: &[u8]) -> Option<Self> {
+        if sig.len() != 64 || pub_key.len() != 32 {
+            return None;
         }
+        let r_pt = ed_decode_pt(&sig[0..32])?;
+        let a_pt = ed_decode_pt(pub_key)?;
+        // A low-order public key (in particular the identity) can satisfy the
+        // verification equation without knowing any signing secret.
+        for point in [a_pt, r_pt] {
+            let p = ed_pt_mul(point, [8, 0, 0, 0]);
+            if p.0 == [0; 4] && p.1 == p.2 {
+                return None;
+            }
+        }
+        let mut scalar = [0u64; 4];
+        for (i, limb) in scalar.iter_mut().enumerate() {
+            *limb = u64::from_le_bytes(sig[32 + i * 8..40 + i * 8].try_into().unwrap());
+        }
+        if u256_ge(scalar, ED25519_L) {
+            return None;
+        }
+        let mut hash = Digest::new(State::Sha512(SHA512), 64);
+        hash.update(&sig[..32]);
+        hash.update(pub_key);
+        Some(Self {
+            r_pt,
+            a_pt,
+            scalar,
+            hash,
+        })
     }
-    let mut s_limbs = [0u64; 4];
-    for i in 0..4 {
-        s_limbs[i] = u64::from_le_bytes(sig[32 + i * 8..32 + (i + 1) * 8].try_into().unwrap());
+
+    pub(crate) fn finish(&self) -> bool {
+        let mut k_hash = [0; 64];
+        self.hash.clone().finish(&mut k_hash);
+        let k_l = ed_bytes_le_mod(&k_hash, ED25519_L);
+        let b_pt: EdPt = (ED25519_BX, ED25519_BY, [1, 0, 0, 0], ED25519_BT);
+        let lhs = ed_encode_pt(ed_pt_mul(b_pt, self.scalar));
+        let rhs = ed_encode_pt(ed_pt_add(self.r_pt, ed_pt_mul(self.a_pt, k_l)));
+        lhs == rhs
     }
-    if u256_ge(s_limbs, ED25519_L) {
-        return false;
-    }
-    let k_hash = sha512_parts(&[&sig[0..32], pub_key, msg]);
-    let k_l = ed_bytes_le_mod(&k_hash, ED25519_L);
-    let b_pt: EdPt = (ED25519_BX, ED25519_BY, [1, 0, 0, 0], ED25519_BT);
-    let lhs = ed_encode_pt(ed_pt_mul(b_pt, s_limbs));
-    let rhs = ed_encode_pt(ed_pt_add(r_pt, ed_pt_mul(a_pt, k_l)));
-    lhs == rhs
 }

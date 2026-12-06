@@ -65,12 +65,32 @@ pub extern "C" fn ed25519_sign(length: usize) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ed25519_verify(length: usize) -> bool {
-    assert!(length <= 65440);
+pub extern "C" fn ed25519_verify_create() -> *mut crate::ed25519::Verifier {
     let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), 65536) };
-    let valid = crate::ed25519_verify(&buffer[65440..65504], &buffer[..length], &buffer[65504..]);
+    let verifier = crate::ed25519::Verifier::new(&buffer[..64], &buffer[64..96]);
     buffer.fill(0);
-    valid
+    verifier.map_or(std::ptr::null_mut(), |state| Box::into_raw(Box::new(state)))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ed25519_verify_update(
+    state: *mut crate::ed25519::Verifier,
+    length: usize,
+) {
+    assert!(length <= 65536);
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), length) };
+    unsafe { (*state).hash.update(buffer) };
+    buffer.fill(0);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ed25519_verify_finish(state: *const crate::ed25519::Verifier) -> bool {
+    unsafe { (*state).finish() }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ed25519_verify_destroy(state: *mut crate::ed25519::Verifier) {
+    drop(unsafe { Box::from_raw(state) });
 }
 
 #[unsafe(no_mangle)]

@@ -2234,47 +2234,41 @@ pub(super) fn format_printf(
                         zero_pad && precision.is_none(),
                     )
                 }
-                'f' | 'F' | 'e' | 'E' | 'g' | 'G' => {
-                    let f = if supplied_idx >= val_args.len() {
-                        0.0
+                'f' | 'F' | 'e' | 'E' | 'g' | 'G' | 'a' | 'A' => {
+                    let quoted;
+                    let operand = if supplied_idx >= val_args.len() {
+                        "0"
                     } else if let Some(rest) = raw_arg
                         .strip_prefix('\'')
                         .or_else(|| raw_arg.strip_prefix('"'))
                     {
-                        rest.chars().next().map(|c| c as u32 as f64).unwrap_or(0.0)
+                        quoted = rest.chars().next().map_or(0, |c| c as u32).to_string();
+                        &quoted
                     } else {
-                        match raw_arg.trim().parse::<f64>() {
-                            Ok(v) if !raw_arg.is_empty() && v.is_finite() => v,
-                            _ => {
-                                stderr.push_str(&format!("printf: '{raw_arg}': invalid number\n"));
-                                exit_code = 1;
-                                0.0
-                            }
+                        raw_arg
+                    };
+                    let result = match safe_bash_command_printf::format_float(
+                        operand, conv, precision, &flags, w_usize,
+                    ) {
+                        Ok(result) => result,
+                        Err(message) => {
+                            return Some(BuiltinOutcome {
+                                stdout: out,
+                                stderr: format!("{stderr}printf: {message}\n"),
+                                exit_code: 1,
+                            });
                         }
                     };
-                    if matches!(conv, 'f' | 'F') {
-                        let prec = precision.unwrap_or(6);
-                        let sign = if f.is_sign_negative() {
-                            "-"
-                        } else if plus_sign {
-                            "+"
-                        } else if space_sign {
-                            " "
+                    if let Some(message) = result.error {
+                        let operand = if message == "Numerical result out of range" {
+                            raw_arg.to_owned()
                         } else {
-                            ""
+                            format!("'{raw_arg}'")
                         };
-                        let abs_f = f.abs();
-                        let body = format!("{abs_f:.prec$}");
-                        format_signed_num(sign, &body, w_usize, left_align, zero_pad)
-                    } else if matches!(conv, 'e' | 'E') {
-                        let prec = precision.unwrap_or(6);
-                        let s = format_scientific(f, prec, conv == 'E');
-                        pad_string(&s, w_usize, left_align, zero_pad)
-                    } else {
-                        let prec = precision.unwrap_or(6).max(1);
-                        let s = format_general_float(f, prec, conv == 'G');
-                        pad_string(&s, w_usize, left_align, zero_pad)
+                        stderr.push_str(&format!("printf: {operand}: {message}\n"));
+                        exit_code = 1;
                     }
+                    result.text
                 }
                 _ => raw_arg.to_string(),
             };
@@ -2327,51 +2321,6 @@ fn format_signed_num(
         format!("{prefix}{}{digits}", "0".repeat(pad))
     } else {
         format!("{}{prefix}{digits}", " ".repeat(pad))
-    }
-}
-
-fn format_scientific(val: f64, prec: usize, upper: bool) -> String {
-    if val == 0.0 {
-        let e_ch = if upper { 'E' } else { 'e' };
-        if prec == 0 {
-            return format!("0{e_ch}+00");
-        }
-        return format!("0.{}{e_ch}+00", "0".repeat(prec));
-    }
-    let sign = if val < 0.0 { "-" } else { "" };
-    let abs = val.abs();
-    let exp = abs.log10().floor() as i32;
-    let mant = abs / 10f64.powi(exp);
-    let e_ch = if upper { 'E' } else { 'e' };
-    let exp_sign = if exp >= 0 { '+' } else { '-' };
-    let exp_abs = exp.unsigned_abs();
-    format!("{sign}{mant:.prec$}{e_ch}{exp_sign}{exp_abs:02}")
-}
-
-fn format_general_float(val: f64, sig_digits: usize, upper: bool) -> String {
-    if val == 0.0 {
-        return "0".to_string();
-    }
-    let abs = val.abs();
-    let exp = abs.log10().floor() as i32;
-    if exp < -4 || exp >= sig_digits as i32 {
-        let s = format_scientific(val, sig_digits.saturating_sub(1), upper);
-        let e_ch = if upper { 'E' } else { 'e' };
-        if let Some((m, e)) = s.split_once(e_ch) {
-            let trimmed_m = m.trim_end_matches('0').trim_end_matches('.');
-            return format!("{trimmed_m}{e_ch}{e}");
-        }
-        return s;
-    }
-    let frac_prec = (sig_digits as i32 - 1 - exp).max(0) as usize;
-    let formatted = format!("{val:.frac_prec$}");
-    if formatted.contains('.') {
-        formatted
-            .trim_end_matches('0')
-            .trim_end_matches('.')
-            .to_string()
-    } else {
-        formatted
     }
 }
 

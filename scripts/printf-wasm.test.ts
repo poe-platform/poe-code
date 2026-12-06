@@ -1,0 +1,49 @@
+import {runInNewContext} from "node:vm";
+import {build} from "esbuild";
+import {Miniflare} from "miniflare";
+import {expect, it} from "vitest";
+import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
+import {workerdBundle} from "./workerd-bundle.fixture.js";
+
+const source = `
+import {formatFloat} from "./packages/safe-bash-command-printf/src/numeric.ts";
+export function run() {
+  return [
+    formatFloat("9007199254740993", "f", 0, "", 0),
+    formatFloat("1.5", "a", undefined, "", 0),
+    formatFloat("2", "e", 1, "+", 0),
+    formatFloat("2", "f", 0, "#", 0),
+    formatFloat("-1e-5000", "g", undefined, "", 0)
+  ];
+}`;
+
+it.each(["browser", "workerd"] as const)("shares printf extended precision in %s", async condition => {
+  const bundle = await build({stdin: {contents: source, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], write: false, outdir: "/memory/printf",
+    loader: {".wasm": "copy"}, format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "printf"} : {})});
+  let results: unknown;
+  if (condition === "browser") {
+    const context = {AbortSignal, AbortController, TextEncoder, TextDecoder, Uint8Array, WebAssembly, atob,
+      printf: undefined as {run(): unknown} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    results = JSON.parse(JSON.stringify(context.printf!.run()));
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.run());}};')});
+    try {results = await (await runtime.dispatchFetch("https://printf.test")).json();}
+    finally {await runtime.dispose();}
+  }
+  expect(results).toEqual([{text: "9007199254740993"}, {text: "0xcp-3"}, {text: "+2.0e+00"}, {text: "2."}, {text: "-0", error: "Numerical result out of range"}]);
+});
+
+it("keeps the printf Wasm loader conditional in the shared shell bundle", async () => {
+  const options = resolveBrowserShellBuild(process.cwd());
+  const bundle = await build({...options, entryPoints: undefined, outdir: undefined,
+    outfile: "/memory/printf.js", splitting: false,
+    stdin: {contents: source, resolveDir: process.cwd()}});
+  expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports).filter(item => item.path === "#printf-wasm"))
+    .toEqual([{path: "#printf-wasm", kind: "import-statement", external: true}]);
+  expect(options.entryPoints["printf/module"]).toContain("safe-bash-command-printf/dist/module.js");
+  expect(options.entryPoints["printf/module.workerd"]).toContain("safe-bash-command-printf/dist/module.workerd.js");
+});

@@ -1,0 +1,247 @@
+import { writeDiagnostic } from "safe-bash-contracts/escaping";
+import { getCommandArguments, type CommandContext, type CommandResult, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { define, escapeBytes, output, requireOperands, UsageError } from "safe-bash-io-engine/internal";
+import { printfInteger } from "./printf-integer.js";
+import { formatFloat } from "./numeric.js";
+import { parsePrintfDirective } from "./printf-format.js";
+import { quotePrintf } from "./printf-quote.js";
+import { widePrintf } from "./printf-wide.js";
+import { printfTime } from "./printf-time.js";
+
+const utf8Encoder = new TextEncoder();
+
+export interface PrintfLimits {
+  readonly maxWidth: number;
+  readonly maxPrecision: number;
+}
+
+export interface PrintfCommandsOptions {
+  readonly replace?: boolean;
+  readonly limits?: Partial<PrintfLimits>;
+}
+
+const defaultLimits: PrintfLimits = {maxWidth: 1_000_000, maxPrecision: 1000};
+
+export async function formatPrintf(context: CommandContext, shellStartedAt = (context as CommandContext & { shellStartedAt?: number }).shellStartedAt ?? Date.now(), assignCount?: (name: string, count: number) => Promise<void>, limits: PrintfLimits = defaultLimits): Promise<CommandResult> {
+  let count = 0;
+  const stdout = context.stdout;
+  if (assignCount) context = { ...context, stdout: { write: async bytes => { await stdout.write(bytes); count += bytes.byteLength; } } };
+  const incoming = getCommandArguments(context);
+  const arguments_ = incoming.args[0] === "--" ? incoming.slice(1) : incoming;
+  const args = arguments_.args;
+  requireOperands(args);
+  const format = args[0]!;
+  if (format.startsWith("-") && format !== "-" && incoming.args[0] !== "--") throw new UsageError(`invalid option '${format}'`);
+  const rawFormat = typeof arguments_.values[0] === "string" ? undefined : arguments_.bytes(0)!;
+  const formatLength = rawFormat?.length ?? format.length;
+  let argument = 1;
+  let exitCode = 0;
+  let stopped = false;
+  const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C.UTF-8";
+  const escapeErrors: string[] = [];
+  const unicode = { utf8: locale !== "C" && locale !== "POSIX", missingDigit: (escape: string) => { escapeErrors.push(escape); } };
+  const quotedNumber = (index: number): number => {
+    const bytes = arguments_.bytes(index)?.subarray(1) ?? new Uint8Array();
+    const first = bytes[0] ?? 0;
+    if (!unicode.utf8 || first < 128) return first;
+    const length = first >= 194 && first <= 223 ? 2 : first >= 224 && first <= 239 ? 3 : first >= 240 && first <= 244 ? 4 : 0;
+    if (!length || bytes.length < length) return first;
+    try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, length)).codePointAt(0) ?? first; }
+    catch (error) { if (error instanceof TypeError) return first; throw error; }
+  };
+  do {
+    count = 0;
+    const before = argument;
+    for (let offset = 0; offset < formatLength && !stopped;) {
+      if (rawFormat ? rawFormat[offset] !== 37 : format[offset] !== "%") {
+        const end = rawFormat ? rawFormat.indexOf(37, offset) : format.indexOf("%", offset);
+        const limit = end < 0 ? formatLength : end;
+        const literal = rawFormat ? rawFormat.subarray(offset, limit) : format.slice(offset, limit);
+        const escaped = escapeBytes(literal, false, false, unicode, true);
+        for (const escape of escapeErrors.splice(0)) await writeDiagnostic(context.stderr, `printf: missing ${escape === "x" ? "hex" : "unicode"} digit for \\${escape}\n`, context.signal);
+        await output(context, escaped.bytes);
+        stopped = escaped.stop;
+        offset += literal.length;
+        continue;
+      }
+      if (rawFormat ? rawFormat[offset + 1] === 37 : format[offset + 1] === "%") { await output(context, "%"); offset += 2; continue; }
+      const directive = await parsePrintfDirective(rawFormat ?? format, offset, context.signal);
+      offset = directive.end;
+      let flags = directive.flags;
+      const dynamic = async (): Promise<number> => {
+        const index = argument++;
+        const token = args[index] ?? "0";
+        const numericOperand = token.startsWith("'") || token.startsWith('"') ? String(quotedNumber(index)) : token;
+        const parsed = printfInteger(numericOperand, false);
+        if (parsed.error) {
+          await writeDiagnostic(context.stderr, `printf: '${token}': ${parsed.error}\n`, context.signal);
+          exitCode = 1;
+        }
+        const number = Number(parsed.value);
+        if (!Number.isSafeInteger(number)) throw new UsageError(`invalid width or precision '${token}'`);
+        return number;
+      };
+      const suppliedWidth = directive.width === "*" ? await dynamic() : directive.width;
+      if (suppliedWidth < 0) flags += "-";
+      const width = Math.abs(suppliedWidth);
+      const suppliedPrecision = directive.precision === "*" ? await dynamic() : directive.precision;
+      const precision = suppliedPrecision !== undefined && suppliedPrecision < 0 ? undefined : suppliedPrecision;
+      if (directive.warning !== undefined) {
+        await writeDiagnostic(context.stderr, `printf: ${directive.warning}\n`, context.signal);
+        await output(context, "%");
+        continue;
+      }
+      if (width > limits.maxWidth || (precision ?? 0) > limits.maxPrecision) throw new UsageError("format width or precision is too large");
+      const specifier = unicode.utf8 && directive.wide && (directive.specifier === "s" || directive.specifier === "c")
+        ? directive.specifier.toUpperCase() : directive.specifier;
+      if (/[fFeEgGaA]/u.test(specifier) && (precision ?? 0) > 100) throw new UsageError("floating-point precision is too large");
+      const suppliedIndex = argument++;
+      const supplied = args[suppliedIndex] ?? "";
+      let text: string;
+      if ("fFeEgGaA".includes(specifier)) {
+        const operand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedNumber(suppliedIndex)) : suppliedIndex < args.length ? supplied : "0";
+        const result = formatFloat(operand, specifier, precision, flags, width);
+        if (result.error) {
+          const operand = result.error === "Numerical result out of range" ? supplied : `'${supplied}'`;
+          await writeDiagnostic(context.stderr, `printf: ${operand}: ${result.error}\n`, context.signal);
+          exitCode = 1;
+        }
+        await output(context, result.text);
+        continue;
+      }
+      if (specifier === "n") {
+        if (supplied) await assignCount?.(supplied, count);
+        continue;
+      }
+      if (specifier === "T") {
+        const operand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedNumber(suppliedIndex)) : supplied;
+        const parsed = printfInteger(suppliedIndex < args.length ? operand : "-1", false);
+        if (parsed.error) {
+          if (parsed.error === "Numerical result out of range") {
+            await writeDiagnostic(context.stderr, `printf: '${supplied}': ${parsed.error}\n`, context.signal);
+          } else {
+            const location = context as CommandContext & { scriptName?: string; diagnosticLine?: number };
+            const prefix = location.scriptName === undefined && location.diagnosticLine === undefined
+              ? "" : `${location.scriptName ?? "shell"}: line ${location.diagnosticLine ?? 1}: `;
+            const kind = supplied.startsWith("0x") ? "hex "
+              : supplied[0] === "0" && supplied.charCodeAt(1) >= 48 && supplied.charCodeAt(1) <= 57 ? "octal " : "";
+            await writeDiagnostic(context.stderr, `${prefix}printf: ${supplied}: invalid ${kind}number\n`, context.signal);
+          }
+          exitCode = 1;
+        }
+        const seconds = parsed.value === -1n ? BigInt(Math.floor(Date.now() / 1000))
+          : parsed.value === -2n ? BigInt(Math.floor(shellStartedAt / 1000)) : parsed.value;
+        const formatted = await printfTime(directive.timeFormat || "%X", seconds, context.env, context.signal);
+        const bytes = utf8Encoder.encode(formatted).subarray(0, precision);
+        const padding = " ".repeat(Math.max(0, width - bytes.length));
+        if (!flags.includes("-")) await output(context, padding);
+        await output(context, bytes);
+        if (flags.includes("-")) await output(context, padding);
+        continue;
+      }
+      if (specifier === "S" || specifier === "C") {
+        const suppliedBytes = arguments_.bytes(suppliedIndex) ?? new Uint8Array();
+        const wide = unicode.utf8 ? await widePrintf(suppliedBytes, specifier === "C", precision, context.signal)
+          : specifier === "C" ? { bytes: suppliedBytes.length ? suppliedBytes.subarray(0, 1) : Uint8Array.of(0), characters: 1 }
+          : { bytes: suppliedBytes.subarray(0, precision), characters: Math.min(suppliedBytes.length, precision ?? suppliedBytes.length) };
+        if (!unicode.utf8 && wide.bytes.some(byte => byte >= 128)) {
+          await writeDiagnostic(context.stderr, "printf: Invalid or incomplete multibyte or wide character\n", context.signal);
+          return { exitCode: 1 };
+        }
+        const padding = " ".repeat(Math.max(0, width - wide.characters));
+        if (!flags.includes("-")) await output(context, padding);
+        await output(context, wide.bytes);
+        if (flags.includes("-")) await output(context, padding);
+        continue;
+      }
+      if (specifier === "b" || specifier === "s") {
+        const suppliedValue = arguments_.values[suppliedIndex] ?? "";
+        const raw = specifier === "b" && typeof suppliedValue === "string" ? suppliedValue : arguments_.bytes(suppliedIndex) ?? new Uint8Array();
+        const escaped = specifier === "b" ? escapeBytes(raw, true, true, unicode) : { bytes: raw as Uint8Array, stop: false };
+        for (const escape of escapeErrors.splice(0)) await writeDiagnostic(context.stderr, `printf: missing ${escape === "x" ? "hex" : "unicode"} digit for \\${escape}\n`, context.signal);
+        const bytes = escaped.bytes.subarray(0, precision);
+        const padding = " ".repeat(Math.max(0, width - bytes.length));
+        if (!flags.includes("-")) await output(context, padding);
+        await output(context, bytes);
+        if (flags.includes("-")) await output(context, padding);
+        stopped = escaped.stop;
+        continue;
+      }
+      if (specifier === "c") {
+        const byte = arguments_.bytes(suppliedIndex)?.subarray(0, 1);
+        const padding = " ".repeat(Math.max(0, width - 1));
+        if (!flags.includes("-")) await output(context, padding);
+        await output(context, byte?.length ? byte : Uint8Array.of(0));
+        if (flags.includes("-")) await output(context, padding);
+        continue;
+      }
+      if (specifier === "q" || specifier === "Q") {
+        const suppliedBytes = arguments_.bytes(suppliedIndex) ?? new Uint8Array();
+        const quoted = await quotePrintf(specifier === "Q" ? suppliedBytes.subarray(0, precision) : suppliedBytes,
+          unicode.utf8, context.signal, flags.includes("#"));
+        const bytes = specifier === "Q" ? quoted : quoted.subarray(0, precision);
+        const padding = " ".repeat(Math.max(0, width - bytes.length));
+        if (!flags.includes("-")) await output(context, padding);
+        await output(context, bytes);
+        if (flags.includes("-")) await output(context, padding);
+        continue;
+      }
+      else {
+        const radix = /[xX]/u.test(specifier) ? 16 : specifier === "o" ? 8 : 10;
+        const unsigned = /[uoxX]/u.test(specifier);
+        const numericOperand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedNumber(suppliedIndex)) : supplied;
+        const parsed = printfInteger(suppliedIndex < args.length ? numericOperand : "0", unsigned);
+        const integral = parsed.value;
+        if (parsed.error) {
+          await writeDiagnostic(context.stderr, `printf: '${supplied}': ${parsed.error}\n`, context.signal);
+          exitCode = 1;
+        }
+        text = integral.toString(radix);
+        if (precision === 0 && integral === 0n) text = "";
+        if (precision !== undefined) text = text.startsWith("-") ? `-${text.slice(1).padStart(precision, "0")}` : text.padStart(precision, "0");
+        if (flags.includes("#")) {
+          if (radix === 16 && integral !== 0n) text = "0x" + text;
+          else if (radix === 8 && !text.startsWith("0")) text = "0" + text;
+        }
+        if (specifier === "X") text = text.toUpperCase();
+        if (integral >= 0n && "di".includes(specifier)) text = (flags.includes("+") ? "+" : flags.includes(" ") ? " " : "") + text;
+      }
+      if (flags.includes("-")) text = text.padEnd(width, " ");
+      else if (flags.includes("0") && "diouxX".includes(specifier) && precision === undefined) {
+        const prefix = /^[+ -]?(?:0[xX])|^[+ -]/u.exec(text)?.[0] ?? "";
+        text = prefix + text.slice(prefix.length).padStart(Math.max(0, width - prefix.length), "0");
+      } else text = text.padStart(width, " ");
+      await output(context, text);
+    }
+    if (argument === before) break;
+  } while (argument < args.length && !stopped);
+  return { exitCode };
+}
+
+export function createPrintfCommand(options: PrintfCommandsOptions = {}): CommandDefinition {
+  const limits = {...defaultLimits, ...options.limits};
+  for (const name of ["maxWidth", "maxPrecision"] as const) {
+    const value = limits[name];
+    if (!Number.isSafeInteger(value) || value < 0 || value > defaultLimits[name]) {
+      throw new RangeError(`${name} must be an integer between 0 and ${defaultLimits[name]}`);
+    }
+  }
+  return define("printf", context => formatPrintf(context, undefined, undefined, limits), 1, 1);
+}
+
+export function createPrintfCommands(options: PrintfCommandsOptions = {}): readonly CommandDefinition[] {
+  return [createPrintfCommand(options)];
+}
+
+export function printfCommands(options: PrintfCommandsOptions = {}): VirtualShellPlugin {
+  const command = createPrintfCommand(options);
+  return {
+    name: "printf-commands",
+    setup(host) {
+      if (!options.replace && host.commands.has(command.name)) throw new Error(`Command already registered: ${command.name}`);
+      host.commands.register(command, {replace: options.replace ?? false});
+    },
+  };
+}
+
+export const printfCommand = createPrintfCommand();

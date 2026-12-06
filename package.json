@@ -750,7 +750,8 @@
     "safe-bash-command-zless": "*",
     "safe-bash-command-zmore": "*",
     "safe-bash-command-ls": "*",
-    "safe-bash-byte-codec-engine": "*"
+    "safe-bash-byte-codec-engine": "*",
+    "safe-bash-command-printf": "*"
   },
   "version": "0.0.0-dev",
   "repository": {
@@ -891,6 +892,7 @@
     "packages/safe-bash-command-yes/dist",
     "packages/safe-bash-command-dd/dist",
     "packages/safe-bash-command-numfmt/dist",
+    "packages/safe-bash-command-printf/dist",
     "packages/safe-bash-command-envsubst/dist",
     "packages/safe-bash-command-cal/dist",
     "packages/safe-bash-command-pathchk/dist",

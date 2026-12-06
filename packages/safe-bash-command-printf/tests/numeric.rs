@@ -1,0 +1,109 @@
+use safe_bash_command_printf::format_float;
+
+#[test]
+fn formats_extended_precision_decimal_and_hexadecimal_values() {
+    for (specifier, precision, input, expected) in [
+        ('f', Some(0), "9007199254740993", "9007199254740993"),
+        ('f', Some(0), "18446744073709551619", "18446744073709551620"),
+        ('g', None, "0x1p0", "1"),
+        ('a', None, "1.5", "0xcp-3"),
+        ('e', Some(20), "1e400", "1.00000000000000000003e+400"),
+        ('a', None, "0x1p-16445", "0x0.000000000000001p-16385"),
+    ] {
+        let result = format_float(input, specifier, precision, "", 0).unwrap();
+        assert_eq!(result.text, expected, "{input}");
+        assert_eq!(result.error, None, "{input}");
+    }
+}
+
+#[test]
+fn preserves_flags_signed_zero_and_padding() {
+    for (specifier, precision, flags, width, input, expected) in [
+        ('e', Some(1), "+", 0, "2", "+2.0e+00"),
+        ('f', Some(0), "#", 0, "2", "2."),
+        ('g', None, "0", 12, "-1e-400", "-000001e-400"),
+        ('A', Some(3), "#", 0, "-0x1p-1075", "-0X8.000P-1078"),
+        ('f', Some(2), "+", 0, "-0", "-0.00"),
+        ('g', None, "0+", 8, "inf", "    +inf"),
+        ('g', Some(2), "#", 0, "99.5", "1.e+02"),
+        ('g', Some(2), "#", 0, "100", "1.0e+02"),
+        ('g', Some(2), "#", 0, "9.95", "9.9"),
+    ] {
+        assert_eq!(
+            format_float(input, specifier, precision, flags, width)
+                .unwrap()
+                .text,
+            expected
+        );
+    }
+}
+
+#[test]
+fn preserves_numeric_prefix_and_range_diagnostics() {
+    for (input, expected, error) in [
+        ("1junk", "1", "invalid number"),
+        ("1e+", "1", "invalid number"),
+        ("", "0", "invalid number"),
+        ("  +1.25 ", "1.25", "invalid number"),
+        ("1e5000", "inf", "Numerical result out of range"),
+        ("-1e-5000", "-0", "Numerical result out of range"),
+    ] {
+        let result = format_float(input, 'g', None, "", 0).unwrap();
+        assert_eq!(result.text, expected, "{input}");
+        assert_eq!(result.error, Some(error), "{input}");
+    }
+}
+
+#[test]
+fn rejects_excessive_width_and_precision_before_allocation() {
+    assert_eq!(
+        format_float("1", 'f', Some(101), "", 0).unwrap_err(),
+        "floating-point precision is too large"
+    );
+    assert_eq!(
+        format_float("1", 'f', None, "", 1_000_001).unwrap_err(),
+        "format width or precision is too large"
+    );
+}
+
+#[test]
+fn bounds_operand_length_in_utf16_units_without_losing_numeric_prefixes() {
+    let result = format_float(&format!("1{}", "é".repeat(3000)), 'g', None, "", 0).unwrap();
+    assert_eq!(result.text, "1");
+    assert_eq!(result.error, Some("invalid number"));
+    assert_eq!(
+        format_float(&"1".repeat(4097), 'g', None, "", 0)
+            .unwrap()
+            .text,
+        "0"
+    );
+}
+
+#[test]
+fn rounds_subnormal_midpoints_without_losing_the_low_bit() {
+    // These values straddle half of the minimum positive extended float.
+    // Preserve the low bit even when the significand shifts into subnormal range.
+    for (operand, expected) in [
+        ("0x1p-16446", "0x0p+0"),
+        ("0x1.0000000000000001p-16446", "0x0.000000000000001p-16385"),
+    ] {
+        let result = format_float(operand, 'a', None, "", 0).unwrap();
+        assert_eq!(result.text, expected);
+        assert_eq!(result.error, Some("Numerical result out of range"));
+    }
+}
+
+#[test]
+fn detects_tininess_after_rounding_the_full_significand() {
+    for (operand, error) in [
+        ("0x1.ffffffffffffffffp-16383", None),
+        (
+            "0x1.fffffffffffffffep-16383",
+            Some("Numerical result out of range"),
+        ),
+    ] {
+        let result = format_float(operand, 'a', None, "", 0).unwrap();
+        assert_eq!(result.text, "0x8p-16385");
+        assert_eq!(result.error, error, "{operand}");
+    }
+}

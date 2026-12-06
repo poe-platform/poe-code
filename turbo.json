@@ -1019,6 +1019,11 @@
       "dependsOn": [
         "^build"
       ]
+    },
+    "safe-bash-command-printf#test:unit": {
+      "dependsOn": [
+        "build"
+      ]
     }
   }
 }

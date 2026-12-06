@@ -2094,6 +2094,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "safe-bash-command-printf"
+version = "0.1.0"
+dependencies = [
+ "num-bigint-dig",
+ "num-traits",
+ "safe-bash-command-numfmt",
+]
+
+[[package]]
 name = "safe-bash-command-trash"
 version = "0.1.0"
 
@@ -2124,6 +2133,7 @@ dependencies = [
  "safe-bash-command-gpg",
  "safe-bash-command-numfmt",
  "safe-bash-command-openssl",
+ "safe-bash-command-printf",
  "safe-bash-command-trash",
  "safe-bash-compression-engine",
  "subtle",

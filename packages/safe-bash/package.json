@@ -2430,6 +2430,18 @@
           "assets": [
             "./dist/codec.wasm"
           ]
+        },
+        "safe-bash-command-printf": {
+          "version": "0.0.1",
+          "dependencies": {},
+          "devDependencies": {
+            "safe-bash-contracts": "*",
+            "safe-bash-io-engine": "*",
+            "safe-bash-calendar-engine": "*",
+            "@poe-code/safe-fs": "*",
+            "safe-bash-command-numfmt": "*"
+          },
+          "portable": true
         }
       },
       "peerProfile": "checkout-root"
@@ -3839,6 +3851,12 @@
       "workerd": "./dist/commands/ls/index.js",
       "browser": "./dist/commands/ls/index.js",
       "import": "./dist/commands/ls/index.js"
+    },
+    "./commands/printf": {
+      "types": "./dist/commands/printf/index.d.ts",
+      "workerd": "./dist/commands/printf/index.js",
+      "browser": "./dist/commands/printf/index.js",
+      "import": "./dist/commands/printf/index.js"
     }
   },
   "sideEffects": [
@@ -4126,7 +4144,8 @@
     "safe-bash-command-zmore": "*",
     "safe-bash-command-ls": "*",
     "safe-bash-byte-codec-engine": "*",
-    "@poe-code/compression": "*"
+    "@poe-code/compression": "*",
+    "safe-bash-command-printf": "*"
   },
   "main": "./dist/index.js",
   "imports": {
@@ -4167,6 +4186,10 @@
     "#numfmt-wasm": {
       "workerd": "./dist/numfmt/module.workerd.js",
       "default": "./dist/numfmt/module.js"
+    },
+    "#printf-wasm": {
+      "workerd": "./dist/printf/module.workerd.js",
+      "default": "./dist/printf/module.js"
     }
   },
   "name": "@poe-platform/safe-bash",

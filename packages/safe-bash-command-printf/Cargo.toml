@@ -1,0 +1,22 @@
+[package]
+name = "safe-bash-command-printf"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+wasm = []
+
+[dependencies]
+safe-bash-command-numfmt = { path = "../safe-bash-command-numfmt" }
+num-bigint-dig = { version = "=0.8.6", default-features = false, features = ["u64_digit"] }
+num-traits = { version = "=0.2.19", default-features = false }
+
+[profile.release]
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

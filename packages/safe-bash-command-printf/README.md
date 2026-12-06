@@ -1,0 +1,15 @@
+# safe-bash-command-printf
+
+Format shell arguments with Bash-style `printf`: text, integers, decimal and hexadecimal floats, quoted shell values, and dates.
+
+```sh
+printf '%.0f\n' 9007199254740993
+printf '%#.3a\n' 1.5
+printf '%10s: %.2f\n' total 12.375
+```
+
+Floating-point operands retain Linux long-double precision and exponent range. Numeric prefixes, signed zero, rounding, alternate forms, and padding work consistently in native and WebAssembly execution.
+
+Format width is limited to 1,000,000 characters and floating-point precision to 100 digits. Output writes honor backpressure and cancellation.
+
+Use `createPrintfCommand()` or `createPrintfCommands()` for a command registry, or `printfCommands()` as a shell plugin. The `limits.maxWidth` and `limits.maxPrecision` options can lower the default formatting limits; `replace: true` allows the plugin to replace an existing registration.

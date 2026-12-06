@@ -164,6 +164,29 @@ impl Binary {
             result
         }
     }
+
+    pub fn decimal_exponent(&self) -> i32 {
+        if self.coefficient.is_zero() {
+            return 0;
+        }
+        let mut numerator = self.coefficient.abs();
+        let mut denominator = BigInt::from(1);
+        if self.exponent >= 0 {
+            numerator <<= self.exponent as usize;
+        } else {
+            denominator <<= (-self.exponent) as usize;
+        }
+        let mut exponent =
+            numerator.to_string().len() as i32 - denominator.to_string().len() as i32;
+        if if exponent >= 0 {
+            numerator < &denominator * BigInt::from(10).pow(exponent as u32)
+        } else {
+            numerator * BigInt::from(10).pow((-exponent) as u32) < denominator
+        } {
+            exponent -= 1;
+        }
+        exponent
+    }
 }
 
 pub fn negate(value: &Binary) -> Binary {
@@ -255,7 +278,7 @@ pub fn round(value: &Binary, method: Rounding) -> Binary {
     add(&high, &binary(rounded, 1.into(), 0))
 }
 
-fn decimal_rounded(value: &Binary, precision: i32) -> BigInt {
+pub fn decimal_rounded(value: &Binary, precision: i32) -> BigInt {
     let mut numerator = value.coefficient.abs();
     let mut denominator = BigInt::from(1);
     if precision >= 0 {
@@ -297,21 +320,7 @@ pub fn general(value: &Binary, uppercase: bool) -> String {
         return if value.negative_zero { "-0" } else { "0" }.into();
     }
     let magnitude = value.absolute();
-    let mut numerator = magnitude.coefficient.clone();
-    let mut denominator = BigInt::from(1);
-    if value.exponent >= 0 {
-        numerator <<= value.exponent as usize;
-    } else {
-        denominator <<= (-value.exponent) as usize;
-    }
-    let mut exponent = numerator.to_string().len() as i32 - denominator.to_string().len() as i32;
-    if if exponent >= 0 {
-        numerator < &denominator * BigInt::from(10).pow(exponent as u32)
-    } else {
-        numerator * BigInt::from(10).pow((-exponent) as u32) < denominator
-    } {
-        exponent -= 1;
-    }
+    let mut exponent = value.decimal_exponent();
     let mut significant = decimal_rounded(&magnitude, 5 - exponent).to_string();
     if significant.len() > 6 {
         exponent += 1;

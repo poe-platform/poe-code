@@ -4,7 +4,6 @@ import { basicCommands } from "../../src/commands/basic.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
-import { parsePrintfFloat } from "../../src/commands/printf-float.js";
 
 // GNU Bash 5.3, Linux x86-64/glibc, LC_ALL=C, TZ=UTC.
 for (const [format, operand, expected] of [
@@ -42,12 +41,7 @@ for (const operand of ["   ", "\t", "0b101", "0o77", "+0b101", "-0o77"]) {
       assert.equal(result.stdout, operand === "-0o77" ? "[-0.000000]:done" : "[0.000000]:done");
       assert.equal(result.exitCode, 1);
       assert.ok(result.stderr.includes(operand));
-      const parsed = parsePrintfFloat(operand);
-      if (operand.trim() === "") assert.equal(parsed, undefined);
-      else {
-        assert.equal(parsed!.value, operand === "-0o77" ? -0 : 0);
-        assert.equal(parsed!.error, "invalid number");
-      }
+      assert.equal(result.stderr, `printf: '${operand}': invalid number\n`);
     } finally { await shell.dispose(); }
   });
 }
@@ -61,12 +55,17 @@ test("printf accepts decimal C floating syntax and preserves signed zero", async
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
     }
-    for (const operand of ["", ".", "+"]) assert.equal(parsePrintfFloat(operand), undefined);
+    for (const operand of ["", ".", "+"]) {
+      const result = await shell.exec(`printf %g '${operand}'`);
+      assert.equal(result.stdout, "0");
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stderr, `printf: '${operand}': invalid number\n`);
+    }
     for (const [operand, expected] of [["1e", "1"], ["1e+", "1"], ["1.2.3", "1.2"], ["1junk", "1"]] as const) {
       const result = await shell.exec(`printf %g '${operand}'`);
       assert.equal(result.stdout, expected);
       assert.equal(result.exitCode, 1);
-      assert.equal(parsePrintfFloat(operand)?.error, "invalid number");
+      assert.equal(result.stderr, `printf: '${operand}': invalid number\n`);
     }
   } finally { await shell.dispose(); }
 });

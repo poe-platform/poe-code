@@ -1,0 +1,72 @@
+{
+  "name": "safe-bash-command-printf",
+  "version": "0.0.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "workerd": "./dist/index.js",
+      "browser": "./dist/index.js",
+      "import": "./dist/index.js"
+    },
+    "./printf-integer": {
+      "types": "./dist/printf-integer.d.ts",
+      "workerd": "./dist/printf-integer.js",
+      "browser": "./dist/printf-integer.js",
+      "import": "./dist/printf-integer.js"
+    },
+    "./printf-format": {
+      "types": "./dist/printf-format.d.ts",
+      "workerd": "./dist/printf-format.js",
+      "browser": "./dist/printf-format.js",
+      "import": "./dist/printf-format.js"
+    },
+    "./printf-quote": {
+      "types": "./dist/printf-quote.d.ts",
+      "workerd": "./dist/printf-quote.js",
+      "browser": "./dist/printf-quote.js",
+      "import": "./dist/printf-quote.js"
+    },
+    "./printf-wide": {
+      "types": "./dist/printf-wide.d.ts",
+      "workerd": "./dist/printf-wide.js",
+      "browser": "./dist/printf-wide.js",
+      "import": "./dist/printf-wide.js"
+    },
+    "./printf-time": {
+      "types": "./dist/printf-time.d.ts",
+      "workerd": "./dist/printf-time.js",
+      "browser": "./dist/printf-time.js",
+      "import": "./dist/printf-time.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-wasm.mjs && tsc",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "lint": "cargo clippy --all-targets --locked -- -D warnings && cargo clippy --all-targets --target wasm32-unknown-unknown --features wasm --locked -- -D warnings && eslint src scripts && npm run typecheck",
+    "test": "cargo test --locked --tests && node --import tsx --test src/*.test.ts",
+    "test:unit": "cargo test --locked --tests && node --import tsx --test src/*.test.ts"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "safe-bash-contracts": "*",
+    "safe-bash-io-engine": "*",
+    "safe-bash-calendar-engine": "*",
+    "@poe-code/safe-fs": "*",
+    "safe-bash-command-numfmt": "*"
+  },
+  "imports": {
+    "#printf-wasm": {
+      "workerd": "./dist/module.workerd.js",
+      "default": "./dist/module.js"
+    }
+  }
+}

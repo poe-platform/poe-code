@@ -6,5 +6,6 @@ mod wasm;
 pub use conversion::{RenderError, Rendered, decimal, render};
 
 pub use numeric::{
-    Binary, Rounding, add, binary, compare, divide, fixed, general, multiply, negate, power, round,
+    Binary, Rounding, add, binary, compare, decimal_rounded, divide, fixed, general, multiply,
+    negate, power, round,
 };

@@ -1,4 +1,4 @@
-use super::{Calculation, Coord, Value, parse};
+use super::{Calculation, Coord, Value, approximately_equal, parse};
 use crate::commands::spreadsheet::{DataValidation, Spreadsheet};
 
 const LIMIT: &str = "Input validation exceeds its calculation limit";
@@ -115,15 +115,19 @@ fn allowed(calc: &mut Calculation<'_>, rule: &DataValidation, position: Coord) -
     } else {
         0.
     };
+    // Use the same numeric equality as cell formulas, including inclusive
+    // interval endpoints. Time serials and arithmetic can differ by roundoff.
+    let equal_first = approximately_equal(n, first);
+    let equal_second = approximately_equal(n, second);
     Some(match rule.operator.as_str() {
-        "between" => n >= first && n <= second,
-        "notBetween" => n < first || n > second,
-        "equal" => n == first,
-        "notEqual" => n != first,
-        "lessThan" => n < first,
-        "lessThanOrEqual" => n <= first,
-        "greaterThan" => n > first,
-        "greaterThanOrEqual" => n >= first,
+        "between" => (n >= first || equal_first) && (n <= second || equal_second),
+        "notBetween" => (n < first && !equal_first) || (n > second && !equal_second),
+        "equal" => equal_first,
+        "notEqual" => !equal_first,
+        "lessThan" => n < first && !equal_first,
+        "lessThanOrEqual" => n <= first || equal_first,
+        "greaterThan" => n > first && !equal_first,
+        "greaterThanOrEqual" => n >= first || equal_first,
         _ => false,
     })
 }

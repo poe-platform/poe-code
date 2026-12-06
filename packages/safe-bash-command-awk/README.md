@@ -26,6 +26,7 @@ format parsing and rendering use shared Rust code in native and WebAssembly runt
 and `sprintf` formats support ties-to-even rounding and precision above 100 digits.
 Integer formats preserve full signed values and use 64-bit unsigned conversion;
 numeric formats accept the `h`, `l`, and `L` length modifiers.
+Default integer output preserves every digit, including values above `1e21`, independently of `OFMT` and `CONVFMT`.
 Command pipes (`command | getline` and `print ... | command`) run through the
 virtual shell, with bounded streams and `close(command)` support.
 `system(command)` runs a virtual shell command, inherits stdin/stdout/stderr, and

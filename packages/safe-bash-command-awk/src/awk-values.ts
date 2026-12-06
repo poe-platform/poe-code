@@ -141,10 +141,10 @@ export function formatted(format: string, values: readonly Scalar[], text: (valu
 export function text(value: Scalar, format = "%.6g", budget?: Budget): string {
   if (value.kind === "unset") return "";
   if (value.kind !== "number") return value.text;
-  if (Number.isInteger(value.number) && Math.abs(value.number) < 1e21) {
+  if (Number.isInteger(value.number)) {
     budget?.step(0);
     const n = value.number;
-    const result = (n | 0) === n && n >= 0 && n < 4096 ? SMALL_NUMERIC_STRINGS[n]!.text : Number.isSafeInteger(n) ? String(n) : BigInt(n).toString();
+    const result = (n | 0) === n && n >= 0 && n < 4096 ? SMALL_NUMERIC_STRINGS[n]!.text : Number.isSafeInteger(n) ? String(n) : formatNumber(n, undefined, "d", "", 0, () => {});
     budget?.check(result);
     budget?.step(result.length);
     return result;

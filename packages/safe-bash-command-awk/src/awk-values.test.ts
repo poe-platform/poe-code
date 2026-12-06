@@ -100,3 +100,10 @@ test("numeric formatting admits complete fields without wrapping Wasm widths", (
     assert.throws(() => formatted(format!, [numeric(1)], text, new Budget(context, {maxBufferBytes: expected!.length - 1})), /text buffer limit exceeded/);
   }
 });
+
+test("default integer spelling ignores float formats and retains buffer limits", () => {
+  const context = {signal: new AbortController().signal} as CommandContext;
+  const expected = "1000000000000000000000";
+  assert.equal(text(numeric(1e21), "%.2e", new Budget(context, {maxBufferBytes: expected.length})), expected);
+  assert.throws(() => text(numeric(1e21), "%.2e", new Budget(context, {maxBufferBytes: expected.length - 1})), /text buffer limit exceeded/);
+});

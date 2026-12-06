@@ -39,11 +39,13 @@ impl Scalar {
             Self::Unset => Ok(String::new()),
             Self::Text(s) | Self::NumericText(s, _) => Ok(s.clone()),
             Self::Number(n) if !n.is_finite() => format_awk_printf("%g", std::slice::from_ref(self), None),
-            Self::Number(n) if fmt.is_none() || n.fract() == 0.0 && n.abs() < 1e21 => {
+            Self::Number(n) if fmt.is_none() || n.fract() == 0.0 => {
                 if *n == 0.0 {
                     Ok("0".into())
                 } else if n.abs() < 1e15 && n.fract() == 0.0 {
                     Ok((*n as i64).to_string())
+                } else if n.fract() == 0.0 {
+                    format_awk_printf("%d", std::slice::from_ref(self), None)
                 } else {
                     Ok(mcp_protocol_rust::numbers::format(*n))
                 }

@@ -4155,6 +4155,10 @@
     "#openssl-wasm": {
       "workerd": "./dist/openssl/module.workerd.js",
       "default": "./dist/openssl/module.js"
+    },
+    "#gpg-wasm": {
+      "workerd": "./dist/gpg/module.workerd.js",
+      "default": "./dist/gpg/module.js"
     }
   },
   "name": "@poe-platform/safe-bash",

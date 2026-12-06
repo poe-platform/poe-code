@@ -8,7 +8,7 @@ use super::codecs::ZIP_COMMENT_TYPE;
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::{SafeBashFs, resolve_posix_path};
 use std::collections::BTreeMap;
-mod openpgp;
+use safe_bash_command_gpg as openpgp;
 mod xxd;
 pub(super) use xxd::cmd_xxd;
 
@@ -12293,7 +12293,8 @@ fn verify_gpg_signature(
             continue;
         }
         if let Ok(cert) = key.certificate()
-            && let Some(verified) = openpgp::verify_message(pkt, &cert, data_bytes)
+            && let Some(verified) = openpgp::verify_message(pkt, &cert.fingerprint, &cert.public, data_bytes)
+                .filter(|verified| verified.time >= cert.created)
         {
             let time = verified.time;
             let hash = verified.hash;

@@ -1,0 +1,20 @@
+[package]
+name = "safe-bash-command-gpg"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+wasm = []
+
+[profile.release]
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+[dependencies]
+safe-bash-checksum-engine = { path = "../safe-bash-checksum-engine" }

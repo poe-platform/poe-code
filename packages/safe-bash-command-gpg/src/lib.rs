@@ -1,6 +1,9 @@
 // OpenPGP v4 EdDSALegacy (RFC 9580): a primary signing key, one user ID and its
 // positive self-certification. Reject other certificate structures as a unit.
-use super::{ed25519_sign, ed25519_verify, sha1_bytes, sha256_bytes, sha384_bytes, sha512_bytes};
+use safe_bash_checksum_engine::{Digest, ed25519_sign, ed25519_verify};
+
+#[cfg(all(target_arch = "wasm32", feature = "wasm"))]
+mod wasm;
 
 const CURVE: &[u8] = &[22, 9, 0x2b, 6, 1, 4, 1, 0xda, 0x47, 0x0f, 1, 1, 7, 0x40];
 
@@ -75,13 +78,28 @@ fn header(class: u8, fp: &[u8; 20], time: u32) -> Vec<u8> {
 }
 
 fn digest(input: &[u8], head: &[u8]) -> Option<Vec<u8>> {
-    let signed = [input, head, &[4, 255], &(head.len() as u32).to_be_bytes()].concat();
-    Some(match head[3] {
-        8 => sha256_bytes(&signed).to_vec(),
-        9 => sha384_bytes(&signed).to_vec(),
-        10 => sha512_bytes(&signed).to_vec(),
+    let algorithm = match head.get(3)? {
+        8 => "sha256",
+        9 => "sha384",
+        10 => "sha512",
         _ => return None,
-    })
+    };
+    let mut hash = Digest::checksum(algorithm, 512)?;
+    hash.update(input);
+    hash.update(head);
+    hash.update(&[4, 255]);
+    hash.update(&(head.len() as u32).to_be_bytes());
+    let mut result = vec![0; hash.output_size];
+    hash.finish(&mut result);
+    Some(result)
+}
+
+fn fingerprint(body: &[u8]) -> [u8; 20] {
+    let mut hash = Digest::checksum("sha1", 160).unwrap();
+    hash.update(&key_hash_input(body));
+    let mut output = [0; 20];
+    hash.finish(&mut output);
+    output
 }
 
 fn put_mpi(out: &mut Vec<u8>, bytes: &[u8]) {
@@ -106,7 +124,7 @@ fn read_mpi(rest: &mut &[u8]) -> Option<[u8; 32]> {
     Some(out)
 }
 
-pub(super) fn sign(class: u8, fp: &[u8; 20], time: u32, seed: &[u8; 32], input: &[u8]) -> Vec<u8> {
+pub fn sign(class: u8, fp: &[u8; 20], time: u32, seed: &[u8; 32], input: &[u8]) -> Vec<u8> {
     let mut body = header(class, fp, time);
     let hash = digest(input, &body).expect("signature header specifies SHA-256");
     let sig = ed25519_sign(&hash, seed);
@@ -120,14 +138,9 @@ pub(super) fn sign(class: u8, fp: &[u8; 20], time: u32, seed: &[u8; 32], input: 
     packet_bytes
 }
 
-pub(super) fn certify(
-    uid: &str,
-    public: &[u8; 32],
-    seed: &[u8; 32],
-    time: u32,
-) -> ([u8; 20], Vec<u8>) {
+pub fn certify(uid: &str, public: &[u8; 32], seed: &[u8; 32], time: u32) -> ([u8; 20], Vec<u8>) {
     let body = key_body(public, time);
-    let fp = sha1_bytes(&key_hash_input(&body));
+    let fp = fingerprint(&body);
     let mut out = Vec::new();
     packet(&mut out, 6, &body);
     packet(&mut out, 13, uid.as_bytes());
@@ -141,7 +154,7 @@ pub(super) fn certify(
     (fp, out)
 }
 
-pub(super) struct Verified {
+pub struct Verified {
     pub time: u32,
     pub hash: u8,
     key_lifetime: u32,
@@ -208,7 +221,7 @@ fn verify(
     })
 }
 
-pub(super) struct Certificate {
+pub struct Certificate {
     pub uid: String,
     pub public: [u8; 32],
     pub fingerprint: [u8; 20],
@@ -218,7 +231,7 @@ pub(super) struct Certificate {
     pub expires: Option<u64>,
 }
 
-pub(super) fn read_certificate(rest: &mut &[u8]) -> Option<Certificate> {
+pub fn read_certificate(rest: &mut &[u8]) -> Option<Certificate> {
     let start = *rest;
     let body = take_packet(rest, 6)?;
     if body.first() != Some(&4) {
@@ -227,7 +240,7 @@ pub(super) fn read_certificate(rest: &mut &[u8]) -> Option<Certificate> {
     let public = body.get(5..)?.strip_prefix(CURVE)?.try_into().ok()?;
     let uid = std::str::from_utf8(take_packet(rest, 13)?).ok()?;
     let signature = take_packet(rest, 2)?;
-    let fingerprint = sha1_bytes(&key_hash_input(body));
+    let fingerprint = fingerprint(body);
     let binding = verify(
         signature,
         0x13,
@@ -251,17 +264,17 @@ pub(super) fn read_certificate(rest: &mut &[u8]) -> Option<Certificate> {
     })
 }
 
-pub(super) fn verify_message(
+pub fn verify_message(
     mut signature: &[u8],
-    cert: &Certificate,
+    fingerprint: &[u8; 20],
+    public: &[u8; 32],
     input: &[u8],
 ) -> Option<Verified> {
     let body = take_packet(&mut signature, 2)?;
     if !signature.is_empty() {
         return None;
     }
-    let signed = verify(body, 0, &cert.fingerprint, &cert.public, input)?;
-    (signed.time >= cert.created).then_some(signed)
+    verify(body, 0, fingerprint, public, input)
 }
 
 #[cfg(test)]

@@ -986,8 +986,9 @@
     },
     "safe-bash-command-gpg#test:unit": {
       "dependsOn": [
-        "^build"
-      ]
+        "build"
+      ],
+      "cache": false
     },
     "safe-bash-command-ssh#test:unit": {
       "dependsOn": [
@@ -1005,6 +1006,12 @@
         "build"
       ],
       "cache": false
+    },
+    "safe-bash-command-gpg#build": {
+      "cache": false,
+      "dependsOn": [
+        "^build"
+      ]
     }
   }
 }

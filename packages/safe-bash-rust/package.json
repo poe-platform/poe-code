@@ -64,7 +64,8 @@
     "@sqlite.org/sqlite-wasm": "3.50.4-build1",
     "safe-bash-checksum-engine": "*",
     "safe-bash-byte-codec-engine": "*",
-    "safe-bash-compression-engine": "*"
+    "safe-bash-compression-engine": "*",
+    "safe-bash-command-gpg": "*"
   },
   "repository": {
     "type": "git",

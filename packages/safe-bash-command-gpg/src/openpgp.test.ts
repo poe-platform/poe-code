@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {createHash, createPrivateKey, createPublicKey, sign} from "node:crypto";
 import test from "node:test";
-import {verifyMessage} from "./openpgp.js";
+import {readFileSync} from "node:fs";
+import {certify, readCertificates, sign as signPacket, verifyMessage} from "./openpgp.js";
 
 for (const [id, algorithm] of [[8, "sha256"], [9, "sha384"], [10, "sha512"]] as const) {
   test(`OpenPGP verifies independent ${algorithm} signatures across Rust transfer boundaries`, async t => {
@@ -30,3 +31,33 @@ for (const [id, algorithm] of [[8, "sha256"], [9, "sha384"], [10, "sha512"]] as 
     }
   });
 }
+
+
+test("OpenPGP certificate and signature bytes survive shared Rust parsing", async () => {
+  const cases = readFileSync(new URL("../tests/openpgp.txt", import.meta.url), "utf8").trim().split("\n").filter(line => !line.startsWith("#"));
+  await Promise.all(cases.map(async line => {
+    const fields = line.split(" ");
+    const bytes = (index: number) => Buffer.from(fields[index]!, "hex");
+    const uid = bytes(0).toString(), time = Number(fields[1]), seed = bytes(2), publicKey = bytes(3), fp = bytes(4), certificate = bytes(5), payload = bytes(6), signature = bytes(7);
+    const generated = await certify(uid, publicKey, seed, time);
+    assert.deepEqual(Buffer.from(generated.fp), fp);
+    assert.deepEqual(Buffer.from(generated.bytes), certificate);
+    assert.deepEqual(Buffer.from(await signPacket(0, fp, time + 1, seed, payload)), signature);
+    const certs = await readCertificates(Buffer.concat([certificate, certificate]));
+    assert.equal(certs.length, 2);
+    for (const cert of certs) {
+      assert.equal(cert.uid, uid);
+      assert.equal(cert.created, time);
+      assert.equal(cert.certified, time);
+      assert.equal(cert.expires, undefined);
+      assert.deepEqual(Buffer.from(cert.fp), fp);
+      assert.deepEqual(Buffer.from(cert.publicKey), publicKey);
+      assert.deepEqual(Buffer.from(cert.bytes), certificate);
+    }
+    for (const end of [0, 1, 10, certificate.length - 1]) await assert.rejects(readCertificates(certificate.subarray(0, end)));
+    const tampered = Buffer.from(certificate); tampered[tampered.length - 1]! ^= 1;
+    await assert.rejects(readCertificates(tampered));
+    assert.equal(await verifyMessage(Buffer.concat([signature, Buffer.from([0])]), fp, publicKey, payload), undefined);
+    assert.deepEqual(seed, bytes(2));
+  }));
+});

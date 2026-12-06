@@ -296,6 +296,13 @@ function* runPdfimagesCliSteps(argv: readonly string[], files: Map<string, Uint8
         if (!listOnly) {
             let ext: string;
             let outBytes: Uint8Array;
+            let monochrome = img.colorSpace === "gray" && img.bitsPerComponent === 1;
+            if (monochrome && (usePng || useTiff)) {
+                for (let at = 0; at < img.bitmap.data.length; at += 4) {
+                    if (at > 0 && at % 65536 === 0) yield;
+                    if (img.bitmap.data[at] !== 0 && img.bitmap.data[at] !== 255) { monochrome = false; break; }
+                }
+            }
             if (useJpeg && img.encoding === "jpeg" && img.rawJpegBytes) {
                 ext = "jpg";
                 outBytes = img.rawJpegBytes;
@@ -314,11 +321,11 @@ function* runPdfimagesCliSteps(argv: readonly string[], files: Map<string, Uint8
             }
             else if (useTiff && (!usePng || img.colorSpace === "cmyk")) {
                 ext = "tif";
-                outBytes = (yield* encodeTiffSteps(img.bitmap, 72, "none", 72, img.colorSpace === "gray", img.colorSpace === "gray" && img.bitsPerComponent === 1, img.colorSpace === "cmyk"));
+                outBytes = (yield* encodeTiffSteps(img.bitmap, 72, "none", 72, img.colorSpace === "gray", monochrome, img.colorSpace === "cmyk"));
             }
             else if (usePng) {
                 ext = "png";
-                outBytes = (yield* encodePngSteps(img.bitmap, 72, 72, img.colorSpace === "gray" ? img.bitsPerComponent === 1 ? "mono" : "gray" : "rgb"));
+                outBytes = (yield* encodePngSteps(img.bitmap, 72, 72, img.colorSpace === "gray" ? monochrome ? "mono" : "gray" : "rgb"));
             }
             else if (img.colorSpace === "gray" && img.bitsPerComponent === 1) {
                 ext = "pbm";
@@ -457,7 +464,15 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
           }
           const value = async (key: string) => parameter?.kind === "dict" ? (await doc.lookup(dictGet(parameter,key)))?.value : undefined;
           const k = await value("K"), black = await value("BlackIs1"), columns = await value("Columns"), eol = await value("EndOfLine");
-          yield { decoded, metadata, idx: idx++, ccitt: { k: k?.kind === "number" ? k.value : 0, black: black?.kind === "boolean" && black.value, columns: columns?.kind === "number" ? columns.value : 1728, eol: eol?.kind === "boolean" && eol.value } };
+          let monochrome = decoded.color.colorSpace === "gray" && decoded.bitsPerComponent === 1;
+          if (monochrome && !selection.listOnly && metadata.type !== "stencil" && metadata.type !== "mask") {
+            const decode = await resolve("Decode", "D");
+            if (decode?.kind === "array") for (const item of decode.items.slice(0, 2)) {
+              const value = (await doc.lookup(item))?.value;
+              if (value?.kind === "number" && value.value > 0 && value.value < 1) monochrome = false;
+            }
+          }
+          yield { decoded, metadata, monochrome, idx: idx++, ccitt: { k: k?.kind === "number" ? k.value : 0, black: black?.kind === "boolean" && black.value, columns: columns?.kind === "number" ? columns.value : 1728, eol: eol?.kind === "boolean" && eol.value } };
         } catch (failure) { imageFailed = true; throw failure; } finally { await decoded.close().catch(failure => { if (!imageFailed) throw failure; }); }
       }
     }
@@ -470,11 +485,11 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
         }
         yield { name: "stdout", chunks: listing() }; return;
       }
-      for await (const { decoded, metadata, idx, ccitt } of images()) {
+      for await (const { decoded, metadata, monochrome, idx, ccitt } of images()) {
         const native = decoded.nativeByteLength !== undefined;
         const ext = native && selection.useJpeg && decoded.encoding === "jpeg" ? "jpg" : native && selection.useJp2 && decoded.encoding === "jpx" ? "jp2" : native && selection.useJbig2 && decoded.encoding === "jbig2" ? "jb2e" : native && selection.useCcitt && decoded.encoding === "ccitt" ? "ccitt" : selection.useTiff && (!selection.usePng || decoded.color.colorSpace === "cmyk") ? "tif" : selection.usePng ? "png" : decoded.color.colorSpace === "gray" && decoded.bitsPerComponent === 1 ? "pbm" : "ppm";
         const base = `${selection.positionals[1]}-${selection.includePage ? String(metadata.pageNumber).padStart(3,"0") + "-" : ""}${String(idx).padStart(3,"0")}`;
-        const chunks = ext === "png" ? encodeRetainedPng(decoded.width,decoded.height,decoded.rows(),storage,{signal,dpi:72,colorMode:decoded.color.colorSpace === "gray" ? decoded.bitsPerComponent === 1 ? "mono" : "gray" : "rgb"}) : ext === "tif" ? encodeRetainedTiff(decoded.width,decoded.height,decoded.rows(),storage,{signal,cmyk:decoded.color.colorSpace === "cmyk",grayscale:decoded.color.colorSpace === "gray",monochrome:decoded.color.colorSpace === "gray" && decoded.bitsPerComponent === 1}) : ext === "ppm" || ext === "pbm" ? encodePortableBitmapChunks(ext,decoded.width,decoded.height,decoded.rows(),{signal}) : decoded.nativeContents();
+        const chunks = ext === "png" ? encodeRetainedPng(decoded.width,decoded.height,decoded.rows(),storage,{signal,dpi:72,colorMode:decoded.color.colorSpace === "gray" ? monochrome ? "mono" : "gray" : "rgb"}) : ext === "tif" ? encodeRetainedTiff(decoded.width,decoded.height,decoded.rows(),storage,{signal,cmyk:decoded.color.colorSpace === "cmyk",grayscale:decoded.color.colorSpace === "gray",monochrome}) : ext === "ppm" || ext === "pbm" ? encodePortableBitmapChunks(ext,decoded.width,decoded.height,decoded.rows(),{signal}) : decoded.nativeContents();
         yield { name: `${base}.${ext}`, chunks };
         if (ext === "jb2e" && decoded.globalsByteLength !== undefined && !metadata.inline) yield { name: `${base}.jb2g`, chunks: decoded.nativeContents("globals") };
         if (ext === "ccitt") yield { name: `${base}.params`, chunks: text(faxParams(ccitt.k, ccitt.columns, ccitt.eol, ccitt.black)) };

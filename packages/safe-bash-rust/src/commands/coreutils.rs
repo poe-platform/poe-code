@@ -157,7 +157,7 @@ fn coreutil(
         "pathchk" => cmd_pathchk(args, cwd, fs),
         "expr" => cmd_expr(args, env),
         "bc" => cmd_bc(args, input.buffered()?, cwd, fs),
-        "numfmt" => cmd_numfmt(args, input, env),
+        "numfmt" => cmd_numfmt(args, input, env, fs),
         "uname" => cmd_uname(args, env, fs),
         "whoami" => cmd_whoami(args, env, fs),
         "hostname" => cmd_hostname(args, cwd, env, fs),
@@ -8363,6 +8363,7 @@ fn cmd_numfmt(
     args: &[String],
     mut stdin: CommandInput,
     env: &BTreeMap<String, String>,
+    fs: &dyn SafeBashFs,
 ) -> BuiltinOutcome {
     let unicode = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
@@ -8376,9 +8377,11 @@ fn cmd_numfmt(
     let mut unit_sep: Option<String> = None;
     let mut round_mode = "from-zero".to_string();
     let mut invalid_mode = "abort".to_string();
+    let mut grouping = false;
+    let mut debug = false;
     let mut format_spec: Option<String> = None;
     let mut delimiter: Option<String> = None;
-    let mut padding: Option<isize> = None;
+    let mut padding: Option<i64> = None;
     let mut header_lines = 0usize;
     let mut field_ranges: Vec<(u64, u64)> = Vec::new();
     let mut zero_terminated = false;
@@ -8435,8 +8438,10 @@ fn cmd_numfmt(
         }
         if a == "-z" || a == "--zero-terminated" {
             zero_terminated = true;
-        } else if a == "--grouping" || a == "--debug" || a == "---debug" {
-            // accepted
+        } else if a == "--grouping" {
+            grouping = true;
+        } else if a == "--debug" || a == "---debug" {
+            debug = true;
         } else if let Some(v) = a.strip_prefix("--to=") {
             to_mode = v.to_string();
         } else if a == "--to" && i + 1 < args.len() {
@@ -8495,7 +8500,7 @@ fn cmd_numfmt(
             i += 1;
             format_spec = Some(args[i].clone());
         } else if let Some(v) = a.strip_prefix("--padding=") {
-            let Ok(p) = v.parse::<isize>() else {
+            let Ok(p) = v.parse::<i64>() else {
                 return err_out(&format!("numfmt: invalid padding value '{v}'\n"), 1);
             };
             if p == 0 {
@@ -8504,7 +8509,7 @@ fn cmd_numfmt(
             padding = Some(p);
         } else if a == "--padding" && i + 1 < args.len() {
             i += 1;
-            let Ok(p) = args[i].parse::<isize>() else {
+            let Ok(p) = args[i].parse::<i64>() else {
                 return err_out(&format!("numfmt: invalid padding value '{}'\n", args[i]), 1);
             };
             if p == 0 {
@@ -8599,100 +8604,60 @@ fn cmd_numfmt(
         field_ranges.push((1, 1));
     }
 
+    if grouping && format_spec.is_some() {
+        return err_out("numfmt: --grouping cannot be combined with --format\n", 1);
+    }
+    let mut format_warning = "";
     let mut fmt_prefix = String::new();
     let mut fmt_postfix = String::new();
-    let mut fmt_zero_pad: usize = 0;
-    let mut fmt_prec: Option<usize> = None;
+    let mut fmt_zero_pad: u64 = 0;
+    let mut fmt_prec: Option<u64> = None;
     if let Some(ref fspec) = format_spec {
-        let bytes = fspec.as_bytes();
-        let mut idx = 0usize;
-        while idx < bytes.len() {
-            if bytes[idx] == b'%' {
-                if idx + 1 < bytes.len() && bytes[idx + 1] == b'%' {
-                    fmt_prefix.push('%');
-                    idx += 2;
-                    continue;
+        let bytes = stream_string_to_bytes(fspec);
+        let parsed = safe_bash_command_numfmt::parse_format(&bytes);
+        if debug && padding.is_some() && parsed.width != 0 && !(parsed.zero && parsed.width > 0) {
+            format_warning = "numfmt: --format padding overriding --padding\n";
+        }
+        if let Some(error) = parsed.error {
+            use safe_bash_command_numfmt::FormatError;
+            let quoted = fmt_quote::quote(fspec, false, unicode);
+            let message = match error {
+                FormatError::MissingDirective => format!("format {quoted} has no % directive"),
+                FormatError::WidthOverflow => format!("invalid format {quoted} (width overflow)"),
+                FormatError::EndsInPercent => format!("format {quoted} ends in %"),
+                FormatError::Precision => format!("invalid precision in format {quoted}"),
+                FormatError::Directive => {
+                    format!("invalid format {quoted}, directive must be %[0]['][-][N][.][N]f")
                 }
-                break;
-            }
-            let ch = fspec[idx..].chars().next().unwrap();
-            fmt_prefix.push(ch);
-            idx += ch.len_utf8();
-        }
-        if idx >= bytes.len() {
-            return err_out(&format!("numfmt: format '{fspec}' has no % directive\n"), 1);
-        }
-        idx += 1;
-        let mut zero_flag = false;
-        while idx < bytes.len() {
-            if bytes[idx] == b' ' || bytes[idx] == b'\'' {
-                idx += 1;
-            } else if bytes[idx] == b'0' {
-                zero_flag = true;
-                idx += 1;
-            } else {
-                break;
-            }
-        }
-        let w_start = idx;
-        if idx < bytes.len() && (bytes[idx] == b'-' || bytes[idx] == b'+') {
-            idx += 1;
-        }
-        while idx < bytes.len() && bytes[idx].is_ascii_digit() {
-            idx += 1;
-        }
-        if idx > w_start
-            && let Ok(w) = fspec[w_start..idx].parse::<isize>()
-            && w != 0
-        {
-            if w < 0 {
-                padding = Some(w);
-            } else if zero_flag {
-                fmt_zero_pad = w as usize;
-            } else {
-                padding = Some(w);
-            }
-        }
-        if idx < bytes.len() && bytes[idx] == b'.' {
-            idx += 1;
-            let p_start = idx;
-            while idx < bytes.len() && bytes[idx].is_ascii_digit() {
-                idx += 1;
-            }
-            let p_val = if idx > p_start {
-                let Ok(p) = fspec[p_start..idx].parse::<usize>() else {
-                    return err_out(
-                        &format!("numfmt: invalid precision in format '{fspec}'\n"),
-                        1,
-                    );
-                };
-                p
-            } else {
-                0
+                FormatError::MultipleDirectives => {
+                    format!("format {quoted} has too many % directives")
+                }
             };
-            fmt_prec = Some(p_val);
+            return err_out(&format!("{format_warning}numfmt: {message}\n"), 1);
         }
-        if idx >= bytes.len() || bytes[idx] != b'f' {
-            return err_out(&format!("numfmt: invalid format '{fspec}'\n"), 1);
-        }
-        idx += 1;
-        while idx < bytes.len() {
-            if bytes[idx] == b'%' {
-                if idx + 1 < bytes.len() && bytes[idx + 1] == b'%' {
-                    fmt_postfix.push('%');
-                    idx += 2;
-                    continue;
-                }
-                return err_out(
-                    &format!("numfmt: format '{fspec}' has too many % directives\n"),
-                    1,
-                );
+        if parsed.width != 0 {
+            if parsed.zero && parsed.width > 0 {
+                fmt_zero_pad = parsed.width as u64;
+            } else {
+                padding = Some(parsed.width);
             }
-            let ch = fspec[idx..].chars().next().unwrap();
-            fmt_postfix.push(ch);
-            idx += ch.len_utf8();
         }
+        grouping |= parsed.grouping;
+        fmt_prec = parsed.precision;
+        fmt_prefix = crate::vfs::bytes_to_stream_string(&bytes[..parsed.prefix]);
+        fmt_postfix = crate::vfs::bytes_to_stream_string(&bytes[parsed.suffix..]);
     }
+
+    if grouping && to_mode != "none" {
+        return err_out(
+            &format!("{format_warning}numfmt: grouping cannot be combined with --to\n"),
+            1,
+        );
+    }
+    let thousands = ["LC_ALL", "LC_NUMERIC", "LANG"]
+        .iter()
+        .find_map(|&key| env.get(key).filter(|value| !value.is_empty()))
+        .is_some_and(|value| value.to_ascii_lowercase().starts_with("en_us."));
 
     use safe_bash_command_numfmt::{
         RenderError, Rounding, binary, divide, general, multiply, render,
@@ -8706,9 +8671,10 @@ fn cmd_numfmt(
     };
 
     let units = ['K', 'M', 'G', 'T', 'P', 'E', 'Z', 'Y', 'R', 'Q'];
-    let convert_field = |raw: &str| -> Result<String, String> {
+    let convert_field = |raw: &str| -> Result<String, BuiltinOutcome> {
         let (mut val, in_prec) =
-            parse_human_num(raw, &from_mode, &suffix, unit_sep.as_deref(), unicode)?;
+            parse_human_num(raw, &from_mode, &suffix, unit_sep.as_deref(), unicode)
+                .map_err(|message| err_out(&message, 2))?;
         val = divide(
             &multiply(&val, &binary(from_unit.into(), 1.into(), 0)),
             &binary(to_unit.into(), 1.into(), 0),
@@ -8720,16 +8686,29 @@ fn cmd_numfmt(
         } else {
             Some(1024)
         };
-        let result = render(&val, fmt_prec.map(|p| p as u64), in_prec, base, rounding, false)
-            .map_err(|error| match error {
+        let result = render(&val, fmt_prec, in_prec, base, rounding, grouping && thousands)
+            .map_err(|error| {
+                let status = if matches!(&error, RenderError::Preparation { .. }) { 1 } else { 2 };
+                let message = match error {
                 RenderError::Precision => {
-                    let precision = fmt_prec.unwrap_or(in_prec);
+                    let precision = fmt_prec.unwrap_or(in_prec as u64);
                     if precision == 0 { format!("numfmt: value too large to be printed: '{}' (consider using --to)\n", general(&val, false)) }
                     else { format!("numfmt: value/precision too large to be printed: '{}/{precision}' (consider using --to)\n", general(&val, false)) }
                 }
                 RenderError::Magnitude => format!("numfmt: value too large to be printed: '{}' (cannot handle values > 999Q)\n", general(&val, false)),
                 RenderError::Preparation { printed, .. } => format!("numfmt: failed to prepare value '{printed}' for printing\n"),
+                };
+                err_out(&message, status)
             })?;
+        if fmt_zero_pad > 127 {
+            return Err(err_out(
+                &format!(
+                    "numfmt: failed to prepare value '{}' for printing\n",
+                    safe_bash_command_numfmt::fixed(&result.value, 6, false)
+                ),
+                1,
+            ));
+        }
         let mut num_s = result.text;
         let unit_s = if result.power > 0 {
             let u_ch = if to_mode == "si" && result.power == 1 {
@@ -8746,7 +8725,7 @@ fn cmd_numfmt(
         if fmt_zero_pad > 0 {
             let is_neg = num_s.starts_with('-');
             let digits = if is_neg { &num_s[1..] } else { &num_s[..] };
-            let target = fmt_zero_pad.saturating_sub(if is_neg { 1 } else { 0 });
+            let target = (fmt_zero_pad as usize).saturating_sub(if is_neg { 1 } else { 0 });
             if digits.len() < target {
                 let zeros = "0".repeat(target - digits.len());
                 num_s = if is_neg {
@@ -8758,7 +8737,14 @@ fn cmd_numfmt(
         }
         let rendered = format!("{num_s}{unit_s}");
         let padded = if let Some(pad) = padding {
-            let w = pad.unsigned_abs();
+            let width = pad.unsigned_abs();
+            if width > fs.remaining_output_bytes() as u64 {
+                return Err(err_out(
+                    &fs.limit_error("maxOutputBytes", fs.shell_limits().max_output_bytes),
+                    1,
+                ));
+            }
+            let w = width as usize;
             if w > rendered.len() {
                 if pad < 0 {
                     format!("{rendered:<w$}")
@@ -8773,7 +8759,6 @@ fn cmd_numfmt(
         };
         Ok(format!("{fmt_prefix}{padded}{fmt_postfix}"))
     };
-
     let field_selected = |f_idx: usize| -> bool {
         field_ranges
             .iter()
@@ -8783,8 +8768,9 @@ fn cmd_numfmt(
     let sep_char = if zero_terminated { '\0' } else { '\n' };
     let from_stdin = operands.is_empty();
     let mut out = String::new();
-    let mut err = String::new();
+    let mut err = format_warning.to_owned();
     let mut had_invalid = false;
+    let mut fatal_format = false;
 
     let mut emit = |item: &str, has_term: bool| {
         let (mut rest, nul) = item
@@ -8823,7 +8809,13 @@ fn cmd_numfmt(
                             out.push_str(&value);
                         }
                     }
-                    Err(msg) => {
+                    Err(error) => {
+                        if error.exit_code == 1 {
+                            err.push_str(&error.stderr);
+                            fatal_format = true;
+                            return false;
+                        }
+                        let msg = error.stderr;
                         had_invalid = true;
                         if invalid_mode != "ignore" {
                             err.push_str(&msg);
@@ -8888,7 +8880,9 @@ fn cmd_numfmt(
         };
         err.push_str(&format!("numfmt: error reading input: {reason}\n"));
     }
-    let exit_code = if had_invalid && (invalid_mode == "abort" || invalid_mode == "fail") {
+    let exit_code = if fatal_format {
+        1
+    } else if had_invalid && (invalid_mode == "abort" || invalid_mode == "fail") {
         2
     } else {
         0

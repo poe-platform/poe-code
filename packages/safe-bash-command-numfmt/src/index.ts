@@ -1,5 +1,5 @@
 import { emitPadded } from "./padding.js";
-import { parseDecimal, parseSuffix, parseNumber, scaleNumber, describeNumber, formatNumber, signedMaximum, type Binary, type Rounding } from "./numeric.js";
+import { parseDecimal, parseSuffix, parseFormat, parseNumber, scaleNumber, describeNumber, formatNumber, signedMaximum, type Binary, type Rounding } from "./numeric.js";
 import { blank, byteText, textBytes, utf8Size, quote, NumfmtDiagnostic } from "./presentation.js";
 import { decimal, fields, unit, unitPrefixes } from "./selection.js";
 import { FsError, getCommandArguments, readBytes, writeBytes, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
@@ -280,46 +280,23 @@ class Converter {
   private async parseFormat(text: string): Promise<void> {
     const settings = this.settings;
     const quoted = quote(text, settings.unicode);
-    let offset = 0;
-    let prefix = 0;
-    while (!(text[offset] === "%" && text[offset + 1] !== "%")) {
-      if (text[offset] === undefined) throw new NumfmtDiagnostic(`format ${quoted} has no % directive`);
-      offset += text[offset] === "%" ? 2 : 1;
-      prefix++;
+    const parsed = parseFormat(textBytes(text));
+    if (parsed.width !== 0n && settings.debug && settings.padding && !(parsed.zero && parsed.width > 0n)) await this.warning("--format padding overriding --padding");
+    if (parsed.error) {
+      const messages = ["", `format ${quoted} has no % directive`, `invalid format ${quoted} (width overflow)`,
+        `format ${quoted} ends in %`, `invalid precision in format ${quoted}`,
+        `invalid format ${quoted}, directive must be %[0]['][-][N][.][N]f`, `format ${quoted} has too many % directives`];
+      throw new NumfmtDiagnostic(messages[parsed.error]!);
     }
-    offset++;
-    let zero = false;
-    while (true) {
-      if (text[offset] === " ") offset++;
-      else if (text[offset] === "'") { settings.grouping = true; offset++; }
-      else if (text[offset] === "0") { zero = true; offset++; }
-      else break;
+    settings.grouping ||= parsed.grouping;
+    if (parsed.width !== 0n) {
+      if (parsed.width < 0n) { settings.padding = -parsed.width; settings.left = true; }
+      else if (parsed.zero) settings.zeroPadding = parsed.width;
+      else { settings.padding = parsed.width; settings.left = false; }
     }
-    const width = decimal(text, offset);
-    if (width.overflow || width.value > signedMaximum || width.value < -signedMaximum - 1n) throw new NumfmtDiagnostic(`invalid format ${quoted} (width overflow)`);
-    if (width.found && width.value !== 0n) {
-      if (settings.debug && settings.padding && !(zero && width.value > 0n)) await this.warning("--format padding overriding --padding");
-      if (width.value < 0n) { settings.padding = -width.value; settings.left = true; }
-      else if (zero) settings.zeroPadding = width.value;
-      else { settings.padding = width.value; settings.left = false; }
-    }
-    offset = width.end;
-    if (text[offset] === undefined) throw new NumfmtDiagnostic(`format ${quoted} ends in %`);
-    if (text[offset] === ".") {
-      offset++;
-      const precision = decimal(text, offset);
-      if (precision.overflow || precision.value > signedMaximum || precision.value < 0n || blank(text[offset]) || text[offset] === "+") throw new NumfmtDiagnostic(`invalid precision in format ${quoted}`);
-      settings.precision = precision.value;
-      offset = precision.end;
-    }
-    if (text[offset] !== "f") throw new NumfmtDiagnostic(`invalid format ${quoted}, directive must be %[0]['][-][N][.][N]f`);
-    const suffix = ++offset;
-    while (offset < text.length) {
-      if (text[offset] === "%" && text[offset + 1] !== "%") throw new NumfmtDiagnostic(`format ${quoted} has too many % directives`);
-      offset += text[offset] === "%" ? 2 : 1;
-    }
-    settings.prefix = text.slice(0, prefix);
-    settings.postfix = text.slice(suffix);
+    settings.precision = parsed.precision;
+    settings.prefix = text.slice(0, parsed.prefix);
+    settings.postfix = text.slice(parsed.suffix);
     if (settings.developer) await this.output.emit(`format String:\n  input: ${quoted}\n  grouping: ${settings.grouping ? "yes" : "no"}\n  padding width: ${settings.padding}\n  alignment: ${settings.left ? "Left" : "Right"}\n  prefix: ${quote(settings.prefix, settings.unicode)}\n  suffix: ${quote(settings.postfix, settings.unicode)}\n`, true);
   }
 

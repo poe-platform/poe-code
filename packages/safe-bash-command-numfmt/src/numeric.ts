@@ -13,6 +13,7 @@ interface Exports {
   numfmt_fields(request: number, maxRanges: number): void;
   numfmt_decimal(request: number): void;
   numfmt_suffix(request: number, length: number, mode: number, separator: number): void;
+  numfmt_format(request: number): void;
   numfmt_data(request: number): number;
   numfmt_length(request: number): number;
   numfmt_parse(request: number, integral: number, fraction: number, precision: number, negative: boolean): void;
@@ -68,6 +69,13 @@ export function parseSuffix(source: Uint8Array, length: number, mode: number, se
 
 export function parseFields(input: Uint8Array, maxRanges: number): Uint8Array {
   return run(input, (wasm, request) => wasm.numfmt_fields(request, Math.min(maxRanges, 0xffff_ffff)));
+}
+
+export function parseFormat(input: Uint8Array): {error: number; width: bigint; zero: boolean; grouping: boolean; precision: bigint | undefined; prefix: number; suffix: number} {
+  const bytes = run(input, (wasm, request) => wasm.numfmt_format(request));
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return {error: bytes[0]!, width: view.getBigInt64(4, true), zero: bytes[1] !== 0, grouping: bytes[2] !== 0,
+    precision: bytes[3] ? view.getBigUint64(12, true) : undefined, prefix: view.getUint32(20, true), suffix: view.getUint32(24, true)};
 }
 
 export function scaleNumber(value: Binary, base: number, exponent: number, from = 1n, to = 1n): Binary {

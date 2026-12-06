@@ -1,0 +1,409 @@
+[
+  {
+    "args": [
+      "--format=%f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "-1.25\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=[%8.2f]",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "[   -1.25]\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=%-8.2f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "-1.25   \n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=%08.2f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "-0001.25\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=%%x%f%%end",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "%%-1.25%%end\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=é%%x%f%%end",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "é%%-1.25%%end\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=%.f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "-2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=%+3f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "-1.25\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=%+f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid format '%+f', directive must be %[0]['][-][N][.][N]f\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%-f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid format '%-f', directive must be %[0]['][-][N][.][N]f\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: format '%' ends in %\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%%",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: format '%%' has no % directive\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%f%",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: format '%f%' has too many % directives\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%f%f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: format '%f%f' has too many % directives\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%.+1f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid precision in format '%.+1f'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%.-1f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid precision in format '%.-1f'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%q",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid format '%q', directive must be %[0]['][-][N][.][N]f\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%9223372036854775808f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid format '%9223372036854775808f' (width overflow)\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%-9223372036854775809f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid format '%-9223372036854775809f' (width overflow)\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%.9223372036854775808f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid precision in format '%.9223372036854775808f'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%1.2.3f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid format '%1.2.3f', directive must be %[0]['][-][N][.][N]f\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=% 3f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "-1.25\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=%\t3f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "-1.25\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=%'f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "-1.25\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=%01.0f",
+      "--",
+      "-1.25"
+    ],
+    "stdout": "-2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=%4294967296f"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=%-4294967296f"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=%-9223372036854775808f"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid format '%-9223372036854775808f' (width overflow)\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%.9223372036854775807f"
+    ],
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=%0128f",
+      "1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: failed to prepare value '1.000000' for printing\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%0127f",
+      "1"
+    ],
+    "stdout": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--format=%0128f",
+      "--invalid=ignore",
+      "1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: failed to prepare value '1.000000' for printing\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%0128f",
+      "--invalid=ignore",
+      "bad",
+      "1"
+    ],
+    "stdout": "bad\n",
+    "stderr": "numfmt: failed to prepare value '1.000000' for printing\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%'f",
+      "--to=si",
+      "1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: grouping cannot be combined with --to\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--format=%f",
+      "--grouping",
+      "1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: --grouping cannot be combined with --format\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--debug",
+      "--padding=2",
+      "--format=%4q",
+      "1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: --format padding overriding --padding\nnumfmt: invalid format '%4q', directive must be %[0]['][-][N][.][N]f\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--debug",
+      "--padding=2",
+      "--format=%4.f%",
+      "1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: --format padding overriding --padding\nnumfmt: format '%4.f%' has too many % directives\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--debug",
+      "--padding=2",
+      "--format=%4.-1f",
+      "1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: --format padding overriding --padding\nnumfmt: invalid precision in format '%4.-1f'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--debug",
+      "--padding=2",
+      "--format=%04q",
+      "1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid format '%04q', directive must be %[0]['][-][N][.][N]f\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--debug",
+      "--padding=2",
+      "--format=%-4q",
+      "1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: --format padding overriding --padding\nnumfmt: invalid format '%-4q', directive must be %[0]['][-][N][.][N]f\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--debug",
+      "--padding=2",
+      "--format=%4f",
+      "1"
+    ],
+    "stdout": "   1\n",
+    "stderr": "numfmt: --format padding overriding --padding\n",
+    "exitCode": 0
+  }
+]

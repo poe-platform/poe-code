@@ -178,6 +178,40 @@ pub unsafe extern "C" fn numfmt_suffix(
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_format(request: *mut Request) {
+    let request = unsafe { &mut *request };
+    request.output.clear();
+    let parsed = crate::parse_format(&request.input);
+    let error = match parsed.error {
+        None => 0,
+        Some(crate::FormatError::MissingDirective) => 1,
+        Some(crate::FormatError::WidthOverflow) => 2,
+        Some(crate::FormatError::EndsInPercent) => 3,
+        Some(crate::FormatError::Precision) => 4,
+        Some(crate::FormatError::Directive) => 5,
+        Some(crate::FormatError::MultipleDirectives) => 6,
+    };
+    request.output.extend_from_slice(&[
+        error,
+        u8::from(parsed.zero),
+        u8::from(parsed.grouping),
+        u8::from(parsed.precision.is_some()),
+    ]);
+    request
+        .output
+        .extend_from_slice(&parsed.width.to_le_bytes());
+    request
+        .output
+        .extend_from_slice(&parsed.precision.unwrap_or(0).to_le_bytes());
+    request
+        .output
+        .extend_from_slice(&parsed.prefix.to_le_bytes());
+    request
+        .output
+        .extend_from_slice(&parsed.suffix.to_le_bytes());
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn numfmt_scale(
     request: *mut Request,
     base: u32,

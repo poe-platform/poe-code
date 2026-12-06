@@ -1,4 +1,5 @@
 mod conversion;
+mod format;
 mod input;
 mod numeric;
 mod selection;
@@ -6,6 +7,7 @@ mod selection;
 mod wasm;
 
 pub use conversion::{RenderError, Rendered, decimal, render};
+pub use format::{Format, FormatError, parse_format};
 pub use input::{DecimalError, DecimalInput, Suffix, SuffixError, parse_decimal, parse_suffix};
 pub use selection::{FieldError, field_ranges, unit_size};
 

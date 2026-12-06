@@ -144,10 +144,10 @@ export function formatted(format: string, values: readonly Scalar[], text: (valu
     } else {
       let amount = amountOf(value);
       // Charge requested rendering work before numeric formatting or padding.
-      budget?.step(1 + (/[fFeEgG]/u.test(conversion) ? precision ?? 6 : 0));
+      budget?.step(1 + (Number.isFinite(amount) && "fFeEgG".includes(conversion) ? precision ?? 6 : 0));
       if (!Number.isFinite(amount)) {
-        part = Number.isNaN(amount) ? "+nan" : amount < 0 ? "-inf" : "+inf";
-        flags = flags.replaceAll("0", "").replaceAll("#", "");
+        part = preciseFloat(amount, 0, conversion, false, admit);
+        flags = flags.includes("-") ? "-" : "";
       } else if ("fFeEgG".includes(conversion)) {
         part = preciseFloat(amount, precision ?? 6, conversion, flags.includes("#"), admit);
       } else {
@@ -167,16 +167,11 @@ export function formatted(format: string, values: readonly Scalar[], text: (valu
         }
       }
       admit(part.length);
-      part = part.replace(/e([+-])([0-9])$/u, "e$10$2");
-      if (/[XFEG]/u.test(conversion)) { admit(part.length); part = part.toUpperCase(); }
+      if (conversion === "X") { admit(part.length); part = part.toUpperCase(); }
       if (Number.isFinite(amount) && amount >= 0 && !part.startsWith("-") && !/[uoxX]/u.test(conversion)) {
         const prefix = flags.includes("+") ? "+" : flags.includes(" ") ? " " : "";
         admit(prefix.length + part.length);
         part = prefix + part;
-      }
-      if (flags.includes("#") && /[fFeE]/u.test(conversion)) {
-        budget?.step(part.length);
-        if (!part.includes(".")) { admit(part.length + 1); part = part.replace(/([eE]|$)/u, ".$1"); }
       }
     }
     admit(Math.max(part.length, width));
@@ -202,7 +197,7 @@ export function text(value: Scalar, format = "%.6g", budget?: Budget): string {
     budget?.step(result.length);
     return result;
   }
-  return formatted(format, [value], argument => String(number(argument)), budget);
+  return formatted(Number.isFinite(value.number) ? format : "%.6g", [value], argument => String(number(argument)), budget);
 }
 
 export function compare(left: Scalar, right: Scalar, format: string, budget?: Budget): number {

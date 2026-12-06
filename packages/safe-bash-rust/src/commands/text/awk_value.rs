@@ -38,6 +38,7 @@ impl Scalar {
         match self {
             Self::Unset => Ok(String::new()),
             Self::Text(s) | Self::NumericText(s, _) => Ok(s.clone()),
+            Self::Number(n) if !n.is_finite() => format_awk_printf("%g", std::slice::from_ref(self), None),
             Self::Number(n) if fmt.is_none() || n.fract() == 0.0 && n.abs() < 1e21 => {
                 if *n == 0.0 {
                     Ok("0".into())

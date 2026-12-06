@@ -82,12 +82,11 @@ pub fn format(
     let kind = conversion.to_ascii_lowercase();
     let upper = conversion.is_ascii_uppercase();
     if !n.is_finite() {
-        let value = if n.is_nan() {
-            "nan"
-        } else if n.is_sign_negative() {
-            "-inf"
-        } else {
-            "inf"
+        let value = match (n.is_nan(), n.is_sign_negative()) {
+            (true, true) => "-nan",
+            (true, false) => "+nan",
+            (false, true) => "-inf",
+            (false, false) => "+inf",
         };
         return if admit(value.len()) {
             Ok(if upper {

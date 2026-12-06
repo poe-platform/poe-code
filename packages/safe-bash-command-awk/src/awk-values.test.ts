@@ -78,3 +78,14 @@ test("Wasm output admission preserves unsigned lengths above 2 GiB", () => {
     }), error => error === denied);
   }
 });
+
+test("nonfinite formatting ignores precision and admits padding before allocating it", () => {
+  const context = {signal: new AbortController().signal} as CommandContext;
+  for (const format of ["%.1000000000g", "%#.1000000000x", "%+G"]) {
+    const expected = format.endsWith("G") ? "+INF" : "+inf";
+    assert.equal(formatted(format, [numeric(Infinity)], text, new Budget(context, {maxBufferBytes: 4, maxSteps: 100})), expected);
+    assert.throws(() => formatted(format, [numeric(Infinity)], text, new Budget(context, {maxBufferBytes: 3, maxSteps: 100})), /text buffer limit exceeded/);
+  }
+  assert.throws(() => formatted("%1000000000g", [numeric(Infinity)], text, new Budget(context, {maxBufferBytes: 4, maxSteps: 100})), /text buffer limit exceeded/);
+  assert.throws(() => formatted("%.1000000000g", [numeric(1)], text, new Budget(context, {maxBufferBytes: 4, maxSteps: 100})), /step limit exceeded/);
+});

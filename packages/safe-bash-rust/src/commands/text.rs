@@ -4946,44 +4946,32 @@ fn format_awk_printf(
             let val = vals.get(arg_idx).unwrap_or(&Scalar::Unset);
             arg_idx += 1;
             let (mut raw_body, is_num, mut allow_sign) = match conv {
-                'd' | 'i' => {
+                'd' | 'i' | 'u' | 'x' | 'X' | 'o' | 'f' | 'F' | 'e' | 'E' | 'g' | 'G' => {
                     let n = val.number();
                     if !n.is_finite() {
-                        return Err((2, "cannot format a non-finite number"));
-                    }
-                    let integer = n.trunc();
-                    let text = if integer == 0.0 {
-                        "0".into()
+                        (awk_float::format(n, conv, 0, false, |_| true)
+                            .map_err(|message| (2, message))?, false, false)
                     } else {
-                        format!("{integer:.0}")
-                    };
-                    (text, true, n >= 0.0)
-                }
-                'u' | 'x' | 'X' | 'o' => {
-                    let n = val.number();
-                    if !n.is_finite() {
-                        return Err((2, "cannot format a non-finite number"));
+                        match conv {
+                            'd' | 'i' => {
+                                let integer = n.trunc();
+                                let text = if integer == 0.0 { "0".into() } else { format!("{integer:.0}") };
+                                (text, true, n >= 0.0)
+                            }
+                            'u' | 'x' | 'X' | 'o' => {
+                                let unsigned = (n.trunc() % 4294967296.0) as i64 as u32;
+                                let text = match conv {
+                                    'x' => format!("{unsigned:x}"),
+                                    'X' => format!("{unsigned:X}"),
+                                    'o' => format!("{unsigned:o}"),
+                                    _ => unsigned.to_string(),
+                                };
+                                (text, true, false)
+                            }
+                            _ => (awk_float::format(n, conv, prec.unwrap_or(6), alt_form, |_| true)
+                                .map_err(|message| (2, message))?, true, true),
+                        }
                     }
-                    let unsigned = (n.trunc() % 4294967296.0) as i64 as u32;
-                    let text = match conv {
-                        'x' => format!("{unsigned:x}"),
-                        'X' => format!("{unsigned:X}"),
-                        'o' => format!("{unsigned:o}"),
-                        _ => unsigned.to_string(),
-                    };
-                    (text, true, false)
-                }
-                'f' | 'F' | 'e' | 'E' | 'g' | 'G' => {
-                    let n = val.number();
-                    if !n.is_finite() {
-                        zero_pad = false;
-                    }
-                    (
-                        awk_float::format(n, conv, prec.unwrap_or(6), alt_form, |_| true)
-                            .map_err(|message| (2, message))?,
-                        true,
-                        !n.is_nan(),
-                    )
                 }
                 'c' => {
                     let byte = match val {
@@ -5008,7 +4996,7 @@ fn format_awk_printf(
                     (truncated, false, false)
                 }
             };
-            if matches!(conv, 'd' | 'i' | 'u' | 'o' | 'x' | 'X') {
+            if is_num && matches!(conv, 'd' | 'i' | 'u' | 'o' | 'x' | 'X') {
                 if let Some(precision) = prec {
                     zero_pad = false;
                     if precision == 0 && raw_body == "0" && (!alt_form || matches!(conv, 'd' | 'i'))
@@ -10989,27 +10977,27 @@ mod tests {
             (
                 r#"{print $1, int($1)}"#,
                 "1e999\n-1e999\n",
-                "1e999 inf\n-1e999 -inf\n",
+                "1e999 +inf\n-1e999 -inf\n",
             ),
             (
                 r#"BEGIN {print sqrt(-1), log(0), log(-1), exp(1000), int(sqrt(-1))}"#,
                 "",
-                "nan -inf nan inf nan\n",
+                "-nan -inf -nan +inf -nan\n",
             ),
             (
                 r#"BEGIN {x=exp(1000); print x, "value=" x, log(x), sin(x), cos(x)}"#,
                 "",
-                "inf value=inf inf nan nan\n",
+                "+inf value=+inf +inf -nan -nan\n",
             ),
             (
                 r#"BEGIN {printf "%#f|%010f|%+g|%G|%.101g\n", exp(1000), exp(1000), sqrt(-1), log(0), exp(1000)}"#,
                 "",
-                "inf|       inf|nan|-INF|inf\n",
+                "+inf|      +inf|-nan|-INF|+inf\n",
             ),
             (
                 r#"BEGIN {printf "%s|%.2s|%8s\n", exp(1000), log(0), sqrt(-1)}"#,
                 "",
-                "inf|-i|     nan\n",
+                "+inf|-i|    -nan\n",
             ),
         ] {
             let out = try_run_text_command(
@@ -11030,7 +11018,7 @@ mod tests {
     }
 
     #[test]
-    fn awk_float_format_failures_preserve_prior_output() {
+    fn awk_integer_formats_preserve_nonfinite_results() {
         let out = try_run_text_command(
             "awk",
             &args(&[r#"BEGIN { print 1; printf "%d", "1e999"; print 2 }"#]),
@@ -11042,7 +11030,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             (out.exit_code, out.stdout.as_str(), out.stderr.as_str()),
-            (2, "1\n", "awk: cannot format a non-finite number\n")
+            (0, "1\n+inf2\n", "")
         );
     }
 

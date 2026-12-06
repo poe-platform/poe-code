@@ -72,3 +72,15 @@ fn admits_large_padding_before_allocating_and_accepts_exact_limits() {
         assert!(format(1.0, kind, usize::MAX, true, |_| true).is_err());
     }
 }
+
+#[test]
+fn nonfinite_numbers_keep_their_sign_and_admit_the_complete_spelling() {
+    for (number, expected) in [(f64::INFINITY, "+inf"), (f64::NEG_INFINITY, "-inf"),
+        (f64::NAN, "+nan"), (f64::NAN.copysign(-1.0), "-nan")] {
+        for conversion in ['d', 'i', 'u', 'o', 'x', 'X', 'f', 'F', 'e', 'E', 'g', 'G'] {
+            let text = if conversion.is_ascii_uppercase() {expected.to_uppercase()} else {expected.into()};
+            assert_eq!(format(number, conversion, 1000, true, |length| length <= 4).unwrap(), text);
+            assert!(format(number, conversion, 0, false, |length| length <= 3).is_err());
+        }
+    }
+}

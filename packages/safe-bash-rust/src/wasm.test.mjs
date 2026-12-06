@@ -13964,7 +13964,7 @@ test("awk preserves non-finite arithmetic and math function results", async () =
       const r = await sh.exec("awk 'BEGIN{print 1;"+expr+";print 2}END{print 3}'");
       assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"1\n2\n3\n",""],expr);
     }
-    for (const [expr,value] of [["sqrt(-1)","nan"],["log(0)","-inf"],["exp(1000)","inf"]]) {
+    for (const [expr,value] of [["sqrt(-1)","-nan"],["log(0)","-inf"],["exp(1000)","+inf"]]) {
       const r=await sh.exec("awk 'BEGIN{print 1;print "+expr+";print 2}END{print 3}'");
       assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"1\n"+value+"\n2\n3\n",""],expr);
     }

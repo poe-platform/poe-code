@@ -8911,45 +8911,13 @@ fn parse_human_num(
         work = stripped;
     }
     let quoted = || fmt_quote::quote(work, false, unicode);
-    let bytes = work.as_bytes();
-    let mut idx = 0usize;
-    if idx < bytes.len() && (bytes[idx] == b'-' || bytes[idx] == b'+') {
-        idx += 1;
-    }
-    let int_start = idx;
-    while idx < bytes.len() && bytes[idx].is_ascii_digit() {
-        idx += 1;
-    }
-    if idx == int_start {
-        return Err(format!("numfmt: invalid number: {}\n", quoted()));
-    }
-    let mut prec = 0usize;
-    if idx < bytes.len() && bytes[idx] == b'.' {
-        idx += 1;
-        let frac_start = idx;
-        while idx < bytes.len() && bytes[idx].is_ascii_digit() {
-            idx += 1;
-        }
-        if idx == frac_start {
-            return Err(format!("numfmt: invalid number: {}\n", quoted()));
-        }
-        prec = idx - frac_start;
-    }
-    let number = &work[..idx];
-    let negative = number.starts_with('-');
-    let number = number.trim_start_matches(['-', '+']);
-    let (integral, fraction) = number.split_once('.').unwrap_or((number, ""));
-    let integral = integral.trim_start_matches('0');
-    let fraction = fraction.trim_start_matches('0');
-    if integral.len() > 33 || fraction.len() > 33 {
-        return Err(format!(
-            "numfmt: value too large to be converted: {}\n",
-            quoted()
-        ));
-    }
-    let base_num =
-        safe_bash_command_numfmt::decimal(integral.as_bytes(), fraction.as_bytes(), prec, negative);
-    let mut rem = &work[idx..];
+    let parsed = safe_bash_command_numfmt::parse_decimal(work.as_bytes()).map_err(|error| {
+        let message = if error.overflow { "value too large to be converted" } else { "invalid number" };
+        format!("numfmt: {message}: {}\n", quoted())
+    })?;
+    let base_num = parsed.value;
+    let prec = parsed.precision;
+    let mut rem = &work[parsed.end..];
     if let Some(sep) = unit_sep
         && !sep.is_empty()
         && let Some(after_sep) = rem.strip_prefix(sep)

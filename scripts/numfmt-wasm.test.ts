@@ -6,9 +6,11 @@ import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const source = `
-import {parseNumber, scaleNumber, formatNumber, unitSize} from "./packages/safe-bash-command-numfmt/src/numeric.ts";
+import {parseDecimal, parseNumber, scaleNumber, formatNumber, unitSize} from "./packages/safe-bash-command-numfmt/src/numeric.ts";
 import {fields} from "./packages/safe-bash-command-numfmt/src/selection.ts";
 export function run() {
+  const parsed = parseDecimal(new TextEncoder().encode("-.125Ki"));
+  const overflow = parseDecimal(new TextEncoder().encode("0".repeat(1_000_000) + "9".repeat(34)));
   return [
     formatNumber(parseNumber("9007199254740993"), 0n, 0, 0, "from-zero").text,
     formatNumber(parseNumber("1", "1", 10), 0n, 10, 0, "up").text,
@@ -19,6 +21,8 @@ export function run() {
       .map(value => unitSize(value).toString()),
     fields("3-5,1-3", false, 2).map(range => range.map(String)),
     fields("4294967296,18446744073709551614", false, 2).map(range => range.map(String)),
+    [formatNumber(parsed.value, 3n, 3, 0, "from-zero").text, parsed.end, parsed.precision, parsed.work, parsed.loss, parsed.error],
+    [overflow.error, overflow.work],
   ];
 }`;
 
@@ -41,7 +45,8 @@ it.each(["browser", "workerd"] as const)("shares numfmt extended precision in %s
   }
   expect(results).toEqual(["9007199254740993", "2", "0", "8388609", "1.0",
     "1", "2048", "0", "1000", "0", "18446744073709551615", "0", "2048",
-    [["1", "5"]], [["4294967296", "4294967296"], ["18446744073709551614", "18446744073709551614"]]]);
+    [["1", "5"]], [["4294967296", "4294967296"], ["18446744073709551614", "18446744073709551614"]],
+    ["-0.125", 5, 3, 3, false, 0], [2, 1_000_033]]);
 });
 
 it("keeps the numfmt Wasm loader conditional in the shared shell bundle", async () => {

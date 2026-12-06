@@ -117,6 +117,27 @@ pub unsafe extern "C" fn numfmt_parse(
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_decimal(request: *mut Request) {
+    let request = unsafe { &mut *request };
+    let (error, loss, end, precision, work) = match crate::parse_decimal(&request.input) {
+        Ok(parsed) => {
+            request.store(&parsed.value);
+            (0, parsed.loss, parsed.end, parsed.precision, parsed.work)
+        }
+        Err(error) => {
+            request.output.clear();
+            request.output.resize(21, 0);
+            (if error.overflow { 2 } else { 1 }, false, 0, 0, error.work)
+        }
+    };
+    request.output.push(error);
+    request.output.push(u8::from(loss));
+    request.output.extend_from_slice(&end.to_le_bytes());
+    request.output.extend_from_slice(&precision.to_le_bytes());
+    request.output.extend_from_slice(&work.to_le_bytes());
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn numfmt_scale(
     request: *mut Request,
     base: u32,

@@ -11,6 +11,7 @@ interface Exports {
   numfmt_input(request: number, length: number): number;
   numfmt_unit(request: number): void;
   numfmt_fields(request: number, maxRanges: number): void;
+  numfmt_decimal(request: number): void;
   numfmt_data(request: number): number;
   numfmt_length(request: number): number;
   numfmt_parse(request: number, integral: number, fraction: number, precision: number, negative: boolean): void;
@@ -38,6 +39,13 @@ function run(input: Uint8Array, action: (wasm: Exports, request: number) => void
 
 export function parseNumber(integral: string, fraction = "", precision = 0, negative = false): Binary {
   return run(encoder.encode(integral + fraction), (wasm, request) => wasm.numfmt_parse(request, integral.length, fraction.length, precision, negative));
+}
+
+export function parseDecimal(input: Uint8Array): { value: Binary; error: number; loss: boolean; end: number; precision: number; work: number } {
+  const bytes = run(input, (wasm, request) => wasm.numfmt_decimal(request));
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return { value: bytes.subarray(0, 21), error: bytes[21]!, loss: bytes[22] !== 0,
+    end: view.getUint32(23, true), precision: view.getUint32(27, true), work: view.getUint32(31, true) };
 }
 
 export function unitSize(text: string): bigint {

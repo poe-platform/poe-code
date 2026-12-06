@@ -163,6 +163,23 @@ test("numfmt validates every limit and defaults every resource budget to Infinit
   }
 });
 
+test("numeric scanning charges leading zeroes before reporting overflow", async () => {
+  const input = "0".repeat(10_000) + "9".repeat(34);
+  const result = await runNumfmt(["--", input], { limits: { maxWork: 100 } });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /numfmt work limit exceeded/);
+  assert.deepEqual(await runNumfmt(["--", "-.125"], { limits: { maxWork: 4 } }),
+    { exitCode: 0, stdout: "-0.125\n", stderr: "" });
+  assert.equal((await runNumfmt(["--", "-.125"], { limits: { maxWork: 3 } })).exitCode, 1);
+});
+
+test("numeric scanning retains precision-loss warnings", async () => {
+  const result = await runNumfmt(["--debug", "--to=iec", "1000000000000000001"]);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "numfmt: large input value '1000000000000000001': possible precision loss\n");
+});
+
 test("numfmt accepts exact resource bounds and the direct factory honors limits", async () => {
   const result = await runNumfmt(["--field=1", "1"], { limits: { maxArguments: 2, maxArgumentBytes: 10, maxFieldRanges: 1, maxOutputBytes: 2 } });
   assert.equal(result.exitCode, 0);

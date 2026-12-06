@@ -1,6 +1,6 @@
 import { emitPadded } from "./padding.js";
-import { parseNumber, scaleNumber, describeNumber, formatNumber, signedMaximum, type Binary, type Rounding } from "./numeric.js";
-import { blank, digit, byteText, textBytes, utf8Size, quote, NumfmtDiagnostic } from "./presentation.js";
+import { parseDecimal, parseNumber, scaleNumber, describeNumber, formatNumber, signedMaximum, type Binary, type Rounding } from "./numeric.js";
+import { blank, byteText, textBytes, utf8Size, quote, NumfmtDiagnostic } from "./presentation.js";
 import { decimal, fields, unit, unitPrefixes } from "./selection.js";
 import { FsError, getCommandArguments, readBytes, writeBytes, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { createOutputOperation, type OutputOperation } from "safe-bash-contracts/output";
@@ -328,37 +328,15 @@ class Converter {
     let cachedQuoted: string | undefined;
     const getQuoted = (): string => cachedQuoted ??= quote(text, settings.unicode);
     if (settings.developer) await this.output.emit(`simple_strtod_human:\n  input string: ${getQuoted()}\n  locale decimal-point: ${quote(".", settings.unicode)}\n  MAX_UNSCALED_DIGITS: 18\n`, true);
-    let offset = 0;
-    let loss = false;
-    let error = "";
-    const integral = async (): Promise<{ digits: string; negative: boolean }> => {
-      const negative = text[offset] === "-";
-      if (negative) offset++;
-      const start = offset;
-      let digits = "";
-      while (digit(text[offset])) {
-        if (digits || text[offset] !== "0") digits += text[offset];
-        if (digits.length > 18) loss = true;
-        if (digits.length > 33) { error = "overflow"; break; }
-        offset++;
-        const t = this.tick();
-        if (t) await t;
-      }
-      if (offset === start && text[offset] !== ".") error = "number";
-      return { digits, negative };
-    };
-    const main = await integral();
-    let fractionDigits = "";
-    let precision = 0;
-    if (!error && text[offset] === ".") {
-      const start = ++offset;
-      const fraction = await integral();
-      precision = offset - start;
-      if (fraction.negative) error = "number";
-      fractionDigits = fraction.digits;
+    // Two minus signs and a decimal point may precede the first digit over budget.
+    const admitted = Math.min(text.length, this.limits.maxWork - this.work + 4);
+    const parsed = parseDecimal(backing.subarray(start, start + admitted));
+    for (let work = 0; work < parsed.work; work += 1024) {
+      const pending = this.tick(Math.min(1024, parsed.work - work));
+      if (pending) await pending;
     }
-    if (error) return this.failure(error === "overflow" ? `value too large to be converted: ${getQuoted()}` : `invalid number: ${getQuoted()}`);
-    let value = parseNumber(main.digits, fractionDigits, precision, main.negative);
+    if (parsed.error) return this.failure(parsed.error === 2 ? `value too large to be converted: ${getQuoted()}` : `invalid number: ${getQuoted()}`);
+    let { value, precision, end: offset } = parsed;
     if (settings.developer) await this.output.emit(`  parsed numeric value: ${describeNumber(value).fixed}\n  input precision = ${precision}\n`, true);
     let exponent = 0;
     let base = settings.from === "iec" || settings.from === "iec-i" ? 1024 : 1000;
@@ -401,7 +379,7 @@ class Converter {
       tail = byteText(backing.subarray(tailStart, tailEnd));
     }
     if (tail) return this.failure(`invalid suffix in input ${getQuoted()}: ${quote(tail, settings.unicode)}`);
-    if (loss && settings.debug) await this.warning(`large input value ${getQuoted()}: possible precision loss`);
+    if (parsed.loss && settings.debug) await this.warning(`large input value ${getQuoted()}: possible precision loss`);
     if (settings.fromUnit !== 1n || settings.toUnit !== 1n) value = scaleNumber(value, 1, 0, settings.fromUnit, settings.toUnit);
     return { value, precision };
   }
@@ -490,15 +468,10 @@ class Converter {
         while (blank(text[skipped])) skipped++;
         const numPart = skipped === 0 ? text : text.slice(skipped);
         if (!numPart || numPart.length > 18) return bail();
-        let idx = 0;
-        const neg = numPart[0] === "-";
-        if (neg) idx++;
-        if (idx >= numPart.length) return bail();
-        for (; idx < numPart.length; idx++) {
-          if (!digit(numPart[idx])) return bail();
-        }
-        if (this.tick(numPart.length - (neg ? 1 : 0))) return bail();
-        const value = parseNumber(numPart.slice(neg ? 1 : 0), "", 0, neg);
+        const parsed = parseDecimal(textBytes(numPart));
+        if (parsed.error || parsed.precision || parsed.end !== numPart.length) return bail();
+        if (this.tick(parsed.work)) return bail();
+        const value = parsed.value;
         const base = settings.to === "none" ? 0 : settings.to === "si" ? 1000 : 1024;
         const result = formatNumber(value, settings.precision, 0, base, settings.rounding);
         if (result.error) return bail();

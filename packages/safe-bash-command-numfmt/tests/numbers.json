@@ -1,0 +1,572 @@
+[
+  {
+    "args": [
+      "--",
+      "+1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '+1'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "+1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '+1'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      "++1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '++1'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "++1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '++1'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      "+-1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '+-1'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "+-1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '+-1'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      "-+1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '-+1'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "-+1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '-+1'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      ".5"
+    ],
+    "stdout": "0.5\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      ".5"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "-.5"
+    ],
+    "stdout": "-0.5\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "-.5"
+    ],
+    "stdout": "-0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "0.5"
+    ],
+    "stdout": "0.5\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "0.5"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "-0.5"
+    ],
+    "stdout": "-0.5\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "-0.5"
+    ],
+    "stdout": "-0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "000.125"
+    ],
+    "stdout": "0.125\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "000.125"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "-000.125"
+    ],
+    "stdout": "-0.125\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "-000.125"
+    ],
+    "stdout": "-0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '.'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "."
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '.'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      "-."
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '-.'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "-."
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '-.'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      "1."
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '1.'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "1."
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '1.'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      "-"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '-'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "-"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '-'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      "1.-2"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '1.-2'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "1.-2"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '1.-2'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      "1.-0"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '1.-0'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "1.-0"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '1.-0'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      "1.+2"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '1.+2'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "1.+2"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid number: '1.+2'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      "0000"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "0000"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "-0000"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "-0000"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "0.0000"
+    ],
+    "stdout": "0.0000\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "0.0000"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "-0.0000"
+    ],
+    "stdout": "0.0000\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "-0.0000"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "00000000000000000000000000000000000000000000000000000000000000000000001"
+    ],
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "00000000000000000000000000000000000000000000000000000000000000000000001"
+    ],
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "0.00000000000000000000000000000000000000000000000000000000000000000000001"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value/precision too large to be printed: '1e-71/71' (consider using --to)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "0.00000000000000000000000000000000000000000000000000000000000000000000001"
+    ],
+    "stdout": "0\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "999999999999999999999999999999999"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value too large to be printed: '1e+33' (consider using --to)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "999999999999999999999999999999999"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value too large to be printed: '1e+33' (cannot handle values > 999Q)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      "9999999999999999999999999999999999"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value too large to be converted: '9999999999999999999999999999999999'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "9999999999999999999999999999999999"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value too large to be converted: '9999999999999999999999999999999999'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      "0.999999999999999999999999999999999"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value/precision too large to be printed: '1/33' (consider using --to)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "0.999999999999999999999999999999999"
+    ],
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "0.9999999999999999999999999999999999"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value too large to be converted: '0.9999999999999999999999999999999999'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "0.9999999999999999999999999999999999"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value too large to be converted: '0.9999999999999999999999999999999999'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      "100000000000000000000000000000000"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value too large to be printed: '1e+32' (consider using --to)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "100000000000000000000000000000000"
+    ],
+    "stdout": "79Q\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--",
+      "1000000000000000000000000000000000"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value too large to be converted: '1000000000000000000000000000000000'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "1000000000000000000000000000000000"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value too large to be converted: '1000000000000000000000000000000000'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--",
+      "00000000000000000000000000000000000000000000000000000000000000000000009999999999999999999999999999999999"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value too large to be converted: '00000000000000000000000000000000000000000000000000000000000000000000009999999999999999999999999999999999'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--to=iec",
+      "--",
+      "00000000000000000000000000000000000000000000000000000000000000000000009999999999999999999999999999999999"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value too large to be converted: '00000000000000000000000000000000000000000000000000000000000000000000009999999999999999999999999999999999'\n",
+    "exitCode": 2
+  }
+]

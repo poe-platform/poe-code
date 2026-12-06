@@ -2,11 +2,12 @@ use mcp_protocol_rust::json::{self, Value};
 use safe_bash_rust::Shell;
 
 #[test]
-fn selections_match_gnu_numfmt() {
+fn command_matches_gnu_numfmt() {
     let mut cases = Vec::new();
     for fixture in [
         &include_bytes!("../../safe-bash-command-numfmt/tests/units.json")[..],
         &include_bytes!("../../safe-bash-command-numfmt/tests/fields.json")[..],
+        &include_bytes!("../../safe-bash-command-numfmt/tests/numbers.json")[..],
     ] {
         let Value::Array(entries) = json::parse(fixture, Default::default()).unwrap() else {
             panic!("cases");

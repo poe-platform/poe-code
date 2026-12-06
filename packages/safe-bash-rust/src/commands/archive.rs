@@ -10776,17 +10776,9 @@ fn cmd_openssl(
                 let derived = if pbkdf2 || iter_opt.is_some() {
                     pbkdf2_hmac("sha256", pw.as_bytes(), &salt, iterations, key_len + 16)
                 } else {
-                    let mut blocks = Vec::new();
-                    let mut prev = Vec::new();
-                    while blocks.len() < key_len + 16 {
-                        let mut buf = Vec::new();
-                        buf.extend_from_slice(&prev);
-                        buf.extend_from_slice(pw.as_bytes());
-                        buf.extend_from_slice(&salt);
-                        prev = sha256_bytes(&buf).to_vec();
-                        blocks.extend_from_slice(&prev);
-                    }
-                    blocks
+                    let mut derived = vec![0; key_len + 16];
+                    safe_bash_command_openssl::evp_bytes_to_key(pw.as_bytes(), &salt, &mut derived);
+                    derived
                 };
                 let k = derived[..key_len].to_vec();
                 let v = if let Some(ref hiv) = hex_iv {

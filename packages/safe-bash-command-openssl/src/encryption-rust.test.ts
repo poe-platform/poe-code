@@ -7,6 +7,20 @@ import { RustHash } from "safe-bash-checksum-engine";
 import { RustAes } from "safe-bash-checksum-engine/aes";
 import { encrypt } from "./encryption.js";
 import { Io } from "./io.js";
+import {readFileSync} from "node:fs";
+import {deriveLegacyKey} from "./signatures.js";
+
+test("legacy Wasm derivation matches native OpenSSL key and IV vectors", () => {
+  for (const length of [0, -1, 49, Infinity, Number.MAX_SAFE_INTEGER]) {
+    assert.throws(() => deriveLegacyKey(new Uint8Array(), new Uint8Array(), length), /derivation size/);
+  }
+  for (const line of readFileSync(new URL("../tests/evp-bytes-to-key.txt", import.meta.url), "utf8").trim().split("\n")) {
+    const [password, salt, expected] = line.split(" ").map(value => Buffer.from(value === "-" ? "" : value, "hex"));
+    for (const length of [32, 48]) {
+      assert.deepEqual(deriveLegacyKey(password!, salt!, length), new Uint8Array(expected!.subarray(0, length)));
+    }
+  }
+});
 
 for (const mode of ["aes-128-cbc", "aes-256-cbc", "aes-256-ctr", "cancel", "invalid-iv"]) {
   test(`OpenSSL uses cooperative Rust password derivation: ${mode}`, async () => {

@@ -4,6 +4,7 @@ interface Exports {
   memory: WebAssembly.Memory;
   signature_create(key: number): number;
   key_normalize(request: number, publicKey: boolean): number;
+  key_derive_legacy(request: number, length: number): void;
   signature_parse(request: number, publicKey: boolean): number;
   signature_resize(request: number, message: number, signature: number): void;
   signature_data(request: number, field: number): number;
@@ -119,5 +120,18 @@ export function normalizeKey(bytes: Uint8Array, publicKey: boolean): {bytes: Uin
     const output = new Uint8Array(runtime.memory.buffer, runtime.signature_data(pointer, 4), runtime.signature_length(pointer));
     if (algorithm < 0) throw new Error(new TextDecoder().decode(output));
     return {bytes: output.slice(), algorithm: ["RSA", "P-256", "P-384", "P-521", "Ed25519"][algorithm]!};
+  } finally { runtime.signature_destroy(pointer); }
+}
+
+export function deriveLegacyKey(password: Uint8Array, salt: Uint8Array, length: number): Uint8Array<ArrayBuffer> {
+  if (length !== 32 && length !== 48) throw new RangeError("Unsupported legacy derivation size");
+  const runtime = loadRuntime();
+  const pointer = runtime.signature_create(password.length);
+  try {
+    new Uint8Array(runtime.memory.buffer, runtime.signature_data(pointer, 0), password.length).set(password);
+    runtime.signature_resize(pointer, salt.length, 0);
+    new Uint8Array(runtime.memory.buffer, runtime.signature_data(pointer, 1), salt.length).set(salt);
+    runtime.key_derive_legacy(pointer, length);
+    return new Uint8Array(runtime.memory.buffer, runtime.signature_data(pointer, 4), length).slice();
   } finally { runtime.signature_destroy(pointer); }
 }

@@ -19,6 +19,24 @@ pub enum RsaKey {
     Public(RsaPublicKey),
 }
 
+/// OpenSSL's legacy EVP_BytesToKey derivation with its SHA-256 default.
+pub fn evp_bytes_to_key(password: &[u8], salt: &[u8], output: &mut [u8]) {
+    let mut previous = [0; 32];
+    for (index, chunk) in output.chunks_mut(32).enumerate() {
+        let mut digest = Digest::checksum("sha256", 0).unwrap();
+        if index != 0 {
+            digest.update(&previous);
+        }
+        digest.update(password);
+        digest.update(salt);
+        digest.finish(&mut previous);
+        chunk.copy_from_slice(&previous[..chunk.len()]);
+    }
+    for byte in &mut previous {
+        unsafe { std::ptr::write_volatile(byte, 0) };
+    }
+}
+
 impl RsaKey {
     pub fn generate(bits: usize, seed: [u8; 32]) -> Result<Self, String> {
         if !(512..=4096).contains(&bits) || !bits.is_multiple_of(8) {

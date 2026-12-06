@@ -1,11 +1,11 @@
 import { encodeBase64 } from "safe-bash-byte-codec-engine";
-import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { RustHash } from "safe-bash-checksum-engine";
 import { RustAes } from "safe-bash-checksum-engine/aes";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { Arguments, Io, text, unbase64, unhex, utf8 } from "./io.js";
+import {deriveLegacyKey} from "./signatures.js";
 
 export const cipherFlags = ["-aes-128-cbc", "-aes-256-cbc", "-aes-256-ctr"];
 
@@ -50,24 +50,14 @@ export async function encrypt(args: readonly string[], io: Io, maxIterations: nu
   } else {
     if (password === undefined) throw new PublicDiagnostic("password required: use -k or -pass");
     let derived: Uint8Array<ArrayBuffer> | undefined;
+    const encoded = utf8.encode(password);
     try {
-      if (a.has("-pbkdf2") || a.has("-iter")) {
-        const encoded = utf8.encode(password);
-        try { derived = await RustHash.pbkdf2Async("sha256", encoded, salt, iterations, keyLength + 16, io.context.signal); }
-        finally { encoded.fill(0); }
-      } else {
-        // OpenSSL 1.1+ EVP_BytesToKey defaults to SHA-256.
-        const blocks: Uint8Array[] = [];
-        let previous: Uint8Array = new Uint8Array();
-        for (let size = 0; size < keyLength + 16; size += 32) {
-          previous = sha256(concatBytes(previous, utf8.encode(password), salt));
-          blocks.push(previous);
-        }
-        derived = new Uint8Array(concatBytes(...blocks));
-      }
+      derived = a.has("-pbkdf2") || a.has("-iter")
+        ? await RustHash.pbkdf2Async("sha256", encoded, salt, iterations, keyLength + 16, io.context.signal)
+        : deriveLegacyKey(encoded, salt, keyLength + 16);
       key = derived.slice(0, keyLength);
       iv = a.has("-iv") ? unhex(a.get("-iv")) : derived.slice(keyLength, keyLength + 16);
-    } finally { derived?.fill(0); }
+    } finally { encoded.fill(0); derived?.fill(0); }
   }
   let aes: RustAes | undefined, transformed: Uint8Array | undefined;
   try {

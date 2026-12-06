@@ -221,6 +221,13 @@ pub unsafe extern "C" fn key_normalize(request: *mut Request, public: bool) -> i
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn key_derive_legacy(request: *mut Request, length: usize) {
+    let [password, salt, _, _, output] = &mut unsafe { &mut *request }.buffers;
+    output.resize(length, 0);
+    crate::evp_bytes_to_key(password, salt, output);
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn signature_resize(request: *mut Request, message: usize, signature: usize) {
     let request = unsafe { &mut *request };
     for (buffer, length) in request.buffers[1..3].iter_mut().zip([message, signature]) {

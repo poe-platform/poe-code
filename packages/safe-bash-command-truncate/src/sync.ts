@@ -1,4 +1,4 @@
-import { parseArguments, helpText } from "./arguments.js";
+import { parseArguments } from "./arguments.js";
 import { syncCommandEvaluators } from "safe-bash-io-engine/internal";
 export function evalSyncTruncate(
   opArgs: readonly string[],

@@ -1298,7 +1298,8 @@
             "@poe-code/safe-fs": "*",
             "@poe-code/compression": "*",
             "safe-bash-io-engine": "*",
-            "safe-bash-checksum-engine": "*"
+            "safe-bash-checksum-engine": "*",
+            "safe-bash-byte-codec-engine": "*"
           },
           "assets": [
             "./dist/codec.wasm",

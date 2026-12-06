@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { deflateSync, gzipSync } from "node:zlib";
-import { evalSyncCompression } from "../../src/commands/bytes/compression/index.js";
+import { RustInflater } from "safe-bash-byte-codec-engine";
+import { evalSyncCompression } from "./sync.js";
 
 test("synchronous gzip encoding preserves zlib bytes and the portable OS header", () => {
   for (const level of [1, 6, 9]) for (const body of [Buffer.alloc(0), Buffer.from("archive member\n".repeat(2000))]) {
@@ -35,4 +36,17 @@ test("synchronous gzip preserves ordered operands and repeated stdin refusal", (
   const second = gzipSync("second\n");
   assert.deepEqual(evalSyncCompression("gzip", first, ["-dc", "-", "next.gz"], name => name === "next.gz" ? second : undefined), new TextEncoder().encode("first\nsecond\n"));
   assert.equal(evalSyncCompression("gzip", first, ["-dc", "-", "-"]), undefined);
+});
+
+test("synchronous gzip stops Rust decoding as soon as the output cap is exceeded", t => {
+  const input = gzipSync(Buffer.alloc(1024 * 1024, 97));
+  const push = RustInflater.prototype.push;
+  let decoded = 0;
+  t.mock.method(RustInflater.prototype, "push", function(this: RustInflater, ...args: Parameters<RustInflater["push"]>) {
+    const result = push.apply(this, args);
+    decoded += result.written;
+    return result;
+  });
+  assert.equal(evalSyncCompression("gzip", input, ["-dc"]), undefined);
+  assert.ok(decoded <= 131073, `decoded ${decoded} bytes before refusing the fast path`);
 });

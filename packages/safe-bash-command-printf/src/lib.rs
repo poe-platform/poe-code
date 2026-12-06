@@ -2,6 +2,7 @@ mod integer;
 pub use integer::{format_integer, parse_integer};
 mod numeric;
 mod multibyte;
+pub use multibyte::quoted_number;
 mod wide;
 pub use wide::wide;
 mod quote;

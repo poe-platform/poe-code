@@ -13,6 +13,7 @@ interface Exports {
   printf_integer_push(request: number, length: number): number;
   printf_integer_value(request: number): bigint;
   printf_integer_error(request: number): number;
+  printf_quoted_number(request: number, length: number, utf8: number): number;
   printf_quote_start(request: number, utf8: number, alternate: number): void;
   printf_quote_scan(request: number, length: number): number;
   printf_quote_render(request: number, length: number, finalPiece: number): number;
@@ -27,6 +28,16 @@ interface Exports {
 let runtime: Exports | undefined;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+
+export function quotedNumber(bytes: Uint8Array, utf8: boolean): number {
+  const wasm = runtime ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
+  const request = wasm.printf_new();
+  try {
+    const piece = bytes.subarray(0, 6);
+    new Uint8Array(wasm.memory.buffer, wasm.printf_input(request), piece.length).set(piece);
+    return wasm.printf_quoted_number(request, piece.length, Number(utf8));
+  } finally { wasm.printf_destroy(request); }
+}
 
 export async function widePrintf(bytes: Uint8Array, character: boolean, precision: number | undefined, signal: AbortSignal): Promise<{ bytes: Uint8Array; characters: number }> {
   signal.throwIfAborted();

@@ -106,6 +106,11 @@ pub unsafe extern "C" fn printf_format_integer(
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_quoted_number(request: *const Request, length: usize, utf8: u32) -> u32 {
+    crate::quoted_number(&unsafe { &*request }.input[..length], utf8 != 0)
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn printf_wide_start(
     request: *mut Request,
     total: usize,

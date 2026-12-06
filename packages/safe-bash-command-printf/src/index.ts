@@ -2,7 +2,7 @@ import { writeDiagnostic } from "safe-bash-contracts/escaping";
 import { getCommandArguments, type CommandContext, type CommandResult, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { define, escapeBytes, output, requireOperands, UsageError } from "safe-bash-io-engine/internal";
 import { printfInteger } from "./printf-integer.js";
-import { formatFloat, formatInteger } from "./numeric.js";
+import { formatFloat, formatInteger, quotedNumber } from "./numeric.js";
 import { parsePrintfDirective } from "./printf-format.js";
 import { quotePrintf } from "./printf-quote.js";
 import { widePrintf } from "./printf-wide.js";
@@ -40,14 +40,9 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
   const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C.UTF-8";
   const escapeErrors: string[] = [];
   const unicode = { utf8: locale !== "C" && locale !== "POSIX", missingDigit: (escape: string) => { escapeErrors.push(escape); } };
-  const quotedNumber = (index: number): number => {
+  const quotedOperand = (index: number): number => {
     const bytes = arguments_.bytes(index)?.subarray(1) ?? new Uint8Array();
-    const first = bytes[0] ?? 0;
-    if (!unicode.utf8 || first < 128) return first;
-    const length = first >= 194 && first <= 223 ? 2 : first >= 224 && first <= 239 ? 3 : first >= 240 && first <= 244 ? 4 : 0;
-    if (!length || bytes.length < length) return first;
-    try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, length)).codePointAt(0) ?? first; }
-    catch (error) { if (error instanceof TypeError) return first; throw error; }
+    return quotedNumber(bytes, unicode.utf8);
   };
   do {
     count = 0;
@@ -71,7 +66,7 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
       const dynamic = async (): Promise<number> => {
         const index = argument++;
         const token = args[index] ?? "0";
-        const numericOperand = token.startsWith("'") || token.startsWith('"') ? String(quotedNumber(index)) : token;
+        const numericOperand = token.startsWith("'") || token.startsWith('"') ? String(quotedOperand(index)) : token;
         const parsed = printfInteger(numericOperand, false);
         if (parsed.error) {
           await writeDiagnostic(context.stderr, `printf: '${token}': ${parsed.error}\n`, context.signal);
@@ -98,7 +93,7 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
       const suppliedIndex = argument++;
       const supplied = args[suppliedIndex] ?? "";
       if ("fFeEgGaA".includes(specifier)) {
-        const operand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedNumber(suppliedIndex)) : suppliedIndex < args.length ? supplied : "0";
+        const operand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedOperand(suppliedIndex)) : suppliedIndex < args.length ? supplied : "0";
         const result = formatFloat(operand, specifier, precision, flags, width);
         if (result.error) {
           const operand = result.error === "Numerical result out of range" ? supplied : `'${supplied}'`;
@@ -113,7 +108,7 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
         continue;
       }
       if (specifier === "T") {
-        const operand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedNumber(suppliedIndex)) : supplied;
+        const operand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedOperand(suppliedIndex)) : supplied;
         const parsed = printfInteger(suppliedIndex < args.length ? operand : "-1", false);
         if (parsed.error) {
           if (parsed.error === "Numerical result out of range") {
@@ -186,7 +181,7 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
         continue;
       }
       const unsigned = "uoxX".includes(specifier);
-      const numericOperand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedNumber(suppliedIndex)) : supplied;
+      const numericOperand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedOperand(suppliedIndex)) : supplied;
       const parsed = printfInteger(suppliedIndex < args.length ? numericOperand : "0", unsigned);
       if (parsed.error) {
         await writeDiagnostic(context.stderr, `printf: '${supplied}': ${parsed.error}\n`, context.signal);

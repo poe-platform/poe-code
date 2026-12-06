@@ -1692,18 +1692,9 @@ pub(super) fn format_printf(
         .is_none_or(|locale| !matches!(locale.as_str(), "C" | "POSIX"));
     let quoted_number = |operand: &str| {
         operand.strip_prefix(['\'', '"']).map(|rest| {
-            let end = rest.char_indices().nth(4).map_or(rest.len(), |(i, _)| i);
+            let end = rest.char_indices().nth(6).map_or(rest.len(), |(i, _)| i);
             let bytes = crate::vfs::stream_string_to_bytes(&rest[..end]);
-            let first_byte = u32::from(bytes.first().copied().unwrap_or(0));
-            if unicode {
-                bytes
-                    .utf8_chunks()
-                    .next()
-                    .and_then(|chunk| chunk.valid().chars().next())
-                    .map_or(first_byte, u32::from)
-            } else {
-                first_byte
-            }
+            safe_bash_command_printf::quoted_number(&bytes, unicode)
         })
     };
     let parse_printf_integer_checked = |operand: &str, unsigned| {

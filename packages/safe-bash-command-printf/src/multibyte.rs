@@ -1,3 +1,12 @@
+pub fn quoted_number(bytes: &[u8], utf8: bool) -> u32 {
+    let first = u32::from(bytes.first().copied().unwrap_or(0));
+    if utf8 {
+        decode(bytes).map_or(first, |(_, point)| point)
+    } else {
+        first
+    }
+}
+
 // GNU wide-character conversion accepts canonical encodings through 31 bits.
 // Unicode callers must also require char::from_u32 to succeed.
 pub(crate) fn decode(bytes: &[u8]) -> Option<(usize, u32)> {

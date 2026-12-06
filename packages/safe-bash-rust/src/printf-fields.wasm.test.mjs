@@ -18,6 +18,8 @@ test("native Wasm printf preserves negative widths and locale-sensitive quoted n
       [String.raw`LC_ALL=C printf '%d' $'\x27\xee\x82\xbf'`, "238"],
       [String.raw`LC_ALL=C.UTF-8 printf '%d' $'\x27\xee\x82\xbf'`, "57535"],
       [String.raw`LC_ALL=C.UTF-8 printf '%d' $'\x27\xf0\x9f\xa6\x8a'`, "129418"],
+      [String.raw`LC_ALL=C.UTF-8 printf '%d|%.0f' $'\x27\xfc\x84\x80\x80\x80\x80' $'\x27\xfc\x84\x80\x80\x80\x80'`, "67108864|67108864"],
+      [String.raw`LC_ALL=C printf '%d' $'\x27\xfc\x84\x80\x80\x80\x80'`, "252"],
     ]) {
       const result = await shell.exec(script);
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, expected, ""], script);

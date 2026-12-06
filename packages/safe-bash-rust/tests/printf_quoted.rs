@@ -55,6 +55,12 @@ fn printf_quoted_operands_decode_raw_bytes_before_applying_the_locale() {
         (r"$'\x27\xc3'", "195", "195"),
         (r"$'\x27\xee\x82\xbf'", "238", "57535"),
         (r"$'\x27\xf0\x9f\xa6\x8a'", "240", "129418"),
+        (r"$'\x27\xf4\x90\x80\x80'", "244", "1114112"),
+        (r"$'\x27\xf8\x88\x80\x80\x80'", "248", "2097152"),
+        (r"$'\x27\xfc\x84\x80\x80\x80\x80'", "252", "67108864"),
+        (r"$'\x27\xfd\xbf\xbf\xbf\xbf\xbf'", "253", "2147483647"),
+        (r"$'\x27\xed\xa0\x80'", "237", "237"),
+        (r"$'\x27\xf8\x80\x80\x80\x80'", "248", "248"),
     ] {
         for (locale, expected) in [("C", c), ("C.UTF-8", utf8)] {
             let script = format!("LC_ALL={locale} printf '%d|%.0f' {operand} {operand}");

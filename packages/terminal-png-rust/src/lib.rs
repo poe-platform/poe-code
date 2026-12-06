@@ -23,3 +23,5 @@ pub mod tiff;
 pub mod office_image;
 
 pub mod color;
+
+pub mod photo_metadata;

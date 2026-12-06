@@ -69,6 +69,14 @@ codecs as cooperative futures. Their synchronous counterparts drive those same
 implementations. CRC, inflation, filtering, pixel reconstruction and compression
 yield in bounded batches, allowing a browser host to cancel between polls.
 
+`photo_metadata::read` retains bounded standard EXIF camera, date, author, GPS and
+print-resolution fields from JPEG, PNG, TIFF and WebP. `photo_metadata::write`
+attaches them to freshly encoded upright sRGB PNG/JPEG/TIFF pixels, correcting
+orientation and dimensions and optionally swapping the resolution axes after a
+quarter turn. GPS retention is explicit. Rebuilt directories omit embedded
+thumbnails, maker notes, private TIFF payloads and source color profiles; XMP and
+IPTC are not copied. Metadata is capped to one JPEG APP1 segment (65,527 bytes).
+
 `office_image::characterize` admits PNG, JPEG, GIF, BMP and TIFF headers for Office embedding and preserves independent horizontal/vertical resolution. It validates the container header without decoding pixels.
 
 `gif::decode_async`, `bmp::decode_async` and `tiff::decode_async` share the shell's

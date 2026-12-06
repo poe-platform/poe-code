@@ -97,12 +97,20 @@ pub fn encode(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, &'static 
     header.extend(width.to_be_bytes());
     header.extend(height.to_be_bytes());
     header.extend([8, 6, 0, 0, 0]);
-    // Signature, IHDR, IDAT framing and IEND require 57 bytes beyond the payload.
-    let mut png = Vec::with_capacity(compressed.len() + 57);
-    png.extend_from_slice(b"\x89PNG\r\n\x1a\n");
-    chunk(&mut png, b"IHDR", &header);
-    chunk(&mut png, b"IDAT", &compressed);
+    let mut prefix = Vec::with_capacity(41);
+    prefix.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+    chunk(&mut prefix, b"IHDR", &header);
+    let crc_start = prefix.len() + 4;
+    prefix.extend((compressed.len() as u32).to_be_bytes());
+    prefix.extend(b"IDAT");
+    // Reuse the compressed allocation; framing needs 57 bytes beyond its payload.
+    let mut png = compressed;
+    png.reserve_exact(57);
+    png.splice(..0, prefix);
+    let crc = crc32(&png[crc_start..]);
+    png.extend(crc.to_be_bytes());
     chunk(&mut png, b"IEND", &[]);
+    png.shrink_to_fit();
     Ok(png)
 }
 

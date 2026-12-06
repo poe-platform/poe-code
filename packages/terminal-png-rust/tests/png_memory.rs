@@ -4,8 +4,13 @@ use terminal_png_rust::png;
 
 struct Allocator;
 static LIVE: AtomicUsize = AtomicUsize::new(0);
+static OUTPUT_SIZE: AtomicUsize = AtomicUsize::new(usize::MAX);
+static OUTPUT_ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
 fn allocated(size: usize) {
+    if size >= OUTPUT_SIZE.load(Relaxed) {
+        OUTPUT_ALLOCATIONS.fetch_add(1, Relaxed);
+    }
     PEAK.fetch_max(LIVE.fetch_add(size, Relaxed) + size, Relaxed);
 }
 unsafe impl GlobalAlloc for Allocator {
@@ -31,7 +36,12 @@ unsafe impl GlobalAlloc for Allocator {
         let next = unsafe { System.realloc(ptr, layout, size) };
         if !next.is_null() {
             LIVE.fetch_sub(layout.size(), Relaxed);
-            allocated(size);
+            if size < layout.size() {
+                // Shrinking does not introduce another output-sized buffer.
+                LIVE.fetch_add(size, Relaxed);
+            } else {
+                allocated(size);
+            }
         }
         next
     }
@@ -59,8 +69,8 @@ fn png_working_buffers_do_not_overlap_after_their_last_use() {
     let decoding = PEAK.load(Relaxed) - baseline;
     eprintln!("encoding peak: {encoding}; decoding peak: {decoding}");
     assert_eq!(decoded.pixels.as_flattened(), rgba);
-    // Encoding needs scanlines plus compressor output, then compressed bytes
-    // plus the final PNG. A single IDAT is borrowed from the input; RGBA8
+    // Encoding needs scanlines plus compressor output, then reuses compressed
+    // storage for PNG framing. A single IDAT is borrowed from the input; RGBA8
     // decoding reuses scanlines for pixels. Completed buffers must not survive
     // into the next phase.
     // Include encoder growth slack and the fixed compressor/decoder workspace.
@@ -69,6 +79,27 @@ fn png_working_buffers_do_not_overlap_after_their_last_use() {
         encoding <= rgba.len() * 3 && decoding <= rgba.len() + 131072,
         "encoding peak: {encoding}; decoding peak: {decoding}"
     );
+
+    // Incompressible pixels make the compressed output larger than scanlines.
+    // Allow the compressor's output allocation, but no second output-sized copy
+    // when adding PNG framing. Run again now that its exact size is known.
+    assert_eq!(
+        encoded.capacity(),
+        encoded.len(),
+        "PNG retains excess output capacity"
+    );
+    assert!(encoded.len() > rgba.len() + 512);
+    OUTPUT_SIZE.store(encoded.len(), Relaxed);
+    OUTPUT_ALLOCATIONS.store(0, Relaxed);
+    let repeated = png::encode(512, 512, &rgba).unwrap();
+    let allocations = OUTPUT_ALLOCATIONS.load(Relaxed);
+    OUTPUT_SIZE.store(usize::MAX, Relaxed);
+    assert_eq!(repeated, encoded);
+    assert_eq!(
+        allocations, 1,
+        "output-sized encoding allocations: {allocations}"
+    );
+    drop(repeated);
 
     // A large first IDAT followed by a short tail must not introduce a larger
     // allocation than the decoder's former bounded-piece Vec growth.

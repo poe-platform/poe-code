@@ -181,11 +181,10 @@ for y in range(4,expected.height-4,3):
    checked+=1
 assert checked>1000,checked
 "#]).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-        let mut input = child.stdin.take().unwrap();
+        let input = child.stdin.as_mut().unwrap();
         writeln!(input, "{}", pdf.len()).unwrap();
         input.write_all(&pdf).unwrap();
         input.write_all(png).unwrap();
-        drop(input);
         let result = child.wait_with_output().unwrap();
         assert!(
             result.status.success(),

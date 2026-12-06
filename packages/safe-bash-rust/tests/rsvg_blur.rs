@@ -197,11 +197,10 @@ e=Image.new('RGBA',p.size,'white');e.alpha_composite(p);e=e.convert('RGB');asser
 mean=ImageStat.Stat(ImageChops.difference(a,e)).mean
 assert max(mean)<3,mean
 "#]).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-        let mut input = child.stdin.take().unwrap();
+        let input = child.stdin.as_mut().unwrap();
         writeln!(input, "{}", pdf.len()).unwrap();
         input.write_all(&pdf).unwrap();
         input.write_all(png).unwrap();
-        drop(input);
         let result = child.wait_with_output().unwrap();
         assert!(
             result.status.success(),

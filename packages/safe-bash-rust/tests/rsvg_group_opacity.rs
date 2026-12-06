@@ -201,11 +201,10 @@ for y in range(4,e.height-4,3):
    count+=1
 assert count>1000,count
 "#]).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-        let mut input = child.stdin.take().unwrap();
+        let input = child.stdin.as_mut().unwrap();
         writeln!(input, "{}", pdf.len()).unwrap();
         input.write_all(&pdf).unwrap();
         input.write_all(png).unwrap();
-        drop(input);
         let result = child.wait_with_output().unwrap();
         assert!(
             result.status.success(),

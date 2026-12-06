@@ -53,10 +53,9 @@ assert stored.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        let mut input = reader.stdin.take().unwrap();
+        let input = reader.stdin.as_mut().unwrap();
         input.write_all(&fixture.stdout).unwrap();
         input.write_all(&fs.read_file("/db").unwrap()).unwrap();
-        drop(input);
         let output = reader.wait_with_output().unwrap();
         assert!(
             output.status.success(),

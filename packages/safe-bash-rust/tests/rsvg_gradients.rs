@@ -186,11 +186,10 @@ assert a.size==b.size
 mean=ImageStat.Stat(ImageChops.difference(a,b)).mean
 assert max(mean)<float(sys.argv[1]),mean
 "#]).arg(if name.starts_with("stroke-") { "1" } else { "3" }).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-        let mut stdin = child.stdin.take().unwrap();
+        let stdin = child.stdin.as_mut().unwrap();
         writeln!(stdin, "{}", pdf.len()).unwrap();
         stdin.write_all(&pdf).unwrap();
         stdin.write_all(&png).unwrap();
-        drop(stdin);
         let result = child.wait_with_output().unwrap();
         assert!(
             result.status.success(),

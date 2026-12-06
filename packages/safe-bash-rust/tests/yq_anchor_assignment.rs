@@ -68,7 +68,7 @@ fn anchor_names_obey_memory_limits() {
         .exec_with_options(
             r#"yq '.[] anchor = ("a" * 512)'"#,
             ExecOptions {
-                stdin: Some(format!("[{}]", vec!["1"; 16].join(","))),
+                stdin: Some(format!("[{}]", ["1"; 16].join(","))),
                 ..Default::default()
             },
         )

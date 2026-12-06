@@ -354,11 +354,10 @@ assert max(d)<=16,max(d)
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        let mut stdin = child.stdin.take().unwrap();
+        let stdin = child.stdin.as_mut().unwrap();
         writeln!(stdin, "{}", input.len()).unwrap();
         stdin.write_all(input.as_bytes()).unwrap();
         stdin.write_all(&actual).unwrap();
-        drop(stdin);
         let result = child.wait_with_output().unwrap();
         assert!(
             result.status.success(),
@@ -652,11 +651,10 @@ assert mean<3 and severe<100,(mean,severe)
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        let mut stdin = child.stdin.take().unwrap();
+        let stdin = child.stdin.as_mut().unwrap();
         writeln!(stdin, "{}", input.len()).unwrap();
         stdin.write_all(input.as_bytes()).unwrap();
         stdin.write_all(&actual).unwrap();
-        drop(stdin);
         let result = child.wait_with_output().unwrap();
         assert!(
             result.status.success(),

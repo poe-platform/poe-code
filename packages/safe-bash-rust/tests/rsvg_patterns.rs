@@ -200,11 +200,10 @@ assert max(mean)<6,mean
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        let mut stdin = child.stdin.take().unwrap();
+        let stdin = child.stdin.as_mut().unwrap();
         writeln!(stdin, "{}", pdf.len()).unwrap();
         stdin.write_all(&pdf).unwrap();
         stdin.write_all(png).unwrap();
-        drop(stdin);
         let result = child.wait_with_output().unwrap();
         assert!(
             result.status.success(),

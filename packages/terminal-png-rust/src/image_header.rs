@@ -41,6 +41,9 @@ impl<'a> Png<'a> {
         while chunks.len() >= 8 {
             yield_now().await;
             let len = u32::from_be_bytes(chunks[..4].try_into().unwrap()) as usize;
+            if result.ihdr.is_none() && (&chunks[4..8] != b"IHDR" || len != 13) {
+                return Err("PNG must start with a 13-byte IHDR chunk");
+            }
             let Some(data) = chunks[8..].get(..len) else {
                 result.truncated = true;
                 break;
@@ -58,7 +61,12 @@ impl<'a> Png<'a> {
                 continue;
             }
             match &chunks[4..8] {
-                b"IHDR" if len >= 13 => result.ihdr = Some(data),
+                b"IHDR" => {
+                    if result.ihdr.is_some() {
+                        return Err("Duplicate PNG IHDR chunk");
+                    }
+                    result.ihdr = Some(data);
+                }
                 b"pHYs" if len >= 9 => {
                     let x = u32::from_be_bytes(data[..4].try_into().unwrap());
                     if x > 0 {

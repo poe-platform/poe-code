@@ -1,6 +1,64 @@
 use terminal_png_rust::png::{deflate, encode};
 
 #[test]
+fn png_requires_one_leading_thirteen_byte_header() {
+    fn chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut bytes = (data.len() as u32).to_be_bytes().to_vec();
+        bytes.extend_from_slice(name);
+        bytes.extend_from_slice(data);
+        let crc = terminal_png_rust::png::crc32(&bytes[4..]);
+        bytes.extend_from_slice(&crc.to_be_bytes());
+        bytes
+    }
+    let source = encode(3, 1, &[70; 12]).unwrap();
+    let header = &source[8..33];
+    let text = chunk(b"tEXt", b"Title\0Sample");
+    let valid = [&source[..33], &text, &source[33..]].concat();
+    assert!(terminal_png_rust::png::decode(&valid, 1024).is_ok());
+    let mut swapped = source[16..29].to_vec();
+    swapped[..4].copy_from_slice(&1_u32.to_be_bytes());
+    swapped[4..8].copy_from_slice(&3_u32.to_be_bytes());
+    let swapped = chunk(b"IHDR", &swapped);
+    let short = chunk(b"IHDR", &source[16..28]);
+    let long = chunk(b"IHDR", &[&source[16..29], &[0]].concat());
+    for (name, invalid) in [
+        ("duplicate", [&source[..33], header, &source[33..]].concat()),
+        (
+            "conflicting dimensions",
+            [&source[..33], &swapped, &source[33..]].concat(),
+        ),
+        (
+            "late header",
+            [
+                &source[..source.len() - 12],
+                header,
+                &source[source.len() - 12..],
+            ]
+            .concat(),
+        ),
+        (
+            "ancillary first",
+            [&source[..8], &text, &source[8..]].concat(),
+        ),
+        ("missing header", [&source[..8], &source[33..]].concat()),
+        (
+            "short header",
+            [&source[..8], &short, &source[33..]].concat(),
+        ),
+        ("long header", [&source[..8], &long, &source[33..]].concat()),
+    ] {
+        assert!(
+            terminal_png_rust::image_header::Png::read(&invalid, |_| Ok(())).is_err(),
+            "{name}: header reader accepted invalid structure"
+        );
+        assert!(
+            terminal_png_rust::png::decode(&invalid, 1024).is_err(),
+            "{name}: decoder accepted invalid structure"
+        );
+    }
+}
+
+#[test]
 fn png_checksums_match_zlib_at_cooperative_chunk_boundaries() {
     use terminal_png_rust::png::{adler32, crc32};
     assert_eq!(crc32(b"123456789"), 0xcbf4_3926);

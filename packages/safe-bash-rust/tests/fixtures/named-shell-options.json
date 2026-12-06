@@ -1,0 +1,11 @@
+[
+{"name":"posix set toggles","source":"set -o posix; [[ -o posix ]]; printf \"on:%s|\" \"$?\"; set +o posix; [[ -o posix ]]; printf \"off:%s\" \"$?\"","stdout":"on:0|off:1","stderr":"","exitCode":0},
+{"name":"posix shopt toggles","source":"shopt -so posix; shopt -qo posix; printf \"on:%s|\" \"$?\"; shopt -uo posix; shopt -qo posix; printf \"off:%s\" \"$?\"","stdout":"on:0|off:1","stderr":"","exitCode":0},
+{"name":"posix option variable","source":"set -o posix; case :$SHELLOPTS: in *:posix:*) printf on;; esac; set +o posix; case :$SHELLOPTS: in *:posix:*) printf leaked;; *) printf off;; esac","stdout":"onoff","stderr":"","exitCode":0},
+{"name":"posix local restore disabled","source":"f() { local -; set -o posix; }; f; [[ -o posix ]]; printf \"%s\" \"$?\"","stdout":"1","stderr":"","exitCode":0},
+{"name":"posix local restore enabled","source":"set -o posix; f() { local -; set +o posix; }; f; [[ -o posix ]]; printf \"%s\" \"$?\"; set +o posix","stdout":"0","stderr":"","exitCode":0},
+{"name":"posix listing","source":"set -o posix; listing=$(set +o); set +o posix; [[ $listing == *\"set -o posix\"* ]]; printf \"%s\" \"$?\"","stdout":"0","stderr":"","exitCode":0},
+{"name":"POSIX readonly prefix","source":"set -o posix; readonly v=old; v=changed :; printf unreachable","stdout":"","stderr":"shell: line 1: v: readonly variable\n","exitCode":127},
+{"name":"POSIX command substitution errexit","source":"set -o posix; set -e; value=$(false; printf unreachable); printf unreachable","stdout":"","stderr":"","exitCode":1},
+{"name":"disabled POSIX behavior","source":"set -o posix; set +o posix; readonly v=old; v=changed :; printf continued","stdout":"continued","stderr":"shell: line 1: v: readonly variable\n","exitCode":0}
+]

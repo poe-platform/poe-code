@@ -61,6 +61,7 @@ const SET_OPTIONS: &[&str] = &[
     "physical",
     "errtrace",
     "functrace",
+    "posix",
 ];
 
 const SHOPT_OPTIONS: &[&str] = &[
@@ -8546,7 +8547,6 @@ impl<'a> EvalState<'a> {
             "nolog",
             "notify",
             "onecmd",
-            "posix",
             "privileged",
             "verbose",
             "vi",
@@ -8689,7 +8689,7 @@ impl<'a> EvalState<'a> {
                         _ => {
                             return BuiltinOutcome {
                                 stdout: String::new(),
-                                stderr: "set: unsupported shell option; supported forms are +/- a/e/h/u/f/n/B/C/P clusters, -- arguments and terminal o with allexport, braceexpand, hashall, noclobber, noexec, noglob, physical, pipefail, errexit or nounset\n".to_string(),
+                                stderr: format!("set: unsupported shell option; supported forms are +/- a/e/h/u/f/n/B/C/P/x/T/E clusters, -- arguments and terminal o with {}\n", SET_OPTIONS.join(", ")),
                                 exit_code: 1,
                             };
                         }
@@ -9570,7 +9570,7 @@ impl<'a> EvalState<'a> {
                 if cmd == "local" && op == "-" {
                     // Function cleanup already restores local bindings. Keep the first
                     // snapshot there, including options held in dedicated state fields.
-                    for option in SET_OPTIONS.iter().copied().chain(["xtrace", "posix"]) {
+                    for option in SET_OPTIONS.iter().copied().chain(["xtrace"]) {
                         let enabled = self.get_shopt_enabled(option, true);
                         self.local_scopes
                             .last_mut()

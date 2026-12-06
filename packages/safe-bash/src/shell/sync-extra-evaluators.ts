@@ -4824,7 +4824,7 @@ const syncExtraRuntimeMethods = {
           continue;
         }
         if (part.transform !== undefined) {
-          if (part.indirect || part.prefixNames || part.specialParameter || part.length || part.substring || part.operator !== undefined || getArraySelector(part) !== undefined || (part.transform !== "U" && part.transform !== "L" && part.transform !== "u" && part.transform !== "Q") || this.budget.limits.maxExpansionBytes !== Infinity || !isShellIdentifier(part.name) || activeArrayStore?.get(part.name) || part.name === "PIPESTATUS" || part.name === "LINENO" || part.name === "_" || part.name === "FUNCNAME" || part.name === "BASH_SOURCE" || part.name === "BASH_LINENO" || part.name === "DIRSTACK") {
+          if (part.indirect || part.prefixNames || part.specialParameter || part.length || part.substring || part.operator !== undefined || getArraySelector(part) !== undefined || (part.transform !== "U" && part.transform !== "L" && part.transform !== "u") || this.budget.limits.maxExpansionBytes !== Infinity || !isShellIdentifier(part.name) || activeArrayStore?.get(part.name) || part.name === "PIPESTATUS" || part.name === "LINENO" || part.name === "_" || part.name === "FUNCNAME" || part.name === "BASH_SOURCE" || part.name === "BASH_LINENO" || part.name === "DIRSTACK") {
             return undefined;
           }
           const raw = rawVars[part.name];
@@ -4836,22 +4836,17 @@ const syncExtraRuntimeMethods = {
           const val = this._syncArithRawWriteOnly && this._syncArithTouched?.has(part.name) ? raw : (monitor?.values.get(part.name, raw) ?? raw);
           if (typeof val !== "string") return undefined;
           let transformed: string;
-          if (part.transform === "Q") {
-            if (byteLocale(rawState.variables)) return undefined;
-            transformed = this.formatSyncTransformQ(val);
+          if (part.transform === "U") {
+            transformed = val.toUpperCase();
+          } else if (part.transform === "L") {
+            transformed = val.toLowerCase();
+          } else if (val.length === 0) {
+            transformed = "";
+          } else if (val.charCodeAt(0) < 128) {
+            transformed = val[0]!.toUpperCase() + val.slice(1);
           } else {
-            if (part.transform === "U") {
-              transformed = val.toUpperCase();
-            } else if (part.transform === "L") {
-              transformed = val.toLowerCase();
-            } else if (val.length === 0) {
-              transformed = "";
-            } else if (val.charCodeAt(0) < 128) {
-              transformed = val[0]!.toUpperCase() + val.slice(1);
-            } else {
-              const first = [...val][0]!;
-              transformed = first.toUpperCase() + val.slice(first.length);
-            }
+            const first = [...val][0]!;
+            transformed = first.toUpperCase() + val.slice(first.length);
           }
           if (split && !part.quoted) {
             if (transformed.length === 0 || transformed.includes(" ") || transformed.includes("\t") || transformed.includes("\n") || (!rawState.noglob && hasGlobOrEscape(transformed, !!rawState.extglob))) return undefined;
@@ -5469,42 +5464,6 @@ const syncExtraRuntimeMethods = {
     if (out.length * 3 > maxBytesSmi && shellValueByteLength(out) > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
     return out;
   },
-  formatSyncTransformQ(this: any, val: string): string {
-    let ansi = false;
-    for (let i = 0; i < val.length; i++) {
-      const c = val.charCodeAt(i);
-      if (c < 32 || c === 127) {
-        ansi = true;
-        break;
-      }
-      if (c >= 128) {
-        const cp = val.codePointAt(i)!;
-        if (/[\p{Cc}\p{Cf}\p{Cn}]/u.test(String.fromCodePoint(cp))) {
-          ansi = true;
-          break;
-        }
-        if (cp > 0xffff) i++;
-      }
-    }
-    if (!ansi) {
-      return "'" + (val.includes("'") ? val.split("'").join("'\\''") : val) + "'";
-    }
-    const escMap: Record<number, string> = { 7: "\\a", 8: "\\b", 9: "\\t", 10: "\\n", 11: "\\v", 12: "\\f", 13: "\\r", 27: "\\E" };
-    let out = "$'";
-    for (const ch of val) {
-      const cp = ch.codePointAt(0)!;
-      if (escMap[cp] !== undefined) out += escMap[cp]!;
-      else if (cp === 39) out += "\\'";
-      else if (cp === 92) out += "\\\\";
-      else if ((cp >= 32 && cp < 127) || (cp >= 128 && !/[\p{Cc}\p{Cf}\p{Cn}]/u.test(ch))) out += ch;
-      else {
-        const bytes = fastSharedTextEncoder.encode(ch);
-        for (let bi = 0; bi < bytes.length; bi++) out += "\\" + bytes[bi]!.toString(8).padStart(3, "0");
-      }
-    }
-    return out + "'";
-  }
-,
   isPureArgWord(this: any, word: Word, rawState: State): boolean {
     if (word.parts.length === 0) return false;
     for (let i = 0; i < word.parts.length; i++) {
@@ -12616,7 +12575,7 @@ const syncExtraRuntimeMethods = {
         }
         if (part.transform !== undefined) {
           if (
-            (part.transform !== "U" && part.transform !== "L" && part.transform !== "u" && (part.transform !== "Q" || byteLocale(rawState.variables))) ||
+            (part.transform !== "U" && part.transform !== "L" && part.transform !== "u") ||
             part.indirect ||
             part.specialParameter ||
             part.length ||

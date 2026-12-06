@@ -256,13 +256,21 @@ for (const [input, expected] of [
   ["\u200b\u2060", "'\u200b\u2060'"],
   ["\u2028\u2029", "$'\\342\\200\\250\\342\\200\\251'"],
   ["\u{1faea}", "'\u{1faea}'"],
-] as const) test(`parameter quoting shares Bash 5.3 printf alternate rules for ${JSON.stringify(input)}`, async () => {
+] as const) test(`parameter quoting shares Rust printf alternate rules for ${JSON.stringify(input)}`, async context => {
   const allocation: ValueAllocation = { assertOpen() {}, reserve() { return { commit() {}, release() {} }; } };
   const value = await transformParameter(input, "Q", {
     maximumBytes: 100, byteLocale: false, allocation,
     work: { remaining: 10_000, signal: new AbortController().signal, exhausted() { assert.fail("unexpected limit"); } },
   });
   assert.deepEqual(shellValueBytes(value), new TextEncoder().encode(expected));
+  for (const maximumBytes of [1024, Infinity]) {
+    const { shell } = setup({ env: { LC_ALL: "C.UTF-8", value: input }, limits: { maxExpansionBytes: maximumBytes } });
+    context.after(() => shell.dispose());
+    for (const source of ['say "${value@Q}"', 'for i in a b; do dump="${value@Q}"; done; say "$dump"']) {
+      const result = await shell.exec(source);
+      assert.deepEqual([result.exitCode, result.stderr, result.stdout], [0, "", expected + "\n"]);
+    }
+  }
 });
 
 for (const value of ["\u200b\u2060", "\u{1faea}"]) test(`declaration quoting shares Rust Unicode printability for ${JSON.stringify(value)}`, async context => {

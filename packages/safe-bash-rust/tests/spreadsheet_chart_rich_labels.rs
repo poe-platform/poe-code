@@ -145,3 +145,28 @@ fn list_levels_empty_lines_and_run_breaks_keep_their_own_metrics() {
     assert!(y("Last") - y("Third") > normal * 2.);
     assert!(book.render_chart(0, &source, [600., 400.], 128).is_err());
 }
+
+#[test]
+fn visible_runs_override_paragraph_default_line_metrics() {
+    let book = Spreadsheet::import_xlsx(INPUT, LIMIT).unwrap();
+    let source = book.options.drawings[&0].charts.values().next().unwrap();
+    let start = source.find("<c:rich>").unwrap();
+    let end = start + source[start..].find("</c:rich>").unwrap() + "</c:rich>".len();
+    let rich = r#"<c:rich><a:bodyPr/><a:p><a:pPr><a:defRPr sz="3000"/></a:pPr>
+      <a:r><a:rPr sz="1000"><a:latin typeface="Arial"/></a:rPr><a:t>Small</a:t></a:r></a:p></c:rich>"#;
+    let source = format!("{}{}{}", &source[..start], rich, &source[end..]);
+    let svg = book.render_chart(0, &source, [600., 400.], LIMIT).unwrap();
+    let parsed = xml::parse(&svg, None, None).unwrap();
+    let Node::Element(root) = &parsed.nodes[0] else {
+        panic!()
+    };
+    let elements = walk(root);
+    let label = elements
+        .iter()
+        .find(|e| attr(e, "data-label") == Some("0"))
+        .unwrap();
+    let rect = walk(label).into_iter().find(|e| e.tag == "rect").unwrap();
+    let height = attr(rect, "height").unwrap().parse::<f64>().unwrap();
+    // Independent Arial 10pt metrics, plus 4px border padding.
+    assert!((height - 18.895833333).abs() < 0.002, "{height}");
+}

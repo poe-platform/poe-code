@@ -218,9 +218,15 @@ fn rich_text<'a>(
                             result.lines.push(new_line());
                         }
                         let line = result.lines.last_mut().unwrap();
-                        line.ascent = line.ascent.max(run_ascent);
-                        line.descent = line.descent.max(run_descent);
                         if value.is_empty() { continue; }
+                        // Paragraph defaults determine empty-line height only.
+                        if line.runs.is_empty() {
+                            line.ascent = run_ascent;
+                            line.descent = run_descent;
+                        } else {
+                            line.ascent = line.ascent.max(run_ascent);
+                            line.descent = line.descent.max(run_descent);
+                        }
                         pay(work, 128)?;
                         let width = shape::text::width(value, result.styles[index].0, result.styles[index].2);
                         line.width += width;

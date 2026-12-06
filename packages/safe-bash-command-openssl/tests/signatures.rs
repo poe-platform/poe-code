@@ -91,3 +91,35 @@ fn ed25519_pkcs8_public_field_must_match_the_private_seed() {
     let encoded = info.to_der().unwrap();
     assert!(Key::parse(&encoded, 16384, 512..=4096).is_err());
 }
+
+#[test]
+fn ed25519_pkcs8_attributes_must_be_well_formed() {
+    use safe_bash_command_openssl::signatures::Key;
+    let base = [
+        b"\x30\x2e\x02\x01\x00\x30\x05\x06\x03\x2b\x65\x70\x04\x22\x04\x20".as_slice(),
+        &[7; 32],
+    ]
+    .concat();
+    for (attributes, valid) in [
+        (&b"\xa0\x00"[..], true),
+        (
+            &b"\xa0\x0b\x30\x09\x06\x02\x2a\x03\x31\x03\x0c\x01x"[..],
+            true,
+        ),
+        (&b"\xa0\x00\xa0\x00"[..], false),
+        (&b"\xa0\x01\xff"[..], false),
+        (&b"\x80\x00"[..], false),
+        (&b"\xa0\x08\x30\x06\x06\x00\x31\x02\x05\x00"[..], false),
+        (&b"\xa0\x09\x30\x07\x06\x01\x80\x31\x02\x05\x00"[..], false),
+        (
+            &b"\xa0\x0a\x30\x08\x06\x02\x80\x01\x31\x02\x05\x00"[..],
+            false,
+        ),
+        (&b"\xa0\x09\x30\x07\x06\x01\x2a\x30\x02\x05\x00"[..], false),
+    ] {
+        let mut encoded = [base.as_slice(), attributes].concat();
+        encoded[1] = (encoded.len() - 2) as u8;
+        let result = Key::parse(&encoded, 16384, 512..=4096);
+        assert_eq!(result.is_ok(), valid, "{attributes:?}: {:?}", result.err());
+    }
+}

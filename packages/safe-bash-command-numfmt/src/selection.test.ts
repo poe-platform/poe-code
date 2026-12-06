@@ -6,8 +6,8 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createNumfmtCommand} from "./index.js";
 import {unit} from "./selection.js";
 
-const cases = JSON.parse(readFileSync(new URL("../tests/units.json", import.meta.url), "utf8")) as {args: string[]; stdout: string; stderr: string; exitCode: number}[];
-for (const entry of cases) test(`numfmt unit size: ${JSON.stringify(entry.args[0])}`, async () => {
+const cases = ["units", "fields"].flatMap(name => JSON.parse(readFileSync(new URL(`../tests/${name}.json`, import.meta.url), "utf8"))) as {args: string[]; stdout: string; stderr: string; exitCode: number}[];
+for (const entry of cases) test(`numfmt selection: ${JSON.stringify(entry.args[0])}`, async () => {
   const argumentValues = createCommandArguments(entry.args);
   let stdout = "", stderr = "";
   const result = await createNumfmtCommand().execute({command: "numfmt", args: argumentValues.args, argumentValues,

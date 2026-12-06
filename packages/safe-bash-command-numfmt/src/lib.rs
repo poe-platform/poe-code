@@ -5,7 +5,7 @@ mod selection;
 mod wasm;
 
 pub use conversion::{RenderError, Rendered, decimal, render};
-pub use selection::unit_size;
+pub use selection::{FieldError, field_ranges, unit_size};
 
 pub use numeric::{
     Binary, Rounding, add, binary, compare, decimal_rounded, divide, fixed, general, multiply,

@@ -1,0 +1,302 @@
+[
+  {
+    "args": [
+      "--field=1",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "1.0K 2048 3072\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--field=2",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "1024 2.0K 3072\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--field=2-",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "1024 2.0K 3.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--field=-2",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "1.0K 2.0K 3072\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--field=-",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "1.0K 2.0K 3.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--field=3-5,1-3",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "1.0K 2.0K 3.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--field=1,2",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "1.0K 2.0K 3072\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--field=1 2",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "1.0K 2.0K 3072\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--field=1\t2",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "1.0K 2.0K 3072\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--field=4294967296",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "1024 2048 3072\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--field=18446744073709551614",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "1024 2048 3072\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--field=0000000000000000000000000002",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "1024 2.0K 3072\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--field=",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: fields are numbered from 1\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=0",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: fields are numbered from 1\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=0-2",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: fields are numbered from 1\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=-0",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid decreasing range\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=3-2",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid decreasing range\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=1--2",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid field range\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=1a",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid field value 'a'\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=2-x",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid field value 'x'\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=1-2x",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid field value 'x'\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=1\n2",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid field value '\\n2'\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=1 2",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid field value '\\302\\2402'\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=1,",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: fields are numbered from 1\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=1,,2",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: fields are numbered from 1\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=18446744073709551615",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: field number '18446744073709551615' is too large\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=18446744073709551616",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: field number '18446744073709551616' is too large\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=00018446744073709551615",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: field number '00018446744073709551615' is too large\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=1-18446744073709551615",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: field number '18446744073709551615' is too large\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=1'x",
+      "--to=iec",
+      "1024 2048 3072"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid field value '\\'x'\nTry 'numfmt --help' for more information.\n",
+    "exitCode": 1
+  }
+]

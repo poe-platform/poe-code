@@ -60,6 +60,34 @@ pub unsafe extern "C" fn numfmt_unit(request: *mut Request) {
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_fields(request: *mut Request, max_ranges: usize) {
+    let request = unsafe { &mut *request };
+    request.output.clear();
+    match crate::field_ranges(&request.input, max_ranges) {
+        Ok(ranges) => {
+            request.output.push(0);
+            for (start, end) in ranges {
+                request.output.extend_from_slice(&start.to_le_bytes());
+                request.output.extend_from_slice(&end.to_le_bytes());
+            }
+        }
+        Err(error) => {
+            use crate::FieldError;
+            let (code, text): (u8, &[u8]) = match error {
+                FieldError::InvalidRange => (1, &[]),
+                FieldError::NumberedFromOne => (2, &[]),
+                FieldError::DecreasingRange => (3, &[]),
+                FieldError::TooLarge(text) => (4, text),
+                FieldError::InvalidValue(text) => (5, text),
+                FieldError::Limit => (6, &[]),
+            };
+            request.output.push(code);
+            request.output.extend_from_slice(text);
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn numfmt_data(request: *const Request) -> *const u8 {
     unsafe { &*request }.output.as_ptr()
 }

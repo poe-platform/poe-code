@@ -1,6 +1,6 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import { blank, digit, quote, NumfmtDiagnostic } from "./presentation.js";
-import { unitSize } from "./numeric.js";
+import { byteText, textBytes, digit, quote, NumfmtDiagnostic } from "./presentation.js";
+import { parseFields, unitSize } from "./numeric.js";
 const unsignedMaximum = (1n << 64n) - 1n;
 export const unitPrefixes = "KMGTPEZYRQ";
 
@@ -16,51 +16,21 @@ export function decimal(text: string, offset = 0): { value: bigint; end: number;
 }
 
 export function fields(text: string, unicode: boolean, maxFieldRanges: number): [bigint, bigint][] {
-  const result: [bigint, bigint][] = [];
-  let initial = 1n;
-  let value = 0n;
-  let dash = false;
-  let left = false;
-  let right = false;
-  let digitsStart = 0;
-  for (let offset = 0; ; offset++) {
-    const character = text[offset];
-    if (character === "-") {
-      if (dash) throw new NumfmtDiagnostic("invalid field range", 1, true);
-      if (left && value === 0n) throw new NumfmtDiagnostic("fields are numbered from 1", 1, true);
-      dash = true;
-      initial = left ? value : 1n;
-      value = 0n;
-    } else if (character === undefined || character === "," || blank(character)) {
-      if (dash) {
-        if (right && value < initial) throw new NumfmtDiagnostic("invalid decreasing range", 1, true);
-        result.push([initial, right ? value : unsignedMaximum]);
-      } else {
-        if (!value) throw new NumfmtDiagnostic("fields are numbered from 1", 1, true);
-        result.push([value, value]);
-      }
-      if (result.length > maxFieldRanges) throw new PublicDiagnostic("field range limit exceeded");
-      if (character === undefined) break;
-      value = 0n; dash = false; left = false; right = false;
-    } else if (digit(character)) {
-      if (!digit(text[offset - 1])) digitsStart = offset;
-      if (dash) right = true; else left = true;
-      value = value * 10n + BigInt(character.charCodeAt(0) - 48);
-      if (value >= unsignedMaximum) {
-        let end = offset + 1;
-        while (digit(text[end])) end++;
-        throw new NumfmtDiagnostic(`field number ${quote(text.slice(digitsStart, end), unicode)} is too large`, 1, true);
-      }
-    } else throw new NumfmtDiagnostic(`invalid field value ${quote(text.slice(offset), unicode)}`, 1, true);
+  const bytes = parseFields(textBytes(text), maxFieldRanges);
+  if (bytes[0] === 6) throw new PublicDiagnostic("field range limit exceeded");
+  if (bytes[0] !== 0) {
+    const invalid = byteText(bytes.subarray(1));
+    const message = bytes[0] === 4 ? `field number ${quote(invalid, unicode)} is too large`
+      : bytes[0] === 5 ? `invalid field value ${quote(invalid, unicode)}`
+      : ["", "invalid field range", "fields are numbered from 1", "invalid decreasing range"][bytes[0]!]!;
+    throw new NumfmtDiagnostic(message, 1, true);
   }
-  result.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-  const merged: [bigint, bigint][] = [];
-  for (const range of result) {
-    const previous = merged.at(-1);
-    if (previous && range[0] <= previous[1]) { if (range[1] > previous[1]) previous[1] = range[1]; }
-    else merged.push(range);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const ranges: [bigint, bigint][] = [];
+  for (let offset = 1; offset < bytes.length; offset += 16) {
+    ranges.push([view.getBigUint64(offset, true), view.getBigUint64(offset + 8, true)]);
   }
-  return merged;
+  return ranges;
 }
 
 export function unit(text: string, unicode: boolean): bigint {

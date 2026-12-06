@@ -9,7 +9,7 @@ Scale by exact 64-bit unit sizes with `--from-unit` and `--to-unit`, including S
 ## Features
 
 - `--from=UNIT` / `--to=UNIT` — Convert between `none`, `auto`, `si`, `iec`, and `iec-i` (`KiB`, `MiB`, `GiB`)
-- `--field=FIELDS` & `--delimiter=CHAR` — Transform specific columns in tabular pipelines
+- `--field=FIELDS` & `--delimiter=CHAR` — Transform selected columns and open-ended ranges, with exact 64-bit field numbers
 - `--round=up|down|from-zero|towards-zero|nearest` — Extended-precision rounding, including integers beyond JavaScript's safe integer range
 
 ## Quick Start

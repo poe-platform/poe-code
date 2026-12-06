@@ -8380,7 +8380,7 @@ fn cmd_numfmt(
     let mut delimiter: Option<String> = None;
     let mut padding: Option<isize> = None;
     let mut header_lines = 0usize;
-    let mut field_ranges: Vec<(usize, usize)> = Vec::new();
+    let mut field_ranges: Vec<(u64, u64)> = Vec::new();
     let mut zero_terminated = false;
     let mut stopped = false;
     let mut operands = Vec::new();
@@ -8390,66 +8390,22 @@ fn cmd_numfmt(
             .ok_or_else(|| format!("numfmt: invalid unit size: {}\n", fmt_quote::quote(spec, false, unicode)))
     };
 
-    let parse_fields = |spec: &str, out_f: &mut Vec<(usize, usize)>| -> Result<(), String> {
-        for part in spec.split(|c: char| c == ',' || c == ' ' || c == '\t') {
-            if part.is_empty() {
-                return Err("numfmt: fields are numbered from 1\nTry 'numfmt --help' for more information.\n".to_string());
-            }
-            if part == "-" {
-                out_f.push((1, usize::MAX));
-            } else if let Some((a, b)) = part.split_once('-') {
-                if b.contains('-') {
-                    return Err(
-                        "numfmt: invalid field range\nTry 'numfmt --help' for more information.\n"
-                            .to_string(),
-                    );
-                }
-                let st = if a.is_empty() {
-                    1
-                } else {
-                    if !a.bytes().all(|ch| ch.is_ascii_digit()) {
-                        return Err(format!(
-                            "numfmt: invalid field value '{a}'\nTry 'numfmt --help' for more information.\n"
-                        ));
-                    }
-                    a.parse::<usize>()
-                        .ok()
-                        .filter(|&v| v >= 1)
-                        .ok_or_else(|| "numfmt: fields are numbered from 1\nTry 'numfmt --help' for more information.\n".to_string())?
-                };
-                let en = if b.is_empty() {
-                    usize::MAX
-                } else {
-                    if !b.bytes().all(|ch| ch.is_ascii_digit()) {
-                        return Err(format!(
-                            "numfmt: invalid field value '{b}'\nTry 'numfmt --help' for more information.\n"
-                        ));
-                    }
-                    let parsed_b = b
-                        .parse::<usize>()
-                        .ok()
-                        .filter(|&v| v >= 1)
-                        .ok_or_else(|| "numfmt: invalid decreasing range\nTry 'numfmt --help' for more information.\n".to_string())?;
-                    if parsed_b < st {
-                        return Err("numfmt: invalid decreasing range\nTry 'numfmt --help' for more information.\n".to_string());
-                    }
-                    parsed_b
-                };
-                out_f.push((st, en));
-            } else {
-                if !part.bytes().all(|ch| ch.is_ascii_digit()) {
-                    return Err(format!(
-                        "numfmt: invalid field value '{part}'\nTry 'numfmt --help' for more information.\n"
-                    ));
-                }
-                let idx = part
-                    .parse::<usize>()
-                    .ok()
-                    .filter(|&v| v >= 1)
-                    .ok_or_else(|| "numfmt: fields are numbered from 1\nTry 'numfmt --help' for more information.\n".to_string())?;
-                out_f.push((idx, idx));
-            }
-        }
+    let parse_fields = |spec: &str, out_f: &mut Vec<(u64, u64)>| -> Result<(), String> {
+        use safe_bash_command_numfmt::FieldError;
+        let bytes = stream_string_to_bytes(spec);
+        let ranges = safe_bash_command_numfmt::field_ranges(&bytes, usize::MAX).map_err(|error| {
+            let quote = |text| fmt_quote::quote(&crate::vfs::bytes_to_stream_string(text), false, unicode);
+            let message = match error {
+                FieldError::InvalidRange => "invalid field range".to_owned(),
+                FieldError::NumberedFromOne => "fields are numbered from 1".to_owned(),
+                FieldError::DecreasingRange => "invalid decreasing range".to_owned(),
+                FieldError::TooLarge(text) => format!("field number {} is too large", quote(text)),
+                FieldError::InvalidValue(text) => format!("invalid field value {}", quote(text)),
+                FieldError::Limit => "field range limit exceeded".to_owned(),
+            };
+            format!("numfmt: {message}\nTry 'numfmt --help' for more information.\n")
+        })?;
+        out_f.extend(ranges);
         Ok(())
     };
 
@@ -8818,7 +8774,7 @@ fn cmd_numfmt(
     let field_selected = |f_idx: usize| -> bool {
         field_ranges
             .iter()
-            .any(|&(lo, hi)| f_idx >= lo && f_idx <= hi)
+            .any(|&(lo, hi)| f_idx as u64 >= lo && f_idx as u64 <= hi)
     };
 
     let sep_char = if zero_terminated { '\0' } else { '\n' };

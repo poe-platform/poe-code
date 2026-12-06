@@ -10,6 +10,7 @@ interface Exports {
   numfmt_destroy(request: number): void;
   numfmt_input(request: number, length: number): number;
   numfmt_unit(request: number): void;
+  numfmt_fields(request: number, maxRanges: number): void;
   numfmt_data(request: number): number;
   numfmt_length(request: number): number;
   numfmt_parse(request: number, integral: number, fraction: number, precision: number, negative: boolean): void;
@@ -42,6 +43,10 @@ export function parseNumber(integral: string, fraction = "", precision = 0, nega
 export function unitSize(text: string): bigint {
   const bytes = run(encoder.encode(text), (wasm, request) => wasm.numfmt_unit(request));
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(0, true);
+}
+
+export function parseFields(input: Uint8Array, maxRanges: number): Uint8Array {
+  return run(input, (wasm, request) => wasm.numfmt_fields(request, Math.min(maxRanges, 0xffff_ffff)));
 }
 
 export function scaleNumber(value: Binary, base: number, exponent: number, from = 1n, to = 1n): Binary {

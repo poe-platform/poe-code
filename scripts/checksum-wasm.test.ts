@@ -3,7 +3,7 @@ import {Miniflare} from "miniflare";
 import {createCipheriv, createHash, createHmac, pbkdf2Sync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
-import {crc32} from "node:zlib";
+import {crc32, inflateSync} from "node:zlib";
 import {expect, it} from "vitest";
 import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
@@ -388,7 +388,7 @@ it.each(["browser", "workerd"] as const)("preserves Matroska CRC32 output in %s"
     .toBe("de1a00f11c835474e5a38756414c024c7294e43e0f65779f3e025b9009a9e1cc");
 });
 
-it.each(["browser", "workerd"] as const)("encodes Mermaid PNG checksums through Rust in %s", async condition => {
+it.each(["browser", "workerd"] as const)("encodes Mermaid PNG checksums and compression through Rust in %s", async condition => {
   const contents = `import {encodeRgbaToPng, decodePngToRgba} from 'safe-bash-command-mmdc';
     const rgba = Uint8Array.from({length: 257 * 65 * 4}, (_, i) => i * 37 + 11);
     const png = encodeRgbaToPng(rgba, 257, 65), decoded = decodePngToRgba(png);
@@ -399,7 +399,8 @@ it.each(["browser", "workerd"] as const)("encodes Mermaid PNG checksums through 
     loader: {".wasm": "copy"}, write: false, metafile: true});
   const inputs = Object.keys(bundle.metafile!.inputs);
   expect(inputs.some(name => name.endsWith("safe-bash-checksum-engine/dist/crc32.js"))).toBe(true);
-  expect(inputs.some(name => name.endsWith("safe-bash-checksum-engine/dist/adler32.js"))).toBe(true);
+  expect(inputs.some(name => name.endsWith("safe-bash-byte-codec-engine/dist/deflate.js"))).toBe(true);
+  expect(inputs.some(name => name.endsWith("safe-bash-byte-codec-engine/dist/inflate.js"))).toBe(true);
   let result: {png: number[]; same: boolean};
   if (condition === "browser") {
     const context = {TextEncoder, TextDecoder, atob, AbortSignal, AbortController,
@@ -413,9 +414,24 @@ it.each(["browser", "workerd"] as const)("encodes Mermaid PNG checksums through 
     finally { await runtime.dispose(); }
   }
   expect(result.same).toBe(true);
-  // Captured from the TypeScript encoder before sharing the checksum engine.
-  expect(createHash("sha256").update(Uint8Array.from(result.png)).digest("hex"))
-    .toBe("89f3f46337e1ba1d4b6945ce5784521924aa10c0be2927d1c7961c8ea1919c23");
+  // Compressed bytes change with the encoder; native zlib must recover the same scanlines.
+  const png = Buffer.from(result.png), parts = [];
+  for (let at = 8; at < png.length;) {
+    const length = png.readUInt32BE(at);
+    expect(png.readUInt32BE(at + 8 + length)).toBe(crc32(png.subarray(at + 4, at + 8 + length)));
+    if (png.toString("ascii", at + 4, at + 8) === "IDAT") parts.push(png.subarray(at + 8, at + 8 + length));
+    at += length + 12;
+  }
+  const expected = Buffer.alloc((257 * 4 + 1) * 65);
+  for (let y = 0; y < 65; y++) {
+    const row = y * (257 * 4 + 1);
+    expected[row] = 1;
+    for (let x = 0; x < 257 * 4; x++) {
+      const at = y * 257 * 4 + x;
+      expected[row + x + 1] = ((at * 37 + 11) - (x >= 4 ? (at - 4) * 37 + 11 : 0)) & 255;
+    }
+  }
+  expect(inflateSync(Buffer.concat(parts))).toEqual(expected);
 });
 
 it("preserves PPTX fingerprints across buffered and streaming Rust hashes in Workerd", async () => {

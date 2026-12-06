@@ -2,7 +2,7 @@
 
 `createMmdcCommand(options?)` creates one command, `createMmdcCommands(options?)` returns the command family, and `mmdcCommands(options?)` registers it as a shell plugin. `MmdcCommandsOptions` describes configuration; all three factories accept no arguments.
 
-Deterministic, zero-DOM Mermaid-to-SVG, PNG, and PDF diagram renderer for `@poe-platform/safe-bash` and Node.js applications.
+Deterministic, zero-DOM Mermaid-to-SVG, PNG, and PDF diagram renderer for `@poe-platform/safe-bash` and Node.js applications. PNG compression and decompression use the shared Rust/WebAssembly codecs with checksum and scanline-length validation.
 
 Render crisp architecture flowcharts, sequence interactions, state machines, UML class hierarchies, entity-relationship diagrams, pie charts, mindmaps, Gantt schedules, timelines, user journeys, and commit graphs directly inside a sandboxed virtual shell or TypeScript SDK—without headless browsers, native canvas bindings, or network requests.
 

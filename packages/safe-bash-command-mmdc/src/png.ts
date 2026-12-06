@@ -1,4 +1,5 @@
 import { drainWork } from "./work.js";
+import { RustDeflater, RustInflater } from "safe-bash-byte-codec-engine";
 import { MermaidBudget, MermaidError } from "./contracts.js";
 import { crc32 as rustCrc32 } from "safe-bash-checksum-engine/crc32";
 import { adler32 as rustAdler32 } from "safe-bash-checksum-engine/adler32";
@@ -35,169 +36,24 @@ export function adler32(data: Uint8Array): number {
   return drainWork(adler32Steps(data));
 }
 
-class BitWriter {
-  private buf: Uint8Array;
-  private bytePos = 0;
-  private bitBuf = 0;
-  private bitCount = 0;
-
-  constructor(initialCapacity: number) {
-    this.buf = new Uint8Array(Math.max(256, initialCapacity));
-  }
-
-  private ensure(extraBytes: number): void {
-    if (this.bytePos + extraBytes <= this.buf.length) return;
-    let nextCap = this.buf.length * 2;
-    while (nextCap < this.bytePos + extraBytes) nextCap *= 2;
-    const grown = new Uint8Array(nextCap);
-    grown.set(this.buf.subarray(0, this.bytePos));
-    this.buf = grown;
-  }
-
-  writeBits(value: number, count: number): void {
-    this.bitBuf |= (value & ((1 << count) - 1)) << this.bitCount;
-    this.bitCount += count;
-    this.ensure(4);
-    while (this.bitCount >= 8) {
-      this.buf[this.bytePos++] = this.bitBuf & 0xff;
-      this.bitBuf >>>= 8;
-      this.bitCount -= 8;
-    }
-  }
-
-  writeBitsReversed(code: number, count: number): void {
-    let rev = 0;
-    for (let i = 0; i < count; i++) {
-      rev = (rev << 1) | ((code >>> i) & 1);
-    }
-    this.writeBits(rev, count);
-  }
-
-  writeByteAligned(b: number): void {
-    this.flushBits();
-    this.ensure(1);
-    this.buf[this.bytePos++] = b & 0xff;
-  }
-
-  flushBits(): void {
-    if (this.bitCount > 0) {
-      this.ensure(1);
-      this.buf[this.bytePos++] = this.bitBuf & 0xff;
-      this.bitBuf = 0;
-      this.bitCount = 0;
-    }
-  }
-
-  toUint8Array(): Uint8Array {
-    this.flushBits();
-    return this.buf.subarray(0, this.bytePos);
-  }
-}
-
-const LENGTH_BASE = [
-  3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
-  131, 163, 195, 227, 258
-];
-const LENGTH_EXTRA = [
-  0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0
-];
-
-function writeFixedLiteral(writer: BitWriter, symbol: number): void {
-  if (symbol <= 143) {
-    writer.writeBitsReversed(0x30 + symbol, 8);
-  } else if (symbol <= 255) {
-    writer.writeBitsReversed(0x190 + (symbol - 144), 9);
-  } else if (symbol <= 279) {
-    writer.writeBitsReversed(symbol - 256, 7);
-  } else {
-    writer.writeBitsReversed(0xc0 + (symbol - 280), 8);
-  }
-}
-
-function writeFixedMatch(writer: BitWriter, length: number, distCode: number): void {
-  let codeIdx = 0;
-  for (let i = LENGTH_BASE.length - 1; i >= 0; i--) {
-    if (length >= LENGTH_BASE[i]!) {
-      codeIdx = i;
-      break;
-    }
-  }
-  const sym = 257 + codeIdx;
-  writeFixedLiteral(writer, sym);
-  const extraBits = LENGTH_EXTRA[codeIdx]!;
-  if (extraBits > 0) {
-    writer.writeBits(length - LENGTH_BASE[codeIdx]!, extraBits);
-  }
-  // Fixed distance code: 5 bits reversed
-  writer.writeBitsReversed(distCode, 5);
-}
-
-// RFC 1950/1951 zlib + Fixed-Huffman RLE/LZ77 compressor
 function* compressZlibDeflateSteps(raw: Uint8Array): Generator<void, Uint8Array, void> {
-  yield;
-
-  let work = 0;
-
-  const writer = new BitWriter(Math.max(512, Math.floor(raw.length / 4)));
-  // Zlib header: CMF=0x78 (deflate, 32K window), FLG=0x01 (check bits)
-  writer.writeByteAligned(0x78);
-  writer.writeByteAligned(0x01);
-
-  // Final block (BFINAL=1), BTYPE=01 (Fixed Huffman)
-  writer.writeBits(1, 1);
-  writer.writeBits(1, 2);
-
-  let i = 0;
-  const n = raw.length;
-  while (i < n) {
-    if (++work % 16384 === 0) yield;
-
-    // Check distance=1 match (repeated byte run, e.g. 0x00 runs after PNG Sub filter)
-    if (i >= 1 && raw[i] === raw[i - 1]) {
-      let runLen = 1;
-      const maxLen = Math.min(258, n - i);
-      const target = raw[i]!;
-      while (runLen < maxLen && raw[i + runLen] === target) {
-        if (++work % 16384 === 0) yield;
-
-        runLen++;
-      }
-      if (runLen >= 3) {
-        writeFixedMatch(writer, runLen, 0); // distCode 0 => distance 1
-        i += runLen;
-        continue;
-      }
+  const codec = new RustDeflater(15);
+  const output = new Uint8Array(16384), chunks: Uint8Array[] = [];
+  let offset = 0, length = 0;
+  try {
+    for (;;) {
+      yield;
+      const step = codec.push(raw.subarray(offset, offset + 16384), output, offset + 16384 >= raw.length);
+      offset += step.read;
+      if (step.written) { chunks.push(output.slice(0, step.written)); length += step.written; }
+      if (step.status === 1) break;
+      if (step.status < 0 || !step.read && !step.written) throw new MermaidError("E_IO", step.message || "Unable to compress PNG data");
     }
-    // Check distance=4 match (repeated RGBA pixel)
-    if (i >= 4 && raw[i] === raw[i - 4] && raw[i + 1] === raw[i - 3] && raw[i + 2] === raw[i - 2]) {
-      let runLen = 3;
-      const maxLen = Math.min(258, n - i);
-      while (runLen < maxLen && raw[i + runLen] === raw[i + runLen - 4]) {
-        if (++work % 16384 === 0) yield;
-
-        runLen++;
-      }
-      if (runLen >= 4) {
-        writeFixedMatch(writer, runLen, 3); // distCode 3 => distance 4
-        i += runLen;
-        continue;
-      }
-    }
-    writeFixedLiteral(writer, raw[i]!);
-    i++;
-  }
-
-  // End-of-block symbol 256
-  writeFixedLiteral(writer, 256);
-  writer.flushBits();
-
-  const adler = (yield* adler32Steps(raw));
-  writer.writeByteAligned((adler >>> 24) & 0xff);
-  writer.writeByteAligned((adler >>> 16) & 0xff);
-  writer.writeByteAligned((adler >>> 8) & 0xff);
-  writer.writeByteAligned(adler & 0xff);
-
-  return writer.toUint8Array();
+  } finally { codec.close(); }
+  const compressed = new Uint8Array(length);
+  let written = 0;
+  for (const bytes of chunks) { compressed.set(bytes, written); written += bytes.length; yield; }
+  return compressed;
 }
 
 function* makeChunkSteps(type: string, data: Uint8Array): Generator<void, Uint8Array, void> {
@@ -307,96 +163,21 @@ export function encodeRgbaToPng(rgba: Uint8Array, width: number, height: number,
   return drainWork(encodeRgbaToPngSteps(rgba, width, height, budget));
 }
 
-// Minimal RFC 1950/1951 inflate decoder for PNG verification in unit tests
-function inflateZlibFixed(zlibData: Uint8Array, expectedLength: number): Uint8Array {
-  const out = new Uint8Array(expectedLength);
-  let outPos = 0;
-  let bitPos = 16; // skip 2-byte zlib header
-
-  const readBit = (): number => {
-    const byteIdx = bitPos >>> 3;
-    const bitIdx = bitPos & 7;
-    bitPos++;
-    return ((zlibData[byteIdx] ?? 0) >>> bitIdx) & 1;
-  };
-
-  const readBits = (count: number): number => {
-    let val = 0;
-    for (let i = 0; i < count; i++) {
-      val |= readBit() << i;
-    }
-    return val;
-  };
-
-  const readBitsMsb = (count: number): number => {
-    let val = 0;
-    for (let i = 0; i < count; i++) {
-      val = (val << 1) | readBit();
-    }
-    return val;
-  };
-
-  const DIST_BASE = [
-    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
-    2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577
-  ];
-  const DIST_EXTRA = [
-    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13,
-    13
-  ];
-
-  while (true) {
-    const bfinal = readBit();
-    const btype = readBits(2);
-    if (btype === 0) {
-      // Stored block
-      bitPos = (bitPos + 7) & ~7;
-      const byteIdx = bitPos >>> 3;
-      const len = zlibData[byteIdx]! | (zlibData[byteIdx + 1]! << 8);
-      bitPos += 32;
-      for (let i = 0; i < len; i++) {
-        out[outPos++] = zlibData[(bitPos >>> 3) + i]!;
+function inflateZlib(zlibData: Uint8Array, expectedLength: number): Uint8Array {
+  const codec = new RustInflater(15), output = new Uint8Array(expectedLength);
+  let read = 0, written = 0;
+  try {
+    for (;;) {
+      const step = codec.push(zlibData.subarray(read), output.subarray(written));
+      read += step.read;
+      written += step.written;
+      if (step.status === 1) {
+        if (written !== expectedLength) throw new MermaidError("E_IO", "PNG scanline length does not match its dimensions");
+        return output;
       }
-      bitPos += len * 8;
-    } else if (btype === 1) {
-      // Fixed Huffman block
-      while (true) {
-        const code7 = readBitsMsb(7);
-        let sym: number;
-        if (code7 <= 0x17) {
-          sym = 256 + code7;
-        } else {
-          const code8 = (code7 << 1) | readBit();
-          if (code8 <= 0xbf) {
-            sym = code8 - 0x30;
-          } else if (code8 <= 0xc7) {
-            sym = 280 + (code8 - 0xc0);
-          } else {
-            const code9 = (code8 << 1) | readBit();
-            sym = 144 + (code9 - 0x190);
-          }
-        }
-        if (sym === 256) break;
-        if (sym < 256) {
-          out[outPos++] = sym;
-        } else {
-          const lenIdx = sym - 257;
-          const length = LENGTH_BASE[lenIdx]! + readBits(LENGTH_EXTRA[lenIdx]!);
-          const distCode = readBitsMsb(5);
-          const distance = DIST_BASE[distCode]! + readBits(DIST_EXTRA[distCode]!);
-          for (let k = 0; k < length; k++) {
-            out[outPos] = out[outPos - distance]!;
-            outPos++;
-          }
-        }
-      }
-    } else {
-      throw new MermaidError("E_IO", `Unsupported DEFLATE block type ${btype}`);
+      if (step.status < 0 || !step.read && !step.written) throw new MermaidError("E_IO", step.message || "Invalid PNG compressed data");
     }
-    if (bfinal === 1) break;
-  }
-
-  return out;
+  } finally { codec.close(); }
 }
 
 export function decodePngToRgba(png: Uint8Array): {
@@ -451,7 +232,7 @@ export function decodePngToRgba(png: Uint8Array): {
   }
 
   const rowStride = width * 4;
-  const filtered = inflateZlibFixed(zlibStream, (rowStride + 1) * height);
+  const filtered = inflateZlib(zlibStream, (rowStride + 1) * height);
   const rgba = new Uint8Array(rowStride * height);
 
   for (let y = 0; y < height; y++) {

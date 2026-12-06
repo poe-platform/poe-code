@@ -260,7 +260,7 @@ impl Values<'_> {
             name,
             self.pos,
             self.depth,
-            &self.empty,
+            Some(&self.empty),
         )? };
         calc.charge_value(&result)?;
         self.original.insert(key, result.clone());
@@ -351,7 +351,7 @@ impl Values<'_> {
             let rows = self.groups.get(&cell).map_or(&[][..], Vec::as_slice);
             let field = self.groupings.get(&field).map_or(field, |group| group.group.base);
             return calc.pivot_aggregate(rows, (self.source.0, self.source.1 + field),
-                name, self.pos, self.depth, &self.empty);
+                name, self.pos, self.depth, Some(&self.empty));
         }
         // Totals fold visible leaf values, including calculated categories.
         // COUNT totals add the counts rather than counting the displayed cells.

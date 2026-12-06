@@ -403,11 +403,21 @@ fn top_conditions_keep_zero_and_negative_aggregates_without_selecting_errors() {
     pivot.filters = vec![condition("topPercent", 50., None)];
     book.set_pivot("sales", Some(pivot.clone()), LIMIT).unwrap();
     assert_eq!(labels(&book), ["Plum"]);
-    book.edit(&[(0, 3, 1, "=1/0"), (0, 4, 1, "")], LIMIT)
+    book.edit(&[(0, 3, 1, "=1/0"), (0, 4, 1, "0")], LIMIT)
         .unwrap();
     pivot.filters = vec![condition("topCount", 1., None)];
     book.set_pivot("sales", Some(pivot), LIMIT).unwrap();
     assert_eq!(labels(&book), ["Plum"]);
     assert_eq!(book.display(1, 1, 1, LIMIT).unwrap(), "0");
-    assert_eq!(book.display(0, 3, 1, LIMIT).unwrap(), "#DIV/0!");
+    // Formulon value_filter_pass.cpp ranks raw aggregates: an all-blank
+    // SUM still ranks above a negative number, but displays as blank.
+    book.edit(&[(0, 4, 1, "")], LIMIT).unwrap();
+    for reopened in [
+        Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+        Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+    ] {
+        assert_eq!(labels(&reopened), ["Plum"]);
+        assert_eq!(reopened.display(1, 1, 1, LIMIT).unwrap(), "");
+        assert_eq!(reopened.display(0, 3, 1, LIMIT).unwrap(), "#DIV/0!");
+    }
 }

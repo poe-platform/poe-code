@@ -401,12 +401,20 @@ impl Calculation<'_> {
         name: &str,
         pos: Coord,
         depth: usize,
-        empty: &Value,
+        empty: Option<&Value>,
     ) -> Option<Value> {
         self.work = self.work.checked_sub(rows.len().checked_mul(64)?)?;
         let mut values = Vec::with_capacity(rows.len());
         for &row in rows {
             values.push(self.cell((source.0, row, source.1), depth + 1)?);
+        }
+        // Excel leaves a report cell blank when every source value is blank,
+        // including counts and totals. Text, booleans and explicit zero remain
+        // inputs and retain each aggregate's ordinary coercion and error rules.
+        if let Some(empty) = empty
+            && values.iter().all(|v| matches!(v, Value::Blank | Value::Empty))
+        {
+            return Some(empty.clone());
         }
         Some(match name {
             "COUNT" => Value::Number(
@@ -421,7 +429,6 @@ impl Calculation<'_> {
                     .filter(|v| !matches!(v, Value::Blank | Value::Empty))
                     .count() as f64,
             ),
-            _ if values.is_empty() => empty.clone(),
             _ => self.aggregate_excel(
                 name,
                 &[Expr::Value(Value::Matrix(vec![values], Default::default()))],
@@ -770,7 +777,9 @@ impl Calculation<'_> {
                     aggregate(&measure.aggregate)?,
                     pos,
                     depth,
-                    &Value::Empty,
+                    // Value filters rank the raw aggregate, even when the
+                    // report displays an all-blank group as a blank cell.
+                    None,
                 )? };
                 if let Value::Number(n) = value {
                     self.work = self.work.checked_sub(32)?;

@@ -214,7 +214,7 @@ impl super::Calculation<'_> {
                     "SUM",
                     pos,
                     depth,
-                    &Value::Number(0.),
+                    None,
                 )?
             } else if groups.contains_key(&field) {
                 Value::Number(0.)

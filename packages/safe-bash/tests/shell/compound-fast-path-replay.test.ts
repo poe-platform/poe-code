@@ -567,8 +567,8 @@ for (const [name, source, expected] of [
   ["integer expression", 'declare -i n=0; for i in 1 2; do echo "iter=$i"; n="(i+1)*2"; done; echo "$n"', "iter=1\niter=2\n6\n"],
   ["integer append", 'declare -i n=0; for i in 1 2; do echo "iter=$i"; n+="(i+1)*2"; done; echo "$n"', "iter=1\niter=2\n10\n"],
   ["integer declaration in loop", 'for i in 1 2; do echo "iter=$i"; declare -i n="(i+1)*2"; done; echo "$n"', "iter=1\niter=2\n6\n"],
-  ["upper attribute UTF-8", 'declare -u u; for i in 1 2; do echo "iter=$i"; u="café"; done; echo "$u"', "iter=1\niter=2\nCAFé\n"],
-  ["lower attribute UTF-8 append", 'declare -l u; for i in 1 2; do echo "iter=$i"; u+="CAFÉ"; done; echo "$u"', "iter=1\niter=2\ncafÉcafÉ\n"],
+  ["upper attribute UTF-8", 'declare -u u; for i in 1 2; do echo "iter=$i"; u="café"; done; echo "$u"', "iter=1\niter=2\nCAFÉ\n"],
+  ["lower attribute UTF-8 append", 'declare -l u; for i in 1 2; do echo "iter=$i"; u+="CAFÉ"; done; echo "$u"', "iter=1\niter=2\ncafécafé\n"],
 ] as const) test(`sync loops preserve effects and values: ${name}`, async () => {
   const shell = new Shell({ fs: createMemoryFileSystem(), env: { LC_ALL: "C.UTF-8" } });
   for (const command of basicCommands()) shell.commands.register(command);

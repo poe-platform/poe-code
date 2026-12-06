@@ -13,11 +13,11 @@ use crate::shell::builtins::{
     path_targets, same_file, try_run_builtin,
 };
 use crate::shell::expand::{
-    apply_var_attributes, bash_quote_value_mode, decimal_index, decode_ansi_c_escapes,
+    apply_var_attributes, bash_case_mode, bash_quote_value_mode, decimal_index, decode_ansi_c_escapes,
     decode_shell_escapes, effective_ifs, eval_arith, eval_arith_formatted,
     expand_double_quoted_at_expr, expand_globs_in_word_with_projection, expand_parameter_expr,
     expand_tilde_prefix, find_var_name_end, get_var_meta_info, glob_match_ext, glob_match_full,
-    has_glob_meta_ext, indexed_array_index, is_param_operand_active, resolve_nameref_base,
+    has_glob_meta_ext, indexed_array_index, is_c_locale, is_param_operand_active, resolve_nameref_base,
     set_shopt_option, sync_array_metadata, sync_getopts_env, try_resolve_unquoted_alternate_operand,
     write_dynamic_variable,
 };
@@ -3802,10 +3802,8 @@ impl<'a> EvalState<'a> {
             } else {
                 raw_val.into_owned()
             };
-            if attr.contains('l') {
-                s = s.to_lowercase();
-            } else if attr.contains('u') {
-                s = s.to_uppercase();
+            if attr.contains('l') || attr.contains('u') {
+                s = bash_case_mode(!attr.contains('l'), &s, None, true, is_c_locale(self.env), false);
             }
             s
         };
@@ -4124,10 +4122,8 @@ impl<'a> EvalState<'a> {
             } else {
                 raw_val.to_string()
             };
-            if attr.contains('l') {
-                s = s.to_lowercase();
-            } else if attr.contains('u') {
-                s = s.to_uppercase();
+            if attr.contains('l') || attr.contains('u') {
+                s = bash_case_mode(!attr.contains('l'), &s, None, true, is_c_locale(self.env), false);
             }
             s
         };

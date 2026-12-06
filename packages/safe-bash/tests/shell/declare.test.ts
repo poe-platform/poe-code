@@ -6,6 +6,45 @@ import { createStandardCommands, standardCommands } from "../../src/commands/ind
 import { arraysExtension } from "../../src/shell/extensions/arrays/index.js";
 import { MemoryFileSystem } from "@poe-code/safe-fs";
 import { Shell } from "../../src/shell/shell.js";
+import { ShellLimitError } from "../../src/shell/index.js";
+
+for (const locale of ["C", "C.UTF-8"]) for (const flag of ["u", "l"]) for (const maximumBytes of [8192, Infinity]) {
+  test(`case attributes use simple locale mappings (${locale}, ${flag}, ${maximumBytes})`, async t => {
+    const { shell, commands } = setup({ env: { LC_ALL: locale, input: "ᾀßİΣé" }, limits: { maxExpansionBytes: maximumBytes } });
+    for (const command of basicCommands()) commands.register(command);
+    t.after(() => shell.dispose());
+    const expected = locale === "C" ? "ᾀßİΣé" : flag === "u" ? "ᾈßİΣÉ" : "ᾀßiσé";
+    for (const source of [
+      `declare -${flag} value="$input"; args "$value"`,
+      `declare -${flag} value; for i in a b; do value="$input"; done; args "$value"`,
+      `declare -${flag} value; read -r value <<< "$input"; args "$value"`,
+      `declare -${flag} value; printf -v value %s "$input"; args "$value"`,
+      `declare -${flag} value; declare -n ref=value; ref="$input"; args "$value"`,
+      `declare -${flag} value; : "\${value:=$input}"; args "$value"`,
+      `declare -a${flag} value; value[2]="$input"; args "\${value[2]}"`,
+      `declare -A${flag} value; value[key]="$input"; args "\${value[key]}"`,
+    ]) {
+      const result = await shell.exec(`unset value ref; ${source}`);
+      assert.deepEqual([result.exitCode, result.stderr, JSON.parse(result.stdout)], [0, "", [expected]], source);
+    }
+  });
+}
+
+test("case attributes preserve malformed bytes through append and locale changes", async t => {
+  const { shell, commands } = setup();
+  for (const command of basicCommands()) commands.register(command);
+  t.after(() => shell.dispose());
+  const result = await shell.exec("LC_ALL=C; declare -u value=$'\\377é'; LC_ALL=C.UTF-8; value+=ßa; printf '%s' \"$value\"");
+  assert.deepEqual([result.exitCode, result.stderr], [0, ""]);
+  assert.deepEqual(result.stdoutBytes, new Uint8Array([255, ...new TextEncoder().encode("ÉßA")]));
+});
+
+test("case attributes reject UTF-8 growth beyond the expansion limit", async t => {
+  const { shell } = setup({ env: { LC_ALL: "C.UTF-8", input: "ȿ".repeat(64) } });
+  t.after(() => shell.dispose());
+  await assert.rejects(shell.exec('declare -u value; value="$input"', { limits: { maxExpansionBytes: 128 } }),
+    error => error instanceof ShellLimitError && error.limit === "maxExpansionBytes");
+});
 
 for (const command of ["declare", "typeset", "local"]) {
   for (const [source, expected] of [

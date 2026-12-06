@@ -860,18 +860,6 @@ const SIMPLE_EXPANDED_ARITH_RE = /^\s*(-?(?:0|[1-9][0-9]{0,12})|\$[1-9]|\$\{[a-z
 const SIMPLE_ARITH_OPERAND_RE = /^(?:-?(?:0|[1-9][0-9]{0,12})|\$[1-9]|\$\{[a-zA-Z_][a-zA-Z_0-9]*\}|\$?[a-zA-Z_][a-zA-Z_0-9]*(?:\[[a-zA-Z0-9_.\-/:@]+\])?)$/;
 function applySyncScalarAttributes(attr: string | undefined, assigned: string, curStr: string | undefined, append: boolean, rawState: State, monitor: ReturnType<typeof stateMonitor>, activeArrayStore: ReturnType<typeof arrayStore>, syncTouched?: Set<string>): string | undefined {
   if (!attr || attr.length === 0) return append ? (curStr ?? "") + assigned : assigned;
-  if (attr === "l" || attr === "u") {
-    const combined = append ? (curStr ?? "") + assigned : assigned;
-    // Scalar case attributes change ASCII bytes, preserving UTF-8 bytes.
-    let result = "";
-    for (let k = 0; k < combined.length; k++) {
-      const code = combined.charCodeAt(k);
-      result += attr === "l" && code >= 65 && code <= 90 ? String.fromCharCode(code + 32)
-        : attr === "u" && code >= 97 && code <= 122 ? String.fromCharCode(code - 32)
-        : combined[k]!;
-    }
-    return result;
-  }
   if (attr === "i") {
     const rhsNum = evalSyncIntAttrExpr(assigned, rawState, monitor, activeArrayStore, syncTouched);
     if (rhsNum === undefined) return undefined;
@@ -7765,7 +7753,8 @@ const syncExtraRuntimeMethods = {
           return isNoBraceSyncAssignWord(arrayAssign.value);
         }
         const assignment = this.assignment(w0);
-        if (assignment && rawState.variableAttributes?.get(resolveSyncNameref(rawState, assignment.name))?.includes("i")) return false;
+        const attributes = assignment && rawState.variableAttributes?.get(resolveSyncNameref(rawState, assignment.name));
+        if (attributes && (attributes.includes("i") || attributes.includes("l") || attributes.includes("u"))) return false;
         return Boolean( assignment && (resolveSyncNameref(rawState, assignment.name) !== "OPTIND" || (!assignment.append && !rawState.variableAttributes?.get("OPTIND") && isCanonicalOptindWord(assignment.value))) && assignment.name !== "PIPESTATUS" && !assignment.name.includes("[") && !rawState.readonlyVariables?.has(assignment.name) && (!st?.get(assignment.name) || (!assignment.append && !hasUnpreparedLocal(rawState, assignment.name) && !rawState.exported.has(assignment.name))) && isNoBraceSyncAssignWord(assignment.value), );
       }
       // Shell functions execute asynchronously and cannot be speculated in compounds.
@@ -7996,7 +7985,7 @@ const syncExtraRuntimeMethods = {
         // Array locals require the typed declaration and restoration lifecycle.
         const flagPlain = command.words[1]?.plain;
         // Integer attribute expressions may exceed the limited fast evaluator.
-        if (flagPlain === "-a" || flagPlain === "-A" || flagPlain === "-i") return false;
+        if (flagPlain === "-a" || flagPlain === "-A" || flagPlain === "-i" || flagPlain === "-l" || flagPlain === "-u") return false;
         // Namerefs can introduce bindings that the fast word evaluator cannot
         // resolve (including unbound refs and targets with attributes). Decline
         // before a compound command publishes any effects.
@@ -8004,16 +7993,13 @@ const syncExtraRuntimeMethods = {
         const isGlobalDecl = flagPlain === "-g" && (w0Plain === "declare" || w0Plain === "typeset") && command.words.length >= 3;
         // A preceding local may hide the global by the time this command runs.
         if (isGlobalDecl) return false;
-        const isAttrDecl = (flagPlain === "-i" || flagPlain === "-l" || flagPlain === "-u") && command.words.length >= 3;
-        if (isAttrDecl && (rawState.locals.length > 0 || depth > 0)) return false;
         let allValidLocal = true;
-        for (let idx = (isGlobalDecl || isAttrDecl) ? 2 : 1; idx < command.words.length; idx++) {
+        for (let idx = 1; idx < command.words.length; idx++) {
           const wArg = command.words[idx]!;
           const assignment = !getArrayAssignment(wArg) ? this.assignment(wArg) : undefined;
           if (assignment) {
             const curAttr = rawState.variableAttributes?.get(resolveSyncNameref(rawState, assignment.name));
-            if (curAttr?.includes("i")) return false;
-            if ( (curAttr && curAttr !== "i" && curAttr !== "l" && curAttr !== "u") || (assignment.name === "OPTIND" && (assignment.append || curAttr || (!isGlobalDecl && (rawState.locals.length > 0 || depth > 0)) || !isCanonicalOptindWord(assignment.value))) || assignment.name === "PIPESTATUS" || assignment.name.includes("[") || !isNoBraceSyncAssignWord(assignment.value)) {
+            if ( curAttr || (assignment.name === "OPTIND" && (assignment.append || (!isGlobalDecl && (rawState.locals.length > 0 || depth > 0)) || !isCanonicalOptindWord(assignment.value))) || assignment.name === "PIPESTATUS" || assignment.name.includes("[") || !isNoBraceSyncAssignWord(assignment.value)) {
               allValidLocal = false;
               break;
             }
@@ -8022,7 +8008,6 @@ const syncExtraRuntimeMethods = {
             break;
           }
         }
-        if (isAttrDecl && command.words.slice(2).some(word => word.plain !== undefined && rawState.variableAttributes?.get(word.plain)?.includes("n"))) return false;
         if (allValidLocal) return true;
       }
       if ( (w0Plain === ":" || w0Plain === "true" || w0Plain === "false") && command.words.length <= 16 && !hasShellFunction(rawState, w0Plain) && !rawState.extensions?.builtins.has(w0Plain) && command.words.slice(1).every(isNoBraceSyncWord)) {
@@ -9870,6 +9855,8 @@ const syncExtraRuntimeMethods = {
       const assignment = this.assignment(w0);
       if (assignment) {
       const targetAssignName = resolveSyncNameref(rawState, assignment.name);
+      const targetAttr = rawState.variableAttributes?.get(targetAssignName);
+      if (targetAttr && (targetAttr.includes("l") || targetAttr.includes("u"))) return undefined;
       const hasSubPart = assignment.value.parts.some((part: WordPart) => part.kind === "substitution");
       const existingArrAssign = store?.get(targetAssignName);
       if (
@@ -9922,7 +9909,6 @@ const syncExtraRuntimeMethods = {
         return finalStatus;
       }
       let finalAssigned = fastAssigned;
-      const targetAttr = rawState.variableAttributes?.get(targetAssignName);
       if (assignment.append || targetAttr) {
         const curRaw = rawState.variables[targetAssignName];
         const curStr = curRaw === undefined ? "" : ((this._syncArithRawWriteOnly && this._syncArithTouched?.has(targetAssignName)) ? curRaw : (monitor.values.get(targetAssignName, curRaw) ?? curRaw));
@@ -11359,9 +11345,10 @@ const syncExtraRuntimeMethods = {
           return undefined;
         }
         const flagPlain = command.words[1]?.plain;
+        if (flagPlain === "-l" || flagPlain === "-u") return undefined;
         const isNamerefDecl = flagPlain === "-n" && rawState.locals.length > 0 && command.words.length >= 3;
         const isGlobalDecl = flagPlain === "-g" && (w0Plain === "declare" || w0Plain === "typeset") && command.words.length >= 3;
-        const isAttrDecl = (flagPlain === "-i" || flagPlain === "-l" || flagPlain === "-u") && command.words.length >= 3;
+        const isAttrDecl = flagPlain === "-i" && command.words.length >= 3;
         if (isAttrDecl && rawState.locals.length > 0) return undefined;
         const declAttr = isAttrDecl ? flagPlain!.slice(1) : undefined;
         const parsedLocals: Array<{ name: string; val: string | undefined; append: boolean; lastArg: string }> = [];
@@ -11371,7 +11358,7 @@ const syncExtraRuntimeMethods = {
           const assignment = !getArrayAssignment(wArg) ? this.assignment(wArg) : undefined;
           if (assignment) {
             const curAttr = rawState.variableAttributes?.get(assignment.name);
-            if ( (!isNamerefDecl && curAttr && curAttr !== "i" && curAttr !== "l" && curAttr !== "u") || (assignment.name === "OPTIND" && (assignment.append || curAttr !== "i" || (!isGlobalDecl && rawState.locals.length > 0))) || assignment.name === "PIPESTATUS" || assignment.name.includes("[") || rawState.readonlyVariables?.has(assignment.name) || store?.get(assignment.name)) {
+            if ( (!isNamerefDecl && curAttr && curAttr !== "i") || (assignment.name === "OPTIND" && (assignment.append || curAttr !== "i" || (!isGlobalDecl && rawState.locals.length > 0))) || assignment.name === "PIPESTATUS" || assignment.name.includes("[") || rawState.readonlyVariables?.has(assignment.name) || store?.get(assignment.name)) {
               allValidLocal = false;
               break;
             }

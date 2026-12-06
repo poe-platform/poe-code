@@ -16,3 +16,15 @@ test("native Wasm applies simple shell casing without changing raw bytes", async
     assert.equal(shell._companion, null);
   } finally { await shell.dispose(); }
 });
+
+test("native Wasm case attributes preserve raw bytes and assignment locale", async () => {
+  const shell = new RustWasmBash({ cwd: "/", forceNative: true });
+  try {
+    for (const [locale, flag, expected] of [["C", "u", "ᾀßİΣé"], ["C.UTF-8", "u", "ᾈßİΣÉ"], ["C.UTF-8", "l", "ᾀßiσé"]]) {
+      const result = await shell.exec(`unset value; LC_ALL=${locale}; declare -${flag} value; value=$'\\377ᾀßİΣé'; printf '%s' "$value"`);
+      assert.deepEqual([result.exitCode, result.stderr], [0, ""]);
+      assert.deepEqual(result.stdoutBytes, new Uint8Array([255, ...new TextEncoder().encode(expected)]));
+    }
+    assert.equal(shell._companion, null);
+  } finally { await shell.dispose(); }
+});

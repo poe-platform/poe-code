@@ -1,6 +1,6 @@
 use crate::commands::search::regex_captures;
 use crate::shell::expand::{
-    eval_arith, glob_match_ext, is_c_locale, resolve_nameref_base, sync_array_metadata,
+    apply_var_attributes, eval_arith, glob_match_ext, is_c_locale, resolve_nameref_base, sync_array_metadata,
     write_dynamic_variable,
 };
 use crate::vfs::{SafeBashFs, resolve_posix_path};
@@ -1625,7 +1625,14 @@ pub fn builtin_printf(args: &[String], env: &mut BTreeMap<String, String>) -> Bu
             };
         }
         if base != "FUNCNAME" {
-            let truncated = out.split('\0').next().unwrap_or("").to_string();
+            let truncated = match apply_var_attributes(base, out.split('\0').next().unwrap_or(""), env) {
+                Ok(value) => value,
+                Err(error) => return BuiltinOutcome {
+                    stdout: String::new(),
+                    stderr: format!("{stderr}printf: {}\n", error.strip_prefix("__param_err__").unwrap_or(&error)),
+                    exit_code: 1,
+                },
+            };
             if resolved.contains('[')
                 && !env.contains_key(&format!("\0keys__{base}"))
                 && let Some(scalar) = env.get(base).cloned()

@@ -2990,18 +2990,8 @@ export class Runtime {
         throw error;
       }
     }
-    return this.caseAttributeValue(state, name, value);
-  }
-  private caseAttributeValue(state: State, name: string, value: ShellValue): ShellValue {
-    const attributes = state.variableAttributes?.get(name) ?? "";
     if (attributes.includes("l") || attributes.includes("u")) {
-      const bytes = Uint8Array.from(shellValueBytes(value));
-      for (let index = 0; index < bytes.length; index++) {
-        const byte = bytes[index]!;
-        if (attributes.includes("l") && byte >= 65 && byte <= 90) bytes[index] = byte + 32;
-        if (attributes.includes("u") && byte >= 97 && byte <= 122) bytes[index] = byte - 32;
-      }
-      value = shellValueFromBytes(bytes);
+      return this.transformValue(value, attributes.includes("l") ? "L" : "U", state, io);
     }
     if (shellValueByteLength(value) > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
     return value;
@@ -3194,7 +3184,9 @@ export class Runtime {
         const name = this.referenceName(state, String(key));
         if (arrayStore(state)?.get(name)) throw new ArrayFailure("indexed arithmetic is unsupported");
         if (state.readonlyVariables?.has(name)) throw new PublicDiagnostic(`${name}: readonly variable`);
-        publishVariable(state, name, this.caseAttributeValue(state, name, value));
+        // Arithmetic writes signed decimal integers, which case attributes cannot change.
+        if (shellValueByteLength(value) > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
+        publishVariable(state, name, value);
         if (state.allexport) state.exported.add(name);
         if (name === "OPTIND") this.syncGetopts(state);
         return true;

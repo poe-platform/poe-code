@@ -1561,10 +1561,8 @@ pub fn apply_var_attributes(
                 .to_string()
         };
     }
-    if attr.contains('l') {
-        final_val = final_val.to_lowercase();
-    } else if attr.contains('u') {
-        final_val = final_val.to_uppercase();
+    if attr.contains('l') || attr.contains('u') {
+        final_val = bash_case_mode(!attr.contains('l'), &final_val, None, true, is_c_locale(env), false);
     }
     Ok(final_val)
 }
@@ -4686,7 +4684,7 @@ pub(super) fn is_c_locale(env: &BTreeMap<String, String>) -> bool {
     )
 }
 
-fn bash_case_mode(
+pub(super) fn bash_case_mode(
     uppercase: bool,
     s: &str,
     pat: Option<&str>,

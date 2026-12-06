@@ -104,7 +104,7 @@ fn scalar(
     Some(())
 }
 
-fn key(text: &str, sensitive: bool, work: &mut usize) -> Option<(Vec<u8>, Vec<u8>, Vec<u8>)> {
+pub(super) fn key(text: &str, sensitive: bool, work: &mut usize) -> Option<(Vec<u8>, Vec<u8>, Vec<u8>)> {
     *work = work.checked_sub(text.len().checked_mul(8)?)?;
     let mut chars: VecDeque<_> = text.chars().collect();
     let (mut primary, mut secondary, mut tertiary) = (Vec::new(), Vec::new(), Vec::new());

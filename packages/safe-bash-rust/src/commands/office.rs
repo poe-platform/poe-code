@@ -9,8 +9,7 @@ pub(super) const SOURCE_LOAD_ERROR: &str = "Error: source file could not be load
 
 #[path = "office_ods_case_fold.rs"]
 pub(in crate::commands) mod case_fold;
-#[path = "office_collation.rs"]
-pub(super) mod collation;
+pub(super) use crate::commands::office_collation as collation;
 #[path = "office_csv.rs"]
 pub(in crate::commands) mod csv;
 #[path = "office_dates.rs"]

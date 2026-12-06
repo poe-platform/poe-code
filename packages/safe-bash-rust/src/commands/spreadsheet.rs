@@ -58,8 +58,7 @@ pub use delimited::delimited as parse_delimited;
 #[path = "spreadsheet/office_ods_case_fold.rs"]
 mod case_fold;
 pub use case_fold::sheet_key as sheet_name_key;
-#[path = "spreadsheet/office_collation.rs"]
-mod collation;
+use crate::commands::office_collation as collation;
 #[path = "spreadsheet/office_csv.rs"]
 mod csv;
 #[path = "spreadsheet/office_dates.rs"]

@@ -1430,10 +1430,11 @@ impl<'a> Parser<'a> {
                     );
                 }
             }
-            // Calc compiles adjacent reference tokens around ':' into one
-            // range token before hashing; parentheses/whitespace prevent it.
-            if !self.gnumeric
-                && !self.excel
+            // Calc and SYLK compile adjacent reference endpoints into one
+            // range token; parentheses/whitespace prevent it. In particular,
+            // repeated qualified SYLK endpoints must collapse before merging
+            // worksheets uses the editor's lossless reference mapper.
+            if ((!self.gnumeric && !self.excel) || self.sylk.is_some())
                 && op == ":"
                 && let (Expr::Reference { odf: a, .. }, Expr::Reference { odf: b, .. }) =
                     (&left, &right)
@@ -1445,7 +1446,7 @@ impl<'a> Parser<'a> {
                     return None;
                 };
                 self.work = work;
-                if let Some(merged) = reference(&format!("{a}:{b}"), '.', &[], false) {
+                if let Some(merged) = reference(&format!("{a}:{b}"), '.', &[], self.sylk.is_some()) {
                     left = merged;
                     continue;
                 }

@@ -87,6 +87,24 @@ fn magick_reuses_pixels_for_png_scanlines() {
         "noisy crop retains compression buffers: {working}"
     );
     let output = fs.read_file("/crop.png").unwrap();
+    let input = fs.read_file("/noise.png").unwrap();
+    let input_len = input.len();
+    let baseline = LIVE.load(Relaxed) - input.capacity();
+    PEAK.store(LIVE.load(Relaxed), Relaxed);
+    let direct = safe_bash_rust::commands::archive::crop_png(
+        input,
+        [1, 1, 1023, 1023],
+        pixels * 2,
+        pixels * 2,
+    )
+    .unwrap();
+    let working = PEAK.load(Relaxed) - baseline;
+    assert!(
+        working <= input_len + pixels + 262144,
+        "direct crop retained image copies: {working}"
+    );
+    assert_eq!(direct, output);
+    eprintln!("direct crop peak: {working} bytes");
     let raw_length = 1023 * 1023 * 4 + 1023;
     assert!(
         output.len() <= raw_length + raw_length / 1000 + 1024,

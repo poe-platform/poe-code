@@ -5,6 +5,38 @@ impl From<terminal_png_rust::image::DecodedImage> for Raster {
     }
 }
 
+/// Crop a PNG buffer with the same pixels, channels, density and orientation as
+/// `magick -crop ... +repage`. Bounds are [left, top, width, height], wholly inside
+/// the source. Owned input is released after decoding, before cropping/encoding.
+pub fn crop_png(
+    source: impl AsRef<[u8]>,
+    bounds: [u32; 4],
+    max_input_bytes: usize,
+    max_output_bytes: usize,
+) -> Result<Vec<u8>, &'static str> {
+    if source.as_ref().len() > max_input_bytes {
+        return Err("image exceeds memory budget");
+    }
+    if !source.as_ref().starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err("expected a PNG image");
+    }
+    let mut image = Raster::decode(source.as_ref(), max_input_bytes)?;
+    drop(source);
+    let [left, top, width, height] = bounds.map(|n| n as usize);
+    if width == 0 || height == 0
+        || left.checked_add(width).is_none_or(|n| n > image.width)
+        || top.checked_add(height).is_none_or(|n| n > image.height)
+    {
+        return Err("invalid crop bounds");
+    }
+    image.crop_region(left, top, width, height);
+    let output = image.png();
+    if output.len() > max_output_bytes {
+        return Err("output byte limit exceeded");
+    }
+    Ok(output)
+}
+
 #[derive(Clone)]
 pub(super) struct Raster {
     pub width: usize,

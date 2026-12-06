@@ -173,6 +173,7 @@ mod jbig2;
 mod netpbm;
 #[path = "png_pixels.rs"]
 mod png_pixels;
+pub use png_pixels::crop_png;
 #[path = "spreadsheet/drawing_image_data.rs"]
 pub(in crate::commands) mod drawing_image_data;
 #[path = "qpdf_argfiles.rs"]

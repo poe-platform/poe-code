@@ -314,6 +314,10 @@ impl Raster {
                 (bottom - top) as usize,
             )
         };
+        self.crop_region(left, top, w, h);
+    }
+
+    pub(super) fn crop_region(&mut self, left: usize, top: usize, w: usize, h: usize) {
         // Each retained row starts at or after its destination. Moving rows
         // forwards therefore cannot overwrite pixels needed by a later row.
         for y in 0..h {

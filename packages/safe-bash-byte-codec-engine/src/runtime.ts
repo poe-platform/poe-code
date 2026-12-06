@@ -2,6 +2,11 @@ import {loadWasm} from "#byte-codec-wasm";
 
 export interface Exports {
   memory: WebAssembly.Memory;
+  codec_quote_create(length: number): number;
+  codec_quote_data(buffer: number): number;
+  codec_quote_length(buffer: number): number;
+  codec_quote(buffer: number, style: number, unicode: boolean): void;
+  codec_quote_destroy(buffer: number): void;
   codec_case_point(point: number, uppercase: boolean, unicode: boolean): number;
   codec_case(length: number, uppercase: boolean, unicode: boolean, firstOnly: boolean): number;
   codec_case_written(): number;

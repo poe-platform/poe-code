@@ -78,6 +78,7 @@
     "safe-bash-contracts": "*",
     "@poe-code/safe-fs": "*",
     "safe-bash-regex-engine": "*",
-    "safe-bash-io-engine": "*"
+    "safe-bash-io-engine": "*",
+    "safe-bash-byte-codec-engine": "*"
   }
 }

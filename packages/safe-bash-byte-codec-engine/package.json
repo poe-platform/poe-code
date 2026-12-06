@@ -22,6 +22,10 @@
     "./case": {
       "types": "./dist/case.d.ts",
       "import": "./dist/case.js"
+    },
+    "./quote": {
+      "types": "./dist/quote.d.ts",
+      "import": "./dist/quote.js"
     }
   },
   "files": [

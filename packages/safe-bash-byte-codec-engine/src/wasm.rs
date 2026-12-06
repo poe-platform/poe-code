@@ -78,6 +78,38 @@ pub unsafe extern "C" fn codec_escape_destroy(result: *mut crate::escapes::Escap
     drop(unsafe { Box::from_raw(result) });
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn codec_quote_create(length: usize) -> *mut Vec<u8> {
+    Box::into_raw(Box::new(vec![0; length]))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_quote_data(buffer: *mut Vec<u8>) -> *mut u8 {
+    unsafe { &mut *buffer }.as_mut_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_quote_length(buffer: *const Vec<u8>) -> usize {
+    unsafe { &*buffer }.len()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_quote(buffer: *mut Vec<u8>, style: u32, unicode: bool) {
+    use crate::quote::Style;
+    let buffer = unsafe { &mut *buffer };
+    let style = match style {
+        1 => Style::Shell,
+        2 => Style::Filename,
+        _ => Style::Diagnostic,
+    };
+    *buffer = crate::quote::quote(buffer, style, unicode).into_bytes();
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_quote_destroy(buffer: *mut Vec<u8>) {
+    drop(unsafe { Box::from_raw(buffer) });
+}
+
 pub struct DeflateSession {
     encoder: crate::zlib::Encoder,
     step: Step,

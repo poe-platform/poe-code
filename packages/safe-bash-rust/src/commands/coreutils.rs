@@ -1,4 +1,3 @@
-mod fmt_printable;
 pub(super) mod fmt_quote;
 mod fold_widths;
 mod sort_keys;

@@ -18,9 +18,13 @@ it("preserves conditional LZW loaders through the shared shell bundle", async ()
 
 it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF, TIFF and GIF in %s", async condition => {
   const contents = `import {RustLzwEncoder, RustByteDecoder, RustByteCodec, CodecStatus, CodecFormat} from 'safe-bash-byte-codec-engine';
+    import {quoteBytes} from "safe-bash-byte-codec-engine/quote";
     import {encodeLzw, encodeRunLength, decodePdfFilter} from './packages/pdf-ast/src/cos/filters.ts';
     import {createTiffCompressor} from './packages/image-ast/src/codecs/tiff-compression.ts';
     export function result() {
+      if (quoteBytes(Uint8Array.of(255), false).join() !== '39,92,51,55,55,39') throw Error('Diagnostic quoting mismatch');
+      if (quoteBytes(Uint8Array.of(239,187,191), "filename", true).join() !== '239,187,191') throw Error('Filename quoting mismatch');
+      if (quoteBytes(Uint8Array.of(255), true).join() !== '39,39,36,39,92,51,55,55,39') throw Error('Shell quoting mismatch');
       if (encodeRunLength(Uint8Array.of(7, 7, 8)).join() !== '255,7,0,8,128') throw Error('PDF RunLength encoding mismatch');
       const base = new RustByteDecoder(CodecFormat.Base64, true);
       try {

@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+mod printable;
+pub mod quote;
 pub mod base;
 pub mod escapes;
 pub mod case;

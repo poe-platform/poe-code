@@ -1,0 +1,338 @@
+[
+  {
+    "hex": "",
+    "unicode": false,
+    "diagnostic": "''",
+    "shell": "''",
+    "filename": "''"
+  },
+  {
+    "hex": "",
+    "unicode": true,
+    "diagnostic": "‘’",
+    "shell": "''",
+    "filename": "''"
+  },
+  {
+    "hex": "616263",
+    "unicode": false,
+    "diagnostic": "'abc'",
+    "shell": "'abc'",
+    "filename": "abc"
+  },
+  {
+    "hex": "616263",
+    "unicode": true,
+    "diagnostic": "‘abc’",
+    "shell": "'abc'",
+    "filename": "abc"
+  },
+  {
+    "hex": "612062",
+    "unicode": false,
+    "diagnostic": "'a b'",
+    "shell": "'a b'",
+    "filename": "'a b'"
+  },
+  {
+    "hex": "612062",
+    "unicode": true,
+    "diagnostic": "‘a b’",
+    "shell": "'a b'",
+    "filename": "'a b'"
+  },
+  {
+    "hex": "612762",
+    "unicode": false,
+    "diagnostic": "'a\\'b'",
+    "shell": "\"a'b\"",
+    "filename": "\"a'b\""
+  },
+  {
+    "hex": "612762",
+    "unicode": true,
+    "diagnostic": "‘a'b’",
+    "shell": "\"a'b\"",
+    "filename": "\"a'b\""
+  },
+  {
+    "hex": "7b6127627d",
+    "unicode": false,
+    "diagnostic": "'{a\\'b}'",
+    "shell": "'{a'\\''b}'",
+    "filename": "'{a'\\''b}'"
+  },
+  {
+    "hex": "7b6127627d",
+    "unicode": true,
+    "diagnostic": "‘{a'b}’",
+    "shell": "'{a'\\''b}'",
+    "filename": "'{a'\\''b}'"
+  },
+  {
+    "hex": "23612762",
+    "unicode": false,
+    "diagnostic": "'#a\\'b'",
+    "shell": "\"#a'b\"",
+    "filename": "\"#a'b\""
+  },
+  {
+    "hex": "23612762",
+    "unicode": true,
+    "diagnostic": "‘#a'b’",
+    "shell": "\"#a'b\"",
+    "filename": "\"#a'b\""
+  },
+  {
+    "hex": "61232762",
+    "unicode": false,
+    "diagnostic": "'a#\\'b'",
+    "shell": "'a#'\\''b'",
+    "filename": "'a#'\\''b'"
+  },
+  {
+    "hex": "61232762",
+    "unicode": true,
+    "diagnostic": "‘a#'b’",
+    "shell": "'a#'\\''b'",
+    "filename": "'a#'\\''b'"
+  },
+  {
+    "hex": "61270a",
+    "unicode": false,
+    "diagnostic": "'a\\'\\n'",
+    "shell": "'''a'\\'''$'\\n'",
+    "filename": "'''a'\\'''$'\\n'"
+  },
+  {
+    "hex": "61270a",
+    "unicode": true,
+    "diagnostic": "‘a'\\n’",
+    "shell": "'''a'\\'''$'\\n'",
+    "filename": "'''a'\\'''$'\\n'"
+  },
+  {
+    "hex": "7e78",
+    "unicode": false,
+    "diagnostic": "'~x'",
+    "shell": "'~x'",
+    "filename": "'~x'"
+  },
+  {
+    "hex": "7e78",
+    "unicode": true,
+    "diagnostic": "‘~x’",
+    "shell": "'~x'",
+    "filename": "'~x'"
+  },
+  {
+    "hex": "787e",
+    "unicode": false,
+    "diagnostic": "'x~'",
+    "shell": "'x~'",
+    "filename": "x~"
+  },
+  {
+    "hex": "787e",
+    "unicode": true,
+    "diagnostic": "‘x~’",
+    "shell": "'x~'",
+    "filename": "x~"
+  },
+  {
+    "hex": "7b",
+    "unicode": false,
+    "diagnostic": "'{'",
+    "shell": "'{'",
+    "filename": "'{'"
+  },
+  {
+    "hex": "7b",
+    "unicode": true,
+    "diagnostic": "‘{’",
+    "shell": "'{'",
+    "filename": "'{'"
+  },
+  {
+    "hex": "7b7d",
+    "unicode": false,
+    "diagnostic": "'{}'",
+    "shell": "'{}'",
+    "filename": "{}"
+  },
+  {
+    "hex": "7b7d",
+    "unicode": true,
+    "diagnostic": "‘{}’",
+    "shell": "'{}'",
+    "filename": "{}"
+  },
+  {
+    "hex": "613a62",
+    "unicode": false,
+    "diagnostic": "'a:b'",
+    "shell": "'a:b'",
+    "filename": "'a:b'"
+  },
+  {
+    "hex": "613a62",
+    "unicode": true,
+    "diagnostic": "‘a:b’",
+    "shell": "'a:b'",
+    "filename": "'a:b'"
+  },
+  {
+    "hex": "615c62",
+    "unicode": false,
+    "diagnostic": "'a\\\\b'",
+    "shell": "'a\\b'",
+    "filename": "'a\\b'"
+  },
+  {
+    "hex": "615c62",
+    "unicode": true,
+    "diagnostic": "‘a\\\\b’",
+    "shell": "'a\\b'",
+    "filename": "'a\\b'"
+  },
+  {
+    "hex": "612262",
+    "unicode": false,
+    "diagnostic": "'a\"b'",
+    "shell": "'a\"b'",
+    "filename": "'a\"b'"
+  },
+  {
+    "hex": "612262",
+    "unicode": true,
+    "diagnostic": "‘a\"b’",
+    "shell": "'a\"b'",
+    "filename": "'a\"b'"
+  },
+  {
+    "hex": "0708090a0b0c0d",
+    "unicode": false,
+    "diagnostic": "'\\a\\b\\t\\n\\v\\f\\r'",
+    "shell": "''$'\\a\\b\\t\\n\\v\\f\\r'",
+    "filename": "''$'\\a\\b\\t\\n\\v\\f\\r'"
+  },
+  {
+    "hex": "0708090a0b0c0d",
+    "unicode": true,
+    "diagnostic": "‘\\a\\b\\t\\n\\v\\f\\r’",
+    "shell": "''$'\\a\\b\\t\\n\\v\\f\\r'",
+    "filename": "''$'\\a\\b\\t\\n\\v\\f\\r'"
+  },
+  {
+    "hex": "011b7f",
+    "unicode": false,
+    "diagnostic": "'\\001\\033\\177'",
+    "shell": "''$'\\001\\033\\177'",
+    "filename": "''$'\\001\\033\\177'"
+  },
+  {
+    "hex": "011b7f",
+    "unicode": true,
+    "diagnostic": "‘\\001\\033\\177’",
+    "shell": "''$'\\001\\033\\177'",
+    "filename": "''$'\\001\\033\\177'"
+  },
+  {
+    "hex": "ffc0af",
+    "unicode": false,
+    "diagnostic": "'\\377\\300\\257'",
+    "shell": "''$'\\377\\300\\257'",
+    "filename": "''$'\\377\\300\\257'"
+  },
+  {
+    "hex": "ffc0af",
+    "unicode": true,
+    "diagnostic": "‘\\377\\300\\257’",
+    "shell": "''$'\\377\\300\\257'",
+    "filename": "''$'\\377\\300\\257'"
+  },
+  {
+    "hex": "c3",
+    "unicode": false,
+    "diagnostic": "'\\303'",
+    "shell": "''$'\\303'",
+    "filename": "''$'\\303'"
+  },
+  {
+    "hex": "c3",
+    "unicode": true,
+    "diagnostic": "‘\\303’",
+    "shell": "''$'\\303'",
+    "filename": "''$'\\303'"
+  },
+  {
+    "hex": "e280",
+    "unicode": false,
+    "diagnostic": "'\\342\\200'",
+    "shell": "''$'\\342\\200'",
+    "filename": "''$'\\342\\200'"
+  },
+  {
+    "hex": "e280",
+    "unicode": true,
+    "diagnostic": "‘\\342\\200’",
+    "shell": "''$'\\342\\200'",
+    "filename": "''$'\\342\\200'"
+  },
+  {
+    "hex": "eda080",
+    "unicode": false,
+    "diagnostic": "'\\355\\240\\200'",
+    "shell": "''$'\\355\\240\\200'",
+    "filename": "''$'\\355\\240\\200'"
+  },
+  {
+    "hex": "eda080",
+    "unicode": true,
+    "diagnostic": "‘\\355\\240\\200’",
+    "shell": "''$'\\355\\240\\200'",
+    "filename": "''$'\\355\\240\\200'"
+  },
+  {
+    "hex": "f4908080",
+    "unicode": false,
+    "diagnostic": "'\\364\\220\\200\\200'",
+    "shell": "''$'\\364\\220\\200\\200'",
+    "filename": "''$'\\364\\220\\200\\200'"
+  },
+  {
+    "hex": "f4908080",
+    "unicode": true,
+    "diagnostic": "‘\\364\\220\\200\\200’",
+    "shell": "''$'\\364\\220\\200\\200'",
+    "filename": "''$'\\364\\220\\200\\200'"
+  },
+  {
+    "hex": "c3a9e280992eefbbbf",
+    "unicode": false,
+    "diagnostic": "'\\303\\251\\342\\200\\231.\\357\\273\\277'",
+    "shell": "''$'\\303\\251\\342\\200\\231''.'$'\\357\\273\\277'",
+    "filename": "''$'\\303\\251\\342\\200\\231''.'$'\\357\\273\\277'"
+  },
+  {
+    "hex": "c3a9e280992eefbbbf",
+    "unicode": true,
+    "diagnostic": "‘é\\’.﻿’",
+    "shell": "'é’.﻿'",
+    "filename": "é’.﻿"
+  },
+  {
+    "hex": "cdb8e280a8e280a9",
+    "unicode": false,
+    "diagnostic": "'\\315\\270\\342\\200\\250\\342\\200\\251'",
+    "shell": "''$'\\315\\270\\342\\200\\250\\342\\200\\251'",
+    "filename": "''$'\\315\\270\\342\\200\\250\\342\\200\\251'"
+  },
+  {
+    "hex": "cdb8e280a8e280a9",
+    "unicode": true,
+    "diagnostic": "‘\\315\\270\\342\\200\\250\\342\\200\\251’",
+    "shell": "''$'\\315\\270\\342\\200\\250\\342\\200\\251'",
+    "filename": "''$'\\315\\270\\342\\200\\250\\342\\200\\251'"
+  }
+]

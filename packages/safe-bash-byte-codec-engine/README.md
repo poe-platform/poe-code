@@ -2,10 +2,16 @@
 
 Encode and decode TIFF/PSD PackBits, PDF RunLength and TIFF/PDF LZW; decode
 GIF LZW and PDF ASCIIHex/ASCII85; encode and decode GNU Base64, Base32,
-hexadecimal, binary and Z85 encodings, plus PEM decoding, shell escape decoding, Unicode case conversion
+hexadecimal, binary and Z85 encodings, plus PEM decoding, shell escape decoding, diagnostic quoting, Unicode case conversion
 and streaming raw DEFLATE, zlib and gzip.
 The shared Rust implementations run through WebAssembly in Node,
 browsers and Workers, or directly from Rust.
+
+`safe-bash-byte-codec-engine/quote` provides `quoteBytes(bytes, shell, unicode = false)`.
+It returns owned UTF-8 bytes using GNU diagnostic quoting (`false`), shell quoting (`true`),
+or filename quoting (`"filename"`, leaving safe names unquoted). The Unicode mode uses
+a fixed glibc 2.31 printable-character profile and escapes invalid UTF-8 bytes.
+Rust callers use `quote::quote(bytes, style, unicode)`.
 
 `safe-bash-byte-codec-engine/case` provides `convertCaseCharacter(character, uppercase, unicode)`
 and `convertCaseChunk(bytes, uppercase, unicode, firstOnly = false)`. Simple character mappings

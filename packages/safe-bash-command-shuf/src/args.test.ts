@@ -6,3 +6,8 @@ test("filename diagnostics preserve GNU quoting for apostrophes and shell metach
   assert.equal(fileQuote("'?"), "''\\''?'");
   assert.equal(fileQuote("#'"), "\"#'\"");
 });
+
+test("filename diagnostics preserve a leading UTF-8 BOM", () => {
+  assert.equal(fileQuote("\xef\xbb\xbf", true), "\ufeff");
+  assert.equal(fileQuote("\xef\xbb\xbffile", true), "\ufefffile");
+});

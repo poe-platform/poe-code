@@ -76,7 +76,8 @@
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*"
+            "@poe-code/safe-fs": "*",
+            "safe-bash-byte-codec-engine": "*"
           },
           "portable": true
         },
@@ -240,7 +241,8 @@
             "safe-bash-contracts": "*",
             "@poe-code/safe-fs": "*",
             "safe-bash-regex-engine": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-io-engine": "*",
+            "safe-bash-byte-codec-engine": "*"
           },
           "portable": true
         },
@@ -698,7 +700,8 @@
           "devDependencies": {
             "safe-bash-contracts": "*",
             "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-io-engine": "*",
+            "safe-bash-byte-codec-engine": "*"
           },
           "portable": true,
           "optionalModules": {
@@ -1441,7 +1444,8 @@
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "*",
-            "@poe-code/safe-fs": "*"
+            "@poe-code/safe-fs": "*",
+            "safe-bash-byte-codec-engine": "*"
           },
           "portable": true
         },
@@ -1519,7 +1523,8 @@
           "devDependencies": {
             "safe-bash-contracts": "*",
             "@poe-code/safe-fs": "*",
-            "safe-bash-io-engine": "*"
+            "safe-bash-io-engine": "*",
+            "safe-bash-byte-codec-engine": "*"
           },
           "portable": true,
           "optionalModules": {

@@ -4,7 +4,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import type { RegexExecutionOptions } from "safe-bash-regex-engine/execution/portable";
 import type { BoundedRegexProvider } from "safe-bash-regex-engine/execution/provider";
-import { quoteBytes } from "./quoting.js";
+import { quoteBytes } from "safe-bash-byte-codec-engine/quote";
 
 export interface CsplitLimits {
   readonly maxArguments: number;
@@ -120,7 +120,7 @@ export class Budget {
     const locale = this.context.env.LC_ALL || this.context.env.LC_CTYPE || this.context.env.LANG || "C";
     this.charge(value.length);
     this.check(value.length * 4 + 6, this.limits.maxDiagnosticBytes, "quoted diagnostic bytes");
-    return quoteBytes(value, locale === "C.UTF-8" || locale === "C.utf8");
+    return raw(quoteBytes(bytes(value), false, locale === "C.UTF-8" || locale === "C.utf8"));
   }
   check(value: number, maximum: number, label: string): void {
     if ((value | 0) === value && value >= 0) {

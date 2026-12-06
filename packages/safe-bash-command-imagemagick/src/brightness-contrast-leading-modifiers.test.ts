@@ -14,7 +14,10 @@ for (const mode of ["magick", "convert", "retained", "buffered", "sync"] as cons
         ["0x25", "083378a3f92380ab"],
         ["15", "4c8ca0e0ffffa6e6"],
     ])(`${mode}: preserves brightness and contrast in %s`, async (geometry, expected) => {
-        const argv = ["xc:#267ada80", "-brightness-contrast", geometry, "-depth", "16", "-endian", "MSB", "rgba:-"];
+        // Legacy convert queues initial operators until it reads the first image.
+        const operation = mode === "convert" ? ["-brightness-contrast", geometry, "xc:#267ada80"]
+            : ["xc:#267ada80", "-brightness-contrast", geometry];
+        const argv = [...operation, "-depth", "16", "-endian", "MSB", "rgba:-"];
         const fs = new MemoryFileSystem(), chunks: Uint8Array[] = [];
         let stderr = "";
         const argumentValues = createCommandArguments(argv);

@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
+import { createMagickCommand, runConvertCli, runConvertCliSync, runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
 
 import fixtures from "./clahe-fixtures.json" with { type: "json" };
 
@@ -92,8 +92,8 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
             });
             exitCode = result.exitCode;
         } else {
-            const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            const result = mode === "sync" ? runMagickCliSync(args, files)
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             exitCode = result.exitCode;
             stderr = result.stderr;
         }

@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
-// ImageMagick 7.1.2-35 Q16-HDRI: empty lists fail at the operator without opening output.
-for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as const) {
+// Modern ImageMagick 7.1.2-35 Q16-HDRI: empty lists fail at the operator without opening output.
+for (const mode of ["buffered", "sync", "retained", "magick"] as const) {
     it.each([
         ["before input", ["-brightness-contrast", "10x30", "a.ppm"], false],
         ["empty group", ["a.ppm", "(", "-brightness-contrast", "0", ")"], false],
@@ -20,7 +20,7 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         await fs.writeFile("/out", original);
         const args = [...operation, "-endian", "MSB", "-depth", "8", "rgb:out"];
         let stdout = "", stderr = "";
-        const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
+        const result = mode === "magick" ? { ...await createMagickCommand().execute({
             command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

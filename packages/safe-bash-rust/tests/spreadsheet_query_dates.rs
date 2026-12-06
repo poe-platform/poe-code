@@ -316,3 +316,128 @@ fn query_icu_upstream_standalone_and_short_weekdays() {
         );
     }
 }
+
+#[test]
+fn icu_original_gregorian_calendar_fields() {
+    // ICU 74 DateFormatTest::TestFieldPosition, en_US fields from the
+    // original 1997-08-13 14:34:12.513 fixture. Zone fields are separate.
+    for (pattern, expected) in [
+        ("G", "AD"),
+        ("GGGG", "Anno Domini"),
+        ("u", "1997"),
+        ("uuuu", "1997"),
+        ("U", "1997"),
+        ("UUUU", "1997"),
+        ("r", "1997"),
+        ("rrrr", "1997"),
+        ("g", "2450674"),
+        ("gggg", "2450674"),
+        ("A", "52452513"),
+        ("AAAA", "52452513"),
+    ] {
+        for date1904 in [false, true] {
+            let mut book = Spreadsheet::new();
+            book.options.date1904 = date1904;
+            book.edit(
+                &[(
+                    0,
+                    0,
+                    0,
+                    &query("datetime '1997-08-13 14:34:12.513'", pattern, ""),
+                )],
+                LIMIT,
+            )
+            .unwrap();
+            for saved in [
+                &book,
+                &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+                &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+            ] {
+                assert_eq!(
+                    saved.display(0, 0, 0, LIMIT).unwrap(),
+                    expected,
+                    "{pattern}, date1904={date1904}"
+                );
+                assert!(matches!(
+                    saved.cell(0, 0, 0).unwrap().value,
+                    Some(Value::Number(_))
+                ));
+            }
+        }
+    }
+}
+
+#[test]
+fn gregorian_calendar_widths_literals_and_text_results_survive_roundtrips() {
+    // ICU4J 74.2 SimpleDateFormat, en_US and UTC reference results.
+    for (date, pattern, expected) in [
+        (
+            "1997-08-13 14:34:12.513",
+            "G GG GGG GGGG GGGGG GGGGGG",
+            "AD AD AD Anno Domini A AD",
+        ),
+        (
+            "1997-08-13 14:34:12.513",
+            "U UU UUU UUUU UUUUU",
+            "1997 97 1997 1997 01997",
+        ),
+        (
+            "1997-08-13 14:34:12.513",
+            "u uu uuu uuuu uuuuu r rr rrrr rrrrr",
+            "1997 1997 1997 1997 01997 1997 1997 1997 01997",
+        ),
+        (
+            "1997-08-13 14:34:12.513",
+            "g gg gggggggggg A AAAAAAAAAAAA",
+            "2450674 2450674 0002450674 52452513 000052452513",
+        ),
+        (
+            "1997-08-13 14:34:12.513",
+            "'G='G 'year='UU '/' uu",
+            "G=AD year=97 / 1997",
+        ),
+        (
+            "1997-08-13 14:34:12.513",
+            "yyyy-MM-dd HH:mm:ss.SSS A",
+            "1997-08-13 14:34:12.513 52452513",
+        ),
+        ("1904-01-01 00:00:00.000", "g A AAAAA", "2416481 0 00000"),
+        (
+            "9999-12-31 23:59:59.999",
+            "G U UU u r g A",
+            "AD 9999 99 9999 9999 5373484 86399999",
+        ),
+    ] {
+        for date1904 in [false, true] {
+            for options in ["", "options no_values"] {
+                let mut book = Spreadsheet::new();
+                book.options.date1904 = date1904;
+                book.edit(
+                    &[(
+                        0,
+                        0,
+                        0,
+                        &query(&format!("datetime '{date}'"), pattern, options),
+                    )],
+                    LIMIT,
+                )
+                .unwrap();
+                for saved in [
+                    &book,
+                    &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+                    &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+                ] {
+                    assert_eq!(
+                        saved.display(0, 0, 0, LIMIT).unwrap(),
+                        expected,
+                        "{date}: {pattern}, {options}, date1904={date1904}"
+                    );
+                    assert_eq!(
+                        matches!(saved.cell(0, 0, 0).unwrap().value, Some(Value::Number(_))),
+                        options.is_empty()
+                    );
+                }
+            }
+        }
+    }
+}

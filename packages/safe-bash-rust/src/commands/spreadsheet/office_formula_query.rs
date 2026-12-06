@@ -873,7 +873,20 @@ fn date_pattern(
             count += 1;
         }
         let number = match c {
-            'y' | 'Y' => {
+            'G' => {
+                // QUERY's supported Gregorian dates have years 1..=9999.
+                output.push_str(match count {
+                    4 => "Anno Domini",
+                    5 => "A",
+                    _ => "AD",
+                });
+                None
+            }
+            'u' | 'r' => Some(year as u64),
+            'g' => Some((day + 2440588) as u64), // ICU's integer Julian day.
+            'A' => Some(millis),
+            // Gregorian U falls back to numeric y, including two-digit years.
+            'y' | 'Y' | 'U' => {
                 // The current English/US query locale starts weeks on Sunday
                 // and assigns the week containing January 1 to the new year.
                 let year = if c == 'Y' {

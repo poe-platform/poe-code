@@ -34,3 +34,4 @@ safe-bash-command-trash = { path = "../safe-bash-command-trash" }
 safe-bash-command-openssl = { path = "../safe-bash-command-openssl" }
 safe-bash-command-gpg = { path = "../safe-bash-command-gpg" }
 safe-bash-command-awk = { path = "../safe-bash-command-awk" }
+safe-bash-command-numfmt = { path = "../safe-bash-command-numfmt" }

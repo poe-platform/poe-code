@@ -1,0 +1,177 @@
+use crate::{
+    Binary, RenderError, Rounding, binary, decimal, divide, fixed, general, multiply, power, render,
+};
+use num_traits::ToPrimitive;
+
+pub struct Request {
+    input: [u8; 68],
+    output: Vec<u8>,
+}
+
+impl Request {
+    fn value(&self) -> Binary {
+        Binary {
+            coefficient: i128::from_le_bytes(self.input[..16].try_into().unwrap()).into(),
+            exponent: i32::from_le_bytes(self.input[16..20].try_into().unwrap()),
+            negative_zero: self.input[20] != 0,
+        }
+    }
+
+    fn store(&mut self, value: &Binary) {
+        self.output.clear();
+        self.output
+            .extend_from_slice(&value.coefficient.to_i128().unwrap().to_le_bytes());
+        self.output.extend_from_slice(&value.exponent.to_le_bytes());
+        self.output.push(u8::from(value.negative_zero));
+    }
+
+    fn text(&mut self, text: &str) {
+        self.output.extend_from_slice(text.as_bytes());
+        self.output.push(0);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn numfmt_new() -> *mut Request {
+    Box::into_raw(Box::new(Request {
+        input: [0; 68],
+        output: Vec::new(),
+    }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_destroy(request: *mut Request) {
+    drop(unsafe { Box::from_raw(request) });
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_input(request: *mut Request) -> *mut u8 {
+    unsafe { &mut *request }.input.as_mut_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_data(request: *const Request) -> *const u8 {
+    unsafe { &*request }.output.as_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_length(request: *const Request) -> usize {
+    unsafe { &*request }.output.len()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_parse(
+    request: *mut Request,
+    integral: usize,
+    fraction: usize,
+    precision: usize,
+    negative: bool,
+) {
+    let request = unsafe { &mut *request };
+    assert!(integral <= 33 && fraction <= 33);
+    let value = decimal(
+        &request.input[..integral],
+        &request.input[integral..integral + fraction],
+        precision,
+        negative,
+    );
+    request.store(&value);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_scale(
+    request: *mut Request,
+    base: u32,
+    exponent: usize,
+    from: u64,
+    to: u64,
+) {
+    let request = unsafe { &mut *request };
+    let mut value = request.value();
+    if exponent != 0 {
+        value = multiply(&value, &power(base, exponent));
+    }
+    if from != 1 || to != 1 {
+        value = divide(
+            &multiply(&value, &binary(from.into(), 1.into(), 0)),
+            &binary(to.into(), 1.into(), 0),
+        );
+    }
+    request.store(&value);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_describe(request: *mut Request) {
+    let request = unsafe { &mut *request };
+    let value = request.value();
+    request.output.clear();
+    request.text(&fixed(&value, 6, false));
+    request.text(&general(&value, false));
+    request.text(&general(&value, true));
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_render(
+    request: *mut Request,
+    precision: u64,
+    explicit: bool,
+    input_precision: usize,
+    base: u32,
+    rounding: u32,
+    grouped: bool,
+    trace: bool,
+) {
+    let request = unsafe { &mut *request };
+    let value = request.value();
+    let rounding = match rounding {
+        0 => Rounding::Up,
+        1 => Rounding::Down,
+        2 => Rounding::FromZero,
+        3 => Rounding::TowardsZero,
+        _ => Rounding::Nearest,
+    };
+    let result = render(
+        &value,
+        explicit.then_some(precision),
+        input_precision,
+        (base != 0).then_some(base),
+        rounding,
+        grouped,
+    );
+    request.output.clear();
+    match result {
+        Ok(result) => {
+            request
+                .output
+                .extend_from_slice(&[0, result.power as u8, result.scaled_power as u8]);
+            request.text(&result.text);
+            request.text(&fixed(&result.value, 6, false));
+            if trace {
+                request.text(&fixed(&result.scaled, 6, false));
+            }
+        }
+        Err(RenderError::Precision) => {
+            request.output.extend_from_slice(&[1, 0, 0]);
+            request.text(&general(&value, false));
+        }
+        Err(RenderError::Magnitude) => {
+            request.output.extend_from_slice(&[2, 0, 0]);
+            request.text(&general(&value, false));
+        }
+        Err(RenderError::Preparation {
+            printed,
+            scaled,
+            power,
+            scaled_power,
+        }) => {
+            request
+                .output
+                .extend_from_slice(&[3, power as u8, scaled_power as u8]);
+            request.text(&printed);
+            request.text(&printed);
+            if trace {
+                request.text(&scaled);
+            }
+        }
+    }
+}

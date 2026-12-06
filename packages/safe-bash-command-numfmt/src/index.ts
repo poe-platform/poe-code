@@ -1,5 +1,5 @@
 import { emitPadded } from "./padding.js";
-import { binary, add, multiply, divide, absolute, negate, compare, power, round, fixed, general, BINARY_10, BINARY_1000, BINARY_1024, signedMaximum, type Binary, type Rounding } from "./numeric.js";
+import { parseNumber, scaleNumber, describeNumber, formatNumber, signedMaximum, type Binary, type Rounding } from "./numeric.js";
 import { blank, digit, byteText, textBytes, utf8Size, quote, NumfmtDiagnostic } from "./presentation.js";
 import { decimal, fields, unit, unitPrefixes } from "./selection.js";
 import { FsError, getCommandArguments, readBytes, writeBytes, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
@@ -331,47 +331,35 @@ class Converter {
     let offset = 0;
     let loss = false;
     let error = "";
-    const integral = async (): Promise<{ value: Binary; negative: boolean }> => {
+    const integral = async (): Promise<{ digits: string; negative: boolean }> => {
       const negative = text[offset] === "-";
       if (negative) offset++;
       const start = offset;
-      let exactAcc = 0n;
-      let value: Binary | undefined;
-      let digits = 0;
+      let digits = "";
       while (digit(text[offset])) {
-        const d = text.charCodeAt(offset) - 48;
-        if (exactAcc !== 0n || value !== undefined || d !== 0) digits++;
-        if (digits > 18) loss = true;
-        if (digits > 33) { error = "overflow"; break; }
-        if (digits <= 18) {
-          exactAcc = exactAcc * 10n + BigInt(d);
-        } else {
-          value ??= binary(exactAcc);
-          value = add(multiply(value, binary(10n)), binary(BigInt(d)));
-        }
+        if (digits || text[offset] !== "0") digits += text[offset];
+        if (digits.length > 18) loss = true;
+        if (digits.length > 33) { error = "overflow"; break; }
         offset++;
         const t = this.tick();
         if (t) await t;
       }
-      const finalValue = value ?? binary(exactAcc);
       if (offset === start && text[offset] !== ".") error = "number";
-      return { value: negative ? negate(finalValue) : finalValue, negative };
+      return { digits, negative };
     };
     const main = await integral();
-    let value = main.value;
+    let fractionDigits = "";
     let precision = 0;
     if (!error && text[offset] === ".") {
       const start = ++offset;
       const fraction = await integral();
       precision = offset - start;
       if (fraction.negative) error = "number";
-      if (!error) {
-        const part = divide(fraction.value, power(10, precision));
-        value = add(value, main.negative ? negate(part) : part);
-      }
+      fractionDigits = fraction.digits;
     }
     if (error) return this.failure(error === "overflow" ? `value too large to be converted: ${getQuoted()}` : `invalid number: ${getQuoted()}`);
-    if (settings.developer) await this.output.emit(`  parsed numeric value: ${fixed(value, 6)}\n  input precision = ${precision}\n`, true);
+    let value = parseNumber(main.digits, fractionDigits, precision, main.negative);
+    if (settings.developer) await this.output.emit(`  parsed numeric value: ${describeNumber(value).fixed}\n  input precision = ${precision}\n`, true);
     let exponent = 0;
     let base = settings.from === "iec" || settings.from === "iec-i" ? 1024 : 1000;
     if (offset < text.length) {
@@ -394,9 +382,12 @@ class Converter {
       if (backing[start + offset] !== 105) return this.failure(`missing 'i' suffix in input: ${getQuoted()} (e.g Ki/Mi/Gi)`);
       offset++;
     }
-    const multiplier = power(base, exponent);
-    value = multiply(value, multiplier);
-    if (settings.developer) await this.output.emit(`  suffix power=${base}^${exponent} = ${fixed(multiplier, 6)}\n  returning value: ${fixed(value, 6)} (${general(value, true)})\n`, true);
+    value = scaleNumber(value, base, exponent);
+    if (settings.developer) {
+      const multiplier = describeNumber(scaleNumber(parseNumber("1"), base, exponent));
+      const description = describeNumber(value);
+      await this.output.emit(`  suffix power=${base}^${exponent} = ${multiplier.fixed}\n  returning value: ${description.fixed} (${description.uppercase})\n`, true);
+    }
     let tail = text.slice(offset);
     if (offset > text.length && backing[start + offset]) {
       if (settings.invalid === "ignore") return this.failure("");
@@ -411,55 +402,41 @@ class Converter {
     }
     if (tail) return this.failure(`invalid suffix in input ${getQuoted()}: ${quote(tail, settings.unicode)}`);
     if (loss && settings.debug) await this.warning(`large input value ${getQuoted()}: possible precision loss`);
-    if (settings.fromUnit !== 1n || settings.toUnit !== 1n) value = divide(multiply(value, binary(settings.fromUnit)), binary(settings.toUnit));
+    if (settings.fromUnit !== 1n || settings.toUnit !== 1n) value = scaleNumber(value, 1, 0, settings.fromUnit, settings.toUnit);
     return { value, precision };
   }
 
   private async human(value: Binary, inputPrecision: number): Promise<string | false> {
     const settings = this.settings;
     const precision = settings.precision ?? BigInt(inputPrecision);
-    let decimalPower = 0;
-    let reduced = absolute(value);
-    while (compare(reduced, BINARY_10) >= 0) { reduced = divide(reduced, BINARY_10); decimalPower++; }
-    if (settings.to === "none" && BigInt(decimalPower) + precision > 18n) return this.failure(precision ? `value/precision too large to be printed: '${general(value)}/${precision}' (consider using --to)` : `value too large to be printed: '${general(value)}' (consider using --to)`);
-    if (decimalPower > 32) return this.failure(`value too large to be printed: '${general(value)}' (cannot handle values > 999Q)`);
-    if (settings.developer) await this.output.emit("double_to_human:\n", true);
-    let rendered: string;
-    let powerIndex = 0;
-    let printedValue = value;
-    if (settings.to === "none") {
-      const factor = power(10, Number(precision));
-      printedValue = divide(round(multiply(value, factor), settings.rounding), factor);
-      rendered = fixed(printedValue, Number(precision), settings.grouping && settings.thousands);
-      if (settings.developer) await this.output.emit(`  no scaling, returning ${settings.grouping ? "(grouped) " : ""}value: ${rendered}\n`, true);
-    } else {
-      const base = settings.to === "si" ? 1000 : 1024;
-      const baseBinary = base === 1000 ? BINARY_1000 : BINARY_1024;
-      while (compare(absolute(printedValue), baseBinary) >= 0) { printedValue = divide(printedValue, baseBinary); powerIndex++; }
-      if (settings.developer) await this.output.emit(`  scaled value to ${fixed(printedValue, 6)} * ${base} ^ ${powerIndex}\n`, true);
-      const adjustment = settings.precision === undefined ? compare(absolute(printedValue), BINARY_10) < 0 ? 1 : 0 : Number(settings.precision < BigInt(powerIndex * 3) ? settings.precision : BigInt(powerIndex * 3));
-      const factor = power(10, adjustment);
-      printedValue = divide(round(multiply(printedValue, factor), settings.rounding), factor);
-      if (compare(absolute(printedValue), baseBinary) >= 0) { printedValue = divide(printedValue, baseBinary); powerIndex++; }
-      if (settings.developer) await this.output.emit(`  after rounding, value=${fixed(printedValue, 6)} * ${base} ^ ${powerIndex}\n`, true);
-      let outputPrecision = settings.precision === undefined ? (printedValue.coefficient !== 0n && compare(absolute(printedValue), BINARY_10) < 0 && powerIndex > 0 ? 1n : 0n) : BigInt.asIntN(32, settings.precision);
-      if (outputPrecision < 0n) outputPrecision = 6n;
-      if (outputPrecision > 126n) throw new NumfmtDiagnostic(`failed to prepare value '${fixed(printedValue, 6)}' for printing`);
-      rendered = fixed(printedValue, Number(outputPrecision));
+    const base = settings.to === "none" ? 0 : settings.to === "si" ? 1000 : 1024;
+    const result = formatNumber(value, settings.precision, inputPrecision, base, settings.rounding, settings.grouping && settings.thousands, settings.developer);
+    if (result.error === 1) return this.failure(precision ? `value/precision too large to be printed: '${result.text}/${precision}' (consider using --to)` : `value too large to be printed: '${result.text}' (consider using --to)`);
+    if (result.error === 2) return this.failure(`value too large to be printed: '${result.text}' (cannot handle values > 999Q)`);
+    if (settings.developer) {
+      await this.output.emit("double_to_human:\n", true);
+      if (base) {
+        await this.output.emit(`  scaled value to ${result.scaled} * ${base} ^ ${result.scaledPower}\n`, true);
+        await this.output.emit(`  after rounding, value=${result.printed} * ${base} ^ ${result.power}\n`, true);
+      }
     }
+    if (result.error === 3) throw new NumfmtDiagnostic(`failed to prepare value '${result.text}' for printing`);
+    let rendered = result.text;
+    const powerIndex = result.power;
+    if (settings.developer && !base) await this.output.emit(`  no scaling, returning ${settings.grouping ? "(grouped) " : ""}value: ${rendered}\n`, true);
     if (settings.zeroPadding > 0n) {
-      if (settings.zeroPadding > 127n) throw new NumfmtDiagnostic(`failed to prepare value '${fixed(printedValue, 6)}' for printing`);
+      if (settings.zeroPadding > 127n) throw new NumfmtDiagnostic(`failed to prepare value '${result.printed}' for printing`);
       const negative = rendered.startsWith("-");
       rendered = (negative ? "-" : "") + (negative ? rendered.slice(1) : rendered).padStart(Number(settings.zeroPadding) - Number(negative), "0");
     }
     if (settings.to !== "none" && powerIndex) {
       rendered += (settings.unitSeparator ?? "") + (settings.to === "si" && powerIndex === 1 ? "k" : unitPrefixes[powerIndex - 1] ?? "(error)");
     }
-    if (rendered.length >= (settings.to === "none" ? 128 : 127)) throw new NumfmtDiagnostic(`failed to prepare value '${fixed(printedValue, 6)}' for printing`);
+    if (rendered.length >= (settings.to === "none" ? 128 : 127)) throw new NumfmtDiagnostic(`failed to prepare value '${result.printed}' for printing`);
     if (settings.to === "iec-i" && powerIndex) rendered += "i";
     if (settings.developer && settings.to !== "none") await this.output.emit(`  returning value: ${quote(rendered, settings.unicode)}\n`, true);
     rendered += settings.suffix.slice(0, 127 - rendered.length);
-    if (settings.developer) await this.output.emit(`formatting output:\n  value: ${fixed(value, 6)}\n  humanized: ${quote(rendered, settings.unicode)}\n`, true);
+    if (settings.developer) await this.output.emit(`formatting output:\n  value: ${describeNumber(value).fixed}\n  humanized: ${quote(rendered, settings.unicode)}\n`, true);
     if (settings.padding > BigInt(rendered.length)) {
       if (settings.padding > this.output.remaining - settings.prefix.length - settings.postfix.length) throw new PublicDiagnostic("numfmt output limit exceeded");
     }
@@ -517,56 +494,25 @@ class Converter {
         const neg = numPart[0] === "-";
         if (neg) idx++;
         if (idx >= numPart.length) return bail();
-        let val = 0n;
         for (; idx < numPart.length; idx++) {
-          const c = numPart.charCodeAt(idx) - 48;
-          if (c < 0 || c > 9) return bail();
-          val = val * 10n + BigInt(c);
+          if (!digit(numPart[idx])) return bail();
         }
         if (this.tick(numPart.length - (neg ? 1 : 0))) return bail();
-        if (neg) val = -val;
-        // Use human() only if it would not need developer output
-        const binVal = binary(val);
-        let printedValue = binVal;
-        const base = settings.to === "iec" || settings.to === "iec-i" ? 1024 : 1000;
-        const baseBinary = base === 1024 ? BINARY_1024 : BINARY_1000;
-        let powerIndex = 0;
-        if (settings.to !== "none") {
-          while (compare(absolute(printedValue), baseBinary) >= 0 && powerIndex < unitPrefixes.length) {
-            printedValue = base === 1024 && printedValue.coefficient !== 0n ? { ...printedValue, exponent: printedValue.exponent - 10 } : divide(printedValue, baseBinary);
-            powerIndex++;
-          }
-          const adjustment = settings.precision === undefined ? (compare(absolute(printedValue), BINARY_10) < 0 ? 1 : 0) : Number(settings.precision < BigInt(powerIndex * 3) ? settings.precision : BigInt(powerIndex * 3));
-          const factor = power(10, adjustment);
-          printedValue = adjustment === 0 ? round(printedValue, settings.rounding) : divide(round(multiply(printedValue, factor), settings.rounding), factor);
-          if (compare(absolute(printedValue), baseBinary) >= 0) {
-            printedValue = base === 1024 && printedValue.coefficient !== 0n ? { ...printedValue, exponent: printedValue.exponent - 10 } : divide(printedValue, baseBinary);
-            powerIndex++;
-          }
-          const outputPrecision = settings.precision === undefined ? (printedValue.coefficient !== 0n && compare(absolute(printedValue), BINARY_10) < 0 && powerIndex > 0 ? 1n : 0n) : BigInt.asIntN(32, settings.precision);
-          if (outputPrecision < 0n || outputPrecision > 126n) return bail();
-          let rendered = fixed(printedValue, Number(outputPrecision));
-          if (powerIndex) {
-            rendered += (settings.unitSeparator ?? "") + (settings.to === "si" && powerIndex === 1 ? "k" : unitPrefixes[powerIndex - 1] ?? "(error)");
-            if (settings.to === "iec-i") rendered += "i";
-          }
-          if (rendered.length >= 127) return bail();
-          const padTarget = this.autoPadding ? (skipped > 0 || field > 1n ? text.length : 0) : Number(settings.padding);
-          if (this.autoPadding) settings.padding = BigInt(padTarget);
-          const padLen = Math.max(0, padTarget - rendered.length);
-          const padded = padLen > 0 ? (settings.left ? rendered + " ".repeat(padLen) : " ".repeat(padLen) + rendered) : rendered;
-          lineOut += settings.prefix + padded + settings.postfix;
-        } else {
-          const outPrec = settings.precision === undefined ? 0 : Number(settings.precision);
-          if (outPrec < 0 || outPrec > 126) return bail();
-          const rendered = fixed(round(printedValue, settings.rounding), outPrec);
-          if (rendered.length >= 128) return bail();
-          const padTarget = this.autoPadding ? (skipped > 0 || field > 1n ? text.length : 0) : Number(settings.padding);
-          if (this.autoPadding) settings.padding = BigInt(padTarget);
-          const padLen = Math.max(0, padTarget - rendered.length);
-          const padded = padLen > 0 ? (settings.left ? rendered + " ".repeat(padLen) : " ".repeat(padLen) + rendered) : rendered;
-          lineOut += settings.prefix + padded + settings.postfix;
+        const value = parseNumber(numPart.slice(neg ? 1 : 0), "", 0, neg);
+        const base = settings.to === "none" ? 0 : settings.to === "si" ? 1000 : 1024;
+        const result = formatNumber(value, settings.precision, 0, base, settings.rounding);
+        if (result.error) return bail();
+        let rendered = result.text;
+        if (result.power) {
+          rendered += (settings.unitSeparator ?? "") + (settings.to === "si" && result.power === 1 ? "k" : unitPrefixes[result.power - 1] ?? "(error)");
         }
+        if (rendered.length >= (base ? 127 : 128)) return bail();
+        if (settings.to === "iec-i" && result.power) rendered += "i";
+        const padTarget = this.autoPadding ? (skipped > 0 || field > 1n ? text.length : 0) : Number(settings.padding);
+        if (this.autoPadding) settings.padding = BigInt(padTarget);
+        const padLen = Math.max(0, padTarget - rendered.length);
+        const padded = padLen > 0 ? (settings.left ? rendered + " ".repeat(padLen) : " ".repeat(padLen) + rendered) : rendered;
+        lineOut += settings.prefix + padded + settings.postfix;
       } else {
         lineOut += text;
       }

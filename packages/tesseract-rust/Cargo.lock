@@ -1923,6 +1923,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "safe-bash-command-numfmt"
+version = "0.1.0"
+dependencies = [
+ "num-bigint-dig",
+ "num-traits",
+]
+
+[[package]]
 name = "safe-bash-command-openssl"
 version = "0.1.0"
 dependencies = [
@@ -1966,6 +1974,7 @@ dependencies = [
  "safe-bash-checksum-engine",
  "safe-bash-command-awk",
  "safe-bash-command-gpg",
+ "safe-bash-command-numfmt",
  "safe-bash-command-openssl",
  "safe-bash-command-trash",
  "safe-bash-compression-engine",

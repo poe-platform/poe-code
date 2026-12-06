@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { binary, fixed, round } from "./numeric.js";
+import { parseNumber, formatNumber } from "./numeric.js";
 import { emitPadded } from "./padding.js";
 import { fields, unit } from "./selection.js";
 
 test("numeric boundary preserves precision beyond safe integers and signed rounding", () => {
-  assert.equal(fixed(binary(9007199254740993n), 0), "9007199254740993");
-  assert.equal(fixed(round(binary(-5n, 2n), "from-zero"), 0), "-3");
+  assert.equal(formatNumber(parseNumber("9007199254740993"), 0n, 0, 0, "from-zero").text, "9007199254740993");
+  assert.equal(formatNumber(parseNumber("2", "5", 1, true), 0n, 1, 0, "from-zero").text, "-3");
 });
 
 test("selection boundary merges ranges and bounds units and allocation", () => {

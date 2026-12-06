@@ -4163,6 +4163,10 @@
     "#awk-wasm": {
       "workerd": "./dist/awk/module.workerd.js",
       "default": "./dist/awk/module.js"
+    },
+    "#numfmt-wasm": {
+      "workerd": "./dist/numfmt/module.workerd.js",
+      "default": "./dist/numfmt/module.js"
     }
   },
   "name": "@poe-platform/safe-bash",

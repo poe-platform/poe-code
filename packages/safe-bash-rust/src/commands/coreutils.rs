@@ -8370,8 +8370,8 @@ fn cmd_numfmt(
         .is_some_and(|s| s.to_ascii_lowercase().contains("utf"));
     let mut to_mode = "none".to_string();
     let mut from_mode = "none".to_string();
-    let mut from_unit: f64 = 1.0;
-    let mut to_unit: f64 = 1.0;
+    let mut from_unit = 1_u64;
+    let mut to_unit = 1_u64;
     let mut suffix = String::new();
     let mut unit_sep: Option<String> = None;
     let mut round_mode = "from-zero".to_string();
@@ -8385,7 +8385,7 @@ fn cmd_numfmt(
     let mut stopped = false;
     let mut operands = Vec::new();
 
-    let parse_unit_arg = |spec: &str| -> Result<f64, String> {
+    let parse_unit_arg = |spec: &str| -> Result<u64, String> {
         let s = spec.trim();
         if s.is_empty() {
             return Err(format!("numfmt: invalid unit size: '{spec}'\n"));
@@ -8400,12 +8400,12 @@ fn cmd_numfmt(
             }
         }
         let (base_val, tail) = if num_end == 0 {
-            (1.0f64, s)
+            (1_u64, s)
         } else {
-            let Ok(v) = s[..num_end].parse::<f64>() else {
+            let Ok(v) = s[..num_end].parse::<u64>() else {
                 return Err(format!("numfmt: invalid unit size: '{spec}'\n"));
             };
-            if v <= 0.0 {
+            if v == 0 {
                 return Err(format!("numfmt: invalid unit size: '{spec}'\n"));
             }
             (v, &s[num_end..])
@@ -8420,13 +8420,15 @@ fn cmd_numfmt(
         };
         let rest = chars.as_str();
         let step = if rest.is_empty() {
-            1000.0f64
+            1000_u64
         } else if rest == "i" {
-            1024.0f64
+            1024_u64
         } else {
             return Err(format!("numfmt: invalid unit size: '{spec}'\n"));
         };
-        Ok(base_val * step.powi((p_idx + 1) as i32))
+        step.checked_pow((p_idx + 1) as u32)
+            .and_then(|factor| base_val.checked_mul(factor))
+            .ok_or_else(|| format!("numfmt: invalid unit size: '{spec}'\n"))
     };
 
     let parse_fields = |spec: &str, out_f: &mut Vec<(usize, usize)>| -> Result<(), String> {
@@ -8774,86 +8776,53 @@ fn cmd_numfmt(
         }
     }
 
-    let apply_round = |v: f64, decimals: i32| -> f64 {
-        let factor = 10f64.powi(decimals);
-        let scaled = v * factor;
-        let r = match round_mode.as_str() {
-            "up" => (scaled - 1e-9).ceil(),
-            "down" => (scaled + 1e-9).floor(),
-            "towards-zero" => {
-                if scaled >= 0.0 {
-                    (scaled + 1e-9).floor()
-                } else {
-                    (scaled - 1e-9).ceil()
-                }
-            }
-            "nearest" => (scaled + 1e-9 * scaled.signum()).round(),
-            _ => {
-                if scaled >= 0.0 {
-                    (scaled - 1e-9).ceil()
-                } else {
-                    (scaled + 1e-9).floor()
-                }
-            }
-        };
-        let res = r / factor;
-        if res == 0.0 { 0.0 } else { res }
+    use safe_bash_command_numfmt::{
+        RenderError, Rounding, binary, divide, general, multiply, render,
+    };
+    let rounding = match round_mode.as_str() {
+        "up" => Rounding::Up,
+        "down" => Rounding::Down,
+        "towards-zero" => Rounding::TowardsZero,
+        "nearest" => Rounding::Nearest,
+        _ => Rounding::FromZero,
     };
 
     let units = ['K', 'M', 'G', 'T', 'P', 'E', 'Z', 'Y', 'R', 'Q'];
     let convert_field = |raw: &str| -> Result<String, String> {
         let (mut val, in_prec) =
             parse_human_num(raw, &from_mode, &suffix, unit_sep.as_deref(), unicode)?;
-        val = val * from_unit / to_unit;
-        let (mut num_s, unit_s) = if to_mode == "iec" || to_mode == "iec-i" || to_mode == "si" {
-            let base = if to_mode == "si" { 1000.0 } else { 1024.0 };
-            let i_suf = if to_mode == "iec-i" { "i" } else { "" };
-            let mut scaled = val;
-            let mut power_idx = 0usize;
-            while scaled.abs() >= base && power_idx < units.len() {
-                scaled /= base;
-                power_idx += 1;
-            }
-            let adj = match fmt_prec {
-                None => {
-                    if scaled.abs() < 10.0 && power_idx > 0 {
-                        1
-                    } else {
-                        0
-                    }
-                }
-                Some(p) => p.min(power_idx * 3),
-            };
-            scaled = apply_round(scaled, adj as i32);
-            if scaled.abs() >= base && power_idx < units.len() {
-                scaled /= base;
-                power_idx += 1;
-            }
-            let out_prec = match fmt_prec {
-                None => {
-                    if scaled != 0.0 && scaled.abs() < 10.0 && power_idx > 0 {
-                        1
-                    } else {
-                        0
-                    }
-                }
-                Some(p) => p,
-            };
-            let u_part = if power_idx > 0 {
-                let u_ch = if to_mode == "si" && power_idx == 1 {
-                    'k'
-                } else {
-                    units[power_idx - 1]
-                };
-                format!("{}{u_ch}{i_suf}", unit_sep.as_deref().unwrap_or(""))
-            } else {
-                String::new()
-            };
-            (format!("{scaled:.out_prec$}"), format!("{u_part}{suffix}"))
+        val = divide(
+            &multiply(&val, &binary(from_unit.into(), 1.into(), 0)),
+            &binary(to_unit.into(), 1.into(), 0),
+        );
+        let base = if to_mode == "none" {
+            None
+        } else if to_mode == "si" {
+            Some(1000)
         } else {
-            let out_prec = fmt_prec.unwrap_or(in_prec);
-            let rv = apply_round(val, out_prec as i32);
-            (format!("{rv:.out_prec$}"), suffix.clone())
+            Some(1024)
+        };
+        let result = render(&val, fmt_prec.map(|p| p as u64), in_prec, base, rounding, false)
+            .map_err(|error| match error {
+                RenderError::Precision => {
+                    let precision = fmt_prec.unwrap_or(in_prec);
+                    if precision == 0 { format!("numfmt: value too large to be printed: '{}' (consider using --to)\n", general(&val, false)) }
+                    else { format!("numfmt: value/precision too large to be printed: '{}/{precision}' (consider using --to)\n", general(&val, false)) }
+                }
+                RenderError::Magnitude => format!("numfmt: value too large to be printed: '{}' (cannot handle values > 999Q)\n", general(&val, false)),
+                RenderError::Preparation { printed, .. } => format!("numfmt: failed to prepare value '{printed}' for printing\n"),
+            })?;
+        let mut num_s = result.text;
+        let unit_s = if result.power > 0 {
+            let u_ch = if to_mode == "si" && result.power == 1 {
+                'k'
+            } else {
+                units[result.power - 1]
+            };
+            let i_suf = if to_mode == "iec-i" { "i" } else { "" };
+            format!("{}{u_ch}{i_suf}{suffix}", unit_sep.as_deref().unwrap_or(""))
+        } else {
+            suffix.clone()
         };
 
         if fmt_zero_pad > 0 {
@@ -9019,7 +8988,7 @@ fn parse_human_num(
     suffix: &str,
     unit_sep: Option<&str>,
     unicode: bool,
-) -> Result<(f64, usize), String> {
+) -> Result<(safe_bash_command_numfmt::Binary, usize), String> {
     let mut work = s.trim_start_matches([' ', '\t']);
     if !suffix.is_empty()
         && let Some(stripped) = work.strip_suffix(suffix)
@@ -9051,9 +9020,20 @@ fn parse_human_num(
         }
         prec = idx - frac_start;
     }
-    let Ok(base_num) = work[..idx].parse::<f64>() else {
-        return Err(format!("numfmt: invalid number: {}\n", quoted()));
-    };
+    let number = &work[..idx];
+    let negative = number.starts_with('-');
+    let number = number.trim_start_matches(['-', '+']);
+    let (integral, fraction) = number.split_once('.').unwrap_or((number, ""));
+    let integral = integral.trim_start_matches('0');
+    let fraction = fraction.trim_start_matches('0');
+    if integral.len() > 33 || fraction.len() > 33 {
+        return Err(format!(
+            "numfmt: value too large to be converted: {}\n",
+            quoted()
+        ));
+    }
+    let base_num =
+        safe_bash_command_numfmt::decimal(integral.as_bytes(), fraction.as_bytes(), prec, negative);
     let mut rem = &work[idx..];
     if let Some(sep) = unit_sep
         && !sep.is_empty()
@@ -9080,13 +9060,13 @@ fn parse_human_num(
             if !after_unit.is_empty() {
                 return Err(format!("numfmt: invalid suffix in input: {}\n", quoted()));
             }
-            1000.0f64
+            1000
         }
         "iec" => {
             if !after_unit.is_empty() {
                 return Err(format!("numfmt: invalid suffix in input: {}\n", quoted()));
             }
-            1024.0f64
+            1024
         }
         "iec-i" => {
             if after_unit != "i" {
@@ -9095,20 +9075,26 @@ fn parse_human_num(
                     quoted()
                 ));
             }
-            1024.0f64
+            1024
         }
         "auto" => {
             if after_unit.is_empty() {
-                1000.0f64
+                1000
             } else if after_unit == "i" {
-                1024.0f64
+                1024
             } else {
                 return Err(format!("numfmt: invalid suffix in input: {}\n", quoted()));
             }
         }
         _ => return Err(format!("numfmt: invalid suffix in input: {}\n", quoted())),
     };
-    Ok((base_num * step.powi((p_idx + 1) as i32), 0))
+    Ok((
+        safe_bash_command_numfmt::multiply(
+            &base_num,
+            &safe_bash_command_numfmt::power(step, p_idx + 1),
+        ),
+        0,
+    ))
 }
 
 pub(super) fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
@@ -25433,6 +25419,35 @@ mod tests {
             rev_dash.stderr,
             "rev: ENOENT: no such file or directory, stat '/work/-'\n"
         );
+    }
+
+    #[test]
+    fn numfmt_preserves_extended_precision_and_directed_rounding() {
+        for (operands, expected) in [
+            (vec!["9007199254740993"], "9007199254740993\n"),
+            (vec!["--round=up", "--format=%.0f", "1.0000000001"], "2\n"),
+            (vec!["--round=down", "--format=%.0f", "0.9999999999"], "0\n"),
+            (vec!["--from=iec", "8192.000000000001K"], "8388609\n"),
+        ] {
+            let result = try_run_coreutil(
+                "numfmt",
+                &args(&operands),
+                "",
+                "/",
+                &BTreeMap::new(),
+                &MemoryVfs::new(),
+            )
+            .unwrap();
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (0, expected, ""),
+                "{operands:?}"
+            );
+        }
     }
 
     #[test]

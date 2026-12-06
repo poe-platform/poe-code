@@ -9,7 +9,7 @@ Reformat numbers from arguments or tabular streams using `--from`, `--to`, `--pa
 
 - `--from=UNIT` / `--to=UNIT` — Convert between `none`, `auto`, `si`, `iec`, and `iec-i` (`KiB`, `MiB`, `GiB`)
 - `--field=FIELDS` & `--delimiter=CHAR` — Transform specific columns in tabular pipelines
-- `--round=up|down|from-zero|towards-zero|nearest` — Precision rounding control
+- `--round=up|down|from-zero|towards-zero|nearest` — Extended-precision rounding, including integers beyond JavaScript's safe integer range
 
 ## Quick Start
 

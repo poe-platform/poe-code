@@ -64,3 +64,15 @@ The manual-label tests port their original coordinate assertions from
 `chart2/qa/extras/chart2import2.cxx` and `chart2export2.cxx`, including bar, line,
 and pie labels. The chart-relative offset calculation follows
 `chart2/source/view/main/VDataSeries.cxx::getLabelPosition` at that revision.
+
+`tdf146487-chart.xml` and `tdf146487-theme.xml` are unchanged chart and theme
+parts extracted from LibreOffice `chart2/qa/extras/data/pptx/tdf146487.pptx` at
+that revision. Its original `testTdf146487` documents why Office's custom label
+width must override automatic wrapping. Width regressions retain all three
+original fractions and restore source cells from the chart's caches. The
+implementation follows `chart2/source/view/charttypes/PieChart.cxx` and
+`oox/source/drawingml/chart/seriesconverter.cxx` at the same revision.
+
+`chart_wrapped_labels.xlsx` derives from `chart_mixed_labels.xlsx`, adding only
+an Office 2013 label-layout extension with a width of one quarter of the chart.
+It covers mixed-font wrapping, live edits, JSON and Excel reopening.

@@ -150,6 +150,7 @@ fn properties<'a>(
                 local(e),
                 "delete"
                     | "layout"
+                    | "extLst"
                     | "tx"
                     | "numFmt"
                     | "spPr"
@@ -293,6 +294,74 @@ struct RichLine {
 struct RichText<'a> {
     styles: Vec<TextStyle<'a>>,
     lines: Vec<RichLine>,
+}
+
+fn wrap_rich(rich: &mut RichText<'_>, available: f64, work: &mut usize) -> Result<(), String> {
+    let mut wrapped = Vec::new();
+    for line in std::mem::take(&mut rich.lines) {
+        if line.width <= available {
+            wrapped.push(line);
+            continue;
+        }
+        let length = line.runs.iter().map(|(value, _, _)| value.len()).sum::<usize>();
+        pay(work, length.saturating_mul(32).saturating_add(line.runs.len().saturating_mul(32)))?;
+        let mut value = String::with_capacity(length);
+        let mut spans = Vec::new();
+        for (text, style, _) in &line.runs {
+            let start = value.len();
+            value.push_str(text);
+            spans.push((start, value.len(), *style));
+        }
+        let measure = |start: usize, end: usize, work: &mut usize| -> Result<f64, String> {
+            let mut width = 0.;
+            for &(left, right, style) in &spans {
+                pay(work, 1)?;
+                let (left, right) = (left.max(start), right.min(end));
+                if left < right {
+                    pay(work, right - left)?;
+                    let style = &rich.styles[style];
+                    width += shape::text::width(&value[left..right], style.size, style.font);
+                }
+            }
+            Ok(width)
+        };
+        let mut ranges = Vec::new();
+        let (mut start, mut boundary) = (0, None);
+        for (i, c) in value.char_indices() {
+            let end = i + c.len_utf8();
+            while i > start && measure(start, end, work)? > available {
+                let cut = boundary.filter(|&b| b > start).unwrap_or(i);
+                ranges.push((start, cut));
+                start = cut;
+                boundary = None;
+            }
+            if !ranges.is_empty() && start == i && c.is_whitespace() { start = end; continue; }
+            if c.is_whitespace() || c == '-' { boundary = Some(end); }
+        }
+        ranges.push((start, value.len()));
+        for (start, end) in ranges {
+            let end = start + value[start..end].trim_end().len();
+            pay(work, 128)?;
+            let mut output = RichLine { runs: Vec::new(), width: 0., ascent: 0., descent: 0. };
+            for &(left, right, index) in &spans {
+                pay(work, 1)?;
+                let (left, right) = (left.max(start), right.min(end));
+                if left >= right { continue; }
+                let style = &rich.styles[index];
+                pay(work, (right - left).saturating_mul(2).saturating_add(128))?;
+                let text = &value[left..right];
+                let width = shape::text::width(text, style.size, style.font);
+                output.width += width;
+                output.ascent = output.ascent.max(f64::from(style.font.ascent()) * style.size / f64::from(style.font.units_per_em()));
+                output.descent = output.descent.max(-f64::from(style.font.descent()) * style.size / f64::from(style.font.units_per_em()));
+                output.runs.push((text.to_owned(), index, width));
+            }
+            if output.runs.is_empty() { output.ascent = line.ascent; output.descent = line.descent; }
+            wrapped.push(output);
+        }
+    }
+    rich.lines = wrapped;
+    Ok(())
 }
 
 fn rich_text<'a>(
@@ -569,7 +638,7 @@ impl<'a> Labels<'a> {
                 .ok_or(LIMIT)?,
         )?;
 
-        let rich = tx.and_then(|e| children(e, "rich").next()).map(|e| rich_text(e,
+        let mut rich = tx.and_then(|e| children(e, "rich").next()).map(|e| rich_text(e,
             [point.and_then(|p| p.get("txPr")).copied(), self.base.get("txPr").copied()],
             text_defaults, colors, theme, font_scheme, work)).transpose()?;
         let style = text_style([
@@ -587,11 +656,35 @@ impl<'a> Labels<'a> {
             .map(|n| n / 60000.)
             .unwrap_or(0.)
             .clamp(-360., 360.);
-        let lines: Vec<_> = text_value.split('\n').collect();
+        let manual = point.and_then(|p| p.get("layout")).and_then(|e| children(e, "manualLayout").next());
+        // Office 2013 stores label dimensions separately from its position.
+        // LibreOffice PieChart::createDataLabel uses this chart-relative width
+        // as the maximum text frame width (tdf#146756).
+        let dimensions = point.and_then(|p| p.get("extLst")).and_then(|ext| {
+            children(ext, "ext").flat_map(|e| &e.children).find_map(|node| {
+                let Node::Element(e) = node else { return None };
+                (e.namespace == "http://schemas.microsoft.com/office/drawing/2012/chart" && local(e) == "layout")
+                    .then(|| children(e, "manualLayout").next()).flatten()
+            })
+        });
+        let width_limit = dimensions.into_iter().chain(manual).find_map(|layout| {
+            if !matches!(val(layout, "wMode"), None | Some("factor")) { return None; }
+            number(layout, "w").map(|width| width * canvas[0])
+                .filter(|width| width.is_finite() && *width > 0.)
+        });
+        let wrapping = tx.and_then(|e| children(e, "rich").next()).and_then(|e| main_child(e, "bodyPr"))
+            .and_then(|e| attribute(e, "wrap")).or_else(|| body.and_then(|e| attribute(e, "wrap"))) != Some("none");
+        let lines = if let Some(width) = width_limit.filter(|_| wrapping) {
+            let available = (width - 8.).max(0.);
+            if let Some(rich) = &mut rich {
+                wrap_rich(rich, available, work)?;
+                text_value.split('\n').collect()
+            } else { legend_lines(&text_value, available, size, style.font, work)? }
+        } else { text_value.split('\n').collect() };
         let key_width = if key { size + 4. } else { 0. };
-        let width = lines.iter().map(|s| s.chars().count()).max().unwrap_or(0) as f64 * size * 0.6
+        let width = lines.iter().map(|s| shape::text::width(s, size, style.font)).fold(0., f64::max)
             + key_width
-            + 6.;
+            + 8.;
         let height = lines.len() as f64 * size * 1.2 + 4.;
         let (width, height) = rich.as_ref().map_or((width, height), |rich| (
             rich.lines.iter().map(|line| line.width).fold(0., f64::max) + key_width + 8.,
@@ -732,7 +825,6 @@ impl<'a> Labels<'a> {
         // LibreOffice VDataSeries::getLabelPosition applies chart-relative
         // offsets after automatic placement/rotation. ISO 29500 xMode/yMode
         // "edge" instead positions the label's outer bounding edge directly.
-        let manual = point.and_then(|p| p.get("layout")).and_then(|e| children(e, "manualLayout").next());
         let coordinate = |axis, mode, extent, edge, automatic| {
             manual.and_then(|layout| {
                 let offset = children(layout, axis).next().and_then(|e| attribute(e, "val"))

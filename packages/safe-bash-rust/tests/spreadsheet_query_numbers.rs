@@ -551,3 +551,84 @@ fn padding_expansion_respects_the_workbook_budget() {
     assert!(book.edit(&[(0, 0, 0, &formula)], 1024 * 1024).is_err());
     check(&[(12., "*'ab'###0", "abab12")]);
 }
+
+#[test]
+fn icu_original_currency_sign() {
+    // ICU4J NumberFormatTest::TestCurrencySign, release-74-2 (US locale).
+    check(&[
+        (1234.56, "¤#,##0.00;-¤#,##0.00", "$1,234.56"),
+        (-1234.56, "¤#,##0.00;-¤#,##0.00", "-$1,234.56"),
+        (1234.56, "¤¤ #,##0.00;¤¤ -#,##0.00", "USD 1,234.56"),
+        (-1234.56, "¤¤ #,##0.00;¤¤ -#,##0.00", "USD -1,234.56"),
+    ]);
+}
+
+#[test]
+fn icu_original_multiple_currency_signs_in_us_locale() {
+    // TestMultiCurrencySign's US rows. The workbook currently uses US QUERY
+    // symbols; the original Chinese-locale rows require workbook locale support.
+    check(&[
+        (1234.56, "¤#,##0.00;-¤#,##0.00", "$1,234.56"),
+        (-1234.56, "¤#,##0.00;-¤#,##0.00", "-$1,234.56"),
+        (1., "¤#,##0.00;-¤#,##0.00", "$1.00"),
+        (1234.56, "¤¤#,##0.00;-¤¤#,##0.00", "USD 1,234.56"),
+        (-1234.56, "¤¤#,##0.00;-¤¤#,##0.00", "-USD 1,234.56"),
+        (1., "¤¤#,##0.00;-¤¤#,##0.00", "USD 1.00"),
+        (1234.56, "¤¤¤#,##0.00;-¤¤¤#,##0.00", "US dollars 1,234.56"),
+        (-1234.56, "¤¤¤#,##0.00;-¤¤¤#,##0.00", "-US dollars 1,234.56"),
+        (1., "¤¤¤#,##0.00;-¤¤¤#,##0.00", "US dollars 1.00"),
+    ]);
+}
+
+// ICU4J 74.2 DecimalFormat US reference results; each formatter is warmed
+// three times to use its stable compiled modifier (including suffix padding).
+
+#[test]
+fn currency_precision_uses_positive_pattern_and_visible_mantissa() {
+    check(&[
+        (1.0, "¤0", "$1.00"),
+        (1.2345, "¤0.65", "$1.23"),
+        (1234.5678, "¤#50", "$1234.57"),
+        (-1.0, "0;¤0", "$1"),
+        (-1.0, "¤0;¤0", "$1.00"),
+        (1.2345, "¤0.0E0", "$1.23E0"),
+        (1234.5678, "¤##0.0E0", "$1.23E3"),
+        (999.999, "¤##0.0E0", "$1.00E3"),
+        (1e+30, "¤0", "$1000000000000000000000000000000.00"),
+        (1e-20, "¤0", "$0.00"),
+    ]);
+}
+
+#[test]
+fn currency_names_follow_rounded_visible_precision() {
+    check(&[
+        (0.999, "¤¤¤@", "US dollar 1"),
+        (1.0, "¤¤¤@@", "US dollars 1.0"),
+        (1.0, "¤¤¤@E0", "US dollar 1E0"),
+        (1000.0, "¤¤¤@E0", "US dollars 1E3"),
+        (1.0, "¤¤¤¤0", "�1.00"),
+        (1.0, "¤¤¤¤¤0", "$1.00"),
+        (1.0, "¤¤¤¤¤¤0", "�1.00"),
+        (1.0, "'¤'0", "¤1"),
+        (1.0, "¤'¤'0", "$¤1.00"),
+        (1.0, "¤¤0¤¤", "USD 1.00 USD"),
+    ]);
+}
+
+#[test]
+fn currency_spacing_follows_internal_padding_and_unicode_decimal_digits() {
+    check(&[
+        (1.0, "*x¤¤########0", "xxxxUSD 1.00"),
+        (1.0, "¤¤*x########0", "USDxxxx1.00"),
+        (1.0, "########0*x¤¤", "1.00xxxxUSD"),
+        (1.0, "########0¤¤*x", "1.00 USDxxxx"),
+        (1.0, "¤¤*0########0", "USD 00001.00"),
+        (1.0, "########0*0¤¤", "1.000000 USD"),
+        (1.0, "¤¤*٠########0", "USD ٠٠٠٠1.00"),
+        (1.0, "########0*٠¤¤", "1.00٠٠٠٠ USD"),
+        (1.0, "¤¤*²########0", "USD²²²²1.00"),
+        (1.0, "########0*²¤¤", "1.00²²²²USD"),
+        (1.0, "¤¤*'0a'########0", "USD 0a0a0a0a1.00"),
+        (1.0, "########0*'a0'¤¤", "1.00a0a0a0a0 USD"),
+    ]);
+}

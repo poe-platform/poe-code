@@ -72,6 +72,10 @@ pub(super) fn format(
     let mut sections = parts.split(|p| *p == (';', false));
     let positive = sections.next().unwrap();
     let negative = sections.next();
+    // DecimalFormat's default constructor ignores fractional and increment
+    // rounding in a positive currency pattern. US QUERY symbols use USD's two
+    // decimal places; significant-digit patterns still supply their precision.
+    let currency = positive.contains(&('¤', false));
     let placeholder = |p: &(char, bool)| matches!(p, ('0'..='9' | '#' | '@', false));
     for (offset, _) in &pads {
         let begin = parts[..*offset]
@@ -136,11 +140,16 @@ pub(super) fn format(
         .filter(|p| matches!(p, ('0'..='9', false)))
         .count();
     let max_integer = whole.iter().filter(|p| placeholder(p)).count();
-    let min_fraction = fraction
-        .iter()
-        .filter(|p| matches!(p, ('0'..='9', false)))
-        .count()
-        .max(usize::from(max_integer == 0));
+    let min_fraction = if currency {
+        2
+    } else {
+        fraction
+            .iter()
+            .filter(|p| matches!(p, ('0'..='9', false)))
+            .count()
+            .max(usize::from(max_integer == 0))
+    };
+    let max_fraction = if currency { 2 } else { fraction.len() };
     let engineering =
         exponent.is_some() && significant.is_none() && max_integer > 1 && max_integer > min_integer;
     let min_integer = if significant.is_some() || engineering {
@@ -178,7 +187,7 @@ pub(super) fn format(
             _ => None,
         })
         .collect();
-    let increment = if let Some(first) = coefficient.iter().position(|d| *d != 0) {
+    let increment = if !currency && let Some(first) = coefficient.iter().position(|d| *d != 0) {
         coefficient.drain(..first);
         let mut magnitude = -(fraction
             .iter()
@@ -232,6 +241,15 @@ pub(super) fn format(
     }
     let keep = if let Some(start) = significant {
         mantissa[start..].iter().filter(|p| placeholder(p)).count() as i64
+    } else if currency && exponent.is_some() {
+        // Currency precision applies to the displayed mantissa, including all
+        // integer places in engineering notation.
+        let whole = if engineering {
+            power.rem_euclid(max_integer as i32) as usize + 1
+        } else {
+            min_integer
+        };
+        (whole + max_fraction) as i64
     } else if exponent.is_some() {
         let required = whole
             .iter()
@@ -243,7 +261,7 @@ pub(super) fn format(
             (required.max(usize::from(max_integer > 0)) + fraction.len()).max(1) as i64
         }
     } else {
-        i64::from(power) + 1 + fraction.len() as i64
+        i64::from(power) + 1 + max_fraction as i64
     };
     if increment.is_none() && keep < 0 {
         digits = vec![b'0'];
@@ -326,7 +344,7 @@ pub(super) fn format(
                 .map(|b| *b as char),
         );
     }
-    if increment.is_some() || exponent.is_none() && significant.is_none() {
+    if increment.is_some() || (exponent.is_none() || currency) && significant.is_none() {
         decimal.truncate(decimal.trim_end_matches('0').len());
         decimal.extend(std::iter::repeat_n(
             '0',
@@ -367,12 +385,18 @@ pub(super) fn format(
     let start = start - usize::from(start > 0 && section[start - 1] == ('.', false));
     let end = section.iter().rposition(placeholder).unwrap();
     let end = end + usize::from(section.get(end + 1) == Some(&('.', false)));
+    let singular = power == 0
+        && digits[0] == b'1'
+        && digits[1..].iter().all(|d| *d == b'0')
+        && decimal.is_empty();
     let mut shown = String::new();
     if value.is_sign_negative() && negative.is_none() {
         shown.push('-');
     }
-    shown.extend(section[..start].iter().map(|p| p.0));
-    let prefix_end = shown.len();
+    append_affix(&mut shown, &section[..start], singular);
+    let prefix_currency =
+        section[..start].last() == Some(&('¤', false)) && shown.ends_with(char::is_alphabetic);
+    let mut prefix_end = shown.len();
     shown.push_str(&integer);
     if !decimal.is_empty() || point < mantissa.len() && fraction.is_empty() {
         shown.push('.');
@@ -391,23 +415,50 @@ pub(super) fn format(
             width = last - start + 1
         ));
     }
-    let suffix_start = shown.len();
-    shown.extend(section[end + 1..].iter().map(|p| p.0));
+    let mut suffix_start = shown.len();
+    append_affix(&mut shown, &section[end + 1..], singular);
+    let suffix_currency = section.get(end + 1) == Some(&('¤', false))
+        && shown[suffix_start..].starts_with(char::is_alphabetic);
     if let Some((offset, pad)) = pads.first().filter(|(offset, _)| *offset <= positive.len()) {
         // ICU4J Padder measures code points, including the selected sign and
         // affixes. Only the positive subpattern supplies width and position.
         let count = positive.len().saturating_sub(shown.chars().count());
         charge(work, count.saturating_mul(pad.len()).saturating_mul(4))?;
+        let padding = pad.repeat(count);
         let offset = if *offset == 0 {
+            prefix_end += padding.len();
+            suffix_start += padding.len();
             0
         } else if *offset == first {
+            suffix_start += padding.len();
             prefix_end
         } else if *offset == last + 1 {
-            suffix_start
+            let offset = suffix_start;
+            suffix_start += padding.len();
+            offset
         } else {
             shown.len()
         };
-        shown.insert_str(offset, &pad.repeat(count));
+        shown.insert_str(offset, &padding);
+    }
+    // ICU adds currency spacing after internal padding. Spacing is not part
+    // of the padding width; a nondigit pad next to an ISO code needs no space.
+    let number = &shown[prefix_end..suffix_start];
+    let before = prefix_currency
+        && number
+            .chars()
+            .next()
+            .is_some_and(crate::commands::search::is_unicode_decimal_digit);
+    let after = suffix_currency
+        && number
+            .chars()
+            .next_back()
+            .is_some_and(crate::commands::search::is_unicode_decimal_digit);
+    if after {
+        shown.insert(suffix_start, '\u{a0}');
+    }
+    if before {
+        shown.insert(prefix_end, '\u{a0}');
     }
     // Reuse the column mask whenever Excel displays the same text. Otherwise
     // ordinary numeric queries would export one custom style per result cell.
@@ -428,6 +479,29 @@ pub(super) fn format(
     Ok(Some(Arc::from(
         shown.chars().flat_map(|c| ['\\', c]).collect::<String>(),
     )))
+}
+
+fn append_affix(result: &mut String, parts: &[(char, bool)], singular: bool) {
+    let mut index = 0;
+    while index < parts.len() {
+        if parts[index] == ('¤', false) {
+            let count = parts[index..]
+                .iter()
+                .take_while(|p| **p == ('¤', false))
+                .count();
+            result.push_str(match count {
+                1 | 5 => "$",
+                2 => "USD",
+                3 if singular => "US dollar",
+                3 => "US dollars",
+                _ => "\u{fffd}",
+            });
+            index += count;
+        } else {
+            result.push(parts[index].0);
+            index += 1;
+        }
+    }
 }
 
 // ICU4J DecimalQuantity_AbstractBCD::roundToIncrement divides, rounds half-even,

@@ -1250,6 +1250,10 @@ pub(super) fn posix_class_ranges(name: &str) -> Option<&'static [(char, char)]> 
     })
 }
 
+pub(in crate::commands) fn is_unicode_decimal_digit(c: char) -> bool {
+    mdq_classes::DIGIT.partition_point(|&edge| edge <= c as u32) % 2 == 1
+}
+
 fn bracket_shorthand(chars: &[char]) -> Option<&'static [(char, char)]> {
     let ['\\', c, ..] = chars else { return None };
     Some(match c {

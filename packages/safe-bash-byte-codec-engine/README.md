@@ -65,6 +65,9 @@ when finished.
 `encodeBase64(input, wrap = 0)` returns standard padded Base64 text, using the
 same Rust encoder with bounded transfers. A positive width wraps lines without
 adding a trailing newline; the default leaves the text unwrapped.
+`encodeBase64Chunks(input, signal)` accepts an async byte stream and yields
+unwrapped Base64 text in chunks of at most 4096 characters. It preserves
+backpressure and releases the encoder when the stream ends or is cancelled.
 `decodePem(input)` validates a single PEM envelope and returns owned decoded bytes.
 BEGIN/END labels must match; whitespace and arbitrary Base64 line wrapping are accepted.
 Rust callers use `pem::decode(input)` to retain the label alongside the decoded bytes.

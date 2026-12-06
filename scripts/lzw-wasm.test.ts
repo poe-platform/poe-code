@@ -17,13 +17,17 @@ it("preserves conditional LZW loaders through the shared shell bundle", async ()
 });
 
 it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF, TIFF and GIF in %s", async condition => {
-  const contents = `import {RustLzwEncoder, RustByteDecoder, RustByteCodec, CodecStatus, CodecFormat} from 'safe-bash-byte-codec-engine';
+  const contents = `import {RustLzwEncoder, RustByteDecoder, RustByteCodec, CodecStatus, CodecFormat, encodeBase64Chunks} from 'safe-bash-byte-codec-engine';
     import {quoteBytes} from "safe-bash-byte-codec-engine/quote";
     import {base64Text} from "safe-bash-byte-engine";
     import {encodeLzw, encodeRunLength, decodePdfFilter} from './packages/pdf-ast/src/cos/filters.ts';
     import {createTiffCompressor} from './packages/image-ast/src/codecs/tiff-compression.ts';
-    export function result() {
+    export async function result() {
       if (base64Text(Uint8Array.of(0, 128, 255, 1)) !== 'AID/AQ==') throw Error('Binary JSON Base64 mismatch');
+      async function* chunks() { yield Uint8Array.of(0); yield Uint8Array.of(128, 255, 1); }
+      let encoded = '';
+      for await (const chunk of encodeBase64Chunks(chunks(), new AbortController().signal)) encoded += chunk;
+      if (encoded !== 'AID/AQ==') throw Error('Streaming Base64 mismatch');
       if (quoteBytes(Uint8Array.of(255), false).join() !== '39,92,51,55,55,39') throw Error('Diagnostic quoting mismatch');
       if (quoteBytes(Uint8Array.of(239,187,191), "filename", true).join() !== '239,187,191') throw Error('Filename quoting mismatch');
       if (quoteBytes(Uint8Array.of(255), true).join() !== '39,39,36,39,92,51,55,55,39') throw Error('Shell quoting mismatch');
@@ -97,12 +101,12 @@ it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF, TIFF and 
   expect(Object.keys(bundle.metafile!.inputs).some(input => input.endsWith("safe-bash-byte-codec-engine/dist/index.js"))).toBe(true);
   const expected = [[289, 241, 250, 128, 128], [929, 225, 238, 64, 64], [2337, 137, 248, 32, 32]].map(vector => [vector, vector, vector]);
   if (condition === "browser") {
-    const context = {Uint8Array, TextEncoder, TextDecoder, atob, lzw: undefined as {result(): number[][][]} | undefined};
+    const context = {Uint8Array, TextEncoder, TextDecoder, AbortController, atob, lzw: undefined as {result(): Promise<number[][][]>} | undefined};
     runInNewContext(bundle.outputFiles![0]!.text, context);
-    expect(JSON.parse(JSON.stringify(context.lzw!.result()))).toEqual(expected);
+    expect(JSON.parse(JSON.stringify(await context.lzw!.result()))).toEqual(expected);
   } else {
     const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
-      ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.result());}};')});
+      ...workerdBundle(bundle, 'export default {async fetch() {return Response.json(await api.result());}};')});
     try {expect(await (await runtime.dispatchFetch("https://lzw.test")).json()).toEqual(expected);}
     finally {await runtime.dispose();}
   }

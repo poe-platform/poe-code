@@ -1,4 +1,4 @@
-import { CodecFormat, CodecStatus, RustByteCodec } from "safe-bash-byte-codec-engine";
+import { encodeBase64Chunks } from "safe-bash-byte-codec-engine";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { htmlImageGeometry } from "./html-image-geometry.js";
 import { htmlCreationDate } from "./html-metadata.js";
@@ -14,25 +14,6 @@ import { publishPdfOutput } from "./retained-output.js";
 import { htmlNavigation } from "./complex-html.js";
 import { textPageGeometry } from "./text-geometry.js";
 import type { HtmlPlan } from "./html-arguments.js";
-
-async function* base64(input: AsyncIterable<Uint8Array>, signal: AbortSignal) {
-  const codec = new RustByteCodec(CodecFormat.Base64, 0, true);
-  const output = new Uint8Array(4096), decoder = new TextDecoder();
-  function* encode(bytes: Uint8Array, final = false) {
-    let offset = 0;
-    for (;;) {
-      signal.throwIfAborted();
-      const step = codec.push(bytes.subarray(offset), output, final);
-      offset += step.read;
-      if (step.written) yield decoder.decode(output.subarray(0, step.written));
-      if (step.status === CodecStatus.End || step.status === CodecStatus.Input && offset === bytes.length) return;
-    }
-  }
-  try {
-    for await (const bytes of input) yield* encode(bytes);
-    yield* encode(new Uint8Array(), true);
-  } finally { codec.close(); }
-}
 
 export async function executeRetainedHtml(context: CommandContext, plan: HtmlPlan, stdout: ByteSink, signal: AbortSignal, maxInputBytes = Infinity): Promise<{ exitCode: number }> {
   const encoder = new TextEncoder(), directory = resolvePath(context.cwd, context.env.TMPDIR || "/tmp");
@@ -141,7 +122,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         else yield '  <img src="';
         if (plan.dataUrls) {
           yield `data:image/${plan.imageFmt === "jpg" ? "jpeg" : "png"};base64,`;
-          yield* base64(image.chunks(), signal);
+          yield* encodeBase64Chunks(image.chunks(), signal);
         } else {
           yield escapeHtmlXml(image.name);
         }

@@ -128,14 +128,4 @@ export async function* jsonChunks(value: JsonValue, signal: AbortSignal): AsyncG
   buffer[used++] = 10; yield buffer.subarray(0, used);
 }
 
-export async function* base64Parts(bytes: AsyncIterable<Uint8Array>, signal: AbortSignal): AsyncGenerator<string> {
-  let pending = 0, count = 0, output = "";
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  for await (const chunk of bytes) for (const byte of chunk) {
-    pending = (pending << 8) | byte;
-    if (++count === 3) { output += alphabet[(pending >>> 18) & 63]! + alphabet[(pending >>> 12) & 63]! + alphabet[(pending >>> 6) & 63]! + alphabet[pending & 63]!; pending = 0; count = 0; }
-    if (output.length >= 4096) { signal.throwIfAborted(); yield output; output = ""; }
-  }
-  if (count) { pending <<= (3 - count) * 8; output += alphabet[(pending >>> 18) & 63]! + alphabet[(pending >>> 12) & 63]! + (count === 2 ? alphabet[(pending >>> 6) & 63]! : "=") + "="; }
-  if (output) yield output;
-}
+export { encodeBase64Chunks as base64Parts } from "safe-bash-byte-codec-engine";

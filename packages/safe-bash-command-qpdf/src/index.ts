@@ -1,3 +1,4 @@
+import { encodeBase64 as encodeBytesBase64 } from "safe-bash-byte-codec-engine";
 import { reachableFormFields, checkPageWidgets } from "./check-widgets.js";
 import { attachmentDetails } from "./attachments.js";
 import { copySelectedPageLabels } from "./selection-labels.js";
@@ -227,23 +228,6 @@ interface CopyAttachmentsSpec {
 }
 
 const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-function encodeBytesBase64(bytes: Uint8Array): string {
-  let out = "";
-  for (let i = 0; i < bytes.length; i += 3) {
-    const b0 = bytes[i]!;
-    const hasB1 = i + 1 < bytes.length;
-    const hasB2 = i + 2 < bytes.length;
-    const b1 = hasB1 ? bytes[i + 1]! : 0;
-    const b2 = hasB2 ? bytes[i + 2]! : 0;
-    const triple = (b0 << 16) | (b1 << 8) | b2;
-    out += BASE64_ALPHABET[(triple >> 18) & 0x3f]!;
-    out += BASE64_ALPHABET[(triple >> 12) & 0x3f]!;
-    out += hasB1 ? BASE64_ALPHABET[(triple >> 6) & 0x3f]! : "=";
-    out += hasB2 ? BASE64_ALPHABET[triple & 0x3f]! : "=";
-  }
-  return out;
-}
 
 function decodeBytesBase64(b64: string): Uint8Array {
   const clean: number[] = [];

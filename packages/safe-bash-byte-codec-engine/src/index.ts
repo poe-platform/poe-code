@@ -107,6 +107,27 @@ export function encodeBase64(input: Uint8Array, wrap = 0): string {
   } finally { encoder.close(); }
 }
 
+/** Padded Base64 in bounded text chunks, preserving input backpressure. */
+export async function* encodeBase64Chunks(input: AsyncIterable<Uint8Array>, signal: AbortSignal): AsyncGenerator<string> {
+  signal.throwIfAborted();
+  const codec = new RustByteCodec(CodecFormat.Base64, 0, true);
+  const output = new Uint8Array(4096), decoder = new TextDecoder();
+  function* encode(bytes: Uint8Array, final = false) {
+    let offset = 0;
+    for (;;) {
+      signal.throwIfAborted();
+      const step = codec.push(bytes.subarray(offset), output, final);
+      offset += step.read;
+      if (step.written) yield decoder.decode(output.subarray(0, step.written));
+      if (step.status === CodecStatus.End || step.status === CodecStatus.Input && offset === bytes.length) return;
+    }
+  }
+  try {
+    for await (const bytes of input) yield* encode(bytes);
+    yield* encode(new Uint8Array(), true);
+  } finally { codec.close(); }
+}
+
 /** Streaming TIFF/PDF early-change LZW. Close when abandoning an input stream. */
 export class RustLzwEncoder {
   #wasm: Exports;

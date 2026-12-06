@@ -4110,6 +4110,18 @@ pub(super) fn pixel_png<const N: usize>(
             }
         }
     }
+    drop(pixel);
+    pixel_png_scanlines(width, height, N, encoding, raw)
+}
+
+pub(super) fn pixel_png_scanlines(
+    width: usize,
+    height: usize,
+    channels: usize,
+    encoding: PngEncoding,
+    raw: Vec<u8>,
+) -> Vec<u8> {
+    let indexed = matches!(encoding, PngEncoding::Palette(..));
     let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
     let mut chunk = |tag: &[u8; 4], data: &[u8]| {
         out.extend_from_slice(&(data.len() as u32).to_be_bytes());
@@ -4126,7 +4138,7 @@ pub(super) fn pixel_png<const N: usize>(
     } else {
         [
             8,
-            match N {
+            match channels {
                 1 => 0,
                 2 => 4,
                 3 => 2,

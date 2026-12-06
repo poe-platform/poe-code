@@ -101,11 +101,12 @@ impl Raster {
         fs: &dyn super::SafeBashFs,
     ) -> super::BuiltinOutcome {
         let bytes=if format=="png"{self.png()}else{
-            match super::frame_output::encode(&self,format,quality,self.density,fs.max_input_bytes()) {
+            let bytes = match super::frame_output::encode(&self,format,quality,self.density,fs.max_input_bytes()) {
                 Ok(data)=>data,Err(e)=>return super::err_out(&format!("magick: {e}\n"),1),
-            }
+            };
+            drop(self);
+            bytes
         };
-        drop(self);
         Self::publish_bytes(&bytes,path,cwd,fs)
     }
 
@@ -119,28 +120,43 @@ impl Raster {
         }
     }
 
-    pub fn png(&self) -> Vec<u8> {
-        let pixel = |x: usize, y: usize| self.pixels[y * self.width + x];
-        match (self.gray, self.alpha || self.pixels.iter().any(|p| p[3] < 255)) {
-            (true, true) => {
-                super::pixel_png(self.width, self.height, super::PngEncoding::SplitDensity(self.density,self.orientation), |x, y| {
-                    let [v, _, _, a] = pixel(x, y);
-                    [v, a]
-                })
+    pub fn png(mut self) -> Vec<u8> {
+        let (width, height) = (self.width, self.height);
+        let alpha = self.alpha || self.pixels.iter().any(|p| p[3] < 255);
+        let channels = match (self.gray, alpha) {
+            (true, false) => 1,
+            (true, true) => 2,
+            (false, false) => 3,
+            (false, true) => 4,
+        };
+        let encoding = super::PngEncoding::SplitDensity(self.density, self.orientation);
+        let mut raw = std::mem::take(&mut self.pixels).into_flattened();
+        drop(self);
+        // Compact gray/RGB channels before adding the scanline filter bytes.
+        // The source pixel stays ahead of its destination, including one-pixel rows.
+        if channels < 4 {
+            for pixel in 0..width * height {
+                let alpha = raw[pixel * 4 + 3];
+                raw.copy_within(pixel * 4..pixel * 4 + channels, pixel * channels);
+                if channels == 2 {
+                    raw[pixel * 2 + 1] = alpha;
+                }
             }
-            (true, false) => {
-                super::pixel_png(self.width, self.height, super::PngEncoding::SplitDensity(self.density,self.orientation), |x, y| {
-                    [pixel(x, y)[0]]
-                })
-            }
-            (false, false) => {
-                super::pixel_png(self.width, self.height, super::PngEncoding::SplitDensity(self.density,self.orientation), |x, y| {
-                    let [r, g, b, _] = pixel(x, y);
-                    [r, g, b]
-                })
-            }
-            (false, true) => super::pixel_png(self.width, self.height, super::PngEncoding::SplitDensity(self.density,self.orientation), pixel),
+            raw.truncate(width * height * channels);
         }
+        let row = width * channels;
+        raw.reserve_exact(height);
+        raw.resize(raw.len() + height, 0);
+        // Expand rows and apply Sub backward, preserving each original left sample.
+        for y in (0..height).rev() {
+            let start = y * (row + 1);
+            raw.copy_within(y * row..y * row + row, start + 1);
+            for x in (channels..row).rev() {
+                raw[start + 1 + x] = raw[start + 1 + x].wrapping_sub(raw[start + 1 + x - channels]);
+            }
+            raw[start] = 1;
+        }
+        super::pixel_png_scanlines(width, height, channels, encoding, raw)
     }
     pub fn decode(bytes: &[u8], limit: usize) -> Result<Self, &'static str> {
         if bytes.starts_with(b"qoif") { return Ok(super::qoi::Image::read(bytes,limit)?.decode()); }
@@ -166,6 +182,31 @@ pub(super) use terminal_png_rust::png::unfilter_row;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn owned_png_preserves_channels_density_orientation_and_scanlines() {
+        for (width, height) in [(1, 1), (1, 9), (9, 1), (3, 7), (257, 17), (4097, 2)] {
+            for (gray, alpha, translucent) in [
+                (false, false, false), (false, true, false), (false, false, true),
+                (true, false, false), (true, true, false), (true, false, true),
+            ] {
+                let pixels: Vec<[u8; 4]> = (0..width * height).map(|i| [
+                    (i * 73) as u8, (i * 59 + 11) as u8, (i * 31 + 17) as u8,
+                    if translucent { (i * 47) as u8 } else { 255 },
+                ]).collect();
+                let pixel = |x: usize, y: usize| pixels[y * width + x];
+                let encoding = super::super::PngEncoding::SplitDensity(300, Some(6));
+                let expected = match (gray, alpha || translucent) {
+                    (true, true) => super::super::pixel_png(width, height, encoding, |x,y| {let p=pixel(x,y);[p[0],p[3]]}),
+                    (true, false) => super::super::pixel_png(width, height, encoding, |x,y| [pixel(x,y)[0]]),
+                    (false, false) => super::super::pixel_png(width, height, encoding, |x,y| {let p=pixel(x,y);[p[0],p[1],p[2]]}),
+                    (false, true) => super::super::pixel_png(width, height, encoding, pixel),
+                };
+                let actual = Raster {width, height, gray, alpha, density:300, orientation:Some(6), pixels, quantum:None}.png();
+                assert_eq!(actual, expected, "{width}x{height} gray={gray} alpha={alpha} translucent={translucent}");
+            }
+        }
+    }
+
     #[test]
     fn adam7_packed_palette_with_filters_and_transparency_is_bounded() {
         let bytes = super::super::hex_dec(

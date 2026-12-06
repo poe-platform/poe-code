@@ -210,7 +210,7 @@ impl Scene {
                 limit,
             )
         } else if format == "png" {
-            Ok(im.png())
+            Ok(self.image.png())
         } else {
             super::frame_output::encode(im, format, quality, im.density, limit)
         }

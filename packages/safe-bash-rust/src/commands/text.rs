@@ -4831,108 +4831,80 @@ fn format_awk_printf(
     convfmt: Option<&str>,
 ) -> Result<String, (i32, &'static str)> {
     let mut out = String::new();
-    let chars: Vec<char> = fmt_str.chars().collect();
     let mut i = 0usize;
     let mut arg_idx = 0usize;
-
-    while i < chars.len() {
-        if chars[i] == '%' {
-            if i + 1 < chars.len() && chars[i + 1] == '%' {
-                out.push('%');
-                i += 2;
-                continue;
-            }
-            i += 1;
-            let start = i;
-            while i < chars.len() && matches!(chars[i], '-' | '+' | ' ' | '#' | '0') {
-                i += 1;
-            }
-            let mut flags: String = chars[start..i].iter().collect();
-            let width: usize = if i < chars.len() && chars[i] == '*' {
-                i += 1;
-                let w_val = vals.get(arg_idx).map(|s| s.number() as i64).unwrap_or(0);
-                arg_idx += 1;
-                if w_val < 0 {
-                    flags.push('-');
-                    (-w_val) as usize
-                } else {
-                    w_val as usize
-                }
-            } else {
-                let mut w_str = String::new();
-                while i < chars.len() && chars[i].is_ascii_digit() {
-                    w_str.push(chars[i]);
-                    i += 1;
-                }
-                w_str.parse::<usize>().unwrap_or(0)
-            };
-            let prec: Option<usize> = if i < chars.len() && chars[i] == '.' {
-                i += 1;
-                if i < chars.len() && chars[i] == '*' {
-                    i += 1;
-                    let p_val = vals.get(arg_idx).map(|s| s.number() as i64).unwrap_or(0);
-                    arg_idx += 1;
-                    usize::try_from(p_val).ok()
-                } else {
-                    let mut p_str = String::new();
-                    while i < chars.len() && chars[i].is_ascii_digit() {
-                        p_str.push(chars[i]);
-                        i += 1;
-                    }
-                    Some(p_str.parse::<usize>().unwrap_or(0))
-                }
-            } else {
-                None
-            };
-            while i < chars.len() && matches!(chars[i], 'l' | 'h' | 'L') {
-                i += 1;
-            }
-            let conv = if i < chars.len() {
-                let c = chars[i];
-                i += 1;
-                c
-            } else {
-                's'
-            };
-            let val = vals.get(arg_idx).unwrap_or(&Scalar::Unset);
-            arg_idx += 1;
-            if matches!(conv, 'd' | 'i' | 'u' | 'x' | 'X' | 'o' | 'f' | 'F' | 'e' | 'E' | 'g' | 'G') {
-                out.push_str(&awk_float::format_number(val.number(), conv, prec, &flags, width, |_| true)
-                    .map_err(|message| (2, message))?);
-                continue;
-            }
-            let body = match conv {
-                'c' => {
-                    let byte = match val {
-                        Scalar::Text(s) => crate::vfs::stream_string_to_bytes(s)
-                            .first()
-                            .copied()
-                            .unwrap_or(0),
-                        v => (v.number().trunc() % 256.0) as i32 as u8,
-                    };
-                    crate::vfs::bytes_to_stream_string(&[byte])
-                }
-                _ => {
-                    let val = val.text(convfmt)?;
-                    if let Some(p) = prec
-                        && p < crate::vfs::stream_byte_len(&val)
-                    {
-                        let bytes = crate::vfs::stream_string_to_bytes(&val);
-                        crate::vfs::bytes_to_stream_string(&bytes[..p])
-                    } else {
-                        val
-                    }
-                }
-            };
-            let padding = width.saturating_sub(crate::vfs::stream_byte_len(&body));
-            if !flags.contains('-') { out.push_str(&" ".repeat(padding)); }
-            out.push_str(&body);
-            if flags.contains('-') { out.push_str(&" ".repeat(padding)); }
-        } else {
-            out.push(chars[i]);
-            i += 1;
+    let mut take = || {
+        let value = vals.get(arg_idx).ok_or((2, "not enough arguments for format"))?;
+        arg_idx += 1;
+        Ok(value)
+    };
+    while let Some(relative) = fmt_str[i..].find('%') {
+        let start = i + relative;
+        out.push_str(&fmt_str[i..start]);
+        i = start;
+        if fmt_str.as_bytes().get(i + 1) == Some(&b'%') {
+            out.push('%');
+            i += 2;
+            continue;
         }
+        let field = awk_float::scan_format(fmt_str.as_bytes(), i).map_err(|error| (2, match error {
+            awk_float::FormatError::Unsupported => "unsupported format",
+            awk_float::FormatError::Excessive => "excessive format width or precision",
+        }))?;
+        i = field.end;
+        let mut flags = field.flags.to_owned();
+        let mut amount = |spec| -> Result<f64, (i32, &'static str)> {
+            Ok(match spec {
+                awk_float::FormatAmount::Literal(value) => value as f64,
+                awk_float::FormatAmount::Argument => take()?.number().trunc(),
+            })
+        };
+        let mut width = amount(field.width)?;
+        let mut prec = field.precision.map(&mut amount).transpose()?;
+        if width < 0.0 { flags.push('-'); width = -width; }
+        if prec.is_some_and(|value| value < 0.0) { prec = None; }
+        if !width.is_finite() || width > 9_007_199_254_740_991.0
+            || prec.is_some_and(|value| !value.is_finite() || value > 9_007_199_254_740_991.0) {
+            return Err((2, "excessive format width or precision"));
+        }
+        let width = width as usize;
+        let prec = prec.map(|value| value as usize);
+        let conv = field.conversion as char;
+        let val = take()?;
+        if matches!(conv, 'd' | 'i' | 'u' | 'x' | 'X' | 'o' | 'f' | 'F' | 'e' | 'E' | 'g' | 'G') {
+            out.push_str(&awk_float::format_number(val.number(), conv, prec, &flags, width, |_| true)
+                .map_err(|message| (2, message))?);
+            continue;
+        }
+        let body = match conv {
+            'c' => {
+                let byte = match val {
+                    Scalar::Text(s) => crate::vfs::stream_string_to_bytes(s)
+                        .first()
+                        .copied()
+                        .unwrap_or(0),
+                    v => (v.number().trunc() % 256.0) as i32 as u8,
+                };
+                crate::vfs::bytes_to_stream_string(&[byte])
+            }
+            _ => {
+                let val = val.text(convfmt)?;
+                if let Some(p) = prec
+                    && p < crate::vfs::stream_byte_len(&val)
+                {
+                    let bytes = crate::vfs::stream_string_to_bytes(&val);
+                    crate::vfs::bytes_to_stream_string(&bytes[..p])
+                } else {
+                    val
+                }
+            }
+        };
+        let padding = width.saturating_sub(crate::vfs::stream_byte_len(&body));
+        if !flags.contains('-') { out.push_str(&" ".repeat(padding)); }
+        out.push_str(&body);
+        if flags.contains('-') { out.push_str(&" ".repeat(padding)); }
     }
+    out.push_str(&fmt_str[i..]);
     Ok(out)
 }
 

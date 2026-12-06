@@ -1,4 +1,4 @@
-import { parseNumber, formatNumber } from "./float.js";
+import { parseNumber, formatNumber, formatFields } from "./float.js";
 import { ProgramError,type Budget } from "safe-bash-io-engine/commands/text-programs/shared";
 
 export type Scalar = { readonly kind: "number"; readonly number: number }
@@ -75,37 +75,9 @@ export function truth(value: Scalar): boolean {
   return value.kind === "unset" ? false : value.kind === "number" || value.kind === "numeric" ? value.number !== 0 : value.text !== "";
 }
 
-// Bound synchronous parsing even for literal validation, which has no runtime budget.
-
-function scanFormat(format: string, offset: number) {
-  let cursor = offset + 1;
-  const flagsStart = cursor;
-  while (cursor < format.length && "-+ #0".includes(format[cursor]!)) cursor++;
-  const flags = format.slice(flagsStart, cursor);
-  const amount = (): string => {
-    const start = cursor;
-    if (format[cursor] === "*") cursor++;
-    else while (cursor < format.length && format[cursor]! >= "0" && format[cursor]! <= "9") cursor++;
-    return format.slice(start, cursor);
-  };
-  const width = amount();
-  let precision: string | undefined;
-  if (format[cursor] === ".") { cursor++; precision = amount(); }
-  const conversion = format[cursor];
-  if (conversion === undefined || !"csdiuoxXfFeEgG".includes(conversion)) {
-    throw new ProgramError(`unsupported format near '${format.slice(offset)}'`);
-  }
-  return { end: cursor + 1, flags, width, precision, conversion };
-}
-
 export function validateFormat(format: string): void {
-  for (let offset = 0; offset < format.length;) {
-    if (format[offset] !== "%") { offset++; continue; }
-    if (format[offset + 1] === "%") { offset += 2; continue; }
-    const match = scanFormat(format, offset);
-    offset = match.end;
-    if (match.width !== "*" && !Number.isSafeInteger(Number(match.width ?? 0)) || match.precision !== "*" && (!Number.isSafeInteger(Number(match.precision ?? 0)))) throw new ProgramError("excessive format width or precision");
-  }
+  const fields = formatFields(format);
+  while (!fields.next().done) { /* Parsing validates each field. */ }
 }
 
 export function formatted(format: string, values: readonly Scalar[], text: (value: Scalar) => string, budget?: Budget): string {
@@ -124,14 +96,16 @@ export function formatted(format: string, values: readonly Scalar[], text: (valu
     return number(value);
   };
   const take = () => { const value = values[argument++]; if (value === undefined) throw new ProgramError("not enough arguments for format"); return value; };
-  for (let offset = 0; offset < format.length;) {
-    if (format[offset] !== "%") { admit(1); result += format[offset++]; continue; }
-    if (format[offset + 1] === "%") { admit(1); result += "%"; offset += 2; continue; }
-    const match = scanFormat(format, offset);
+  let offset = 0;
+  for (const match of formatFields(format)) {
+    const literal = format.slice(offset, match.start);
+    admit(literal.length);
+    result += literal;
     offset = match.end;
+    if (match.conversion === "%") { admit(1); result += "%"; continue; }
     let flags = match.flags;
-    let width = match.width === "*" ? Math.trunc(amountOf(take())) : Number(match.width ?? 0);
-    let precision = match.precision === undefined ? undefined : match.precision === "*" ? Math.trunc(amountOf(take())) : Number(match.precision || 0);
+    let width = match.width === "*" ? Math.trunc(amountOf(take())) : match.width;
+    let precision = match.precision === "*" ? Math.trunc(amountOf(take())) : match.precision;
     if (width < 0) { flags += "-"; width = -width; }
     if (precision !== undefined && precision < 0) precision = undefined;
     const conversion = match.conversion;
@@ -158,6 +132,9 @@ export function formatted(format: string, values: readonly Scalar[], text: (valu
     admit(part.length);
     result += part;
   }
+  const literal = format.slice(offset);
+  admit(literal.length);
+  result += literal;
   return result;
 }
 

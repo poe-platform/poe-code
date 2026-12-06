@@ -13,6 +13,10 @@ export function run() {
   return {
     escapes: ["x80", "xff", "400", "777", "x4142", ""].map(spelling =>
       Array.from(decodeString(String.fromCharCode(92) + spelling), byte => byte.charCodeAt(0))),
+    modifiers: ["%ld", "%hd", "%Lf"].map(format => formatted(format, [numeric(123)], text)),
+    formatErrors: ["%d %d", "%*d", "%.*f", "%999999999999999999999999d"].map(format => {
+      try {formatted(format, [numeric(1)], text); return null;} catch (error) {return error.message;}
+    }),
     initialNaNs: Array.from({length: 16}, (_, index) => index % 2 ? "+nan" : "-nan").map(spelling => [
       formatted("%g", [numeric(strtonum(spelling))], text),
       formatted("%g", [inputValue(spelling)], text),
@@ -54,6 +58,8 @@ it.each(["browser", "workerd"] as const)("shares AWK numeric behavior in %s", as
   }
   expect(results).toEqual({
     escapes: [[128], [255], [0], [255], [65, 52, 50], [92]],
+    modifiers: ["123", "123", "123.000000"],
+    formatErrors: ["not enough arguments for format", "not enough arguments for format", "not enough arguments for format", "excessive format width or precision"],
     initialNaNs: Array.from({length: 16}, (_, index) => Array(3).fill(index % 2 ? "+nan" : "-nan")),
     formatting: ["2", "-0", "1000000000000000000000", "0.000125000000000000002602085213965210641617886722087860107421875", "5e-324"],
     integers: ["0", "", "+00000000000", "18446744073709551615", "100000000", "1.00000e+20"],

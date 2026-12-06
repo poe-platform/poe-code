@@ -3,6 +3,57 @@ mod wasm;
 
 pub mod power;
 
+#[derive(Debug, PartialEq)]
+pub enum FormatAmount {
+    Literal(u64),
+    Argument,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum FormatError {
+    Unsupported,
+    Excessive,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct FormatField<'a> {
+    pub end: usize,
+    pub flags: &'a str,
+    pub width: FormatAmount,
+    pub precision: Option<FormatAmount>,
+    pub conversion: u8,
+}
+
+fn format_amount(source: &[u8], cursor: &mut usize) -> Result<FormatAmount, FormatError> {
+    if source.get(*cursor) == Some(&b'*') {
+        *cursor += 1;
+        return Ok(FormatAmount::Argument);
+    }
+    let mut value = 0u64;
+    while let Some(byte @ b'0'..=b'9') = source.get(*cursor) {
+        value = value * 10 + u64::from(byte - b'0');
+        if value > 9_007_199_254_740_991 { return Err(FormatError::Excessive); }
+        *cursor += 1;
+    }
+    Ok(FormatAmount::Literal(value))
+}
+
+pub fn scan_format(source: &[u8], offset: usize) -> Result<FormatField<'_>, FormatError> {
+    if source.get(offset) != Some(&b'%') { return Err(FormatError::Unsupported); }
+    let start = offset + 1;
+    let mut cursor = start;
+    while source.get(cursor).is_some_and(|byte| b"-+ #0".contains(byte)) { cursor += 1; }
+    let flags = std::str::from_utf8(&source[start..cursor]).unwrap();
+    let width = format_amount(source, &mut cursor)?;
+    let precision = if source.get(cursor) == Some(&b'.') {
+        cursor += 1;
+        Some(format_amount(source, &mut cursor)?)
+    } else { None };
+    if source.get(cursor).is_some_and(|byte| b"lhL".contains(byte)) { cursor += 1; }
+    let conversion = *source.get(cursor).filter(|byte| b"csdiuoxXfFeEgG".contains(byte)).ok_or(FormatError::Unsupported)?;
+    Ok(FormatField {end: cursor + 1, flags, width, precision, conversion})
+}
+
 pub fn decode_string(source: &[u8]) -> Vec<u8> {
     let mut output = Vec::with_capacity(source.len());
     let mut source = source.iter().copied().peekable();

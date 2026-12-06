@@ -16,6 +16,7 @@ interface Exports {
   awk_input(length: number): number;
   awk_strtonum(value: number): number;
   awk_decode_string(value: number): number;
+  awk_scan_format(value: number, offset: number, output: number): number;
   awk_number(value: number, length: number, numeric: number): number;
 }
 
@@ -114,6 +115,41 @@ export function decodeString(source: string): string {
     return latin1Text(new Uint8Array(wasm.memory.buffer, wasm.awk_data(output), wasm.awk_length(output)));
   } finally {
     if (output) wasm.awk_destroy(output);
+    wasm.awk_destroy(input);
+  }
+}
+
+export function* formatFields(source: string) {
+  let offset = source.indexOf("%");
+  if (offset < 0) return;
+  const wasm = runtime();
+  const input = wasm.awk_input(source.length);
+  let output = 0;
+  try {
+    output = wasm.awk_operands(4);
+    const bytes = new Uint8Array(wasm.memory.buffer, wasm.awk_data(input), source.length);
+    for (let index = 0; index < source.length; index++) {
+      const byte = source.charCodeAt(index);
+      bytes[index] = byte < 128 ? byte : 255;
+    }
+    while (offset >= 0) {
+      if (source[offset + 1] === "%") {
+        yield {start: offset, end: offset + 2, flags: "", width: 0, precision: undefined, conversion: "%"};
+        offset = source.indexOf("%", offset + 2);
+        continue;
+      }
+      const status = wasm.awk_scan_format(input, offset, output);
+      if (status === 1) throw new ProgramError(`unsupported format near '${source.slice(offset)}'`);
+      if (status === 2) throw new ProgramError("excessive format width or precision");
+      const [end, flagsEnd, width, precision] = new Float64Array(wasm.memory.buffer, output, 4);
+      yield {start: offset, end: end!, flags: source.slice(offset + 1, flagsEnd),
+        width: width === -1 ? "*" as const : width!,
+        precision: precision === -2 ? undefined : precision === -1 ? "*" as const : precision!,
+        conversion: source[end! - 1]!};
+      offset = source.indexOf("%", end);
+    }
+  } finally {
+    if (output) wasm.awk_operands_destroy(output, 4);
     wasm.awk_destroy(input);
   }
 }

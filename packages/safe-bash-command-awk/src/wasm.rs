@@ -89,3 +89,19 @@ pub extern "C" fn awk_bitwise_pair(operation: u8, left: f64, right: f64) -> f64 
 pub unsafe extern "C" fn awk_decode_string(value: *const Vec<u8>) -> *mut Vec<u8> {
     Box::into_raw(Box::new(crate::decode_string(unsafe { &*value })))
 }
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn awk_scan_format(value: *const Vec<u8>, offset: usize, output: *mut f64) -> u8 {
+    use crate::{FormatAmount, FormatError};
+    let field = match crate::scan_format(unsafe { &*value }, offset) {
+        Ok(field) => field,
+        Err(FormatError::Unsupported) => return 1,
+        Err(FormatError::Excessive) => return 2,
+    };
+    let amount = |value| match value { FormatAmount::Argument => -1.0, FormatAmount::Literal(value) => value as f64 };
+    unsafe { std::slice::from_raw_parts_mut(output, 4) }.copy_from_slice(&[
+        field.end as f64, (offset + 1 + field.flags.len()) as f64,
+        amount(field.width), field.precision.map(amount).unwrap_or(-2.0),
+    ]);
+    0
+}

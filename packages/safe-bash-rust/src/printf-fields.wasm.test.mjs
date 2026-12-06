@@ -11,6 +11,8 @@ test("native Wasm printf preserves negative widths and locale-sensitive quoted n
       [`LC_ALL=C printf '%d|%.0f' "'é" "'é"`, "195|195"],
       [`LC_ALL=C.UTF-8 printf '%d|%.0f' "'é" "'é"`, "233|233"],
       ["printf '%d' 0b10", "2"],
+      ["printf '%+08d|%#08x|%#08.4X|%#.0o|%u|%d' 42 42 42 0 18446744073709551615 -9223372036854775808",
+        "+0000042|0x00002a|  0X002A|0|18446744073709551615|-9223372036854775808"],
       [String.raw`LC_ALL=C printf '%d|%.0f' $'\x27\xff' $'\x27\xff'`, "255|255"],
       [String.raw`LC_ALL=C.UTF-8 printf '%d|%.0f' $'\x27\xc3' $'\x27\xc3'`, "195|195"],
       [String.raw`LC_ALL=C printf '%d' $'\x27\xee\x82\xbf'`, "238"],

@@ -1,3 +1,71 @@
+pub fn format_integer(
+    value: i128,
+    conversion: char,
+    precision: Option<usize>,
+    flags: &str,
+    width: usize,
+) -> Result<String, &'static str> {
+    if width > 1_000_000 || precision.is_some_and(|p| p > 1000) {
+        return Err("format width or precision is too large");
+    }
+    let signed = matches!(conversion, 'd' | 'i');
+    let magnitude = if signed {
+        (value as i64).unsigned_abs()
+    } else {
+        value as u64
+    };
+    let mut digits = match conversion {
+        'd' | 'i' | 'u' => magnitude.to_string(),
+        'o' => format!("{magnitude:o}"),
+        'x' => format!("{magnitude:x}"),
+        'X' => format!("{magnitude:X}"),
+        _ => return Err("invalid format character"),
+    };
+    if precision == Some(0) && magnitude == 0 {
+        digits.clear();
+    }
+    let mut zeroes = precision.unwrap_or(0).saturating_sub(digits.len());
+    if conversion == 'o' && flags.contains('#') && zeroes == 0 && !digits.starts_with('0') {
+        zeroes = 1;
+    }
+    let prefix = if signed {
+        if (value as i64) < 0 {
+            "-"
+        } else if flags.contains('+') {
+            "+"
+        } else if flags.contains(' ') {
+            " "
+        } else {
+            ""
+        }
+    } else if flags.contains('#') && magnitude != 0 {
+        match conversion {
+            'x' => "0x",
+            'X' => "0X",
+            _ => "",
+        }
+    } else {
+        ""
+    };
+    let padding = width.saturating_sub(prefix.len() + zeroes + digits.len());
+    let left = flags.contains('-');
+    let zero_pad = flags.contains('0') && !left && precision.is_none();
+    let mut text = String::with_capacity(prefix.len() + zeroes + digits.len() + padding);
+    if !left && !zero_pad {
+        text.extend(std::iter::repeat_n(' ', padding));
+    }
+    text.push_str(prefix);
+    text.extend(std::iter::repeat_n(
+        '0',
+        zeroes + if zero_pad { padding } else { 0 },
+    ));
+    text.push_str(&digits);
+    if left {
+        text.extend(std::iter::repeat_n(' ', padding));
+    }
+    Ok(text)
+}
+
 enum State {
     Leading,
     Start,

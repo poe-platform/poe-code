@@ -1401,7 +1401,9 @@ fn builtin_hash(
                         name.replace('\'', "'\\''")
                     ));
                 } else {
-                    let hits = env.get(&format!("\0hash_hits__{name}")).map_or("0", String::as_str);
+                    let hits = env
+                        .get(&format!("\0hash_hits__{name}"))
+                        .map_or("0", String::as_str);
                     stdout.push_str(&format!("{hits:>4}\t{target}\n"));
                 }
             }
@@ -1947,8 +1949,6 @@ pub(super) fn format_printf(
             }
             let left_align = flags.contains('-');
             let zero_pad = flags.contains('0') && !left_align;
-            let plus_sign = flags.contains('+');
-            let space_sign = flags.contains(' ');
             let alt_form = flags.contains('#');
 
             if direct_limit.is_some() {
@@ -2058,9 +2058,9 @@ pub(super) fn format_printf(
                     }
                     pad_string(&rendered, w_usize, left_align, false)
                 }
-                'd' | 'i' => {
-                    let (n_128, err) = if supplied_idx < val_args.len() {
-                        parse_printf_integer_checked(raw_arg, false)
+                'd' | 'i' | 'u' | 'o' | 'x' | 'X' => {
+                    let (value, err) = if supplied_idx < val_args.len() {
+                        parse_printf_integer_checked(raw_arg, !matches!(conv, 'd' | 'i'))
                     } else {
                         (0, None)
                     };
@@ -2068,128 +2068,18 @@ pub(super) fn format_printf(
                         stderr.push_str(&format!("printf: '{raw_arg}': {msg}\n"));
                         exit_code = 1;
                     }
-                    let n = n_128 as i64;
-                    let sign = if n < 0 {
-                        "-"
-                    } else if plus_sign {
-                        "+"
-                    } else if space_sign {
-                        " "
-                    } else {
-                        ""
-                    };
-                    let mut digits = n.unsigned_abs().to_string();
-                    if let Some(p) = precision {
-                        if p == 0 && n == 0 {
-                            digits.clear();
-                        } else if digits.len() < p {
-                            digits = format!("{}{digits}", "0".repeat(p - digits.len()));
+                    match safe_bash_command_printf::format_integer(
+                        value, conv, precision, &flags, w_usize,
+                    ) {
+                        Ok(text) => text,
+                        Err(message) => {
+                            return Some(BuiltinOutcome {
+                                stdout: out,
+                                stderr: format!("{stderr}printf: {message}\n"),
+                                exit_code: 1,
+                            });
                         }
                     }
-                    format_signed_num(
-                        sign,
-                        &digits,
-                        w_usize,
-                        left_align,
-                        zero_pad && precision.is_none(),
-                    )
-                }
-                'u' => {
-                    let (n_128, err) = if supplied_idx < val_args.len() {
-                        parse_printf_integer_checked(raw_arg, true)
-                    } else {
-                        (0, None)
-                    };
-                    if let Some(msg) = err {
-                        stderr.push_str(&format!("printf: '{raw_arg}': {msg}\n"));
-                        exit_code = 1;
-                    }
-                    let n = n_128 as u64;
-                    let mut digits = if precision == Some(0) && n == 0 {
-                        String::new()
-                    } else {
-                        n.to_string()
-                    };
-                    if let Some(p) = precision
-                        && digits.len() < p
-                    {
-                        digits = format!("{}{digits}", "0".repeat(p - digits.len()));
-                    }
-                    format_signed_num(
-                        "",
-                        &digits,
-                        w_usize,
-                        left_align,
-                        zero_pad && precision.is_none(),
-                    )
-                }
-                'o' => {
-                    let (n_128, err) = if supplied_idx < val_args.len() {
-                        parse_printf_integer_checked(raw_arg, true)
-                    } else {
-                        (0, None)
-                    };
-                    if let Some(msg) = err {
-                        stderr.push_str(&format!("printf: '{raw_arg}': {msg}\n"));
-                        exit_code = 1;
-                    }
-                    let n = n_128 as u64;
-                    let mut digits = if precision == Some(0) && n == 0 {
-                        String::new()
-                    } else {
-                        format!("{n:o}")
-                    };
-                    if let Some(p) = precision
-                        && digits.len() < p
-                    {
-                        digits = format!("{}{digits}", "0".repeat(p - digits.len()));
-                    }
-                    if alt_form && !digits.starts_with('0') {
-                        digits = format!("0{digits}");
-                    }
-                    format_signed_num(
-                        "",
-                        &digits,
-                        w_usize,
-                        left_align,
-                        zero_pad && precision.is_none(),
-                    )
-                }
-                'x' | 'X' => {
-                    let (n_128, err) = if supplied_idx < val_args.len() {
-                        parse_printf_integer_checked(raw_arg, true)
-                    } else {
-                        (0, None)
-                    };
-                    if let Some(msg) = err {
-                        stderr.push_str(&format!("printf: '{raw_arg}': {msg}\n"));
-                        exit_code = 1;
-                    }
-                    let n = n_128 as u64;
-                    let mut digits = if precision == Some(0) && n == 0 {
-                        String::new()
-                    } else if conv == 'X' {
-                        format!("{n:X}")
-                    } else {
-                        format!("{n:x}")
-                    };
-                    if let Some(p) = precision
-                        && digits.len() < p
-                    {
-                        digits = format!("{}{digits}", "0".repeat(p - digits.len()));
-                    }
-                    let prefix = if alt_form && n != 0 {
-                        if conv == 'X' { "0X" } else { "0x" }
-                    } else {
-                        ""
-                    };
-                    format_signed_num(
-                        prefix,
-                        &digits,
-                        w_usize,
-                        left_align,
-                        zero_pad && precision.is_none(),
-                    )
                 }
                 'f' | 'F' | 'e' | 'E' | 'g' | 'G' | 'a' | 'A' => {
                     let quoted;
@@ -2254,27 +2144,6 @@ fn pad_string(val: &str, width: usize, left_align: bool, zero_pad: bool) -> Stri
         format!("{}{val}", "0".repeat(pad))
     } else {
         format!("{}{val}", " ".repeat(pad))
-    }
-}
-
-fn format_signed_num(
-    prefix: &str,
-    digits: &str,
-    width: usize,
-    left_align: bool,
-    zero_pad: bool,
-) -> String {
-    let total = prefix.len() + digits.len();
-    if total >= width {
-        return format!("{prefix}{digits}");
-    }
-    let pad = width - total;
-    if left_align {
-        format!("{prefix}{digits}{}", " ".repeat(pad))
-    } else if zero_pad {
-        format!("{prefix}{}{digits}", "0".repeat(pad))
-    } else {
-        format!("{}{prefix}{digits}", " ".repeat(pad))
     }
 }
 

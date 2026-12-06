@@ -1,6 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatFloat } from "./numeric.js";
+import { formatFloat, formatInteger } from "./numeric.js";
+
+test("Wasm integer formatting preserves all bits and applies prefixes before padding", () => {
+  for (const [value, conversion, precision, flags, width, expected] of [
+    [-9223372036854775808n, "d", undefined, "0", 22, "-009223372036854775808"],
+    [18446744073709551615n, "u", undefined, "", 0, "18446744073709551615"],
+    [18446744073709551615n, "X", undefined, "#", 0, "0XFFFFFFFFFFFFFFFF"],
+    [42n, "x", undefined, "#0", 8, "0x00002a"],
+    [42n, "X", 4, "#0", 8, "  0X002A"],
+    [42n, "d", 4, "-0", 8, "0042    "],
+    [0n, "o", 0, "#", 0, "0"],
+    [0n, "d", 0, "+", 4, "   +"],
+  ] as const) assert.equal(formatInteger(value, conversion, precision, flags, width), expected);
+});
+
+test("Wasm integer fields are rejected before wrapping through i32", () => {
+  for (const [precision, width] of [[1001, 0], [0, 1000001], [2 ** 32, 0], [0, 2 ** 32], [0, -1]] as const) {
+    assert.throws(() => formatInteger(1n, "d", precision, "", width), /format width or precision is too large/);
+  }
+  assert.equal(formatInteger(1n, "d", 0, "", 0), "1");
+});
 
 test("Wasm retains extended precision, hexadecimal values, and formatting flags", () => {
   for (const [input, conversion, precision, flags, width, expected] of [

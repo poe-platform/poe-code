@@ -12,12 +12,30 @@ interface Exports {
   printf_integer_push(request: number, length: number): number;
   printf_integer_value(request: number): bigint;
   printf_integer_error(request: number): number;
+  printf_format_integer(request: number, value: bigint, flags: number, conversion: number, precision: number, width: number): number;
   printf_format(request: number, length: number, flags: number, conversion: number, precision: number, width: number): number;
 }
 
 let runtime: Exports | undefined;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+
+export function formatInteger(value: bigint, conversion: string, precision: number | undefined, flags: string, width: number): string {
+  if (!Number.isSafeInteger(width) || width < 0 || width > 1_000_000 ||
+    (precision !== undefined && (!Number.isSafeInteger(precision) || precision < 0 || precision > 1000))) {
+    throw new UsageError("format width or precision is too large");
+  }
+  const wasm = runtime ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
+  const request = wasm.printf_new();
+  try {
+    const bytes = encoder.encode(flags);
+    new Uint8Array(wasm.memory.buffer, wasm.printf_input(request), 12300).set(bytes);
+    const status = wasm.printf_format_integer(request, value, bytes.length, conversion.charCodeAt(0), precision ?? -1, width);
+    const text = decoder.decode(new Uint8Array(wasm.memory.buffer, wasm.printf_data(request), wasm.printf_length(request)));
+    if (status) throw new UsageError(text);
+    return text;
+  } finally { wasm.printf_destroy(request); }
+}
 
 export function formatFloat(operand: string, conversion: string, precision: number | undefined, flags: string, width: number): { text: string; error?: string } {
   // Reject before Wasm's i32 coercion can wrap a large JavaScript number.

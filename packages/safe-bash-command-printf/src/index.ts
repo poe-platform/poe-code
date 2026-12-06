@@ -2,7 +2,7 @@ import { writeDiagnostic } from "safe-bash-contracts/escaping";
 import { getCommandArguments, type CommandContext, type CommandResult, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { define, escapeBytes, output, requireOperands, UsageError } from "safe-bash-io-engine/internal";
 import { printfInteger } from "./printf-integer.js";
-import { formatFloat } from "./numeric.js";
+import { formatFloat, formatInteger } from "./numeric.js";
 import { parsePrintfDirective } from "./printf-format.js";
 import { quotePrintf } from "./printf-quote.js";
 import { widePrintf } from "./printf-wide.js";
@@ -97,7 +97,6 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
       if (/[fFeEgGaA]/u.test(specifier) && (precision ?? 0) > 100) throw new UsageError("floating-point precision is too large");
       const suppliedIndex = argument++;
       const supplied = args[suppliedIndex] ?? "";
-      let text: string;
       if ("fFeEgGaA".includes(specifier)) {
         const operand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedNumber(suppliedIndex)) : suppliedIndex < args.length ? supplied : "0";
         const result = formatFloat(operand, specifier, precision, flags, width);
@@ -186,31 +185,14 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
         if (flags.includes("-")) await output(context, padding);
         continue;
       }
-      else {
-        const radix = /[xX]/u.test(specifier) ? 16 : specifier === "o" ? 8 : 10;
-        const unsigned = /[uoxX]/u.test(specifier);
-        const numericOperand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedNumber(suppliedIndex)) : supplied;
-        const parsed = printfInteger(suppliedIndex < args.length ? numericOperand : "0", unsigned);
-        const integral = parsed.value;
-        if (parsed.error) {
-          await writeDiagnostic(context.stderr, `printf: '${supplied}': ${parsed.error}\n`, context.signal);
-          exitCode = 1;
-        }
-        text = integral.toString(radix);
-        if (precision === 0 && integral === 0n) text = "";
-        if (precision !== undefined) text = text.startsWith("-") ? `-${text.slice(1).padStart(precision, "0")}` : text.padStart(precision, "0");
-        if (flags.includes("#")) {
-          if (radix === 16 && integral !== 0n) text = "0x" + text;
-          else if (radix === 8 && !text.startsWith("0")) text = "0" + text;
-        }
-        if (specifier === "X") text = text.toUpperCase();
-        if (integral >= 0n && "di".includes(specifier)) text = (flags.includes("+") ? "+" : flags.includes(" ") ? " " : "") + text;
+      const unsigned = "uoxX".includes(specifier);
+      const numericOperand = supplied.startsWith("'") || supplied.startsWith('"') ? String(quotedNumber(suppliedIndex)) : supplied;
+      const parsed = printfInteger(suppliedIndex < args.length ? numericOperand : "0", unsigned);
+      if (parsed.error) {
+        await writeDiagnostic(context.stderr, `printf: '${supplied}': ${parsed.error}\n`, context.signal);
+        exitCode = 1;
       }
-      if (flags.includes("-")) text = text.padEnd(width, " ");
-      else if (flags.includes("0") && "diouxX".includes(specifier) && precision === undefined) {
-        const prefix = /^[+ -]?(?:0[xX])|^[+ -]/u.exec(text)?.[0] ?? "";
-        text = prefix + text.slice(prefix.length).padStart(Math.max(0, width - prefix.length), "0");
-      } else text = text.padStart(width, " ");
+      const text = formatInteger(parsed.value, specifier, precision, flags, width);
       await output(context, text);
     }
     if (argument === before) break;

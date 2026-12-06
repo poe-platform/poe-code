@@ -6,7 +6,7 @@ import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const source = `
-import {formatFloat, printfInteger} from "./packages/safe-bash-command-printf/src/numeric.ts";
+import {formatFloat, formatInteger, printfInteger} from "./packages/safe-bash-command-printf/src/numeric.ts";
 export function run() {
   return [
     formatFloat("9007199254740993", "f", 0, "", 0),
@@ -15,7 +15,9 @@ export function run() {
     formatFloat("2", "f", 0, "#", 0),
     formatFloat("-1e-5000", "g", undefined, "", 0),
     {text: printfInteger(" ".repeat(12299) + "-0B101", false).value.toString()},
-    {text: printfInteger("18446744073709551615", true).value.toString()}
+    {text: printfInteger("18446744073709551615", true).value.toString()},
+    {text: formatInteger(18446744073709551615n, "X", undefined, "#", 0)},
+    {text: formatInteger(-42n, "d", 4, "-0", 8)}
   ];
 }`;
 
@@ -36,7 +38,7 @@ it.each(["browser", "workerd"] as const)("shares printf extended precision in %s
     try {results = await (await runtime.dispatchFetch("https://printf.test")).json();}
     finally {await runtime.dispose();}
   }
-  expect(results).toEqual([{text: "9007199254740993"}, {text: "0xcp-3"}, {text: "+2.0e+00"}, {text: "2."}, {text: "-0", error: "Numerical result out of range"}, {text: "-5"}, {text: "18446744073709551615"}]);
+  expect(results).toEqual([{text: "9007199254740993"}, {text: "0xcp-3"}, {text: "+2.0e+00"}, {text: "2."}, {text: "-0", error: "Numerical result out of range"}, {text: "-5"}, {text: "18446744073709551615"}, {text: "0XFFFFFFFFFFFFFFFF"}, {text: "-0042   "}]);
 });
 
 it("keeps the printf Wasm loader conditional in the shared shell bundle", async () => {

@@ -1,4 +1,4 @@
-use crate::{format_float, integer::IntegerParser};
+use crate::{format_float, format_integer, integer::IntegerParser};
 
 pub struct Request {
     // Up to 4096 UTF-16 units encoded as UTF-8, one trailing blank, and flags.
@@ -62,6 +62,35 @@ pub unsafe extern "C" fn printf_format(
                 Some("Numerical result out of range") => 2,
                 Some(_) => 1,
             }
+        }
+        Err(message) => {
+            request.output = message.into();
+            3
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_format_integer(
+    request: *mut Request,
+    value: i64,
+    flags: usize,
+    conversion: u32,
+    precision: i32,
+    width: usize,
+) -> u32 {
+    let request = unsafe { &mut *request };
+    let flags = std::str::from_utf8(&request.input[..flags]).unwrap();
+    match format_integer(
+        i128::from(value),
+        char::from_u32(conversion).unwrap(),
+        (precision >= 0).then_some(precision as usize),
+        flags,
+        width,
+    ) {
+        Ok(text) => {
+            request.output = text;
+            0
         }
         Err(message) => {
             request.output = message.into();

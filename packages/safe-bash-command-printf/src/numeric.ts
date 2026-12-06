@@ -16,6 +16,10 @@ interface Exports {
   printf_quote_start(request: number, utf8: number, alternate: number): void;
   printf_quote_scan(request: number, length: number): number;
   printf_quote_render(request: number, length: number, finalPiece: number): number;
+  printf_wide_start(request: number, total: number, character: number, take: number): void;
+  printf_wide_push(request: number, length: number): number;
+  printf_wide_end(request: number): number;
+  printf_wide_characters(request: number): number;
   printf_format_integer(request: number, value: bigint, flags: number, conversion: number, precision: number, width: number): number;
   printf_format(request: number, length: number, flags: number, conversion: number, precision: number, width: number): number;
 }
@@ -23,6 +27,27 @@ interface Exports {
 let runtime: Exports | undefined;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+
+export async function widePrintf(bytes: Uint8Array, character: boolean, precision: number | undefined, signal: AbortSignal): Promise<{ bytes: Uint8Array; characters: number }> {
+  signal.throwIfAborted();
+  const take = Math.min(character ? 1 : bytes.length, precision ?? (character ? 1 : bytes.length));
+  const wasm = runtime ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
+  const request = wasm.printf_new();
+  try {
+    wasm.printf_wide_start(request, bytes.length, Number(character), take);
+    for (let offset = 0; offset < bytes.length;) {
+      if (offset) await yieldTurn(signal);
+      const piece = bytes.subarray(offset, offset + 1030);
+      new Uint8Array(wasm.memory.buffer, wasm.printf_input(request), 12300).set(piece);
+      const used = wasm.printf_wide_push(request, piece.length);
+      if (!used) break;
+      offset += used;
+    }
+    const characters = wasm.printf_wide_characters(request);
+    return {bytes: character && !bytes.length && characters ? Uint8Array.of(0)
+      : bytes.subarray(0, wasm.printf_wide_end(request)), characters};
+  } finally { wasm.printf_destroy(request); }
+}
 
 export async function quotePrintf(bytes: Uint8Array, utf8: boolean, signal: AbortSignal, alternate = false): Promise<Uint8Array> {
   signal.throwIfAborted();

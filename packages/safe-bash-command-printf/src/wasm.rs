@@ -1,4 +1,5 @@
 use crate::quote::Quoter;
+use crate::wide::WideScanner;
 use crate::{format_float, format_integer, integer::IntegerParser};
 
 pub struct Request {
@@ -7,6 +8,7 @@ pub struct Request {
     output: String,
     integer: IntegerParser,
     quoter: Quoter,
+    wide: WideScanner,
 }
 
 #[unsafe(no_mangle)]
@@ -16,6 +18,7 @@ pub extern "C" fn printf_new() -> *mut Request {
         output: String::new(),
         integer: IntegerParser::new(false),
         quoter: Quoter::new(true, false),
+        wide: WideScanner::new(0, false, None),
     }))
 }
 
@@ -100,6 +103,32 @@ pub unsafe extern "C" fn printf_format_integer(
             3
         }
     }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_wide_start(
+    request: *mut Request,
+    total: usize,
+    character: u32,
+    take: usize,
+) {
+    unsafe { &mut *request }.wide = WideScanner::new(total, character != 0, Some(take));
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_wide_push(request: *mut Request, length: usize) -> usize {
+    let request = unsafe { &mut *request };
+    request.wide.push(&request.input[..length])
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_wide_end(request: *const Request) -> usize {
+    unsafe { &*request }.wide.end
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_wide_characters(request: *const Request) -> usize {
+    unsafe { &*request }.wide.characters
 }
 
 #[unsafe(no_mangle)]

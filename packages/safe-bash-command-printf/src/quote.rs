@@ -5,21 +5,11 @@ fn unit(bytes: &[u8], utf8: bool) -> (usize, bool) {
     if first < 128 {
         return (1, (32..127).contains(&first));
     }
-    let size = match first {
-        0xc2..=0xdf => 2,
-        0xe0..=0xef => 3,
-        0xf0..=0xf4 => 4,
-        _ => 0,
-    };
     if utf8
-        && size != 0
-        && let Some(bytes) = bytes.get(..size)
-        && let Ok(text) = std::str::from_utf8(bytes)
+        && let Some((size, point)) = crate::multibyte::decode(bytes)
+        && let Some(character) = char::from_u32(point)
     {
-        return (
-            size,
-            !matches!(general_category(text.chars().next().unwrap()), "Cc" | "Cn"),
-        );
+        return (size, !matches!(general_category(character), "Cc" | "Cn"));
     }
     (1, false)
 }

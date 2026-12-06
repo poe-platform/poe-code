@@ -1826,6 +1826,7 @@ pub(super) fn format_printf(
                 }
             }
             let spec_end = offset;
+            let mut wide = false;
             let mut time_format: Option<String> = None;
             if raw_fmt[offset..].starts_with('(') {
                 offset += 1;
@@ -1849,6 +1850,7 @@ pub(super) fn format_printf(
             } else {
                 while let Some(mc) = raw_fmt[offset..].chars().next() {
                     if "hlLjzt".contains(mc) {
+                        wide |= mc == 'l';
                         offset += mc.len_utf8();
                     } else {
                         break;
@@ -1865,6 +1867,11 @@ pub(super) fn format_printf(
                 });
             };
             offset += conv.len_utf8();
+            let conv = if unicode && wide && matches!(conv, 's' | 'c') {
+                conv.to_ascii_uppercase()
+            } else {
+                conv
+            };
             if !"sbqQcCSdiouxXfFeEgGaAT".contains(conv) {
                 let preview = &raw_fmt[dir_start..];
                 return Some(BuiltinOutcome {
@@ -1931,13 +1938,48 @@ pub(super) fn format_printf(
                 }
             }
             let formatted = match conv {
-                's' | 'S' => {
-                    let s = if let Some(p) = precision {
-                        raw_arg.chars().take(p).collect::<String>()
+                's' | 'S' | 'c' | 'C' => {
+                    let character = matches!(conv, 'c' | 'C');
+                    let value = if character {
+                        let end = raw_arg
+                            .char_indices()
+                            .nth(6)
+                            .map_or(raw_arg.len(), |(i, _)| i);
+                        &raw_arg[..end]
                     } else {
-                        raw_arg.to_string()
+                        raw_arg
                     };
-                    pad_string(&s, w_usize, left_align, false)
+                    let bytes = crate::vfs::stream_string_to_bytes(value);
+                    let wide = matches!(conv, 'S' | 'C');
+                    let (end, characters) = if wide && unicode {
+                        safe_bash_command_printf::wide(&bytes, character, precision)
+                    } else if character {
+                        (bytes.len().min(1), 1)
+                    } else {
+                        let end = precision.unwrap_or(bytes.len()).min(bytes.len());
+                        (end, end)
+                    };
+                    let bytes = if character && bytes.is_empty() && characters > 0 {
+                        b"\0"
+                    } else {
+                        &bytes[..end]
+                    };
+                    if wide && !unicode && bytes.iter().any(|&byte| byte >= 128) {
+                        return Some(BuiltinOutcome {
+                            stdout: out,
+                            stderr: format!(
+                                "{stderr}printf: Invalid or incomplete multibyte or wide character\n"
+                            ),
+                            exit_code: 1,
+                        });
+                    }
+                    let padding = " ".repeat(w_usize.saturating_sub(characters));
+                    let text = crate::vfs::bytes_to_stream_string(bytes);
+                    if left_align {
+                        format!("{text}{padding}")
+                    } else {
+                        format!("{padding}{text}")
+                    }
                 }
                 'b' => {
                     if let Some((before_c, _)) = raw_arg.split_once("\\c") {
@@ -1969,14 +2011,6 @@ pub(super) fn format_printf(
                     } else {
                         format!("{padding}{text}")
                     }
-                }
-                'c' | 'C' => {
-                    let ch_str = raw_arg
-                        .chars()
-                        .next()
-                        .map(|ch| ch.to_string())
-                        .unwrap_or_else(|| "\0".to_string());
-                    pad_string(&ch_str, w_usize, left_align, false)
                 }
                 'T' => {
                     let operand = if supplied_idx < val_args.len() {

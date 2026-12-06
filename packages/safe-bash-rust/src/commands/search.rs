@@ -2694,6 +2694,10 @@ fn parse_rx_branches(
                 idx += 1;
             } else if mdq && idx != before_quantifier && chars.get(idx) == Some(&'+') {
                 idx += 1;
+                // PCRE2 possessive operators always consume greedily, even with U.
+                if office.is_some() {
+                    lazy = false;
+                }
                 let repeated = RxToken {
                     atom,
                     case,

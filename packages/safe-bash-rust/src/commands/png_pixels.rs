@@ -94,17 +94,18 @@ impl Raster {
         Ok(None)
     }
     pub fn publish(
-        &self,
+        self,
         (format,path): (&str,&str),
         quality: f64,
         cwd: &str,
         fs: &dyn super::SafeBashFs,
     ) -> super::BuiltinOutcome {
         let bytes=if format=="png"{self.png()}else{
-            match super::frame_output::encode(self,format,quality,self.density,fs.max_input_bytes()) {
+            match super::frame_output::encode(&self,format,quality,self.density,fs.max_input_bytes()) {
                 Ok(data)=>data,Err(e)=>return super::err_out(&format!("magick: {e}\n"),1),
             }
         };
+        drop(self);
         Self::publish_bytes(&bytes,path,cwd,fs)
     }
 

@@ -24,7 +24,8 @@ beforeAll(async () => {
  const page=()=>cosDict({Type:cosName('Page'),Parent:cosRef(2),MediaBox:cosArray([0,0,100,200].map(value=>cosNumber(value))),Resources:cosDict({})});
  const value=n=>n===1?root:n===2?cosDict({Type:cosName('Pages'),Count:cosNumber(count),Kids:cosArray([])}):page();
  const document={crossReference:{rootRef:cosRef(1),version:'1.3',index:{async *entries(){for(let n=1;n<=count+2;n++)yield {objectNumber:n,type:'uncompressed'};}}},objects:{async get(n){return {value:value(n)};}},async lookup(node){return node?{value:node.kind==='ref'?value(node.objectNumber):node}:undefined;},async *pages(){for(let i=0;i<count;i++)yield {index:i,reference:cosRef(i+3),dict:page()};}};
- const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const size=typeof args[0]==='number'?args[0]:args[0]?.byteLength??args[0]?.length??0;peak=Math.max(peak,size);if(size>65536)throw Error('unbounded allocation '+size);return Reflect.construct(target,args);}});
+ // A view's extent is its requested length, not its entire Wasm backing memory.
+ const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const size=typeof args[0]==='number'?args[0]:args[0] instanceof ArrayBuffer?(args[2]??args[0].byteLength-(args[1]??0)):args[0]?.byteLength??args[0]?.length??0;peak=Math.max(peak,size);if(size>65536)throw Error('unbounded allocation '+size);return Reflect.construct(target,args);}});
  try{let bytes=0;for await(const chunk of saveRetainedDocumentChunks(document,{fs,directory:'/'},{objectStreams:'generate',chunkBytes:4096})){if(chunk.length>4096)throw Error('large output');bytes+=chunk.length;await Promise.resolve();}
  return Response.json({bytes,handles,closed,writes,reads,peak,stageOpened,stageClosed,files:files.size,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
  }finally{globalThis.Uint8Array=Native;}

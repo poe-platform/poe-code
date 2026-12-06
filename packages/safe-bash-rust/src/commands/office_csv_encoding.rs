@@ -28,7 +28,7 @@ pub(in crate::commands) enum Encoding {
 
 // Native converters either consume or retry the unit after an unmatched high
 // surrogate. Raw-unit encodings bypass this conversion.
-pub(in super::super) fn text_from_units(
+pub(super) fn text_from_units(
     units: impl Iterator<Item = u16>,
     consume_after_high: bool,
     limit: usize,

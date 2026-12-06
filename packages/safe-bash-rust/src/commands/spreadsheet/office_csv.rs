@@ -15,8 +15,7 @@ pub(super) use references::{FormulaMode, formula as reference_text};
 const LIMIT: &str = "document exceeds byte limit";
 
 #[cfg(test)]
-#[path = "office_csv_encoding.rs"]
-pub(in crate::commands) mod encoding;
+use crate::commands::office_csv_encoding as encoding;
 #[cfg(test)]
 use encoding::Encoding;
 #[cfg(test)]

@@ -6,6 +6,7 @@ pub mod coreutils;
 pub mod document;
 pub mod fs;
 mod gh_config;
+mod office_csv_encoding;
 pub mod integrations;
 pub mod search;
 mod stdbuf;

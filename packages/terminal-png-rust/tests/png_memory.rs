@@ -1,0 +1,70 @@
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use terminal_png_rust::png;
+
+struct Allocator;
+static LIVE: AtomicUsize = AtomicUsize::new(0);
+static PEAK: AtomicUsize = AtomicUsize::new(0);
+fn allocated(size: usize) {
+    PEAK.fetch_max(LIVE.fetch_add(size, Relaxed) + size, Relaxed);
+}
+unsafe impl GlobalAlloc for Allocator {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let ptr = unsafe { System.alloc(layout) };
+        if !ptr.is_null() {
+            allocated(layout.size());
+        }
+        ptr
+    }
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        let ptr = unsafe { System.alloc_zeroed(layout) };
+        if !ptr.is_null() {
+            allocated(layout.size());
+        }
+        ptr
+    }
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        LIVE.fetch_sub(layout.size(), Relaxed);
+        unsafe { System.dealloc(ptr, layout) };
+    }
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        let next = unsafe { System.realloc(ptr, layout, size) };
+        if !next.is_null() {
+            LIVE.fetch_sub(layout.size(), Relaxed);
+            allocated(size);
+        }
+        next
+    }
+}
+#[global_allocator]
+static ALLOCATOR: Allocator = Allocator;
+
+#[test]
+fn png_working_buffers_do_not_overlap_after_their_last_use() {
+    let mut rgba = vec![0; 512 * 512 * 4];
+    let mut seed = 12345u32;
+    for byte in &mut rgba {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        *byte = seed as u8;
+    }
+    let baseline = LIVE.load(Relaxed);
+    PEAK.store(baseline, Relaxed);
+    let encoded = png::encode(512, 512, &rgba).unwrap();
+    let encoding = PEAK.load(Relaxed) - baseline;
+    let baseline = LIVE.load(Relaxed);
+    PEAK.store(baseline, Relaxed);
+    let decoded = png::decode(&encoded, 8 * 1024 * 1024).unwrap();
+    let decoding = PEAK.load(Relaxed) - baseline;
+    assert_eq!(decoded.pixels.as_flattened(), rgba);
+    // Encoding needs scanlines plus compressor output, then compressed bytes
+    // plus the final PNG. Decoding needs IDAT plus scanlines, then pixels plus
+    // scanlines. Completed buffers must not survive into the next phase.
+    // Include Vec growth slack and the compressor/decoder's fixed workspace.
+    // IDAT and inflated data can each reserve twice their length while growing.
+    assert!(
+        encoding <= rgba.len() * 3 + 524288 && decoding <= rgba.len() * 4 + 131072,
+        "encoding peak: {encoding}; decoding peak: {decoding}"
+    );
+}

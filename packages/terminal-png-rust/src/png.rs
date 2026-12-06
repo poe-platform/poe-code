@@ -80,13 +80,17 @@ pub fn encode(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, &'static 
             data.extend(bytes.iter().zip(previous).map(|(a, b)| a.wrapping_sub(*b)));
         }
     }
+    let compressed = deflate(&data);
+    drop(data);
     let mut header = Vec::with_capacity(13);
     header.extend(width.to_be_bytes());
     header.extend(height.to_be_bytes());
     header.extend([8, 6, 0, 0, 0]);
-    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    // Signature, IHDR, IDAT framing and IEND require 57 bytes beyond the payload.
+    let mut png = Vec::with_capacity(compressed.len() + 57);
+    png.extend_from_slice(b"\x89PNG\r\n\x1a\n");
     chunk(&mut png, b"IHDR", &header);
-    chunk(&mut png, b"IDAT", &deflate(&data));
+    chunk(&mut png, b"IDAT", &compressed);
     chunk(&mut png, b"IEND", &[]);
     Ok(png)
 }

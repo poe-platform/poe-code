@@ -131,6 +131,7 @@ async fn decode_pixels_async(
     if idat.get(2 + end..6 + end) != Some(adler32_async(&raw).await.to_be_bytes().as_slice()) {
         return Err("incorrect data check");
     }
+    drop(idat);
     let mut pixels = vec![[0; 4]; count];
     let mut pos = 0;
     for (x0, y0, dx, dy, cols, rows, bytes) in layout {

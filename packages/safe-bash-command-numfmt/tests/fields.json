@@ -298,5 +298,49 @@
     "stdout": "",
     "stderr": "numfmt: invalid field value '\\'x'\nTry 'numfmt --help' for more information.\n",
     "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=1",
+      "--field=2",
+      "--to=si",
+      "1000 2000"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: multiple field specifications\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field",
+      "1",
+      "--field",
+      "2",
+      "--to=si",
+      "1000 2000"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: multiple field specifications\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=1",
+      "--field=bad",
+      "1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: multiple field specifications\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--field=1",
+      "--field=",
+      "1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: multiple field specifications\n",
+    "exitCode": 1
   }
 ]

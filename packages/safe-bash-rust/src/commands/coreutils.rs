@@ -8392,6 +8392,9 @@ fn cmd_numfmt(
 
     let parse_fields = |spec: &str, out_f: &mut Vec<(u64, u64)>| -> Result<(), String> {
         use safe_bash_command_numfmt::FieldError;
+        if !out_f.is_empty() {
+            return Err("numfmt: multiple field specifications\n".to_owned());
+        }
         let bytes = stream_string_to_bytes(spec);
         let ranges = safe_bash_command_numfmt::field_ranges(&bytes, usize::MAX).map_err(|error| {
             let quote = |text| fmt_quote::quote(&crate::vfs::bytes_to_stream_string(text), false, unicode);

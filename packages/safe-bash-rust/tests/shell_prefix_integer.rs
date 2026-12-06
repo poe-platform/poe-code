@@ -47,8 +47,10 @@ fn failed_integer_prefix_preserves_completed_rhs_effects() {
 
 #[test]
 fn readonly_integer_prefix_does_not_evaluate_arithmetic_rhs() {
-    let (mut shell, _) = Shell::with_memory_fs();
-    let result = shell.exec("declare -ir v=2; n=1; v+='n=9' true; printf '%s:%s' \"$v\" \"$n\"").unwrap();
-    assert_eq!((result.exit_code, result.stdout.as_str()), (0, "2:1"));
-    assert!(result.stderr.contains("readonly variable"), "{result:?}");
+    for operand in ["'n=9'", "$((n=9))"] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell.exec(&format!("declare -ir v=2; n=1; v+={operand} true; printf '%s:%s' \"$v\" \"$n\"")).unwrap();
+        assert_eq!((result.exit_code, result.stdout.as_str()), (0, "2:1"));
+        assert!(result.stderr.contains("readonly variable"), "{result:?}");
+    }
 }

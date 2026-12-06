@@ -2532,6 +2532,20 @@ impl<'a> EvalState<'a> {
         Ok(())
     }
 
+    fn queue_pending_stderr(&mut self, message: &str, charged: usize) {
+        let fd = self.fd_table.get(&2).cloned().unwrap_or(FdTarget::Stderr);
+        let mut out = BuiltinOutcome {
+            stdout: String::new(),
+            stderr: String::new(),
+            exit_code: 0,
+        };
+        self.fd_writer().write(&fd, message, charged, &mut out);
+        self.pending_forwarded.0 += charged.min(stream_byte_len(&out.stdout));
+        self.pending_forwarded.1 += charged.min(stream_byte_len(&out.stderr));
+        self.pending_stdout.push_str(&out.stdout);
+        self.pending_stderr.push_str(&out.stderr);
+    }
+
     fn take_pending_output(&mut self) -> Result<(String, String), EvalError> {
         let stdout = std::mem::take(&mut self.pending_stdout);
         let stderr = std::mem::take(&mut self.pending_stderr);
@@ -4827,7 +4841,7 @@ impl<'a> EvalState<'a> {
                 .get(&format!("\0attr__{resolved}"))
                 .is_some_and(|a| a.contains('r'))
         });
-        if !has_inline_input && (is_posix || expanded_words.is_empty()) && has_readonly_assign {
+        if !has_inline_input && expanded_words.is_empty() && has_readonly_assign {
             self.sub_exit = None;
             for (k, v, append) in &simple.assignments {
                 match self.with_expansion_input(stdin, |s| s.assign_shell_word(k, v, *append)) {
@@ -5087,6 +5101,16 @@ impl<'a> EvalState<'a> {
                 let base = k.split('[').next().unwrap_or(k);
                 let resolved = resolve_nameref_base(base, this.env);
                 let name = if resolved.contains('[') { base } else { resolved }.to_string();
+                if this.env.get(&format!("\0attr__{name}")).is_some_and(|attr| attr.contains('r')) {
+                    this.queue_pending_stderr(&format!("{}{base}: readonly variable\n", this.diag_prefix()), 0);
+                    if let Some(code) = readonly_exit {
+                        out.exit_code = code;
+                        this.last_exit = code;
+                        this.exit_requested = Some(code);
+                        return Ok(false);
+                    }
+                    continue;
+                }
                 let literal = word.starts_with('(') && word.ends_with(')');
                 let keys = format!("\0keys__{name}");
                 let assoc = format!("\0assoc__{name}");
@@ -5130,20 +5154,6 @@ impl<'a> EvalState<'a> {
                 }
                 match this.assign_variable(k, &value, *append && !integer_append) {
                     Ok(()) => saved.push(binding),
-                    Err(EvalError::Syntax(msg))
-                        if !msg.starts_with("__arith_expansion__")
-                            && msg.contains("readonly variable") =>
-                    {
-                        binding.exchange(this.env);
-                        out.stderr
-                            .push_str(&format!("{}{msg}\n", this.diag_prefix()));
-                        if let Some(code) = readonly_exit {
-                            out.exit_code = code;
-                            this.last_exit = code;
-                            this.exit_requested = Some(code);
-                            return Ok(false);
-                        }
-                    }
                     Err(e) => { binding.exchange(this.env); return Err(e); },
                 }
             }
@@ -14643,20 +14653,7 @@ impl<'a> EvalState<'a> {
             self.pending_forwarded.0 += stream_byte_len(&data);
             self.pending_stdout.push_str(&data);
         }
-        if !out.stderr.is_empty() {
-            let fd2 = self.fd_table.get(&2).cloned().unwrap_or(FdTarget::Stderr);
-            let mut dummy = BuiltinOutcome {
-                stdout: String::new(),
-                stderr: String::new(),
-                exit_code: 0,
-            };
-            self.fd_writer()
-                .write(&fd2, &out.stderr, stream_byte_len(&out.stderr), &mut dummy);
-            self.pending_forwarded.0 += stream_byte_len(&dummy.stdout);
-            self.pending_forwarded.1 += stream_byte_len(&dummy.stderr);
-            self.pending_stdout.push_str(&dummy.stdout);
-            self.pending_stderr.push_str(&dummy.stderr);
-        }
+        self.queue_pending_stderr(&out.stderr, stream_byte_len(&out.stderr));
         self.sub_exit = Some(out.exit_code);
         self.last_exit = out.exit_code;
         Ok(out.stdout)
@@ -14669,15 +14666,7 @@ impl<'a> EvalState<'a> {
                 "{}warning: command substitution: ignored null byte in input\n",
                 self.diag_prefix()
             );
-            let fd2 = self.fd_table.get(&2).cloned().unwrap_or(FdTarget::Stderr);
-            let mut dummy = BuiltinOutcome {
-                stdout: String::new(),
-                stderr: String::new(),
-                exit_code: 0,
-            };
-            self.fd_writer().write(&fd2, &msg, 0, &mut dummy);
-            self.pending_stdout.push_str(&dummy.stdout);
-            self.pending_stderr.push_str(&dummy.stderr);
+            self.queue_pending_stderr(&msg, 0);
             raw.replace('\0', "")
         } else {
             raw

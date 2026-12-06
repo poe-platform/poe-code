@@ -55,14 +55,11 @@ impl Scalar {
         }
     }
 
-    pub(super) fn compare(&self, other: &Self, fmt: &str) -> Result<Ordering, (i32, &'static str)> {
+    pub(super) fn compare(&self, other: &Self, fmt: &str) -> Result<Option<Ordering>, (i32, &'static str)> {
         if matches!(self, Self::Text(_)) || matches!(other, Self::Text(_)) {
-            Ok(self.text(Some(fmt))?.cmp(&other.text(Some(fmt))?))
+            Ok(Some(self.text(Some(fmt))?.cmp(&other.text(Some(fmt))?)))
         } else {
-            Ok(self
-                .number()
-                .partial_cmp(&other.number())
-                .unwrap_or(Ordering::Equal))
+            Ok(self.number().partial_cmp(&other.number()))
         }
     }
 }

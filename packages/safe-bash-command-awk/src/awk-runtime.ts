@@ -1093,14 +1093,8 @@ export class AwkRuntime {
       return string(leftText + rightText);
     }
     if (operator === "==" || operator === "!=" || operator === "<" || operator === "<=" || operator === ">" || operator === ">=") {
-      let order: number;
-      if (left.kind !== "string" && right.kind !== "string") {
-        const first = number(left);
-        const second = number(right);
-        order = first < second ? -1 : first > second ? 1 : 0;
-      } else {
-        order = compare(left, right, this.varText("CONVFMT"), this.budget);
-      }
+      const format = left.kind === "string" || right.kind === "string" ? this.varText("CONVFMT") : "";
+      const order = compare(left, right, format, this.budget);
       return numeric((operator === "==" ? order === 0 : operator === "!=" ? order !== 0 : operator === "<" ? order < 0 : operator === "<=" ? order <= 0 : operator === ">" ? order > 0 : order >= 0) ? 1 : 0);
     }
     return numeric(this.arithmetic(operator, number(left), number(right)));

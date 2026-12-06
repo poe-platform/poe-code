@@ -232,7 +232,7 @@ export function text(value: Scalar, format = "%.6g", budget?: Budget): string {
 export function compare(left: Scalar, right: Scalar, format: string, budget?: Budget): number {
   if (left.kind !== "string" && right.kind !== "string") {
     const first = number(left); const second = number(right);
-    return first < second ? -1 : first > second ? 1 : 0;
+    return first < second ? -1 : first > second ? 1 : first === second ? 0 : NaN;
   }
   const first = text(left, format, budget); const second = text(right, format, budget);
   return first < second ? -1 : first > second ? 1 : 0;

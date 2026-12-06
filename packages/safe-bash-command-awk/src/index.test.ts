@@ -5,8 +5,8 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition, type ByteSource } from "safe-bash-contracts";
 import { createAwkCommand, createAwkCommands, awkCommands } from "./index.js";
 
-for (const entry of JSON.parse(readFileSync(new URL("../tests/strtonum.json", import.meta.url), "utf8")) as {name: string; program: string; stdin: string; stdout: string}[]) {
-  test(`strtonum follows GNU awk: ${entry.name}`, async () => {
+for (const fixture of ["strtonum", "comparisons"]) for (const entry of JSON.parse(readFileSync(new URL(`../tests/${fixture}.json`, import.meta.url), "utf8")) as {name: string; program: string; stdin: string; stdout: string}[]) {
+  test(`${fixture} follows GNU awk: ${entry.name}`, async () => {
     const result = await run(createAwkCommand(), [entry.program], entry.stdin);
     assert.deepEqual(result, {exitCode: 0, stdout: entry.stdout, stderr: ""});
   });

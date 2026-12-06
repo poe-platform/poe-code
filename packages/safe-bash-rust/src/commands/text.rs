@@ -4003,12 +4003,12 @@ fn eval_awk_value(expr: &str, state: &mut AwkState) -> Scalar {
                 }
             };
             let ok = match cmp_op {
-                "==" => cmp == std::cmp::Ordering::Equal,
-                "!=" => cmp != std::cmp::Ordering::Equal,
-                "<=" => cmp != std::cmp::Ordering::Greater,
-                ">=" => cmp != std::cmp::Ordering::Less,
-                "<" => cmp == std::cmp::Ordering::Less,
-                ">" => cmp == std::cmp::Ordering::Greater,
+                "==" => cmp == Some(std::cmp::Ordering::Equal),
+                "!=" => cmp != Some(std::cmp::Ordering::Equal),
+                "<=" => matches!(cmp, Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)),
+                ">=" => matches!(cmp, Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Equal)),
+                "<" => cmp == Some(std::cmp::Ordering::Less),
+                ">" => cmp == Some(std::cmp::Ordering::Greater),
                 _ => false,
             };
             return Scalar::Number(f64::from(ok));

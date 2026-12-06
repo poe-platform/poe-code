@@ -6,13 +6,19 @@ import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const source = `
-import {formatted, numeric, text} from "./packages/safe-bash-command-awk/src/awk-values.ts";
+import {compare, formatted, numeric, text} from "./packages/safe-bash-command-awk/src/awk-values.ts";
+import {strtonum} from "./packages/safe-bash-command-awk/src/float.ts";
 export function run() {
-  return [["%.0f", 2.5], ["%+.0f", -0], ["%.0f", 1e21], ["%.100g", .000125], ["%.1g", Number.MIN_VALUE]]
-    .map(([format, value]) => formatted(format, [numeric(value)], text));
+  const order = compare(numeric(strtonum("+nan")), numeric(0), "%.6g");
+  return {
+    formatting: [["%.0f", 2.5], ["%+.0f", -0], ["%.0f", 1e21], ["%.100g", .000125], ["%.1g", Number.MIN_VALUE]]
+      .map(([format, value]) => formatted(format, [numeric(value)], text)),
+    conversions: [strtonum("0777"), strtonum("0129"), strtonum("0x10000000000000000")],
+    comparisons: [order === 0, order !== 0, order < 0, order <= 0, order > 0, order >= 0],
+  };
 }`;
 
-it.each(["browser", "workerd"] as const)("shares AWK float formatting in %s", async condition => {
+it.each(["browser", "workerd"] as const)("shares AWK numeric behavior in %s", async condition => {
   const bundle = await build({stdin: {contents: source, resolveDir: process.cwd()}, bundle: true,
     platform: "browser", conditions: [condition], write: false, outdir: "/memory/awk",
     loader: {".wasm": "copy"}, format: condition === "browser" ? "iife" : "esm",
@@ -29,7 +35,11 @@ it.each(["browser", "workerd"] as const)("shares AWK float formatting in %s", as
     try {results = await (await runtime.dispatchFetch("https://awk.test")).json();}
     finally {await runtime.dispose();}
   }
-  expect(results).toEqual(["2", "-0", "1000000000000000000000", "0.000125000000000000002602085213965210641617886722087860107421875", "5e-324"]);
+  expect(results).toEqual({
+    formatting: ["2", "-0", "1000000000000000000000", "0.000125000000000000002602085213965210641617886722087860107421875", "5e-324"],
+    conversions: [511, 129, 18446744073709551616],
+    comparisons: [false, true, false, false, false, false],
+  });
 });
 
 it("keeps the AWK Wasm loader conditional in the shared shell bundle", async () => {

@@ -8,6 +8,7 @@ pub struct Decoder {
     lengths: &'static [usize],
     reverse: bool,
     ignore: bool,
+    permissive: bool,
     quantum: [i16; 8],
     used: usize,
     pending: [u8; 5],
@@ -38,6 +39,7 @@ impl Decoder {
             lengths,
             reverse: name == "base2lsbf",
             ignore,
+            permissive: false,
             quantum: [0; 8],
             used: 0,
             pending: [0; 5],
@@ -45,6 +47,16 @@ impl Decoder {
             position: 0,
             terminal: None,
         })
+    }
+
+    /// Existing key/signature readers accept URL symbols, ignored characters,
+    /// noncanonical trailing bits and separately padded Base64 quanta.
+    pub fn base64_permissive() -> Self {
+        let mut decoder = Self::new("base64", true).unwrap();
+        decoder.lookup[usize::from(b'-')] = 62;
+        decoder.lookup[usize::from(b'_')] = 63;
+        decoder.permissive = true;
+        decoder
     }
 
     fn decode_quantum(&mut self) {
@@ -71,7 +83,11 @@ impl Decoder {
             }
             carry &= (1 << bits) - 1;
         }
-        if q_len != self.size
+        if self.permissive {
+            if length < 2 {
+                self.terminal = Some(Status::End);
+            }
+        } else if q_len != self.size
             || carry != 0
             || !self.lengths.contains(&length)
             || self.quantum[length..q_len]

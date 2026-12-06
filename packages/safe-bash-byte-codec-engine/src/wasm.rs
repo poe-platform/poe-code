@@ -203,6 +203,10 @@ pub extern "C" fn codec_decode_create(
                 parameter != 0.0,
                 if encode { parameter as u64 } else { 0 },
             )),
+            14 => {
+                assert!(!encode);
+                DecodeState::Base(Box::new(base::Decoder::base64_permissive()))
+            }
             _ => panic!("Invalid byte codec"),
         },
         step: Step {

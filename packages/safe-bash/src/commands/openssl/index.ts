@@ -1,7 +1,7 @@
 import { RustHash, createHasher, hmac } from "safe-bash-checksum-engine";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { RustAes } from "safe-bash-checksum-engine/aes";
-import { encodeBase64 } from "safe-bash-byte-codec-engine";
+import { decodeBase64 as base64ToBytes, encodeBase64 } from "safe-bash-byte-codec-engine";
 import { builtInDirectContextExecutors, syncCommandEvaluators } from "../internal.js";
 import type { CommandDefinition, VirtualShellPlugin } from "../../contracts/index.js";
 import {
@@ -64,39 +64,6 @@ function bytesToHex(bytes: Uint8Array): string {
     out += bytes[i]!.toString(16).padStart(2, "0");
   }
   return out;
-}
-
-function base64ToBytes(input: string): Uint8Array {
-  let clean = input.replace(/-/g, "+").replace(/_/g, "/").replace(/[^A-Za-z0-9+/=]/g, "");
-  while (clean.length % 4 !== 0) clean += "=";
-  const out: number[] = [];
-  const val = (ch: string): number => {
-    const c = ch.charCodeAt(0);
-    if (c >= 65 && c <= 90) return c - 65;
-    if (c >= 97 && c <= 122) return c - 71;
-    if (c >= 48 && c <= 57) return c + 4;
-    if (c === 43) return 62;
-    if (c === 47) return 63;
-    return -1;
-  };
-  for (let i = 0; i + 3 < clean.length; i += 4) {
-    const v0 = val(clean[i]!);
-    const v1 = val(clean[i + 1]!);
-    if (v0 < 0 || v1 < 0) break;
-    const n0 = (v0 << 2) | (v1 >> 4);
-    out.push(n0 & 0xff);
-    if (clean[i + 2] !== "=") {
-      const v2 = val(clean[i + 2]!);
-      if (v2 < 0) break;
-      out.push(((v1 & 0x0f) << 4) | (v2 >> 2));
-      if (clean[i + 3] !== "=") {
-        const v3 = val(clean[i + 3]!);
-        if (v3 < 0) break;
-        out.push(((v2 & 0x03) << 6) | v3);
-      }
-    }
-  }
-  return new Uint8Array(out);
 }
 
 export function evalSyncOpenssl(

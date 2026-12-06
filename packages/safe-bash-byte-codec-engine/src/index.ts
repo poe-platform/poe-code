@@ -6,7 +6,7 @@ const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byte
 const decodeCleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byteCodecRuntime().codec_decode_destroy(pointer));
 
 export enum CodecStatus { Input, Output, End, Invalid, InvalidHex, InvalidAscii85, MisplacedZero, SingleDigit, Finalize, TruncatedLiteral, TruncatedRepeat }
-export enum CodecFormat { Lzw, Hex, Ascii85, RunLength, Gif, PackBits, Base64, Base64Url, Base32, Base32Hex, Base16, Base2Msbf, Base2Lsbf, Z85 }
+export enum CodecFormat { Lzw, Hex, Ascii85, RunLength, Gif, PackBits, Base64, Base64Url, Base32, Base32Hex, Base16, Base2Msbf, Base2Lsbf, Z85, Base64Permissive }
 
 /** Encode PackBits packets as owned chunks; repeatPairs preserves PDF RunLength choices. */
 export function* encodePackBits(input: Uint8Array, repeatPairs = false): Generator<Uint8Array> {
@@ -28,9 +28,9 @@ export class RustByteCodec {
   #pointer: number;
 
   constructor(format = CodecFormat.Lzw, parameter: number | boolean = format === CodecFormat.Gif ? 8 : format >= CodecFormat.Base64 ? false : 1, encode = false) {
-    if (!Number.isInteger(format) || format < 0 || format > CodecFormat.Z85) throw new RangeError("Invalid byte codec");
+    if (!Number.isInteger(format) || format < 0 || format > CodecFormat.Base64Permissive) throw new RangeError("Invalid byte codec");
     if (format === CodecFormat.Gif && (typeof parameter !== "number" || !Number.isInteger(parameter) || parameter < 0 || parameter > 8)) throw new RangeError("Invalid GIF LZW dictionary");
-    if (encode && (format < CodecFormat.Base64 || typeof parameter !== "number" || !Number.isInteger(parameter) || parameter < 0)) throw new RangeError("Invalid base encoding parameters");
+    if (encode && (format < CodecFormat.Base64 || format === CodecFormat.Base64Permissive || typeof parameter !== "number" || !Number.isInteger(parameter) || parameter < 0)) throw new RangeError("Invalid base encoding parameters");
     this.#wasm = byteCodecRuntime();
     this.#pointer = this.#wasm.codec_decode_create(format, parameter, encode);
     decodeCleanup.register(this, this.#pointer, this);
@@ -59,6 +59,23 @@ export class RustByteCodec {
 }
 
 export {RustByteCodec as RustByteDecoder};
+
+/** Permissive Base64 text decoding for existing key and signature readers. */
+export function decodeBase64(input: string): Uint8Array {
+  if (typeof input !== "string") throw new TypeError("Expected string");
+  const bytes = new TextEncoder().encode(input);
+  const output = new Uint8Array(Math.floor(input.length * 3 / 4));
+  const decoder = new RustByteCodec(CodecFormat.Base64Permissive);
+  let offset = 0, written = 0;
+  try {
+    for (;;) {
+      const step = decoder.push(bytes.subarray(offset), output.subarray(written), true);
+      offset += step.read;
+      written += step.written;
+      if (step.status === CodecStatus.End) return output.subarray(0, written);
+    }
+  } finally { decoder.close(); }
+}
 
 /** Standard padded Base64 text; wrapping never adds a trailing newline. */
 export function encodeBase64(input: Uint8Array, wrap = 0): string {

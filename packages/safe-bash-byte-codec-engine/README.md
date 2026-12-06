@@ -27,7 +27,7 @@ a push closes the encoder; `close()` also releases an abandoned input stream.
 
 `RustByteCodec` (also exported as `RustByteDecoder`) accepts `CodecFormat.Lzw` (default), `Hex`, `Ascii85`,
 `RunLength`, `Gif`, `PackBits`, `Base64`, `Base64Url`, `Base32`, `Base32Hex`,
-`Base16`, `Base2Msbf`, `Base2Lsbf` or `Z85`. Its second argument is the LZW
+`Base16`, `Base2Msbf`, `Base2Lsbf`, `Z85` or decode-only `Base64Permissive`. Its second argument is the LZW
 `EarlyChange` value (default `1`), the GIF minimum code size (default `8`),
 or the base decoder's ignore-garbage flag (default `false`). Base decoders
 preserve GNU padding validation and return any decoded prefix before `Invalid`.
@@ -90,3 +90,5 @@ after all chunks.
 
 Workers use a statically imported Wasm module. Other environments compile the
 embedded module on first use. Neither path reads host files or accesses the network.
+
+`decodeBase64(text)` returns bytes using the existing key and signature input rules: standard and URL symbols are accepted, unrelated characters are ignored, missing padding and noncanonical trailing bits are tolerated, and padded groups can be concatenated. Padding in either of the first two positions of a group ends decoding. GNU command decoding keeps its stricter validation.

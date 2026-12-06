@@ -69,6 +69,39 @@ fn garbage_ignoring_does_not_change_padding_validation() {
 }
 
 #[test]
+fn permissive_base64_preserves_quantum_boundaries_and_partial_padding() {
+    for (input, expected) in [
+        ("Zg=AZm8=", b"ffo".as_slice()),
+        ("Zh==Zm9=", b"ffo"),
+        ("Zg=", b"f"),
+        ("Zm9v====Zm8=", b"foo"),
+        ("Z=9v", b""),
+        ("/_8=", &[255, 255]),
+        ("A😊QI D!BA\r\n", &[1, 2, 3, 4]),
+    ] {
+        for window in [1, 3, 65536] {
+            for capacity in [1, 7, 65536] {
+                let mut decoder = Decoder::base64_permissive();
+                let mut at = 0;
+                let mut result = Vec::new();
+                loop {
+                    let end = input.len().min(at + window);
+                    let mut output = vec![0; capacity];
+                    let step = decoder.push(&input.as_bytes()[at..end], &mut output, end == input.len());
+                    at += step.read;
+                    result.extend_from_slice(&output[..step.written]);
+                    if step.status == Status::End {
+                        break;
+                    }
+                    assert!(step.read != 0 || step.written != 0);
+                }
+                assert_eq!(result, expected, "{input}: {window}/{capacity}");
+            }
+        }
+    }
+}
+
+#[test]
 fn terminal_status_waits_for_bounded_pending_output() {
     let mut decoder = Decoder::new("base64", false).unwrap();
     let step = decoder.push(b"Zm9vZh==", &mut [], true);

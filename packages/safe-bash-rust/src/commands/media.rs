@@ -13552,7 +13552,7 @@ fn cmd_magick(
             }
             Ok(matches!(channels, 2 | 4))
         };
-    let raster_output = |input: &str, bytes: &[u8], dest: &str| -> Option<BuiltinOutcome> {
+    let raster_output = |input: &str, bytes: Vec<u8>, dest: &str| -> Option<BuiltinOutcome> {
         let info = dest.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("info:"));
         let dest = if info { Some(("info", &dest[5..])) } else { png_pixels::destination(dest) }
             .or_else(|| (has_writes || discard_output).then_some(("png", dest)))?;
@@ -13573,7 +13573,7 @@ fn cmd_magick(
             explicit_delay: delay.is_some(),
         };
         let gif_input =
-            canvas.is_none() && gif::signature(bytes) && !bytes[6..].starts_with(b"\n__IMG__:");
+            canvas.is_none() && gif::signature(&bytes) && !bytes[6..].starts_with(b"\n__IMG__:");
         let transform = |image: &mut png_pixels::Raster| {
             let channel_alpha = apply_pixels(image, 0..ops.len(), gif_input)?;
             if dest.0 == "png" {
@@ -13585,9 +13585,10 @@ fn cmd_magick(
         let split = !adjoin || !matches!(scene_name, magick_stack::SceneName::Literal);
         if use_stack
             || split
-            || canvas.is_none() && tiff::signature(bytes)
+            || canvas.is_none() && tiff::signature(&bytes)
             || gif_input && matches!(dest.0, "tiff" | "webp")
         {
+            drop(bytes);
             let transform = |im: &mut png_pixels::Raster, range: std::ops::Range<usize>, gif| {
                 let keep_timing = !ops[range.clone()]
                     .iter()
@@ -13715,29 +13716,31 @@ fn cmd_magick(
                 // Extent composites each scene onto a new canvas with default timing.
                 let inherit_timing = !ops.iter().any(|op| matches!(op, PixelOp::Extent(..)));
                 match gif::edit_frames(
-                    bytes,
+                    &bytes,
                     fs.max_input_bytes(),
                     inherit_timing,
                     timing,
                     transform,
                 ) {
                     Ok(Some(data)) => {
+                        drop(bytes);
                         return Some(png_pixels::Raster::publish_bytes(&data, dest.1, cwd, fs));
                     }
                     Ok(None) => {}
                     Err(e) => return Some(fail(e)),
                 }
             }
-            match gif::decode(bytes, usize::MAX, fs.max_input_bytes(), |_, _| Ok(())) {
+            match gif::decode(&bytes, usize::MAX, fs.max_input_bytes(), |_, _| Ok(())) {
                 Ok(im) => im,
                 Err(e) => return Some(err_out(&format!("magick: {e}\n"), 1)),
             }
         } else {
-            match png_pixels::Raster::input(input, bytes, fs.max_input_bytes()) {
+            match png_pixels::Raster::input(input, &bytes, fs.max_input_bytes()) {
                 Ok(im) => im?,
                 Err(e) => return Some(err_out(&format!("magick: {e}\n"), 1)),
             }
         };
+        drop(bytes);
         if let Err(e) = transform(&mut image) {
             return Some(fail(e));
         }
@@ -13842,7 +13845,7 @@ fn cmd_magick(
             if mogrify_format.is_some() {
                 meta.fmt = format_from_path(&dest).to_string();
             }
-            if let Some(out) = raster_output(&full, &bytes, &dest) {
+            if let Some(out) = raster_output(&full, bytes, &dest) {
                 if out.exit_code != 0 {
                     return out;
                 }
@@ -13865,14 +13868,14 @@ fn cmd_magick(
     if let Some(out_rel) = pos_files.last() {
         let out_full = resolve_posix_path(cwd, out_rel);
         if use_stack || canvas.is_some() && pos_files.len() == 1 {
-            if let Some(out) = raster_output("", &[], out_rel) {
+            if let Some(out) = raster_output("", Vec::new(), out_rel) {
                 return out;
             }
         } else if !has_pseudo_input && pos_files.len() == 2 {
             let path = png_pixels::destination(&pos_files[0])
                 .map_or(pos_files[0].as_str(), |(_, path)| path);
             if let Ok(bytes) = fs.read_file(&resolve_posix_path(cwd, path))
-                && let Some(out) = raster_output(&pos_files[0], &bytes, out_rel)
+                && let Some(out) = raster_output(&pos_files[0], bytes, out_rel)
             {
                 return out;
             }

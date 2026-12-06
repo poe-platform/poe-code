@@ -40,7 +40,7 @@ unsafe impl GlobalAlloc for Allocator {
 static ALLOCATOR: Allocator = Allocator;
 
 #[test]
-fn image_pixels_are_released_before_publishing_the_encoded_file() {
+fn image_working_buffers_are_released_before_encoding_and_publishing() {
     let fs = Arc::new(MemoryVfs::new());
     let mut shell = Shell::new(
         fs.clone(),
@@ -66,4 +66,36 @@ fn image_pixels_are_released_before_publishing_the_encoded_file() {
         .unwrap();
     assert_eq!((decoded.width, decoded.height), (512, 512));
     assert!(decoded.pixels.iter().all(|p| *p == [17, 85, 170, 255]));
+
+    let mut pixels = vec![0; 512 * 512 * 4];
+    let mut seed = 12345u32;
+    for byte in &mut pixels {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        *byte = seed as u8;
+    }
+    let source = terminal_png_rust::png::encode(512, 512, &pixels).unwrap();
+    fs.write_file("/input.png", &source).unwrap();
+    let baseline = LIVE.load(Relaxed);
+    PEAK.store(baseline, Relaxed);
+    let result = shell
+        .exec("magick /input.png -crop 511x511+1+1 +repage /crop.png")
+        .unwrap();
+    let peak = PEAK.load(Relaxed) - baseline;
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert!(!result.used_typescript_bridge);
+    eprintln!("crop peak: {peak} bytes");
+    // Four image buffers plus the fixed compressor workspace fit at this size.
+    assert!(peak <= pixels.len() * 4 + 131072, "crop used {peak} bytes");
+    let output = fs.read_file("/crop.png").unwrap();
+    let decoded = terminal_png_rust::png::decode(&output, 8 << 20).unwrap();
+    assert_eq!((decoded.width, decoded.height), (511, 511));
+    for y in 0..511 {
+        assert_eq!(
+            &decoded.pixels.as_flattened()[y * 511 * 4..(y + 1) * 511 * 4],
+            &pixels[((y + 1) * 512 + 1) * 4..((y + 2) * 512) * 4]
+        );
+    }
+    assert_eq!(fs.read_file("/input.png").unwrap(), source);
 }

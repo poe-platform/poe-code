@@ -10710,15 +10710,23 @@ impl<'a> EvalState<'a> {
             1
         };
 
+        let mut stderr = String::new();
         if let Some(arr) = array_name {
-            if !is_valid_shell_ident(&arr) {
+            let resolved = resolve_nameref_base(&arr, self.env).to_string();
+            if !is_valid_shell_ident(&resolved) {
                 return Ok(BuiltinOutcome {
                     stdout: String::new(),
-                    stderr: format!("{prefix}read: `{arr}': not a valid identifier\n"),
+                    stderr: format!("{prefix}read: `{resolved}': not a valid identifier\n"),
                     exit_code: 1,
                 });
             }
-            let resolved = arr;
+            if !self.env.contains_key(&format!("\0nameref__{resolved}"))
+                && let Some(attr) = self.env.get_mut(&format!("\0attr__{resolved}"))
+                && attr.contains('n')
+            {
+                attr.retain(|flag| flag != 'n');
+                stderr.push_str(&format!("{prefix}warning: {arr}: removing nameref attribute\n"));
+            }
             if self
                 .env
                 .get(&format!("\0attr__{resolved}"))
@@ -10726,7 +10734,16 @@ impl<'a> EvalState<'a> {
             {
                 return Ok(BuiltinOutcome {
                     stdout: String::new(),
-                    stderr: format!("{prefix}{resolved}: readonly variable\n"),
+                    stderr: format!("{stderr}{prefix}{arr}: readonly variable\n"),
+                    exit_code: 1,
+                });
+            }
+            if self.env.contains_key(&format!("\0assoc__{resolved}"))
+                || self.env.get(&format!("\0attr__{resolved}")).is_some_and(|attr| attr.contains('A'))
+            {
+                return Ok(BuiltinOutcome {
+                    stdout: String::new(),
+                    stderr: format!("{prefix}read: {arr}: not an indexed array\n"),
                     exit_code: 1,
                 });
             }
@@ -10767,11 +10784,27 @@ impl<'a> EvalState<'a> {
             self.env.remove(&format!("\0assoc__{resolved}"));
             self.env
                 .insert(format!("\0declared__{resolved}"), "1".to_string());
-            for (i, f) in fields.into_iter().enumerate() {
-                self.env
-                    .insert(format!("{resolved}[{i}]"), bytes_to_stream_string(&f));
-            }
+            let integer = self.env.get(&format!("\0attr__{resolved}")).is_some_and(|attr| attr.contains('i'));
             sync_array_metadata(&resolved, self.env);
+            for (i, f) in fields.into_iter().enumerate() {
+                let value = match apply_var_attributes(&resolved, &bytes_to_stream_string(&f), self.env) {
+                    Ok(value) => value,
+                    Err(message) => {
+                        let exit_code = self.fatal_expansion_error(&message, &mut stderr);
+                        return Ok(BuiltinOutcome { stdout: String::new(), stderr, exit_code });
+                    }
+                };
+                if stream_byte_len(&value) > self.budget.limits.max_expansion_bytes {
+                    sync_array_metadata(&resolved, self.env);
+                    return Err(EvalError::Budget(format!(
+                        "Execution aborted: Shell limit exceeded: maxExpansionBytes ({})",
+                        self.budget.limits.max_expansion_bytes
+                    )));
+                }
+                self.env.insert(format!("{resolved}[{i}]"), value);
+                if integer { sync_array_metadata(&resolved, self.env); }
+            }
+            if !integer { sync_array_metadata(&resolved, self.env); }
         } else {
             let default_reply = vars.is_empty();
             let target_names: Vec<String> = if default_reply {
@@ -10854,7 +10887,7 @@ impl<'a> EvalState<'a> {
 
         Ok(BuiltinOutcome {
             stdout: String::new(),
-            stderr: String::new(),
+            stderr,
             exit_code: status,
         })
     }

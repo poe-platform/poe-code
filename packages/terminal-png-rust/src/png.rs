@@ -53,7 +53,8 @@ pub async fn deflate_async(input: &[u8]) -> Vec<u8> {
         }
     }
 }
-async fn deflate_owned_async(mut input: Vec<u8>) -> Vec<u8> {
+/// Compress owned bytes, reusing consumed input storage for the zlib stream.
+pub async fn deflate_owned_async(mut input: Vec<u8>) -> Vec<u8> {
     // Write output into consumed input. Grow the gap only when output catches
     // unread bytes, instead of reserving the compressor's worst-case expansion.
     let length = input.len();
@@ -170,12 +171,17 @@ fn encode_scanlines(width: u32, height: u32, data: Vec<u8>) -> Vec<u8> {
     let mut prefix = Vec::with_capacity(41);
     prefix.extend_from_slice(b"\x89PNG\r\n\x1a\n");
     chunk(&mut prefix, b"IHDR", &header);
+    finish_png(prefix, compressed)
+}
+
+/// Frame owned zlib bytes after a PNG signature and complete header chunks.
+pub fn finish_png(mut prefix: Vec<u8>, compressed: Vec<u8>) -> Vec<u8> {
     let crc_start = prefix.len() + 4;
     prefix.extend((compressed.len() as u32).to_be_bytes());
     prefix.extend(b"IDAT");
-    // Reuse the compressed allocation; framing needs 57 bytes beyond its payload.
+    // Reuse the compressed allocation, including variable metadata prefixes.
     let mut png = compressed;
-    png.reserve_exact(57);
+    png.reserve_exact(prefix.len() + 16);
     png.splice(..0, prefix);
     let crc = crc32(&png[crc_start..]);
     png.extend(crc.to_be_bytes());

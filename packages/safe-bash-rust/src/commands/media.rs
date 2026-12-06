@@ -4062,7 +4062,7 @@ pub(super) enum PngEncoding {
     Palette(u32, [u8; 4], [u8; 4]),
     PixelsPerMeter(u32),
     Density(u32),
-    SplitDensity(u32, Option<u8>),
+    Raster(u32, Option<u8>),
     Unspecified,
     Ffmpeg,
     Mermaid,
@@ -4162,7 +4162,7 @@ pub(super) fn pixel_png_scanlines(
         PngEncoding::Palette(value, ..)
         | PngEncoding::PixelsPerMeter(value)
         | PngEncoding::Density(value)
-        | PngEncoding::SplitDensity(value, _) => {
+        | PngEncoding::Raster(value, _) => {
             let ppm = if matches!(
                 encoding,
                 PngEncoding::PixelsPerMeter(_) | PngEncoding::Palette(..)
@@ -4176,11 +4176,14 @@ pub(super) fn pixel_png_scanlines(
             phys[..4].copy_from_slice(&ppm);
             phys[4..8].copy_from_slice(&ppm);
             chunk(b"pHYs", &phys);
-            if let PngEncoding::SplitDensity(dpi, orientation) = encoding {
+            if let PngEncoding::Raster(dpi, orientation) = encoding {
                 if let Some(o) = orientation {
                     chunk(b"eXIf", &image_header::encode_exif(o, dpi));
                 }
-                crate::commands::codecs::png_zlib_chunks(&raw, |part| chunk(b"IDAT", part));
+                let compressed = mcp_protocol_rust::cooperate::block_on(
+                    terminal_png_rust::png::deflate_owned_async(raw),
+                );
+                return terminal_png_rust::png::finish_png(out, compressed);
             } else {
                 chunk(b"IDAT", &crate::commands::codecs::zlib_compress(&raw));
             }
@@ -20261,7 +20264,7 @@ mod media_unit_tests {
         assert_eq!(cmd_media_doc("sips", &args, "", "/", &fs).exit_code, 0);
         assert_eq!(
             hex_enc(&sha256_bytes(&fs.read_file("/out.png").unwrap())),
-            "67b932fd4457f55ee95a0188df51a698186a2c67db2098a19ff415367a7c5770"
+            "ec7a378cdb47d454d7c3ec1b52eb754258863698ce528bf414ee511561c4f8e1"
         );
     }
 
@@ -21509,17 +21512,8 @@ mod media_unit_tests {
     }
 
     #[test]
-    fn png_records_the_blocks_emitted_by_the_streaming_encoder() {
-        for (shift, expected) in [
-            (
-                24,
-                "90f18eff25a25feead75ae0293890be6f680b58ca03c97982f2f2d59e0ac233c",
-            ),
-            (
-                28,
-                "fec26eeb37ad20e8c5156b33178abe95ead5ecc984ca3b3a1afbc625d2a71755",
-            ),
-        ] {
+    fn png_compression_preserves_pixels_density_and_orientation() {
+        for (shift, orientation) in [(24, None), (28, Some(6))] {
             let mut state = 628u32;
             let pixels: Vec<[u8; 3]> = (0..257 * 129)
                 .map(|_| {
@@ -21529,10 +21523,15 @@ mod media_unit_tests {
                     })
                 })
                 .collect();
-            let png = pixel_png(257, 129, PngEncoding::SplitDensity(72, None), |x, y| {
+            let png = pixel_png(257, 129, PngEncoding::Raster(72, orientation), |x, y| {
                 pixels[y * 257 + x]
             });
-            assert_eq!(hex_enc(&sha256_bytes(&png)), expected);
+            let decoded = png_pixels::Raster::decode(&png, 257 * 129 * 8).unwrap();
+            assert_eq!((decoded.width, decoded.height, decoded.density), (257, 129, 72));
+            assert_eq!(decoded.orientation, orientation);
+            for (actual, &[r, g, b]) in decoded.pixels.iter().zip(&pixels) {
+                assert_eq!(*actual, [r, g, b, 255]);
+            }
         }
     }
 
@@ -21788,7 +21787,7 @@ mod media_unit_tests {
         assert_eq!(r.exit_code, 0);
         assert_eq!(
             hex_enc(&sha256_bytes(&fs.read_file("/out.png").unwrap())),
-            "b42039e70d78d673a4a66b520cd59e36f16ccf0a8480bd415b0f0c9d249f3f91"
+            "cd5fa39bbf9fa992539dd583afd931e27cb13ff4cdf586c38b311d10d63884a2"
         );
     }
 
@@ -21914,7 +21913,7 @@ mod media_unit_tests {
             (
                 "30",
                 "png",
-                "8e51896831f7867b5374849279b54bbdd14575ca7f381bcad54dcde9be0f6727",
+                "ed11046cb25d1177505689c3f4a88446962836cdb34e68083a1454453ab69e52",
             ),
         ] {
             let r = cmd_media_doc(
@@ -22023,11 +22022,11 @@ mod media_unit_tests {
             ),
             (
                 "a.gif p.png o.png",
-                "febcfcf1c65dbbf0c59e4d219f5d411fd857192d0a8ac7f1b01b8884cab50243",
+                "305adfd1b83bfeffa3c81dfc706e06ab7dcb55e0b97609fd2b1147a4d53ca742",
             ),
             (
                 "a.gif[-1] p.png o.png",
-                "f6f8d3bbce8bc3be3c608ba3ae4588ab80afea1ac12be3a2e595a1b77e7613c8",
+                "ab66483e4c4477e4785d40c7bda92ffcfb90c6c4cf785f71ba5344796cb8fba3",
             ),
         ] {
             let r = run("composite", args);
@@ -22043,11 +22042,11 @@ mod media_unit_tests {
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
             hex_enc(&sha256_bytes(&fs.read_file("/frame-00.png").unwrap())),
-            "9fbef3cccab335666b189a5c410bc1a15a30a4ef6b753e46f73b5835175b018f"
+            "9dbcde618b7b793893e1e818629570ee9dec76de7794aa130c85d291c7c17ccf"
         );
         assert_eq!(
             hex_enc(&sha256_bytes(&fs.read_file("/frame-02.png").unwrap())),
-            "862e92446a2e54553c1ccd96f66a2d90c7b3ec002fc0c59b89d58f6a725c2960"
+            "6d10489a8506f652c184dd0171bab2c60d91fa2fda53f29bf8704b658a83bbeb"
         );
     }
 
@@ -22135,11 +22134,11 @@ mod media_unit_tests {
         for (orientation, hash) in [
             (
                 5,
-                "b8510795a39265aabce24dc2cd1f1ee6a31190834e4598cb33ebdfe20e4345de",
+                "bb06d9e93eb6395502c886b418d2c1276bb54d9bf1e149afc730ae64cbee199b",
             ),
             (
                 7,
-                "8f1d8899dbc563ef0e81103c6d32c5a028f0e6bf199eb79bbb0162ee7e5b7c3b",
+                "90ddc92fc4b2a6e5882bf38d2443cd48f2fe108ea7e700f10954a668e199dea0",
             ),
         ] {
             let im = png_pixels::Raster {
@@ -22251,91 +22250,91 @@ mod media_unit_tests {
         for (args, hash) in [
             (
                 "-linear-stretch 2x4",
-                "7e4ecfb25bbe472bad7005d59aab21ea3010377163802cc6acaa0290ed3361db",
+                "6e1fe018a27711f8603e02e6f5ed6e83ef2ea54582d985f717b6ac77199dd0ce",
             ),
             (
                 "-auto-level",
-                "a2f8f6676159e9e87bbb3fdb1abf4f6491557a1795b9764f53043b5641ec9633",
+                "7594945043560a81da49d44735698a8d8c9a0bd72d764b7e025d1e9b4546c1a2",
             ),
             (
                 "-channel RGBA -auto-level",
-                "7915f4b5b9f198ab14880d9f436ee229e225576c51ea7cf3c60a99a75c968417",
+                "81e6c495641e9899fe254b43c1bff29d77d987e74bfe06b769ca117fe12d4317",
             ),
             (
                 "-channel red -auto-level",
-                "eaf2fa6385971f700a99fc12e767638ed271e96af299fc6dfcf01fcd4c4c72d4",
+                "21d60a268632ed1c676d9da48857d18dc14316703e297402b01fcd03ab7303e4",
             ),
             (
                 "-channel blue +channel -auto-level",
-                "a2f8f6676159e9e87bbb3fdb1abf4f6491557a1795b9764f53043b5641ec9633",
+                "7594945043560a81da49d44735698a8d8c9a0bd72d764b7e025d1e9b4546c1a2",
             ),
             (
                 "-auto-gamma",
-                "23d4e49eeac4f562fefdff76b82739aac602fb1c0a987b16e761ae8d984884a8",
+                "b67a0ce36678b1de87b0c99b0bd6ce500cce1f8b17e82fcbf0b2ccbc301032a8",
             ),
             (
                 "-alpha off -auto-gamma",
-                "ea82651c0b9953be4ed17e2d0d91eeede01a47d08ba208d6f3d10e620ef9add4",
+                "36aeae1286c384172ce3b9e0d5a0fa65f2a0a8ede49067cd5b55c4eb9651dc39",
             ),
             (
                 "-contrast",
-                "6fffafb7ca8cffa7b4f5e270c92255b4f3d12effa46ee66d8d170959adc37524",
+                "d839e2bef30aa797ce5c1385e8cbb042fb8b48ce783f25c4ec10aaaac4a45bf0",
             ),
             (
                 "+contrast",
-                "119fe95616ed3681e78937071528cae6bddc7cbb5fc6b89cfa38286370a1cf8f",
+                "6fd74a06040b443800a4a44c78c5373693cdd5c5c5536bb83e6f086a7eefff5e",
             ),
             (
                 "-brightness-contrast 20x30",
-                "2970a31154a11c7c00d90a29b7f3e06c500462b77c679a8bc39db88f29a3cea5",
+                "2e3fd488fdb1d53be1e2a00a70f45eda0b3d69f4dd877b09f9e833434f6af1f3",
             ),
             (
                 "-sigmoidal-contrast 3x50%",
-                "4592bbba2d2e2bc360ce306a129df7edecb4fdc07cb8fc335cc1f510e6f76c70",
+                "9281a32abf3300f643eeabf3a3773c5758363506f4a62c4f6f9390f89f460565",
             ),
             (
                 "+sigmoidal-contrast 5x128",
-                "38c0d41e2c9821d10f0527cf564141b60f2471f6e29765be11316f7658c88208",
+                "3d8c491d323e730d88b4618dd7c9e8777abb33f1c7539d642b3b11c8a389315f",
             ),
             (
                 "-sigmoidal-contrast bad",
-                "8cf3c95de2c53f35ddf36b2bd76af68df7481fc33be603f895aaa12789e95df3",
+                "4e88ad87f95d02d56459852692e80f7c31de6eb0ab9f25d02ee6fb8444d68029",
             ),
             (
                 "-level 10%,90%,1.2",
-                "a88e81ef5c9f83a80c26e6843890ec3202502e742a9c0c30a95ec21cf2b0966b",
+                "78a47083ba5012cae73d0a1ffab797ce0c395558efcafcc2169241a1615413a4",
             ),
             (
                 "+level 23,210,2",
-                "ac28c0367f1a112b26bea4098f3f7fba8b0c52634ea18bcc5071a3bdd83094c4",
+                "4569b0902dc1aea104aa9ee9d6a3b357e8d86f08a6ff2bebe4ba0bb4eb77636c",
             ),
             (
                 "-level 80%,20%",
-                "8cf3c95de2c53f35ddf36b2bd76af68df7481fc33be603f895aaa12789e95df3",
+                "4e88ad87f95d02d56459852692e80f7c31de6eb0ab9f25d02ee6fb8444d68029",
             ),
             (
                 "-level bad",
-                "8cf3c95de2c53f35ddf36b2bd76af68df7481fc33be603f895aaa12789e95df3",
+                "4e88ad87f95d02d56459852692e80f7c31de6eb0ab9f25d02ee6fb8444d68029",
             ),
             (
                 "-level 0,255,bad",
-                "8cf3c95de2c53f35ddf36b2bd76af68df7481fc33be603f895aaa12789e95df3",
+                "4e88ad87f95d02d56459852692e80f7c31de6eb0ab9f25d02ee6fb8444d68029",
             ),
             (
                 "-fill red -tint 50%",
-                "be38665ffa9ddbcb8b93fc392cc8a959fa7f6d86e2687b6a707ba8b66d90cd92",
+                "96ddf2981989e9315c5d2f3eefa889ab99da74bd6fb75317c6e89842174d6b8a",
             ),
             (
                 "-fill orange -colorize 10",
-                "8f6acef886915c7c4d198adaa1d147605fd4981cf76e6d890948037aadb7f280",
+                "a55085f6fc477c3ac1ee19aee8701f1f6ab7f4662310e32bd874612ed38ccc33",
             ),
             (
                 "-tint 50",
-                "fd7962c819885a3b7c43f804220fe541c61a502aa0d4c583e9b12fa590e8eef0",
+                "ddf09e5bd917164aca1d92df5df371a8186e2697875d38cce839f5f880b57b24",
             ),
             (
                 "-modulate bad",
-                "8cf3c95de2c53f35ddf36b2bd76af68df7481fc33be603f895aaa12789e95df3",
+                "4e88ad87f95d02d56459852692e80f7c31de6eb0ab9f25d02ee6fb8444d68029",
             ),
         ] {
             let argv = format!("rgba.png {args} out.png");
@@ -22375,97 +22374,97 @@ mod media_unit_tests {
             (
                 "-blur",
                 "1",
-                "e504e5a46010a2c9a344bd2aba123d9ea9473cdc71089ed28fcd0ae610fd0532",
+                "be65db888bbc0dc82a813c79455fb6a5df24fad09642071cf6e6d92ac1060561",
             ),
             (
                 "-gaussian-blur",
                 "100x1.7",
-                "c27301fc3cf15b6a78bf8e2561602b789c084f3c8a0647349d584faa37eb33ec",
+                "2ff2bbaad0911f538d3d36e323f92b5d50314463d018d7ba805364695b9c8da0",
             ),
             (
                 "-blur",
                 "9999",
-                "043d2e2033dccfbe2d9104cff923019ee250297e7d47c35909c1e61de16659fb",
+                "3be977a5595a280adc3aee39542b4e9960fd2ea6058dc27d7cf03f19cc8f6268",
             ),
             (
                 "-sharpen",
                 "1",
-                "3a598893d74a2a3c01d2f56c247489456b25b9af433166153e0db27e3d1a5e01",
+                "06f986f420aaeaef006daeee450018f070c494e5a5c98ed3fb99fb0de7fb336d",
             ),
             (
                 "-sharpen",
                 "2x2",
-                "754638fe5429215b20dcb64ba4994cbe400db343d5b7906abc808d24b87f933b",
+                "ab3e4e4f0a8a8c548e949990aea2fd37d587135091a82a0b7f15de969536f276",
             ),
             (
                 "-convolve",
                 "kernel:0,-0.5,0,-0.5,3,-0.5,0,-0.5,0",
-                "2e62f1aebc90a1384747d5d11643829d951a75bacae551f161b2f8962706b9a5",
+                "bce53d74e61984832333c8698a388cc62df23233f16a4d29edfa0b7b16f61cd3",
             ),
             (
                 "-emboss",
                 "1",
-                "620e3e4fdb5d3f0f1dcabd7c8a517b3f97e900cc8e54c7aebe9c526ae182d480",
+                "ef02bbf605818a213082a6e017cee44f6473fed7280ea0d92e21370b68cf541b",
             ),
             (
                 "-charcoal",
                 "3",
-                "378d4c7520d098dc90c714142245a54109df0809766c5486765174934cb05ff8",
+                "8a1580317c6741ed2575d2e209fde930616fe14a339f147722085d26863beb0c",
             ),
             (
                 "-sepia-tone",
                 "80%",
-                "70e9f61563137eaaebc2958c9a87a823bdcd1d4cade137619fa5ab52f4952019",
+                "ed5058da3aeabc1f6b111e66250f2887996da2e2f39ac0edab51f49ed48c86ad",
             ),
             (
                 "-sepia-tone",
                 "190",
-                "e089eee3743a2f46ecc58d191e9dffc4b8bcf8e855c6750cbff74f67d9a27c18",
+                "39f67318552108d8bad1a94b0052bd7f00d7bcd884bc888a502a5cbdc711ce4a",
             ),
             (
                 "-solarize",
                 "50%",
-                "09fa21cd3f6a7c8dcddf1cb17d3a6dae01db436059b0ecaaa0f559ce86b09624",
+                "6f3ee9373dbb0dc29519804f454ee5013e8ba8d10fb1ad3546a4268b73099123",
             ),
             (
                 "-posterize",
                 "3",
-                "acd5345b38116fc1a526b35ae7bfed9b13165f2652556fc52a010504f36fd10f",
+                "dfa5bd3287caf41b024721f14a6421ebf9dea37c58a79e81bb915eb2af78a330",
             ),
             (
                 "-posterize",
                 "bad",
-                "f3fadea3f6ef18ff4b1544e6150c1a6ef2014371d81fe4822dbfd91ccf1db68d",
+                "8e5b0cf987a3ea83587fc54935404493515a26ab7c4de26bf7937da4fb873e9a",
             ),
             (
                 "-colors",
                 "8",
-                "27ba1f83a8b7044cfda8a5bf53394aa624e648d2cddbcfe74e10cb5f0749043b",
+                "a6bd911babfcec31663227e993e5b1b4eab338043f1e33507193b1dcbbb5b0ec",
             ),
             (
                 "+raise",
                 "2x1",
-                "8012345993a65f6bcb4396a6a59a68a567585f618c79c1687e6a566245054171",
+                "200068a2f163dbab4e2966127928c81a3ff2da135d7fc513c552b204c7a63ee4",
             ),
             (
                 "-vignette",
                 "1",
-                "d0e5348280feaace8faf4c12e32b52b0574912228d0ab593318f466847576dcd",
+                "89bd20d8f2bf9c1b51d6976f7e8aab3b4972b3138d3a26498486fd1203661ee0",
             ),
             (
                 "-shadow",
                 "80x3+5+5",
-                "df41baa05f418a316cf74fae882386ac0e10e3377e53b8d85fd7195306c4e4c3",
+                "9c67c2734993d22e8246b504ba5e355a2f93b90b4e118b0fb4d4ea90a8a4363d",
             ),
             (
                 "-median",
                 "2",
-                "3e7a1534daa9c9114d4503a50766b5821dcd54fccaa1fa1fd0bf08403a37faa0",
+                "439bd584fc3408ccee67057dbb7236968b1ef9f7bf138957b007ccb6131056fd",
             ),
             (
                 "-median",
                 "bad",
-                "e63ece18c92a810a89cd79ac67055f4d2a2583f92cb39680858bac575f910ad7",
+                "7cda6eaacffa551be22c6ff0a34d609ba788dcf99bd6d54b65e2648ef82d421b",
             ),
         ] {
             let r = cmd_media_doc(
@@ -22487,13 +22486,13 @@ mod media_unit_tests {
                 "-statistic",
                 "Median",
                 "3x5",
-                "b74bad518028e20896fb9100971250e3c2b7ddf19e4fb4e64f99d9abcc394434",
+                "4595c1f7f56758db29b63dbe4f7a1e82e7142453c4d5fe8ef2993505beeb08b4",
             ),
             (
                 "-morphology",
                 "TopHat",
                 "2x3",
-                "98d92062449ba65b6a2fb14976c75abf3c7635782655d344e5e6febaaa52dbfd",
+                "bb3ed8a7f04d9786fed4beb90ed4e03230446c36e46a992c36598194c0f8e310",
             ),
         ] {
             let r = cmd_media_doc(
@@ -22518,11 +22517,11 @@ mod media_unit_tests {
         for (spec, hash) in [
             (
                 "7",
-                "fc1f1d49adf139ecd1b2949d5590cd02428f044ae5ab462f1d3538429cdcb3c7",
+                "4ec04284ef537c6e6ffb9f6285eb4f01b77eb2c161fd529fb11a9a5797b13886",
             ),
             (
                 "3x2%",
-                "11cc278cc0621d85e22ffc65b9c022a7a7bd191e25d83e92be2e70caa4dd4478",
+                "52a5ecc59080ace311c5ca4d890cbd9e0fe5a68b22f8df5c9c7dd1ce8dd7043e",
             ),
         ] {
             let r = cmd_media_doc(
@@ -22576,25 +22575,25 @@ mod media_unit_tests {
                 "convert",
                 "-size 7x5 tile:p.png o.png",
                 0,
-                "8e548929f9b9391e7ba19dc648c1010229807fef7ef2a3838f2872a6c5b2906d",
+                "de39490fec5408cc40b01236d6a99eb741eb6c3abcc21e15429b77cf48025009",
             ),
             (
                 "composite",
                 "tile:a.gif[1] p.png o.png",
                 0,
-                "bafda54ae84735948fb7ac6038380ca6846364f94a09961008aae0539c075473",
+                "2a047075405458f76bfc049239a8d7b797f68696022e9c13434d6cab14f7dec1",
             ),
             (
                 "montage",
                 "tile:gradient:red-blue p.png -geometry +0+0 o.png",
                 0,
-                "5337e60ecd803fe42b8f64d67aeca061e2bf343d3d42701fbf0d6c7874a11905",
+                "c9ab486531545a6d7c806f5f983069aae4842f0ab8d66cd527ee64aa883f0a6a",
             ),
             (
                 "compare",
                 "-metric AE tile:xc:green p.png o.png",
                 1,
-                "5f99cae78d1a192b037a48b96865b85b7f990584f46f44351d573c720d446c37",
+                "375755df84055b6ce3b441c48455cbd28649ecaf4feb6471bb5861812a992374",
             ),
         ] {
             let r = run(cmd, args);
@@ -22635,12 +22634,12 @@ mod media_unit_tests {
             (
                 "gif:a.gif[2,0]",
                 "8\n",
-                "3f008045e26b6582e28757f85362fdc7f341398f2ec81676a9c93e6c0083e7a1",
+                "f7a84e22f45bdde4506843020669c2fd3055782472f1bca6fed46b906c8bff01",
             ),
             (
                 "p.png[2x1+1+0]",
                 "4\n",
-                "934ace654a8d0e6e3d848aba0e5f8ea4942de180689b4d5aae88796127cebb31",
+                "2ae18f35b57371c48c142636325979733199f0a868148af644221b2a9c3e364f",
             ),
         ] {
             let r = run("compare", &format!("-metric AE {src} p.png o.png"));
@@ -22679,11 +22678,11 @@ mod media_unit_tests {
         for (input, hash) in [
             (
                 "a.gif",
-                "0105e1037f6a1804c883639012d292fff7658579bc5e2915398519e610dc8d0b",
+                "68ba1295764ea3ffd124be0c118d320c730ddc08c15ff41486d5de6d747ba26e",
             ),
             (
                 "a.gif[-1]",
-                "91aef1971810b01088d54a5e628e6b37a0670af405cc7bd101ccb2db256fc535",
+                "9228b9205e2d2f9048c2de6e5426479ad578e3c3d182bc8205e7baa126400c26",
             ),
         ] {
             let r = run(
@@ -22780,11 +22779,11 @@ mod media_unit_tests {
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(
             hash("/frame-00.png"),
-            "00b2733061ffe79bb54fe2e07369acee92196844febc9530ae1b0307b9e01bfe"
+            "437565459f638d09280e8d1c8dc773ddd18e316006b538a7913d89af05c98dd4"
         );
         assert_eq!(
             hash("/frame-01.png"),
-            "80c5c8dd9940360daa7102624640cfb92ab313ed804f6ffc8c7468a78ade6e16"
+            "f6b762f7633b046e9235b99d90982450c4b0219027d9ae7371e59a96d7a547d8"
         );
         assert_eq!(
             hash("/out.gif"),
@@ -22812,11 +22811,11 @@ mod media_unit_tests {
             ),
             (
                 "-size 7x5 gradient:none-yellow -threshold 50% o.png",
-                "bed20f91dad8866ed6da78da74c8d989fb173567fabe5379c1afafd0d2747f38",
+                "aa3d74054386ed9b981c3f3627efeea9af0d6ad21ec1150d674846a43fe95cb1",
             ),
             (
                 "-size 7x5 gradient:red-blue -white-threshold 90 o.png",
-                "3dc549885d319f3c242fa73a7153c26a8b711cc5f19afd1bb56378cc363d6e17",
+                "6f1057fb9169cb19a8017746130e5e75c13a7f0c11e93747a7abf917068cd3c7",
             ),
             (
                 "-size 7x5 gradient:none-yellow -black-threshold 100 o.gif",
@@ -22828,7 +22827,7 @@ mod media_unit_tests {
             ),
             (
                 "-size 7x5 gradient:red-blue -threshold 50x o.png",
-                "df32b0ad2f982cf60451fa1d0b0ab4e5374768414193333e8d8b26a92bab0063",
+                "4a5fe43a513943526b06759e633331346fe4f02590b97bea386481977303ebed",
             ),
             (
                 "-size 7x5 gradient:none-yellow -monochrome o.gif",
@@ -22913,20 +22912,20 @@ mod media_unit_tests {
         assert_eq!(run("damaged.gif[0] first.png").exit_code, 0);
         assert_eq!(
             hex_enc(&sha256_bytes(&fs.read_file("/first.png").unwrap())),
-            "0c1aae4c7011704567265408c11d2accff112c26fec421bf02b597daa89c9e7e"
+            "1a19265860d54075c10293dec29c9d6abcda025c849608593f9213543545d739"
         );
         for (cmd, hash) in [
             (
                 "-size 3x4 png:p.png[4x2-bad] -flop o.png",
-                "f8f2fd4b2f29cc6859667d77812130d85c838fa393ed6a4911fb7d3248fb7378",
+                "4315200fd534cf29b5bcc302dc8a3a3535fb00c4ac4f3d41dd96efbe477b188a",
             ),
             (
                 "-size 3x4 png:p.png[4x2+3+bad] -flop o.png",
-                "f8f2fd4b2f29cc6859667d77812130d85c838fa393ed6a4911fb7d3248fb7378",
+                "4315200fd534cf29b5bcc302dc8a3a3535fb00c4ac4f3d41dd96efbe477b188a",
             ),
             (
                 "-size 3x4 png:p.png[bad-2x3] -flop o.png",
-                "561d398cc3bdd9b8bddd6ca62716bb5166776095c501f6e07c9515714f5b7a43",
+                "0e6305bf4e0031f260a739b927a0931e4d0675305de6662918626637eb02c00b",
             ),
             (
                 "-size 3x4 gif:a.gif o.gif",
@@ -22942,7 +22941,7 @@ mod media_unit_tests {
             ),
             (
                 "-size 3x4 a.gif[1] -flop o.png",
-                "9fbef3cccab335666b189a5c410bc1a15a30a4ef6b753e46f73b5835175b018f",
+                "9dbcde618b7b793893e1e818629570ee9dec76de7794aa130c85d291c7c17ccf",
             ),
             (
                 "-size 3x4 a.gif[-1] o.gif",
@@ -22950,7 +22949,7 @@ mod media_unit_tests {
             ),
             (
                 "-size 3x4 a.gif[1,0,1] -flop o.png",
-                "9fbef3cccab335666b189a5c410bc1a15a30a4ef6b753e46f73b5835175b018f",
+                "9dbcde618b7b793893e1e818629570ee9dec76de7794aa130c85d291c7c17ccf",
             ),
             (
                 "-size 3x4 a.gif[2-0] o.gif",
@@ -22958,7 +22957,7 @@ mod media_unit_tests {
             ),
             (
                 "-size 3x4 a.gif[2x3!] -flop o.png",
-                "63abc1ecd3aae1b97d2603457f9801a1f3e5ae1e01deb9749ef2d3590c7c9f6d",
+                "599321e90a06e61b108739d331e26d6ce8e2e049ce06d2e33f5755a0fc42813b",
             ),
             (
                 "-size 3x4 a.gif[2x1+1+1] o.gif",
@@ -22974,11 +22973,11 @@ mod media_unit_tests {
             ),
             (
                 "-size 3x4 xc:red[2x3!] -flop o.png",
-                "5113afd9d08da0b2e993d8ea14ee3076d32483bac1edaea9519dce2f96cba92c",
+                "629e2d054e56b98bc870f7af07cfa3443412de84bcf061bf6c4d8075dff07ae1",
             ),
             (
                 "-size 3x4 gradient:blue-yellow[1,0,1] -flop o.png",
-                "23ddd41c6210ed93851ddad4660d88cdcd203ed41eb1dd54ae429d39d162e3ee",
+                "8e287d49da9db5ffd53bfeaa9579aa7b1dc2d577b67a3f34591cc3b9a3bc1831",
             ),
             (
                 "-size 3x4 gradient:blue-yellow[notgeometry] o.gif",
@@ -23077,7 +23076,7 @@ mod media_unit_tests {
         assert_eq!(fs.read_file("/scene.png").unwrap(), b"keep");
         assert_eq!(
             hex_enc(&sha256_bytes(&fs.read_file("/scene-1.png").unwrap())),
-            "1ea0744618f48e903fd693d5638c86fb07181cdb4ac46c90067aa5285740dbc8"
+            "d0c3cdf082bf220d36e1eacecfdee4fd1e2ca33c5f82fa5350cf43acb7246be2"
         );
         assert_eq!(run("xc:red xc:blue o%d-%02d.png").exit_code, 0);
         assert!(fs.exists("/o%d-00.png"));
@@ -23138,7 +23137,7 @@ mod media_unit_tests {
             ),
             (
                 "in.png -negate -size 2x3 gradient:red-blue o.png",
-                "3735f381d92ce01060f71e1eab0f90e7c5e8afd684178a2ac565009916a3ba7d",
+                "8f85bd376a62b797bddcd07ac18ac7b66f762d2fe06d6465d3789f986a5992f9",
             ),
             (
                 "a.gif in.png o.gif",
@@ -23198,35 +23197,35 @@ mod media_unit_tests {
         for (cmd, hash) in [
             (
                 "-size 3x2 xc:red -size 2x3 xc:blue -append o.png",
-                "7a7ac43a8ba70f3290a3ecae96b5c3e432ef0142979836e1f235ec99c613f3df",
+                "702d77e46e0db0643c5adcfafb9292abdfa2feeb028942cb98b376476137bd58",
             ),
             (
                 "-size 3x2 xc:red -size 2x3 xc:blue -background none -gravity southeast +append o.png",
-                "c83d1712b27d2df86ccdf3248f04e8da36a957626ec21543d26a71546196aa50",
+                "c6aeb9a1436d4ef0213e711dcc6fdf7a97630d8b13dbe3774011389d1ab29748",
             ),
             (
                 "-size 3x2 xc:red -size 2x3 xc:blue -append -negate o.png",
-                "30317c9b82302058a2042ac3efe7cb287952917de88b9dd58381fa3d9c5a48eb",
+                "32357843f38301d372a0394248862737e5108e2da062b72ebe8a9e53e58e1dab",
             ),
             (
                 "xc:none in.png -background #12345670 -gravity center -append o.png",
-                "edd2a923fc229d62e6e465692a75178c9af88516a0d7072d366512ebc789eb53",
+                "aa64399ebe5b3fef0485c80a49f3fbbe5d684f8b674f5f92783a9504240ba0b2",
             ),
             (
                 "in.png -negate -size 2x3 gradient:red-blue -append o.png",
-                "e18d6f4bd8e504025d6d50325629d49220b0939db3d77c9866e78f84b28fc421",
+                "e7d4984171ee22605e084b35f05bd7e7e4d54bb04c7950a9677d4bb441ba0fb4",
             ),
             (
                 "in.png -negate -size 2x3 gradient:red-blue +append -resize 6x4! o.png",
-                "46ec8984f78cee7fc7ea7bfac0a593360e50e6dc9d1e87950db6083294f85645",
+                "af79c3e670a3915ed9b263a9c896ed342393022f9b2c5cebdd6b0d94e962ab53",
             ),
             (
                 "a.gif -append o.png",
-                "fc0cdabed6390fdc8721ebb31913a46e790085df3ffa6707580b9d55748c0aa9",
+                "9a981584289a48df32b6b1619d2b129dc0547a710ad97bff12fe198a50dd6485",
             ),
             (
                 "a.gif in.png -background none -gravity southeast +append o.png",
-                "4936c4e11d7a23d545e22f68e2c360d4d4779ed83fd4916c4d4b473828c45db8",
+                "acbab4e1f81fdf881c8bd9c08d24cdd3188224d754bcaec256f46165bf5f821b",
             ),
         ] {
             assert_eq!(run("convert", cmd).exit_code, 0, "{cmd}");
@@ -23254,15 +23253,15 @@ mod media_unit_tests {
         for (cmd, hash) in [
             (
                 "-size 4x2 -negate in.png o.png",
-                "bfe8879ddb668559f4e7cfb6223d6940a4b9bbb590a6eb84caefaaa03049a0da",
+                "cce1f339796edb25ed9b05af29c6a95f49d50be3e2b8c7760bb6eac553978b4c",
             ),
             (
                 "-size 4x2 -negate in.png -negate o.png",
-                "ced44570a1eb54979d0c53837a2e9214c38840c2b5077ffa45a93574349dd816",
+                "156ba92057991d7eaba9f9a53040154aa3bf1c2bc820786892cc31fd9ecd3948",
             ),
             (
                 "-size 3x2 xc:red -size 7x5 o.png",
-                "a7b4a29bcf61c9ede4a3eb7bfb3025b9adc96ace01098f5a091467d0a6e1e334",
+                "f501138b0e44690f6c87a5a480a3072f4375977587b1d458175bfbd71a7ca669",
             ),
         ] {
             assert_eq!(run(cmd).exit_code, 0);
@@ -23337,52 +23336,52 @@ mod media_unit_tests {
             (
                 "input.ppm",
                 "off -extent 3x3 -alpha off",
-                "bd7d4469623f8e870a38bf300a9bf8209ed60c18f3aeff9741a9ebb84acebcae",
+                "1008856cbda8bf98b1789dcd0286c1d21e6990fc05144e7b5a0f54664637c12f",
             ),
             (
                 "-size 2x1 xc:#12345678",
                 "remove",
-                "c8eca70711f16eab12e1a6da3c86e922de9620435e9a460aafd5ba9c685f43c6",
+                "810f12a1b1fe923ede1acda8c3af906863f01464f3e4013ebd3313c9a21b50a5",
             ),
             (
                 "-size 2x1 xc:#12345678",
                 "off",
-                "0c238e60da2ad42895d2886473b18ae67526492d250bb2adf3ce7293e48d41cc",
+                "8e9e67d74c46c22f1803547909c4e75979f3ff634d16909b34f81d3652cf92fd",
             ),
             (
                 "-size 2x1 xc:#12345678",
                 "copy",
-                "647fb7ea3f3f9ef8bbff73498deda0c82c53bacd12565e471cf26bd691068ced",
+                "c026d685f77c56140af25881f0e0fc74d6972c35ed73bf551f36c0a3ab7b5c94",
             ),
             (
                 "-size 2x1 xc:#12345678",
                 "shape",
-                "5559648b1cfa69c24fb8190bf72fca05416329b9d183cc7521a4010e3052b277",
+                "c779bda30c8fcbb084cb340f8242edecc426fe90f0968ba050645bc3b4d1ea2c",
             ),
             (
                 "-size 2x1 xc:#12345678",
                 "extract",
-                "f161a406a4c6d64456c4f9c5aedb75dae31c8a6de02d9d582d42fdf44a90edf9",
+                "be37631e238e425fbfe07b7bcade5870ba33c237e7e34d2cd2f9a9dfea71c40a",
             ),
             (
                 "-size 2x1 xc:#12345678",
                 "off -channel A -negate -alpha on",
-                "0c238e60da2ad42895d2886473b18ae67526492d250bb2adf3ce7293e48d41cc",
+                "8e9e67d74c46c22f1803547909c4e75979f3ff634d16909b34f81d3652cf92fd",
             ),
             (
                 "-size 2x1 xc:#12345678",
                 "copy -alpha extract",
-                "5cf67c847bc269ba3dc6c81e04c9f8985bb45cdeede2e2971d13581985510dc6",
+                "c2a437714d402bdd45599aef318fab3c8d8e59e82080eaf235e5e443b3e0050f",
             ),
             (
                 "input.ppm",
                 "shape",
-                "3e2010ca64903f06ecf50591899acaf9144bd8b75941f63fa3d83be99ec714e7",
+                "67e726b602a37b3bcde4fcef1a962b3627fcfd2c0ba77f191965778d91ba03d2",
             ),
             (
                 "-size 2x1 xc:#abc5 -colorspace gray",
                 "off",
-                "d73825746839179b7accc8259a5e4ffcc2f1d7d045b14a4f53ef66cd1d47d8b6",
+                "81e47405fb079bdf36fa04a265d5252ce58f49292eb7884d23c86312d6b9e4fa",
             ),
         ] {
             let cmd = format!("{src} -background #38a4e080 -alpha {mode} out.png");
@@ -23404,23 +23403,23 @@ mod media_unit_tests {
         for (options, hash) in [
             (
                 &["-channel", "R", "-negate"][..],
-                "795cc9a024e6a08a668d8b15ef1d990814ac3c216f05b74e7215a88c83ad0a45",
+                "b2a72c77c4fe7a456f03b5d7ebc17482e41b9887ab3be21dd0cced51f4f66d47",
             ),
             (
                 &["-channel", "Alpha", "-negate"][..],
-                "4b78289d6b1e3982e7220ee7be36e4d23d26d99023767451055efed4e3129040",
+                "0ce8bf629b193029fe1e796ec7278d8050ed9f0ae85cafa616b40b0351031816",
             ),
             (
                 &["-channel", "R", "-negate", "+channel", "-negate"][..],
-                "169eede7a6cebfc4a6660c19047a1b1285354bea16a7d72fb61cde8ae85ebfb7",
+                "aa4a028c9f47569af27b4b25db5fc0bc6ec7cb230a16b68cfad45f804108368e",
             ),
             (
                 &["-colorspace", "gray", "+negate"][..],
-                "4288c6c82a1efb5941175ec79cdef2b327cf35a21e7609e18ae7076d9bd112c8",
+                "85bce78869f07bc70e9536f3d4ca480022a619b930462f70d2f22b916dd532cb",
             ),
             (
                 &["-channel", "B", "-negate", "-colorspace", "gray"][..],
-                "5ff36cfad09dd33d982a6f9bd044d0b8cadbc26baaddc887636e1c34488688e5",
+                "df44986ecefbd582c816fe9dd7fed71b4e5bd34d489846e34949b9e96d960356",
             ),
         ] {
             let args = [&["a.gif"][..], options, &["o.png"]].concat();
@@ -23448,7 +23447,7 @@ mod media_unit_tests {
         assert_eq!(run.exit_code, 0);
         assert_eq!(
             hex_enc(&sha256_bytes(&fs.read_file("/out.png").unwrap())),
-            "a9813cc45c00b08d82c43b3bfd46883a4bba33db871d7f1488bcf5183dd9cf19"
+            "abed6023708951fd7d2fcded56a2ea18aed657b609a7d22459b66d00b0fbfe93"
         );
     }
 
@@ -23599,7 +23598,7 @@ mod media_unit_tests {
         let bytes = fs.read_file("/out.png").unwrap();
         assert_eq!(
             hex_enc(&sha256_bytes(&bytes)),
-            "187fb90a90256b4e020a3bb214c4cac818695c75c1b1d161ef5efc7c40d20264"
+            "8f4b3855321185845381f6f9783aed42baf65d1a25c82c5a4e65b1e2ab9c92ae"
         );
     }
 
@@ -23970,27 +23969,27 @@ mod media_unit_tests {
         for (args, hash) in [
             (
                 "b.png -rotate 90 out.png",
-                "51ebe18206eb94fa0fa5b0a4b20b107e6bd4bd62010b89a5e1c510a88843cdbd",
+                "427c8e53131c0b73d52c963bd81ecfaadfe1ac97bedd4ae3c5c86c5c101ff680",
             ),
             (
                 "b.png -rotate -14.5 out.png",
-                "c9f1f602e785df26b922e3f36fb170a307151736c87f3a28bec140fafb57c56e",
+                "3be0b896c69db15af49ca359a310a0e2b368ffdf7fa101ee7e04113fb6b0599d",
             ),
             (
                 "b.png -gravity southeast -crop 4x3+1+1 out.png",
-                "3e6a462e99e8f5e2425629205afc249dd4aded17a37532ac0a20da254e3290fe",
+                "7c2e47138470810096883fe9825ce5ed28c9f286cee377bc6366e93cbfbf3a1d",
             ),
             (
                 "b.png -transpose -flop -crop 4x5+1+2 out.png",
-                "6203eddc365430d502982e5334fe284500156ae92c2dd630f5599ed981baf4a0",
+                "b4567e400a6759af9e60a5227f93323da58095c54701ec59981534e1bfe31600",
             ),
             (
                 "b.png -extent 16x20+2+4 out.png",
-                "58af486ceb9bf473dd1293630c55a2ffb6ce474766b7893b567a664c637012db",
+                "9352f8ca71d0444b53db33d8144055b15f8410e3314aa0e10038304b23c08662",
             ),
             (
                 "b.png -border 3x2 out.png",
-                "9b380fbec70784cdd79168a12361faf7862cb219f0a7d9778e5501497760ec19",
+                "9dc6179a5faadf48714be42791f80355e02cd8c6b049e3f347fd92c8f267d4b2",
             ),
         ] {
             let args = media_args(&args.split_whitespace().collect::<Vec<_>>());
@@ -24063,15 +24062,15 @@ mod media_unit_tests {
         for (args, hash) in [
             (
                 "-geometry 6x7+2+1 a.png b.png out.png",
-                "35030e25acf9a502073788c62e1afddb20b567c07f8d0826004f17f1f6a21430",
+                "170e993497366b5a18497e45b69c78a1d692001651d56672f33ae139d10ba8cc",
             ),
             (
                 "-tile x2 -border 2 -bordercolor none a.png b.png out.png",
-                "062c8a936d7623b73a9be16b149bdd83ce3f19b67d56a435aedc2e512117dba6",
+                "64ff7f9f730de5ba0d710167b9b56e78d19c40501f00c70d8dbff0c5c31592e1",
             ),
             (
                 "-gravity southeast -background none a.png b.png out.png",
-                "ffb04487e1d64cd93fec6dc9d6c95ee57971861e830b59175f4463edb5ba29d1",
+                "0628e73196f442bc282d1df10aa15099c50c603539acfd4f278530c1a699febb",
             ),
         ] {
             let r = cmd_media_doc(
@@ -24096,15 +24095,15 @@ mod media_unit_tests {
         for (args, hash) in [
             (
                 "-gravity center -geometry -3+2 b.png a.png out.png",
-                "9d35ea3fc54e963c55bcfde93e5187845d75c76b8181e8caac93c9fd444ad8ec",
+                "63137798ceacc301608c1b01516897a06bc96364e7090a48e333ed05f128f5a1",
             ),
             (
                 "-dissolve 36x71 a.png b.png out.png",
-                "cc5798df115b8f32c269be09cf2d9f12455be0605ef32ab344ff82f2030728b3",
+                "9e76ab1cdf58bba7ed5f7f36b49b088f4cf205ba0ce9690536d9bf0513181060",
             ),
             (
                 "-compose multiply b.png a.png out.png",
-                "a046abb52bfd314a17e4158433aae2d73c0c69788b42a8e5b22bd946d715e52e",
+                "0cd734ccd74ed3a11db078711153a3f6e29faaa27058d72d7df94c0f2c24d37c",
             ),
         ] {
             let r = cmd_media_doc(
@@ -24137,7 +24136,7 @@ mod media_unit_tests {
         assert_eq!(r.stderr, "34700.969532 (0.529503)\n");
         assert_eq!(
             hex_enc(&sha256_bytes(&fs.read_file("/diff.png").unwrap())),
-            "9e143216e78f79c42afa796024db6ace525dd2a37723ea9dfc258754066f253f"
+            "ff1337cdd318c9a68b05b2c4687f829197c538fe9e1a649e46ed789fabe8fda6"
         );
     }
 
@@ -24147,19 +24146,19 @@ mod media_unit_tests {
         for (operators, hash) in [
             (
                 "-colorspace gray",
-                "63dd0bde5c2e284cbf1c1e13e05f8f99c5f69de6252c72336be404cdcebf85e9",
+                "99ffb9d2c2207c69c5c386c727ecd7eaf74df6010122c4f2f4e1453b79b9deb0",
             ),
             (
                 "-colorspace grey",
-                "63dd0bde5c2e284cbf1c1e13e05f8f99c5f69de6252c72336be404cdcebf85e9",
+                "99ffb9d2c2207c69c5c386c727ecd7eaf74df6010122c4f2f4e1453b79b9deb0",
             ),
             (
                 "-channel RGB -negate -colorspace gray",
-                "be3ce64d1691ee23aaaf139e393554ecfc48b994d111f1b7d70e58ac3268d8b1",
+                "f1e693d65e5e556c80d0ef1a4db91eac5c49daa1a94d3cad7e333b90d161ee52",
             ),
             (
                 "-colorspace gray -channel RGB -negate",
-                "be3ce64d1691ee23aaaf139e393554ecfc48b994d111f1b7d70e58ac3268d8b1",
+                "f1e693d65e5e556c80d0ef1a4db91eac5c49daa1a94d3cad7e333b90d161ee52",
             ),
         ] {
             let mut args = vec!["-size", "12x8", "xc:#27881e66"];
@@ -24182,27 +24181,27 @@ mod media_unit_tests {
             (
                 "4x3",
                 "gradient:red-blue",
-                "f8f2fd4b2f29cc6859667d77812130d85c838fa393ed6a4911fb7d3248fb7378",
+                "4315200fd534cf29b5bcc302dc8a3a3535fb00c4ac4f3d41dd96efbe477b188a",
             ),
             (
                 "19x17",
                 "radial-gradient:red-blue",
-                "aa8f49a87097068e50627b7860fc9588709ce7082dc9de3ef94250e47a6214c6",
+                "efc3cf3e07450e7d5c324135947a783cdd077bcecd421181a3a2622706b9efda",
             ),
             (
                 "33x5",
                 "pattern:checkerboard",
-                "d3abdb6d739a01fef321f8de5eb116f1ddf3d64398a99b5e04905e4987cd8c08",
+                "ccf3a85fc71e93bc00b5408db60889b29da430594990ee8ca3103077cea07a74",
             ),
             (
                 "33x5",
                 "plasma:",
-                "d3abdb6d739a01fef321f8de5eb116f1ddf3d64398a99b5e04905e4987cd8c08",
+                "ccf3a85fc71e93bc00b5408db60889b29da430594990ee8ca3103077cea07a74",
             ),
             (
                 "4x3",
                 "null:",
-                "41674c6de947204678be16c5a89b95251a6a23c438836b20d0e6d23112c9d7e9",
+                "c736af8fd9e16cf4ff16bbf3bfd0fde56df8e7968719c43d57a1442e63680f28",
             ),
         ] {
             let r = cmd_media_doc(
@@ -24255,7 +24254,7 @@ mod media_unit_tests {
             let png = fs.read_file("/canvas.png").unwrap();
             assert_eq!(
                 hex_enc(&sha256_bytes(&png)),
-                "2f470f13880056e4a01b56979c0aefaaa893897ffb15ee40d5d52268209d8645"
+                "311b44e6645e8bcc013f685cfc56cdba0d4852801c6c994e62bb8b2cef556e92"
             );
             let result = run(&["xc:notacolor", "canvas.png"]);
             assert_eq!(result.exit_code, 1);

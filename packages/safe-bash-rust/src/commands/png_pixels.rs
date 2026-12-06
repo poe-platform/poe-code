@@ -129,7 +129,7 @@ impl Raster {
             (false, false) => 3,
             (false, true) => 4,
         };
-        let encoding = super::PngEncoding::SplitDensity(self.density, self.orientation);
+        let encoding = super::PngEncoding::Raster(self.density, self.orientation);
         let mut raw = std::mem::take(&mut self.pixels).into_flattened();
         drop(self);
         // Compact gray/RGB channels before adding the scanline filter bytes.
@@ -194,7 +194,7 @@ mod tests {
                     if translucent { (i * 47) as u8 } else { 255 },
                 ]).collect();
                 let pixel = |x: usize, y: usize| pixels[y * width + x];
-                let encoding = super::super::PngEncoding::SplitDensity(300, Some(6));
+                let encoding = super::super::PngEncoding::Raster(300, Some(6));
                 let expected = match (gray, alpha || translucent) {
                     (true, true) => super::super::pixel_png(width, height, encoding, |x,y| {let p=pixel(x,y);[p[0],p[3]]}),
                     (true, false) => super::super::pixel_png(width, height, encoding, |x,y| [pixel(x,y)[0]]),

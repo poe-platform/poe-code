@@ -61,4 +61,41 @@ fn magick_reuses_pixels_for_png_scanlines() {
     let decoded = terminal_png_rust::png::decode(&output, pixels * 2).unwrap();
     assert_eq!((decoded.width, decoded.height), (1023, 1023));
     assert!(decoded.pixels.iter().all(|pixel| *pixel == [255; 4]));
+
+    let mut noise = vec![0; pixels];
+    let mut seed = 12345u32;
+    for byte in &mut noise {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        *byte = seed as u8;
+    }
+    fs.write_file(
+        "/noise.png",
+        &terminal_png_rust::png::encode(1024, 1024, &noise).unwrap(),
+    )
+    .unwrap();
+    let baseline = LIVE.load(Relaxed);
+    PEAK.store(baseline, Relaxed);
+    let result = shell
+        .exec("magick /noise.png -crop 1023x1023+1+1 +repage /crop.png")
+        .unwrap();
+    let working = PEAK.load(Relaxed) - baseline;
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert!(
+        working <= pixels * 2 + 262144,
+        "noisy crop retains compression buffers: {working}"
+    );
+    let output = fs.read_file("/crop.png").unwrap();
+    let raw_length = 1023 * 1023 * 4 + 1023;
+    assert!(
+        output.len() <= raw_length + raw_length / 1000 + 1024,
+        "excess PNG framing/compression overhead: {}",
+        output.len()
+    );
+    let decoded = terminal_png_rust::png::decode(&output, pixels * 2).unwrap();
+    for (y, row) in decoded.pixels.chunks_exact(1023).enumerate() {
+        let start = ((y + 1) * 1024 + 1) * 4;
+        assert_eq!(row.as_flattened(), &noise[start..start + 1023 * 4]);
+    }
 }

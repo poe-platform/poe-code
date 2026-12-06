@@ -112,7 +112,7 @@ pub fn xxh64(data: &[u8], seed: u64) -> u64 {
 // RFC 1951 DEFLATE / INFLATE & RFC 1952 GZIP
 // ============================================================================
 
-use safe_bash_byte_codec_engine::deflate::{deflate, deflate_chunks, pixel_runs};
+use safe_bash_byte_codec_engine::deflate::{deflate, pixel_runs};
 pub use terminal_png_rust::inflate::{deflate_member, inflate_raw, inflate_raw_bounded};
 
 pub fn gzip_compress(data: &[u8]) -> Vec<u8> {
@@ -141,25 +141,6 @@ pub(super) fn zlib_compress(data: &[u8]) -> Vec<u8> {
     let mut out = deflate(data, 6, vec![0x78, 0x9c], |_| {});
     out.extend_from_slice(&adler32(data, 1).to_be_bytes());
     out
-}
-
-// A row-wise PNG encoder drains each completed block before supplying more
-// input. The final push also includes the zlib checksum.
-pub(super) fn png_zlib_chunks(data: &[u8], mut emit: impl FnMut(&[u8])) {
-    emit(&[0x78, 0x9c]);
-    deflate_chunks(data, 6, |block, last| {
-        let mut tail;
-        let bytes = if last {
-            tail = block.to_vec();
-            tail.extend_from_slice(&adler32(data, 1).to_be_bytes());
-            &tail
-        } else {
-            block
-        };
-        for chunk in bytes.chunks(4084) {
-            emit(chunk);
-        }
-    });
 }
 
 pub(super) fn zlib_pixel_runs(data: &[u8]) -> Vec<u8> {

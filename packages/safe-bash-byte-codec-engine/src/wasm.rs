@@ -389,3 +389,14 @@ pub unsafe extern "C" fn ssh_key_transform(buffer: *mut SshBuffer, operation: u3
 pub unsafe extern "C" fn ssh_key_destroy(buffer: *mut SshBuffer) {
     drop(unsafe { Box::from_raw(buffer) });
 }
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pem_decode(buffer: *mut SshBuffer) -> i32 {
+    let buffer = unsafe { &mut *buffer };
+    let (status, bytes) = match crate::pem::decode(&buffer.0) {
+        Ok((_, bytes)) => (1, bytes),
+        Err(error) => (-1, error.as_bytes().to_vec()),
+    };
+    *buffer = SshBuffer(bytes);
+    status
+}

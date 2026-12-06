@@ -60,6 +60,20 @@ export class RustByteCodec {
 
 export {RustByteCodec as RustByteDecoder};
 
+/** Decode a PEM envelope with matching, complete BEGIN/END boundaries. */
+export function decodePem(input: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (!ArrayBuffer.isView(input) || Object.prototype.toString.call(input) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
+  const wasm = byteCodecRuntime();
+  const pointer = wasm.ssh_key_create(input.length);
+  try {
+    new Uint8Array(wasm.memory.buffer, wasm.ssh_key_data(pointer), input.length).set(input);
+    const status = wasm.pem_decode(pointer);
+    const output = new Uint8Array(wasm.memory.buffer, wasm.ssh_key_data(pointer), wasm.ssh_key_length(pointer));
+    if (status < 0) throw new Error(new TextDecoder().decode(output));
+    return output.slice();
+  } finally { wasm.ssh_key_destroy(pointer); }
+}
+
 /** Permissive Base64 text decoding for existing key and signature readers. */
 export function decodeBase64(input: string): Uint8Array {
   if (typeof input !== "string") throw new TypeError("Expected string");

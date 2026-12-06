@@ -4,8 +4,24 @@ import { generateKeyPairSync } from "node:crypto";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import type { CommandContext, InvocationCleanup } from "safe-bash-contracts";
 import { createOpensslCommand } from "./index.js";
-import { Io, pem } from "./io.js";
+import { Io, pem, der } from "./io.js";
 import { RustSigningKey } from "./signatures.js";
+
+test("PEM decoding rejects mismatched or incomplete boundaries", () => {
+  for (const input of [
+    "-----BEGIN PRIVATE KEY-----\nAQID\n-----END CERTIFICATE-----",
+    "-----BEGIN PRIVATE KEY\nAQID\n-----END PRIVATE KEY-----",
+    "-----BEGIN PRIVATE KEY-----\nAQID\n-----END PRIVATE KEY",
+  ]) assert.throws(() => der(new TextEncoder().encode(input), "PEM"), /invalid PEM/);
+});
+
+test("PEM decoding preserves whitespace and arbitrary body wrapping", () => {
+  for (const input of [
+    "-----BEGIN PRIVATE KEY-----\nAQIDBAU=\n-----END PRIVATE KEY-----\n",
+    " \n-----BEGIN PRIVATE KEY-----\r\nAQ\r\nIDB\r\nAU=\r\n-----END PRIVATE KEY-----\r\n\t",
+    "-----BEGIN PRIVATE KEY-----\nA Q\tI D B A U=\n-----END PRIVATE KEY-----",
+  ]) assert.deepEqual(der(new TextEncoder().encode(input), "PEM"), new Uint8Array([1, 2, 3, 4, 5]));
+});
 
 test("input owns producer fragments before advancing a reused buffer", async () => {
   const buffer = new Uint8Array([1, 2]);

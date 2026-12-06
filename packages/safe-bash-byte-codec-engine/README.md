@@ -2,7 +2,7 @@
 
 Encode and decode TIFF/PSD PackBits, PDF RunLength and TIFF/PDF LZW; decode
 GIF LZW and PDF ASCIIHex/ASCII85; encode and decode GNU Base64, Base32,
-hexadecimal, binary and Z85 encodings, plus streaming raw DEFLATE, zlib and gzip.
+hexadecimal, binary and Z85 encodings, plus PEM decoding and streaming raw DEFLATE, zlib and gzip.
 The shared Rust implementations run through WebAssembly in Node,
 browsers and Workers, or directly from Rust.
 
@@ -52,6 +52,9 @@ when finished.
 `encodeBase64(input, wrap = 0)` returns standard padded Base64 text, using the
 same Rust encoder with bounded transfers. A positive width wraps lines without
 adding a trailing newline; the default leaves the text unwrapped.
+`decodePem(input)` validates a single PEM envelope and returns owned decoded bytes.
+BEGIN/END labels must match; whitespace and arbitrary Base64 line wrapping are accepted.
+Rust callers use `pem::decode(input)` to retain the label alongside the decoded bytes.
 
 `RustInflater(windowBits)` decodes raw DEFLATE (`-15`), zlib (`15`), gzip (`31`)
 or either wrapper (`47`). `push(input, output)` returns zlib's numeric `status`,

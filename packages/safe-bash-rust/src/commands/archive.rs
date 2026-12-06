@@ -10190,19 +10190,8 @@ fn openssl_extract_key_seed(raw: &[u8]) -> Result<(String, Vec<u8>), String> {
     let text = String::from_utf8_lossy(raw);
     let trimmed = text.trim();
     let (label, decoded) = if trimmed.starts_with("-----BEGIN ") {
-        let lines: Vec<&str> = trimmed.lines().collect();
-        if lines.len() < 2 {
-            return Err("invalid PEM input".to_string());
-        }
-        let label = lines[0]
-            .trim_start_matches("-----BEGIN ")
-            .trim_end_matches("-----")
-            .to_string();
-        if lines.last().copied() != Some(format!("-----END {label}-----").as_str()) {
-            return Err("invalid PEM input".to_string());
-        }
-        let body: String = lines[1..lines.len() - 1].join("");
-        (Some(label), base64_decode(&body)?)
+        let (label, bytes) = safe_bash_byte_codec_engine::pem::decode(raw)?;
+        (Some(label.to_owned()), bytes)
     } else {
         (None, raw.to_vec())
     };
@@ -11316,14 +11305,11 @@ fn cmd_openssl(
             } else {
                 let raw = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs)?;
                 let decoded = if inform == "PEM" {
-                    let text = std::str::from_utf8(&raw).map_err(|_| "invalid PEM input")?;
-                    let label = if is_x509 { "CERTIFICATE" } else { "CERTIFICATE REQUEST" };
-                    let lines: Vec<_> = text.trim().lines().collect();
-                    if lines.len() < 3 || lines.first().copied() != Some(format!("-----BEGIN {label}-----").as_str())
-                        || lines.last().copied() != Some(format!("-----END {label}-----").as_str()) {
+                    let (label, bytes) = safe_bash_byte_codec_engine::pem::decode(&raw)?;
+                    if label != if is_x509 { "CERTIFICATE" } else { "CERTIFICATE REQUEST" } {
                         return Err("invalid PEM input".into());
                     }
-                    base64_decode(&lines[1..lines.len() - 1].join(""))?
+                    bytes
                 } else { raw };
                 CertificateDocument::parse(&decoded, !is_x509)?
             };
@@ -13541,6 +13527,25 @@ mod tests {
             assert_eq!(result.stdout, "");
             assert_eq!(result.stderr, "ssh-keygen: invalid OpenSSH Ed25519 key: /key\n");
             assert_eq!(fs.read_file("/message.sig").unwrap(), b"keep signature");
+        }
+    }
+
+    #[test]
+    fn openssl_rejects_incomplete_pem_without_replacing_output() {
+        let der = [ED25519_PKCS8, &[7; 32]].concat();
+        let body = openssl_b64_encode(&der, true);
+        for (header, footer) in [
+            ("-----BEGIN PRIVATE KEY", "-----END PRIVATE KEY-----"),
+            ("-----BEGIN PRIVATE KEY-----", "-----END PRIVATE KEY"),
+            ("-----BEGIN PRIVATE KEY-----", "-----END CERTIFICATE-----"),
+        ] {
+            let fs = MemoryVfs::new();
+            fs.write_file("/key", format!("{header}\n{body}\n{footer}\n").as_bytes()).unwrap();
+            fs.write_file("/output", b"keep output").unwrap();
+            let result = try_run_archive_command("openssl", &args(&["pkey", "-in", "/key", "-out", "/output"]), "", "/", &BTreeMap::new(), &fs).unwrap();
+            assert_eq!(result.exit_code, 1);
+            assert!(result.stderr.contains("invalid PEM"), "{}", result.stderr);
+            assert_eq!(fs.read_file("/output").unwrap(), b"keep output");
         }
     }
 

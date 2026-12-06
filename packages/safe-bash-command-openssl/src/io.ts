@@ -1,4 +1,4 @@
-import { encodeBase64 } from "safe-bash-byte-codec-engine";
+import { encodeBase64, decodePem } from "safe-bash-byte-codec-engine";
 import { FsError, readBytes, writeBytes, type CommandContext } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
@@ -21,9 +21,7 @@ export function pem(label: string, bytes: Uint8Array): string {
 export function der(bytes: Uint8Array, format: string): Uint8Array<ArrayBuffer> {
   if (format === "DER") return new Uint8Array(bytes);
   if (format !== "PEM") throw new PublicDiagnostic("format must be PEM or DER");
-  const lines = text.decode(bytes).trim().split("\n");
-  if (!lines[0]?.startsWith("-----BEGIN ") || !lines.at(-1)?.startsWith("-----END ")) throw new PublicDiagnostic("invalid PEM input");
-  return unbase64(lines.slice(1, -1).join(""));
+  return decodePem(bytes);
 }
 
 export class Arguments {

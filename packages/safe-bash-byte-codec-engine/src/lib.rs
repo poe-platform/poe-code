@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 pub mod base;
 pub mod ssh;
+pub mod pem;
 pub mod deflate;
 pub mod zlib;
 pub mod z85;

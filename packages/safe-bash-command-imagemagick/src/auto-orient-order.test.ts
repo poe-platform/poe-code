@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, runConvertCli } from "./index.js";
+import { createMagickCommand, runMagickCli } from "./index.js";
 
 const input = encodeImage({ width: 2, height: 1, data: Uint8Array.of(255, 0, 0, 255, 0, 0, 255, 255),
   format: "png", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false, orientation: 6 }, { format: "png" }).data;
@@ -19,7 +19,7 @@ for (const mode of ["buffered", "retained", "command"]) {
       command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
-    }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    }) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(beforeInput ? 1 : 0);
     const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
     if (beforeInput) {

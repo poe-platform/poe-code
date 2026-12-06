@@ -16,7 +16,7 @@ it.each([
     try {
       packages.push({ dir, pkg: JSON.parse(await readFile(path.join(root, "packages", dir, "package.json"), "utf8")) });
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if (!["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
     }
   }
   const graph = await resolveBundleGraph(root, packages, undefined, [condition]);

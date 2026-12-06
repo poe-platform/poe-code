@@ -60,7 +60,7 @@
     "flags": "--list-attachments --show-attachment=second",
     "status": 0,
     "stdout": "AAL/",
-    "stderr": ""
+    "stderr": "first -> 6,0\nsecond -> 8,0\naf.bin -> 10,7\nannot.bin -> 15,0\n"
   },
   {
     "name": "sorted",
@@ -88,7 +88,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 0,
     "stdout": "QUJD",
-    "stderr": ""
+    "stderr": "alpha -> 4,0\nbeta -> 8,0\n"
   },
   {
     "name": "duplicates",
@@ -116,7 +116,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 0,
     "stdout": "QUJD",
-    "stderr": ""
+    "stderr": "alpha -> 4,0\n"
   },
   {
     "name": "unsorted",
@@ -144,7 +144,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 0,
     "stdout": "QUJD",
-    "stderr": ""
+    "stderr": "beta -> 8,0\nalpha -> 4,0\n"
   },
   {
     "name": "empty",
@@ -172,7 +172,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: attachment alpha not found\n"
+    "stderr": "in.pdf has no embedded files\nqpdf: attachment alpha not found\n"
   },
   {
     "name": "absent",
@@ -200,7 +200,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: attachment alpha not found\n"
+    "stderr": "actual.bin -> 4,0\nqpdf: attachment alpha not found\n"
   },
   {
     "name": "bad-type",
@@ -228,7 +228,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 0,
     "stdout": "QUJD",
-    "stderr": ""
+    "stderr": "alpha -> 4,0\nbeta -> 8,0\n"
   },
   {
     "name": "no-stream",
@@ -256,7 +256,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: attachment alpha not found\n"
+    "stderr": "beta -> 8,0\nqpdf: attachment alpha not found\n"
   },
   {
     "name": "fallback-stream",
@@ -284,7 +284,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: attachment alpha not found\n"
+    "stderr": "beta -> 8,0\nqpdf: attachment alpha not found\n"
   },
   {
     "name": "preference",
@@ -312,7 +312,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 0,
     "stdout": "QUJD",
-    "stderr": ""
+    "stderr": "alpha -> 4,0\nbeta -> 8,0\n"
   },
   {
     "name": "invalid-value",
@@ -340,7 +340,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: attachment alpha not found\n"
+    "stderr": "beta -> 8,0\nqpdf: attachment alpha not found\n"
   },
   {
     "name": "invalid-key",
@@ -368,7 +368,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: attachment alpha not found\n"
+    "stderr": "att_0 -> 4,0\nbeta -> 8,0\nqpdf: attachment alpha not found\n"
   },
   {
     "name": "null-value",
@@ -396,7 +396,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: attachment alpha not found\n"
+    "stderr": "beta -> 8,0\nqpdf: attachment alpha not found\n"
   },
   {
     "name": "empty-names",
@@ -424,7 +424,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: attachment alpha not found\n"
+    "stderr": "in.pdf has no embedded files\nqpdf: attachment alpha not found\n"
   },
   {
     "name": "stream-value",
@@ -452,7 +452,7 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: attachment alpha not found\n"
+    "stderr": "beta -> 8,0\nqpdf: attachment alpha not found\n"
   },
   {
     "name": "stream-root",
@@ -480,6 +480,6 @@
     "flags": "--list-attachments --show-attachment=alpha",
     "status": 2,
     "stdout": "",
-    "stderr": "qpdf: attachment alpha not found\n"
+    "stderr": "in.pdf has no embedded files\nqpdf: attachment alpha not found\n"
   }
 ]

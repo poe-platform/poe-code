@@ -95,7 +95,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
   let unrepairedDocument: PdfRetainedDocument | undefined;
   let repairedPages: PdfMutableObjectStore | undefined;
   let editedGraph: Awaited<ReturnType<typeof editRetainedDocument>> | undefined;
-  async function publishInspection(chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>): Promise<void> {
+  async function publishInspection(chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>, sink = context.stdout): Promise<void> {
     async function* admitted() {
       let total = 0;
       for await (const bytes of chunks) {
@@ -103,8 +103,10 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         total += bytes.length; yield bytes;
       }
     }
-    output = await PdfFileSource.fromStream(context.fs, storage.directory, admitted(), { signal, maxInputBytes: limits.maxOutputBytes });
-    for await (const bytes of output.stream(0, output.size, signal)) await writeBytes(context.stdout, bytes, signal);
+    const inspection = await PdfFileSource.fromStream(context.fs, storage.directory, admitted(), { signal, maxInputBytes: limits.maxOutputBytes });
+    try {
+      for await (const bytes of inspection.stream(0, inspection.size, signal)) await writeBytes(sink, bytes, signal);
+    } finally { await inspection.close(); }
   }
   try {
     await context.fs.mkdir(storage.directory, { recursive: true, signal });
@@ -333,6 +335,9 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         chunks.push((async function* () { for await (const part of parts) yield* encodeDisplayParts([part], signal); })());
       }
       if (!chunks.length && (options.listAttachments || options.showAttachmentKey !== undefined)) {
+        if (options.listAttachments && options.showAttachmentKey !== undefined) {
+          await publishInspection(attachmentChunks(document, storage, undefined, signal, inputName ?? "", options.verbose), context.stderr);
+        }
         chunks.push(attachmentChunks(document, storage, options.showAttachmentKey, signal, inputName ?? "", options.verbose));
       }
       await publishInspection((async function* () { for (const part of chunks) yield* part; })());

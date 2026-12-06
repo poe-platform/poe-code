@@ -1648,15 +1648,8 @@ function* executeQpdfCli(
   if (listAttachments || showAttachmentKey !== undefined) {
     const entries = collectDocumentAttachments(baseDoc);
 
-    if (showAttachmentKey !== undefined) {
-      const found = entries.find((e) => e.key === showAttachmentKey);
-      if (!found) {
-        return { exitCode: 2, stdout: "", stderr: `qpdf: attachment ${showAttachmentKey} not found\n` };
-      }
-      return { exitCode: 0, stdout: bytesToLatin1(found.data), stdoutBytes: found.data, stderr: "" };
-    }
     const outLines: string[] = [];
-    for (const entry of entries) {
+    if (listAttachments) for (const entry of entries) {
       let line = `${entry.key} -> ${entry.reference?.objectNumber ?? 0},${entry.reference?.generationNumber ?? 0}`;
       if (verbose) {
         const details = attachmentDetails(entry.filespec);
@@ -1669,7 +1662,15 @@ function* executeQpdfCli(
       }
       outLines.push(line);
     }
-    return { exitCode: 0, stdout: outLines.length > 0 ? outLines.join("\n") + "\n" : `${inputFile ?? ""} has no embedded files\n`, stderr: "" };
+    const listing = !listAttachments ? "" : outLines.length > 0 ? outLines.join("\n") + "\n" : `${inputFile ?? ""} has no embedded files\n`;
+    if (showAttachmentKey !== undefined) {
+      const found = entries.find((e) => e.key === showAttachmentKey);
+      if (!found) {
+        return { exitCode: 2, stdout: "", stderr: listing + `qpdf: attachment ${showAttachmentKey} not found\n` };
+      }
+      return { exitCode: 0, stdout: bytesToLatin1(found.data), stdoutBytes: found.data, stderr: listing };
+    }
+    return { exitCode: 0, stdout: listing, stderr: "" };
   }
 
   if (jsonVersion !== undefined) {

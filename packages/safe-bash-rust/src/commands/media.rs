@@ -194,6 +194,8 @@ mod magick_compare;
 mod magick_composite;
 #[path = "magick_coordinates.rs"]
 mod magick_coordinates;
+#[path = "magick_perspective.rs"]
+mod magick_perspective;
 #[path = "magick_draw.rs"]
 mod magick_draw;
 #[path = "magick_filter.rs"]
@@ -12598,6 +12600,7 @@ fn cmd_magick(
         Extent(Geometry, Gravity, [u8; 4]),
         Border(Geometry, [u8; 4]),
         Rotate(f64, [u8; 4]),
+        Perspective([f64; 9], bool, magick_perspective::VirtualPixel, [u8; 4]),
         Resize(&'a str, Kernel),
         Negate([bool; 4], bool),
         Threshold(f64),
@@ -12612,6 +12615,9 @@ fn cmd_magick(
     let mut ops = Vec::new();
     let mut stack_steps = Vec::new();
     let mut kernel = Kernel::Lanczos3;
+    let mut virtual_pixel = magick_perspective::VirtualPixel::Edge;
+    let mut interpolate_nearest = false;
+    let mut perspective_point_filter = false;
     let mut resize_spec: Option<String> = None;
     let mut crop_opt: Option<(u32, u32)> = None;
     let mut border_opt: Option<(u32, u32)> = None;
@@ -12711,6 +12717,43 @@ fn cmd_magick(
                 }
                 i += 2;
             }
+            "-virtual-pixel" if i + 1 < args.len() => {
+                virtual_pixel = match args[i + 1].to_ascii_lowercase().as_str() {
+                    "edge" => magick_perspective::VirtualPixel::Edge,
+                    "transparent" => magick_perspective::VirtualPixel::Transparent,
+                    "background" => magick_perspective::VirtualPixel::Background,
+                    _ => return err_out("magick: unsupported virtual pixel method\n", 1),
+                };
+                i += 2;
+            }
+            "-interpolate" if i + 1 < args.len() => {
+                interpolate_nearest = match args[i + 1].to_ascii_lowercase().as_str() {
+                    "nearest" | "nearestneighbor" => true,
+                    "bilinear" => false,
+                    _ => return err_out("magick: unsupported interpolation method\n", 1),
+                };
+                i += 2;
+            }
+            "+distort" => return err_out("magick: best-fit distortion is unsupported\n", 1),
+            "-distort" => {
+                if !perspective_point_filter {
+                    return err_out("magick: PerspectiveProjection requires -filter Point\n", 1);
+                }
+                if i + 2 >= args.len() - usize::from(!is_mogrify) {
+                    return err_out("magick: missing distortion method or coefficients\n", 1);
+                }
+                if !args[i + 1].eq_ignore_ascii_case("PerspectiveProjection") {
+                    return err_out("magick: unsupported distortion method\n", 1);
+                }
+                let inverse = match magick_perspective::projection(&args[i + 2]) {
+                    Ok(inverse) => inverse,
+                    Err(error) => return err_out(&format!("magick: {error}\n"), 1),
+                };
+                ops.push(PixelOp::Perspective(
+                    inverse, interpolate_nearest, virtual_pixel, background,
+                ));
+                i += 3;
+            }
             "-rotate" if i + 1 < args.len() => {
                 let angle = args[i + 1].parse::<f64>().unwrap_or(f64::NAN);
                 ops.push(PixelOp::Rotate(angle, background));
@@ -12729,6 +12772,7 @@ fn cmd_magick(
             }
             "-filter" if i + 1 < args.len() => {
                 kernel = Kernel::parse(&args[i + 1]);
+                perspective_point_filter = args[i + 1].eq_ignore_ascii_case("point");
                 i += 2;
             }
             "-fuzz" => {
@@ -13454,6 +13498,12 @@ fn cmd_magick(
                         channels = 4;
                     }
                     PixelOp::Border(g, bg) => image.border(*g, *bg, fs.max_input_bytes())?,
+                    PixelOp::Perspective(inverse, nearest, virtual_pixel, background) => {
+                        image.perspective(
+                            *inverse, *nearest, *virtual_pixel, *background, fs.max_input_bytes(),
+                        )?;
+                        channels = if image.alpha { 4 } else { 3 };
+                    }
                     PixelOp::Rotate(deg, bg) => {
                         if !deg.is_finite() {
                             return Err("Invalid rotation angle");

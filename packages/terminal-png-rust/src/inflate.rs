@@ -22,7 +22,7 @@ pub async fn inflate_raw_bounded_async(
     limit: usize,
 ) -> Result<(Vec<u8>, usize), String> {
     let mut out = Vec::new();
-    let used = deflate_member_async(data, limit, Some(&mut out)).await?;
+    let used = deflate_member_async(std::iter::once(data), limit, Some(&mut out)).await?;
     Ok((out, used))
 }
 
@@ -33,11 +33,11 @@ pub fn deflate_member(
     limit: usize,
     output: Option<&mut Vec<u8>>,
 ) -> Result<usize, String> {
-    block_on(deflate_member_async(data, limit, output))
+    block_on(deflate_member_async(std::iter::once(data), limit, output))
 }
 
-async fn deflate_member_async(
-    data: &[u8],
+pub(crate) async fn deflate_member_async<'a>(
+    pieces: impl IntoIterator<Item = &'a [u8]>,
     limit: usize,
     mut output: Option<&mut Vec<u8>>,
 ) -> Result<usize, String> {
@@ -46,21 +46,35 @@ async fn deflate_member_async(
         .unwrap_or_else(|| (zlib_rs::Inflate::new(false, 15), vec![0; 65536]));
     decoder.reset(false);
     let result = async {
+        let mut pieces = pieces.into_iter();
+        let mut data = &[][..];
+        let mut offset = 0usize;
         let mut consumed = 0usize;
         let mut produced = 0usize;
         loop {
             yield_now().await;
-            let end = data.len().min(consumed.saturating_add(buffer.len()));
+            while offset == data.len() {
+                match pieces.next() {
+                    Some(piece) => {
+                        data = piece;
+                        offset = 0;
+                        yield_now().await;
+                    }
+                    None => break,
+                }
+            }
+            let end = data.len().min(offset.saturating_add(buffer.len()));
             let capacity = buffer.len().min((limit - produced).saturating_add(1));
             let before_in = decoder.total_in();
             let before_out = decoder.total_out();
             let result = decoder.decompress(
-                &data[consumed..end],
+                &data[offset..end],
                 &mut buffer[..capacity],
                 zlib_rs::InflateFlush::NoFlush,
             );
             let read = (decoder.total_in() - before_in) as usize;
             let written = (decoder.total_out() - before_out) as usize;
+            offset += read;
             consumed += read;
             produced = produced
                 .checked_add(written)

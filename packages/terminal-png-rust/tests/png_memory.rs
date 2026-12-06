@@ -114,8 +114,8 @@ fn png_working_buffers_do_not_overlap_after_their_last_use() {
         "consuming peak: {consuming}; borrowed working peak: {encoding}"
     );
 
-    // A large first IDAT followed by a short tail must not introduce a larger
-    // allocation than the decoder's former bounded-piece Vec growth.
+    // Multiple IDATs must stream from the input without another compressed-data
+    // allocation, even when a large first chunk precedes a short tail.
     let mut rgba = vec![0; 640 * 640 * 4];
     for byte in &mut rgba {
         seed ^= seed << 13;
@@ -141,7 +141,7 @@ fn png_working_buffers_do_not_overlap_after_their_last_use() {
     let decoding = PEAK.load(Relaxed) - baseline;
     assert_eq!(decoded.pixels.as_flattened(), rgba);
     assert!(
-        decoding <= 4 * 1024 * 1024 + 131072,
+        decoding <= rgba.len() + 131072,
         "split decoding peak: {decoding}"
     );
 }

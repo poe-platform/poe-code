@@ -1,7 +1,6 @@
 //! PNG pixel decoding, including palette/alpha, 16-bit samples and Adam7.
-use crate::{image::DecodedImage, inflate::inflate_raw_bounded_async, png::adler32_async};
+use crate::{image::DecodedImage, inflate::deflate_member_async, png::adler32_async};
 use mcp_protocol_rust::cooperate::{block_on, yield_now};
-use std::borrow::Cow;
 pub fn decode(bytes: &[u8], limit: usize) -> Result<DecodedImage, &'static str> {
     block_on(decode_async(bytes, limit))
 }
@@ -17,30 +16,12 @@ async fn decode_pixels_async(
     limit: usize,
     display: bool,
 ) -> Result<DecodedImage, &'static str> {
-    let mut idat: Cow<'_, [u8]> = Cow::Borrowed(&[]);
+    let mut idat_len = 0usize;
     let header = crate::image_header::Png::read_async(bytes, |data| {
-        if data.len() > limit - idat.len() {
+        if data.len() > limit - idat_len {
             return Err("image exceeds memory budget");
         }
-        match &mut idat {
-            Cow::Borrowed([]) => idat = Cow::Borrowed(data),
-            Cow::Borrowed(previous) if previous.as_ptr_range().end == data.as_ptr() => {
-                // The header reader yields each IDAT in bounded pieces of the
-                // original input. Adjacent pieces need no intermediate copy.
-                let start = previous.as_ptr().addr() - bytes.as_ptr().addr();
-                idat = Cow::Borrowed(&bytes[start..start + previous.len() + data.len()]);
-            }
-            Cow::Borrowed(previous) => {
-                // Match bounded-piece Vec growth when a second IDAT requires
-                // ownership, instead of doubling an arbitrary first-chunk size.
-                let mut owned =
-                    Vec::with_capacity((previous.len() + data.len()).next_power_of_two());
-                owned.extend_from_slice(previous);
-                owned.extend_from_slice(data);
-                idat = Cow::Owned(owned);
-            }
-            Cow::Owned(owned) => owned.extend_from_slice(data),
-        }
+        idat_len += data.len();
         Ok(())
     })
     .await?;
@@ -130,27 +111,55 @@ async fn decode_pixels_async(
             .ok_or("image exceeds memory budget")?;
         layout.push((x, y, dx, dy, cols, rows, bytes));
     }
-    if idat.is_empty() {
+    if idat_len == 0 {
         return Err("unexpected end of file");
     }
-    if idat.len() < 6
-        || idat[0] & 15 != 8
-        || idat[0] >> 4 > 7
-        || !u16::from_be_bytes([idat[0], idat[1]]).is_multiple_of(31)
-        || idat[1] & 32 != 0
+    // The header pass validated chunk bounds and CRCs. Walk its input again
+    // without joining compressed IDATs into another image-sized allocation.
+    let mut chunks = &bytes[8..];
+    let idat = std::iter::from_fn(move || {
+        let head = chunks.get(..8)?;
+        let len = u32::from_be_bytes(head[..4].try_into().unwrap()) as usize;
+        if &head[4..] == b"IEND" {
+            return None;
+        }
+        let data = chunks.get(8..8 + len)?;
+        chunks = chunks.get(12 + len..)?;
+        Some(if &head[4..] == b"IDAT" { data } else { &[] })
+    });
+    let mut zlib = [0; 2];
+    for (byte, &value) in zlib.iter_mut().zip(idat.clone().flatten()) {
+        *byte = value;
+    }
+    if idat_len < 6
+        || zlib[0] & 15 != 8
+        || zlib[0] >> 4 > 7
+        || !u16::from_be_bytes(zlib).is_multiple_of(31)
+        || zlib[1] & 32 != 0
     {
         return Err("Invalid zlib header");
     }
-    let (mut raw, end) = inflate_raw_bounded_async(&idat[2..], expected)
+    let pieces = idat.clone().scan(2usize, |skip, data| {
+        let start = (*skip).min(data.len());
+        *skip -= start;
+        Some(&data[start..])
+    });
+    let mut raw = Vec::new();
+    let end = deflate_member_async(pieces, expected, Some(&mut raw))
         .await
         .map_err(|_| "Invalid PNG image data")?;
     if raw.len() != expected {
         return Err("Truncated PNG image data");
     }
-    if idat.get(2 + end..6 + end) != Some(adler32_async(&raw).await.to_be_bytes().as_slice()) {
+    if !idat
+        .flatten()
+        .skip(2 + end)
+        .take(4)
+        .copied()
+        .eq(adler32_async(&raw).await.to_be_bytes())
+    {
         return Err("incorrect data check");
     }
-    drop(idat);
     let reuse = color == 6 && depth == 8 && h[12] == 0 && transfer.is_none();
     let mut pixels = if reuse {
         Vec::new()

@@ -110,14 +110,23 @@ pub(super) fn calculate(
             } else {
                 n - f64::from(sample)
             };
-            let deviation = axis.norm / denominator.sqrt() * axis.scale;
+            // Sum squared centered observations directly. Squaring the rounded
+            // norm loses exact variances such as VAR.S(2,5) = 4.5.
+            let variance =
+                sum(values.iter().map(|v| v * v)) / denominator * axis.scale * axis.scale;
             if matches!(
                 name,
                 "STDEV" | "STDEV.S" | "STDEVA" | "STDEVP" | "STDEV.P" | "STDEVPA"
             ) {
-                deviation
+                if variance.is_normal() {
+                    variance.sqrt()
+                } else {
+                    // The deviation can be representable even when its square
+                    // overflows, underflows or loses precision as a subnormal.
+                    axis.norm / denominator.sqrt() * axis.scale
+                }
             } else {
-                deviation * deviation
+                variance
             }
         }
     };

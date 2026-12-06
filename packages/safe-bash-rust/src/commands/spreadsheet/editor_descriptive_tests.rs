@@ -16,6 +16,20 @@ fn near(a: f64, b: f64) {
     assert!((a - b).abs() <= b.abs().max(1e-300) * 1e-10, "{a} != {b}");
 }
 #[test]
+fn descriptive_variance_does_not_round_through_standard_deviation() {
+    let mut b = Spreadsheet::new();
+    for (formula, expected) in [
+        ("=VAR.S(2,5)", 4.5),
+        ("=VAR.P(2,5)", 2.25),
+        ("=DEVSQ(2,5)", 4.5),
+        ("=STDEV.S(2,5)", 2.1213203435596424),
+        ("=STDEV.P(2,5)", 1.5),
+    ] {
+        b.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        assert_eq!(number(&b, 0, 0), expected, "{formula}");
+    }
+}
+#[test]
 fn descriptive_upstream_values_and_legacy_aliases() {
     let cases = [
         ("=STDEV.P(10,12,23,23,16,23,21)", 5.174505793106863),

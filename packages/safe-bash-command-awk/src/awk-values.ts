@@ -1,3 +1,4 @@
+import { preciseFloat } from "./float.js";
 import { ProgramError,type Budget } from "safe-bash-io-engine/commands/text-programs/shared";
 
 export type Scalar = { readonly kind: "number"; readonly number: number }
@@ -92,59 +93,6 @@ export function number(value: Scalar): number {
 
 export function truth(value: Scalar): boolean {
   return value.kind === "unset" ? false : value.kind === "number" || value.kind === "numeric" ? value.number !== 0 : value.text !== "";
-}
-
-// Round the finite exact decimal expansion of binary64, then pad only after admission.
-function preciseFloat(value: number, precision: number, conversion: string, alternate: boolean, admit: (length: number) => void): string {
-  const buffer = new ArrayBuffer(8);
-  const view = new DataView(buffer);
-  view.setFloat64(0, Math.abs(value));
-  const bits = view.getBigUint64(0);
-  const exponentBits = Number(bits >> 52n & 2047n);
-  let mantissa = bits & ((1n << 52n) - 1n);
-  if (exponentBits) mantissa += 1n << 52n;
-  const power = (exponentBits || 1) - 1023 - 52;
-  const digits = (power >= 0 ? mantissa << BigInt(power) : mantissa * 5n ** BigInt(-power)).toString();
-  const point = value === 0 ? 1 : digits.length + Math.min(0, power);
-  const negative = value < 0 || Object.is(value, -0) ? "-" : "";
-  const round = (count: number): string => {
-    let rounded = count <= 0 ? "0" : digits.slice(0, count);
-    const next = digits[count];
-    if (next !== undefined && (next > "5" || next === "5" &&
-      (Number(rounded.at(-1)) % 2 !== 0 || digits.slice(count + 1).replaceAll("0", "") !== ""))) {
-      rounded = (BigInt(rounded) + 1n).toString();
-    }
-    return rounded;
-  };
-  if (conversion.toLowerCase() === "f") {
-    admit(Math.max(1, point) + precision + Number(precision > 0) + negative.length);
-    const count = point + precision;
-    let scaled = count >= digits.length ? digits.padEnd(count, "0") : round(count);
-    scaled = scaled.padStart(precision + 1, "0");
-    return negative + (precision === 0 ? scaled : scaled.slice(0, -precision) + "." + scaled.slice(-precision));
-  }
-  const significant = conversion.toLowerCase() === "g" ? Math.max(1, precision) : precision + 1;
-  let exponent = point - 1;
-  let rounded = round(significant);
-  if (rounded.length > significant) {
-    exponent++;
-    rounded = rounded.slice(0, significant);
-  }
-  const exponential = conversion.toLowerCase() === "e" || exponent < -4 || exponent >= significant;
-  const padded = conversion.toLowerCase() !== "g" || alternate;
-  if (padded) {
-    admit(negative.length + (exponential ? significant + Number(significant > 1 || alternate) + 2 + Math.max(2, String(Math.abs(exponent)).length) : significant + 1 + Math.max(0, -exponent)));
-    rounded = rounded.padEnd(significant, "0");
-  } else rounded = rounded.replace(/0+$/u, "") || "0";
-  let result: string;
-  if (exponential) {
-    result = rounded[0] + (rounded.length > 1 || alternate ? "." + rounded.slice(1) : "") + "e" + (exponent < 0 ? "-" : "+") + Math.abs(exponent);
-  } else {
-    const decimalPoint = exponent + 1;
-    result = decimalPoint <= 0 ? "0." + "0".repeat(-decimalPoint) + rounded : rounded.slice(0, decimalPoint).padEnd(decimalPoint, "0") + "." + rounded.slice(decimalPoint);
-  }
-  if (conversion.toLowerCase() === "g" && !alternate) result = result.replace(/(\.[0-9]*?)0+(?=e|$)/u, "$1").replace(/\.(?=e|$)/u, "");
-  return negative + result;
 }
 
 // Bound synchronous parsing even for literal validation, which has no runtime budget.

@@ -1912,6 +1912,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "safe-bash-command-awk"
+version = "0.1.0"
+
+[[package]]
 name = "safe-bash-command-gpg"
 version = "0.1.0"
 dependencies = [
@@ -1960,6 +1964,7 @@ dependencies = [
  "poe-agent-rust",
  "safe-bash-byte-codec-engine",
  "safe-bash-checksum-engine",
+ "safe-bash-command-awk",
  "safe-bash-command-gpg",
  "safe-bash-command-openssl",
  "safe-bash-command-trash",

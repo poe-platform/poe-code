@@ -434,8 +434,9 @@
     },
     "safe-bash-command-awk#test:unit": {
       "dependsOn": [
-        "^build"
-      ]
+        "build"
+      ],
+      "cache": false
     },
     "safe-bash-command-sed#test:unit": {
       "dependsOn": [
@@ -1008,6 +1009,12 @@
       "cache": false
     },
     "safe-bash-command-gpg#build": {
+      "cache": false,
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "safe-bash-command-awk#build": {
       "cache": false,
       "dependsOn": [
         "^build"

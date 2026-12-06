@@ -65,7 +65,8 @@
     "safe-bash-checksum-engine": "*",
     "safe-bash-byte-codec-engine": "*",
     "safe-bash-compression-engine": "*",
-    "safe-bash-command-gpg": "*"
+    "safe-bash-command-gpg": "*",
+    "safe-bash-command-awk": "*"
   },
   "repository": {
     "type": "git",

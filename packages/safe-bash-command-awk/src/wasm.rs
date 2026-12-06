@@ -1,0 +1,38 @@
+#[link(wasm_import_module = "env")]
+unsafe extern "C" {
+    fn admit(length: usize) -> bool;
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn awk_format(
+    value: f64,
+    conversion: u8,
+    precision: f64,
+    alternate: bool,
+) -> *mut String {
+    match crate::format(
+        value,
+        conversion as char,
+        precision as usize,
+        alternate,
+        |length| unsafe { admit(length) },
+    ) {
+        Ok(value) => Box::into_raw(Box::new(value)),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn awk_data(value: *const String) -> *const u8 {
+    unsafe { &*value }.as_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn awk_length(value: *const String) -> usize {
+    unsafe { &*value }.len()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn awk_destroy(value: *mut String) {
+    drop(unsafe { Box::from_raw(value) });
+}

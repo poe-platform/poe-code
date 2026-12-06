@@ -1,4 +1,4 @@
-mod awk_float;
+use safe_bash_command_awk as awk_float;
 mod awk_input;
 mod awk_source;
 mod awk_value;
@@ -5060,7 +5060,8 @@ fn format_awk_printf(
                         zero_pad = false;
                     }
                     (
-                        awk_float::format(n, conv, prec.unwrap_or(6), alt_form)?,
+                        awk_float::format(n, conv, prec.unwrap_or(6), alt_form, |_| true)
+                            .map_err(|message| (2, message))?,
                         true,
                         !n.is_nan(),
                     )
@@ -11044,8 +11045,23 @@ mod tests {
         assert_eq!((out.exit_code, out.stderr.as_str()), (0, ""));
         assert_eq!(
             out.stdout,
-            "1e+06|0.0001|3e+00|1.3|4.94065645841246544e-324|1e+21|1E+01"
+            "1e+06|0.0001|2e+00|1.2|4.94065645841246544e-324|1000000000000000000000|1.E+01"
         );
+    }
+
+    #[test]
+    fn awk_formats_negative_zero_and_high_general_precision() {
+        let out = try_run_text_command(
+            "awk",
+            &args(&[r#"BEGIN { printf "%+.0f|%.100g", -0, .000125 }"#]),
+            "",
+            "/",
+            &BTreeMap::new(),
+            &MemoryVfs::new(),
+        )
+        .unwrap();
+        assert_eq!((out.exit_code, out.stderr.as_str()), (0, ""));
+        assert_eq!(out.stdout, "-0|0.000125000000000000002602085213965210641617886722087860107421875");
     }
 
     #[test]
@@ -11096,30 +11112,19 @@ mod tests {
 
     #[test]
     fn awk_float_format_failures_preserve_prior_output() {
-        for (fmt, arg, status, message) in [
-            ("%.100g", ".000125", 1, "awk: internal error\n"),
-            (
-                "%d",
-                r#""1e999""#,
-                2,
-                "awk: cannot format a non-finite number\n",
-            ),
-        ] {
-            let program = format!(r#"BEGIN {{ print 1; printf "{fmt}", {arg}; print 2 }}"#);
-            let out = try_run_text_command(
-                "awk",
-                &args(&[&program]),
-                "",
-                "/",
-                &BTreeMap::new(),
-                &MemoryVfs::new(),
-            )
-            .unwrap();
-            assert_eq!(
-                (out.exit_code, out.stdout.as_str(), out.stderr.as_str()),
-                (status, "1\n", message)
-            );
-        }
+        let out = try_run_text_command(
+            "awk",
+            &args(&[r#"BEGIN { print 1; printf "%d", "1e999"; print 2 }"#]),
+            "",
+            "/",
+            &BTreeMap::new(),
+            &MemoryVfs::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            (out.exit_code, out.stdout.as_str(), out.stderr.as_str()),
+            (2, "1\n", "awk: cannot format a non-finite number\n")
+        );
     }
 
     #[test]

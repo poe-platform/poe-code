@@ -188,6 +188,8 @@ export function resolveBrowserShellBuild(rootDir, { alias = {}, external = [], i
       "byte-codec/module.workerd": path.join(rootDir, "packages/safe-bash-byte-codec-engine/dist/module.workerd.js"),
       "openssl/module": path.join(rootDir, "packages/safe-bash-command-openssl/dist/module.js"),
       "gpg/module": path.join(rootDir, "packages/safe-bash-command-gpg/dist/module.js"),
+      "awk/module": path.join(rootDir, "packages/safe-bash-command-awk/dist/module.js"),
+      "awk/module.workerd": path.join(rootDir, "packages/safe-bash-command-awk/dist/module.workerd.js"),
       "openssl/module.workerd": path.join(rootDir, "packages/safe-bash-command-openssl/dist/module.workerd.js"),
       "gpg/module.workerd": path.join(rootDir, "packages/safe-bash-command-gpg/dist/module.workerd.js"),
       "document-converter/module": path.join(rootDir, "packages/document-converter-rust/dist/module.js"),
@@ -272,7 +274,7 @@ export function resolveBrowserShellBuild(rootDir, { alias = {}, external = [], i
     sourcemap: true,
     metafile: true,
     write: false,
-    external: [...new Set(["poe-code/safe-fs/core", "#document-converter-wasm", "#checksum-wasm", "#byte-codec-wasm", "#openssl-wasm", "#gpg-wasm", "#ffmpeg-morphology-wasm", ...external, ...runtimeImports])],
+    external: [...new Set(["poe-code/safe-fs/core", "#document-converter-wasm", "#checksum-wasm", "#byte-codec-wasm", "#openssl-wasm", "#gpg-wasm", "#awk-wasm", "#ffmpeg-morphology-wasm", ...external, ...runtimeImports])],
     alias: aliases,
     plugins: [portableLuaLibraries, {
       name: "portable-shell-capabilities",

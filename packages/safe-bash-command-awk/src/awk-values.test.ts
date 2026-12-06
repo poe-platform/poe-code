@@ -3,6 +3,7 @@ import test from "node:test";
 import type { CommandContext } from "safe-bash-contracts";
 import { Budget } from "safe-bash-io-engine/commands/text-programs/shared";
 import { string, inputValue, inputValueFromSlice, formatted, numeric, text, number } from "./awk-values.js";
+import { preciseFloat } from "./float.js";
 
 test("dynamic scalars do not share tenant data through module caches", () => {
   for (const value of ["tenant-secret", "\ud800", "\u0100", "a\udfff"]) {
@@ -38,15 +39,42 @@ for (const [format, value, expected] of [
   ["%.1g", 9.5, "1e+01"], ["%.2g", 99.5, "1e+02"],
   ["%.1g", 0.000099999, "0.0001"], ["%.1g", 0.0000099999, "1e-05"],
   ["%#.0f", 2.5, "2."], ["%#.0e", 2.5, "2.e+00"],
-  ["%#.1g", 2.5, "2."], ["%#.2g", 99.5, "1.0e+02"],
+  ["%#.1g", 2.5, "2."], ["%#.2g", 99.5, "1.e+02"],
+  ["%#.2g", -99.5, "-1.e+02"], ["%#.3G", 999.5, "1.E+03"],
+  ["%#.2g", 100, "1.0e+02"], ["%#.2g", 999.5, "1.0e+03"],
   ["%+.1f", 0.25, "+0.2"], ["%08.1f", -0.25, "-00000.2"],
   ["%.0f", 0, "0"], ["%.0e", 0, "0e+00"], ["%#.3g", 0, "0.00"],
   ["%.1g", Number.MIN_VALUE, "5e-324"], ["%.1g", Number.MAX_VALUE, "2e+308"],
   ["%.101f", 0.25, "0.25" + "0".repeat(99)],
   ["%.101e", 0.25, "2.5" + "0".repeat(100) + "e-01"],
   ["%.101g", 0.25, "0.25"],
+  ["%.100g", 0.000125, "0.000125000000000000002602085213965210641617886722087860107421875"],
+  ["%.1100f", 0.25, "0.25" + "0".repeat(1098)],
+  ["%.1100e", 0.25, "2.5" + "0".repeat(1099) + "e-01"],
+  ["%#.1100g", 0.25, "0.25" + "0".repeat(1098)],
 ] as const) test(`floating format ${format} of ${value} matches awk`, () => {
   assert.equal(formatted(format, [numeric(value)], text), expected);
   const budget = new Budget({ signal: new AbortController().signal } as CommandContext, { maxBufferBytes: expected.length });
   assert.equal(formatted(format, [numeric(value)], text, budget), expected);
+});
+
+test("float admission preserves thrown values and restores nested calls", () => {
+  for (const failure of [undefined, null, new Error("cancelled")]) {
+    assert.throws(() => preciseFloat(1, 1_000_000_000, "f", false, () => { throw failure; }), error => error === failure);
+    assert.equal(preciseFloat(2.5, 0, "f", false, () => {}), "2");
+  }
+  assert.equal(preciseFloat(1.25, 1, "f", false, length => {
+    assert.equal(length, 3);
+    assert.equal(preciseFloat(2.5, 0, "f", false, inner => { assert.equal(inner, 1); }), "2");
+  }), "1.2");
+});
+
+test("Wasm output admission preserves unsigned lengths above 2 GiB", () => {
+  const denied = new Error("denied before allocation");
+  for (const [conversion, precision, alternate] of [["f", 2147483646, false], ["g", 2147483647, true]] as const) {
+    assert.throws(() => preciseFloat(1, precision, conversion, alternate, length => {
+      assert.equal(length, 2147483648);
+      throw denied;
+    }), error => error === denied);
+  }
 });

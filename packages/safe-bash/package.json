@@ -4159,6 +4159,10 @@
     "#gpg-wasm": {
       "workerd": "./dist/gpg/module.workerd.js",
       "default": "./dist/gpg/module.js"
+    },
+    "#awk-wasm": {
+      "workerd": "./dist/awk/module.workerd.js",
+      "default": "./dist/awk/module.js"
     }
   },
   "name": "@poe-platform/safe-bash",

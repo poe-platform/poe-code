@@ -1,0 +1,44 @@
+import {runInNewContext} from "node:vm";
+import {build} from "esbuild";
+import {Miniflare} from "miniflare";
+import {expect, it} from "vitest";
+import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
+import {workerdBundle} from "./workerd-bundle.fixture.js";
+
+const source = `
+import {formatted, numeric, text} from "./packages/safe-bash-command-awk/src/awk-values.ts";
+export function run() {
+  return [["%.0f", 2.5], ["%+.0f", -0], ["%.0f", 1e21], ["%.100g", .000125], ["%.1g", Number.MIN_VALUE]]
+    .map(([format, value]) => formatted(format, [numeric(value)], text));
+}`;
+
+it.each(["browser", "workerd"] as const)("shares AWK float formatting in %s", async condition => {
+  const bundle = await build({stdin: {contents: source, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], write: false, outdir: "/memory/awk",
+    loader: {".wasm": "copy"}, format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "awk"} : {})});
+  let results: unknown;
+  if (condition === "browser") {
+    const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob, AbortSignal, AbortController, setTimeout, clearTimeout, performance,
+      awk: undefined as {run(): unknown} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    results = JSON.parse(JSON.stringify(context.awk!.run()));
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.run());}};')});
+    try {results = await (await runtime.dispatchFetch("https://awk.test")).json();}
+    finally {await runtime.dispose();}
+  }
+  expect(results).toEqual(["2", "-0", "1000000000000000000000", "0.000125000000000000002602085213965210641617886722087860107421875", "5e-324"]);
+});
+
+it("keeps the AWK Wasm loader conditional in the shared shell bundle", async () => {
+  const options = resolveBrowserShellBuild(process.cwd());
+  const bundle = await build({...options, entryPoints: undefined, outdir: undefined,
+    outfile: "/memory/awk.js", splitting: false,
+    stdin: {contents: source, resolveDir: process.cwd()}});
+  expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports).filter(item => item.path === "#awk-wasm"))
+    .toEqual([{path: "#awk-wasm", kind: "import-statement", external: true}]);
+  expect(options.entryPoints["awk/module"]).toContain("safe-bash-command-awk/dist/module.js");
+  expect(options.entryPoints["awk/module.workerd"]).toContain("safe-bash-command-awk/dist/module.workerd.js");
+});

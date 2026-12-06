@@ -5,7 +5,7 @@ import { setup } from "./helpers.js";
 import { transformParameter } from "../../src/shell/parameter-transforms.js";
 import { shellValueBytes, type ValueAllocation } from "../../src/contracts/value.js";
 import { trimParameter } from "../../src/shell/parameter-trim.js";
-import { Shell } from "../../src/shell/index.js";
+import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
@@ -263,6 +263,27 @@ for (const [input, expected] of [
     work: { remaining: 10_000, signal: new AbortController().signal, exhausted() { assert.fail("unexpected limit"); } },
   });
   assert.deepEqual(shellValueBytes(value), new TextEncoder().encode(expected));
+});
+
+for (const value of ["\u200b\u2060", "\u{1faea}"]) test(`declaration quoting shares Rust Unicode printability for ${JSON.stringify(value)}`, async context => {
+  const { shell } = setup({ env: { LC_ALL: "C.UTF-8", value } });
+  context.after(() => shell.dispose());
+  const scalar = await shell.exec("declare -p value");
+  assert.equal(scalar.stdout, `declare -x value="${value}"\n`);
+  assert.equal(scalar.exitCode, 0, scalar.stderr);
+  const array = await shell.exec('declare -A array; array[$value]="$value"; declare -p array');
+  assert.equal(array.stdout, `declare -A array=([${value}]="${value}" )\n`);
+  assert.equal(array.exitCode, 0, array.stderr);
+});
+
+test("declaration quoting enforces output byte limits", async context => {
+  const { shell } = setup({ env: { value: "\x01".repeat(40) } });
+  context.after(() => shell.dispose());
+  const result = await shell.exec("declare -p value", { limits: { maxOutputBytes: 256 } });
+  assert.equal(result.stdout, "declare -x value=$'" + "\\001".repeat(40) + "'\n");
+  assert.equal(result.exitCode, 0, result.stderr);
+  await assert.rejects(shell.exec("declare -p value", { limits: { maxOutputBytes: 64 } }),
+    error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
 });
 
 test("escape decoding allocates exactly its measured output before publishing owned bytes", async () => {

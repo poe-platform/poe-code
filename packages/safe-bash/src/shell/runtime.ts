@@ -8673,16 +8673,13 @@ export class Runtime {
     const allocation = this.budget.values.scope();
     try {
       allocation.hold(value);
-      const length = shellValueByteLength(value);
-      allocation.reserve(length * 8 + 16, 1);
-      const bytes = shellValueBytes(value, allocation);
-      let text: string | undefined;
-      if (!byteLocale(state.variables)) {
-        try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); }
-        catch { text = undefined; }
-      }
-      const ansi = text === undefined ? bytes.some(byte => byte < 32 || byte >= 127) : /[\p{C}\p{Zl}\p{Zp}]/u.test(text);
-      if (associativeKey && !ansi && !bytes.some((byte, index) =>
+      const maximumBytes = this.budget.limits.maxOutputBytes;
+      const quoted = shellValueBytes(await transformParameter(value, "Q", {
+        doubleQuoted: true, maximumBytes, byteLocale: byteLocale(state.variables), allocation,
+        work: { remaining: Math.min(Number.MAX_SAFE_INTEGER, maximumBytes * 8 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxOutputBytes") },
+      }), allocation);
+      const bytes = quoted.subarray(1, -1);
+      if (associativeKey && quoted[0] === 34 && !bytes.some((byte, index) =>
         " \t\n\"'`$\\;|&()<>*?[]!^{}".includes(String.fromCharCode(byte)) ||
         byte === 64 && bytes.length === 1 ||
         byte === 35 && index === 0 ||
@@ -8691,23 +8688,7 @@ export class Runtime {
         await io.stdout.write(bytes);
         return;
       }
-      let quoted = ansi ? "$'" : '"';
-      const controls = ["", "", "", "", "", "", "", "\\a", "\\b", "\\t", "\\n", "\\v", "\\f", "\\r"];
-      let visited = 0;
-      for (const item of text ?? bytes) {
-        if (visited++ % 1024 === 0) { this.budget.cpuCheckpoint(); await yieldTurn(this.signal); }
-        const character = typeof item === "number" ? String.fromCharCode(item) : item;
-        const code = character.codePointAt(0)!;
-        if (ansi && controls[code]) quoted += controls[code];
-        else if (ansi && code === 27) quoted += "\\E";
-        else if (ansi && (code < 32 || code === 127 || text === undefined && code >= 128 || /[\p{C}\p{Zl}\p{Zp}]/u.test(character))) {
-          const encoded = text === undefined ? [code] : new TextEncoder().encode(character);
-          for (const byte of encoded) quoted += `\\${byte.toString(8).padStart(3, "0")}`;
-        } else if (character === "\\" || (ansi ? character === "'" : character === '"' || character === "$" || character === "`")) quoted += `\\${character}`;
-        else quoted += character;
-      }
-      quoted += ansi ? "'" : '"';
-      await writeText(io.stdout, quoted);
+      await io.stdout.write(quoted);
     } finally { allocation.close(); }
   }
   private async printfBuiltin(context: CommandContext & IO, state: State, assignments: Map<string, SavedVariable>): Promise<number> {

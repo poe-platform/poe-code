@@ -336,7 +336,8 @@ fn styled_map<K: Key, T>(values: &BTreeMap<K, T>, write: impl Fn(&T) -> Json) ->
             .collect(),
     )
 }
-structure!(super::IgnoredError { ranges, flags });
+structure!(super::IgnoredError { uid, ranges, flags });
+impl super::IgnoredError { pub fn to_json(&self) -> Json { self.json() } }
 structure!(super::DataValidation {
     ranges,
     kind,

@@ -415,6 +415,13 @@ impl super::Spreadsheet {
                 .find(|(key, _)| key.iter().copied().eq("sheets".encode_utf16())) {
                 for sheet in sheets {
                     if let Json::Object(fields) = sheet {
+                        if let Some((_, Json::Array(rules))) = fields.iter_mut()
+                            .find(|(key, _)| key.iter().copied().eq("ignored_errors".encode_utf16())) {
+                            for rule in rules { if let Json::Object(fields) = rule {
+                                fields.retain(|(key, _)| !key.iter().copied().eq("uid".encode_utf16()));
+                            } }
+                        }
+
                         if let Some((_, Json::Array(notes))) = fields.iter_mut()
                             .find(|(key, _)| key.iter().copied().eq("comments".encode_utf16())) {
                             let coordinate = |note: &Json, field| match note.get(field) {

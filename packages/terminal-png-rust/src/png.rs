@@ -19,6 +19,7 @@ pub async fn deflate_async(input: &[u8]) -> Vec<u8> {
     let mut compressor = zlib_rs::Deflate::new(6, true, 15);
     let mut buffer = [0; 4096];
     let mut output = Vec::new();
+    let bound = zlib_rs::compress_bound(input.len());
     let mut offset = 0;
     loop {
         let end = input.len().min(offset + buffer.len());
@@ -35,7 +36,17 @@ pub async fn deflate_async(input: &[u8]) -> Vec<u8> {
             )
             .expect("valid bounded DEFLATE operation");
         offset = compressor.total_in() as usize;
-        output.extend_from_slice(&buffer[..(compressor.total_out() - before) as usize]);
+        let written = (compressor.total_out() - before) as usize;
+        if written > output.capacity() - output.len() {
+            let capacity = output
+                .capacity()
+                .saturating_mul(2)
+                .max(8)
+                .min(bound)
+                .max(output.len() + written);
+            output.reserve_exact(capacity - output.len());
+        }
+        output.extend_from_slice(&buffer[..written]);
         yield_now().await;
         if status == zlib_rs::Status::StreamEnd {
             return output;

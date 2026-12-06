@@ -65,7 +65,7 @@ fn png_working_buffers_do_not_overlap_after_their_last_use() {
     // Include encoder growth slack and the fixed compressor/decoder workspace.
     // Decoded scanline capacity stays within its exact output limit.
     assert!(
-        encoding <= rgba.len() * 3 + 524288 && decoding <= rgba.len() * 2 + 131072,
+        encoding <= rgba.len() * 3 && decoding <= rgba.len() * 2 + 131072,
         "encoding peak: {encoding}; decoding peak: {decoding}"
     );
 

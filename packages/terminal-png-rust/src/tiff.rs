@@ -1,4 +1,4 @@
-//! Classic TIFF raster decoding shared with the Rust shell.
+//! Classic TIFF raster encoding and decoding shared with the Rust shell.
 use crate::{fax, image::DecodedImage, image_header, inflate, jpeg, lzw, png};
 use mcp_protocol_rust::cooperate::{block_on, yield_now};
 use safe_bash_byte_codec_engine::{
@@ -697,4 +697,98 @@ pub fn decode(bytes: &[u8], limit: usize) -> Result<DecodedImage> {
 }
 pub async fn decode_async(bytes: &[u8], limit: usize) -> Result<DecodedImage> {
     Tiff::parse_async(bytes, limit).await?.decode_async().await
+}
+
+fn rgba_page_size(
+    width: usize,
+    height: usize,
+    bytes: usize,
+    strip: usize,
+    limit: usize,
+) -> Result<usize> {
+    if width == 0 || height == 0 || width > u32::MAX as usize || height > u32::MAX as usize {
+        return Err("TIFF layout exceeds classic TIFF offsets");
+    }
+    if width.checked_mul(height).and_then(|n| n.checked_mul(4)) != Some(bytes) || strip < 8 {
+        return Err("RGBA length does not match TIFF dimensions");
+    }
+    strip
+        .checked_add(bytes)
+        .and_then(|n| n.checked_add(210))
+        .filter(|n| *n <= limit && *n <= u32::MAX as usize)
+        .ok_or("output byte limit exceeded")
+}
+
+/// Consume RGBA8 pixels, reusing their storage for one uncompressed TIFF page.
+pub fn encode_owned(
+    width: usize,
+    height: usize,
+    pixels: Vec<[u8; 4]>,
+    density: u32,
+    orientation: Option<u8>,
+    limit: usize,
+) -> Result<Vec<u8>> {
+    let bytes = pixels
+        .len()
+        .checked_mul(4)
+        .ok_or("output byte limit exceeded")?;
+    let size = rgba_page_size(width, height, bytes, 8, limit)?;
+    let mut out = pixels.into_flattened();
+    out.try_reserve_exact(size - out.len()).map_err(|_| LIMIT)?;
+    out.resize(bytes + 8, 0);
+    out.copy_within(..bytes, 8);
+    out[..4].copy_from_slice(b"II\x2a\x00");
+    let directory = finish_rgba_page(&mut out, width, height, density, orientation, 8, limit)?;
+    out[4..8].copy_from_slice(&(directory as u32).to_le_bytes());
+    Ok(out)
+}
+
+/// Append the directory for an RGBA8 strip already in a little-endian TIFF.
+/// Returns its offset; the caller links the preceding directory/header to it.
+/// `strip` points to the pixels, which must extend to the current end of `out`.
+pub fn finish_rgba_page(
+    out: &mut Vec<u8>,
+    width: usize,
+    height: usize,
+    density: u32,
+    orientation: Option<u8>,
+    strip: usize,
+    limit: usize,
+) -> Result<usize> {
+    let bytes = out
+        .len()
+        .checked_sub(strip)
+        .ok_or("Invalid TIFF strip offset")?;
+    let size = rgba_page_size(width, height, bytes, strip, limit)?;
+    out.try_reserve_exact(size - out.len()).map_err(|_| LIMIT)?;
+    let directory = out.len();
+    let bits = directory as u32 + 2 + 15 * 12 + 4;
+    out.extend_from_slice(&15u16.to_le_bytes());
+    // Classic TIFF: one uncompressed RGBA strip per page, with straight alpha.
+    for (tag, ty, count, value) in [
+        (256u16, 4u16, 1u32, width as u32),
+        (257, 4, 1, height as u32),
+        (258, 3, 4, bits),
+        (259, 3, 1, 1),
+        (262, 3, 1, 2),
+        (273, 4, 1, strip as u32),
+        (274, 3, 1, u32::from(orientation.unwrap_or(1))),
+        (277, 3, 1, 4),
+        (278, 4, 1, height as u32),
+        (279, 4, 1, bytes as u32),
+        (282, 5, 1, bits + 8),
+        (283, 5, 1, bits + 16),
+        (284, 3, 1, 1),
+        (296, 3, 1, 2),
+        (338, 3, 1, 2),
+    ] {
+        out.extend_from_slice(&tag.to_le_bytes());
+        out.extend_from_slice(&ty.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+    for value in [0u32, 0x00080008, 0x00080008, density, 1, density, 1] {
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+    Ok(directory)
 }

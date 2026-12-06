@@ -44,40 +44,19 @@ pub(super) fn tiff<'a>(
             .filter(|n| *n <= limit && *n <= u32::MAX as usize)
             .ok_or("output byte limit exceeded")?;
         out.reserve(size - out.len());
-        let strip = out.len() as u32;
-        let directory = strip + byte_count as u32;
-        out[next..next + 4].copy_from_slice(&directory.to_le_bytes());
-        next = directory as usize + 2 + 15 * 12;
-        let bits = directory + 2 + 15 * 12 + 4;
-        let (w, h) = (im.width as u32, im.height as u32);
+        let strip = out.len();
         out.extend_from_slice(im.pixels.as_flattened());
-        out.extend_from_slice(&15u16.to_le_bytes());
-        // Each page has an uncompressed RGBA strip with straight alpha.
-        for (tag, ty, count, value) in [
-            (256u16, 4u16, 1u32, w),
-            (257, 4, 1, h),
-            (258, 3, 4, bits),
-            (259, 3, 1, 1),
-            (262, 3, 1, 2),
-            (273, 4, 1, strip),
-            (274, 3, 1, u32::from(im.orientation.unwrap_or(1))),
-            (277, 3, 1, 4),
-            (278, 4, 1, h),
-            (279, 4, 1, byte_count as u32),
-            (282, 5, 1, bits + 8),
-            (283, 5, 1, bits + 16),
-            (284, 3, 1, 1),
-            (296, 3, 1, 2),
-            (338, 3, 1, 2),
-        ] {
-            out.extend_from_slice(&tag.to_le_bytes());
-            out.extend_from_slice(&ty.to_le_bytes());
-            out.extend_from_slice(&count.to_le_bytes());
-            out.extend_from_slice(&value.to_le_bytes());
-        }
-        for value in [0u32, 0x00080008, 0x00080008, density, 1, density, 1] {
-            out.extend_from_slice(&value.to_le_bytes());
-        }
+        let directory = terminal_png_rust::tiff::finish_rgba_page(
+            &mut out,
+            im.width,
+            im.height,
+            density,
+            im.orientation,
+            strip,
+            limit,
+        )?;
+        out[next..next + 4].copy_from_slice(&(directory as u32).to_le_bytes());
+        next = directory + 2 + 15 * 12;
     }
     Ok(out)
 }

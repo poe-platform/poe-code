@@ -8675,19 +8675,9 @@ export class Runtime {
       allocation.hold(value);
       const maximumBytes = this.budget.limits.maxOutputBytes;
       const quoted = shellValueBytes(await transformParameter(value, "Q", {
-        doubleQuoted: true, maximumBytes, byteLocale: byteLocale(state.variables), allocation,
+        quoteStyle: associativeKey ? "key" : "double", maximumBytes, byteLocale: byteLocale(state.variables), allocation,
         work: { remaining: Math.min(Number.MAX_SAFE_INTEGER, maximumBytes * 8 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxOutputBytes") },
       }), allocation);
-      const bytes = quoted.subarray(1, -1);
-      if (associativeKey && quoted[0] === 34 && !bytes.some((byte, index) =>
-        " \t\n\"'`$\\;|&()<>*?[]!^{}".includes(String.fromCharCode(byte)) ||
-        byte === 64 && bytes.length === 1 ||
-        byte === 35 && index === 0 ||
-        byte === 126 && (index === 0 || bytes[index - 1] === 61 || bytes[index - 1] === 58)
-      )) {
-        await io.stdout.write(bytes);
-        return;
-      }
       await io.stdout.write(quoted);
     } finally { allocation.close(); }
   }
@@ -9204,13 +9194,13 @@ export class Runtime {
             let first = true;
             for (const idx of [...binding.values.keys()].sort((left, right) => left - right)) {
               await writeText(stdout, first ? "[" : " [");
-              if (binding.associative) await this.printDeclarationValue(binding.keys.get(binding.keyByIndex.get(idx)!)!.text.shellValue, state, context);
+              if (binding.associative) await this.printDeclarationValue(binding.keys.get(binding.keyByIndex.get(idx)!)!.text.shellValue, state, context, true);
               else await writeText(stdout, String(idx));
               await writeText(stdout, "]=");
               await this.printDeclarationValue(binding.getValue(idx)!, state, context);
               first = false;
             }
-            await writeText(stdout, ")\n");
+            await writeText(stdout, binding.associative && !first ? " )\n" : ")\n");
           } finally { await binding.release(); }
         } else if (Object.hasOwn(state.variables, name)) {
           const val = stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name]!;
@@ -10345,12 +10335,12 @@ export class Runtime {
       if (binding) {
         const pairs: string[] = [];
         for (const idx of [...binding.values.keys()].sort((l, r) => l - r)) {
-          const k = binding.associative ? binding.keys.get(binding.keyByIndex.get(idx)!)!.text.value : String(idx);
+          const k = binding.associative ? binding.keys.get(binding.keyByIndex.get(idx)!)!.text.shellValue : String(idx);
           const v = binding.getValue(idx) ?? "";
-          const qk = binding.associative ? shellValueText(await this.transformValue(k, "Q", state, io, true)) : k;
-          pairs.push(`[${qk}]=${shellValueText(await this.transformValue(v, "Q", state, io, true))}`);
+          const qk = binding.associative ? shellValueText(await this.transformValue(k, "Q", state, io, "key")) : k;
+          pairs.push(`[${qk}]=${shellValueText(await this.transformValue(v, "Q", state, io, "double"))}`);
         }
-        return `declare -${flags || "a"} ${name}=(${pairs.join(" ")})`;
+        return `declare -${flags || "a"} ${name}=(${pairs.join(" ")}${binding.associative && pairs.length ? " " : ""})`;
       }
       const rawVal = state.variables[name];
       if (rawVal === undefined) return flags ? `declare -${flags} ${name}` : "";
@@ -10360,20 +10350,20 @@ export class Runtime {
     if (binding) {
       const pairs: string[] = [];
       for (const idx of [...binding.values.keys()].sort((l, r) => l - r)) {
-        const k = binding.associative ? binding.keys.get(binding.keyByIndex.get(idx)!)!.text.value : String(idx);
+        const k = binding.associative ? binding.keys.get(binding.keyByIndex.get(idx)!)!.text.shellValue : String(idx);
         const v = binding.getValue(idx) ?? "";
         if (part.transform === "K") {
-          const qk = binding.associative ? shellValueText(await this.transformValue(k, "Q", state, io)) : k;
-          pairs.push(`${qk} ${shellValueText(await this.transformValue(v, "Q", state, io, true))}`);
-        } else pairs.push(k, shellValueText(v));
+          const qk = binding.associative ? shellValueText(await this.transformValue(k, "Q", state, io, "key")) : k;
+          pairs.push(`${qk} ${shellValueText(await this.transformValue(v, "Q", state, io, "double"))}`);
+        } else pairs.push(shellValueText(k), shellValueText(v));
       }
-      return pairs.join(" ");
+      return pairs.join(" ") + (part.transform === "K" && binding.associative && pairs.length ? " " : "");
     }
     const rawVal = this.variable(state, name);
     if (rawVal === undefined) return "";
     return part.transform === "K" ? this.transformValue(stateMonitor(state)?.values.get(name, rawVal) ?? rawVal, "Q", state, io) : rawVal;
   }
-  private async transformValue(value: ShellValue, operator: NonNullable<Extract<WordPart, { kind: "variable" }>["transform"]>, state: State, io: IO, doubleQuoted = false): Promise<ShellValue> {
+  private async transformValue(value: ShellValue, operator: NonNullable<Extract<WordPart, { kind: "variable" }>["transform"]>, state: State, io: IO, quoteStyle: "single" | "double" | "key" = "single"): Promise<ShellValue> {
     if (operator === "u" || operator === "U" || operator === "L") {
       const text = shellValueText(value);
       if (operator === "U") return text.toUpperCase();
@@ -10411,7 +10401,7 @@ export class Runtime {
     const allocation = io[valueScope] ?? this.budget.values.scope();
     try {
       return await transformParameter(value, operator === "E" ? "E" : "Q", {
-        doubleQuoted,
+        quoteStyle,
         maximumBytes: this.budget.limits.maxExpansionBytes, byteLocale: byteLocale(state.variables), allocation, work: { remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 8 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") }, });
     } finally { if (!io[valueScope]) allocation.close(); }
   }

@@ -1,5 +1,6 @@
 use crate::vfs::{SafeBashFs, resolve_posix_path};
 use safe_bash_byte_codec_engine::escapes::ShellMode;
+use safe_bash_command_printf::QuoteStyle;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn effective_ifs(env: &BTreeMap<String, String>) -> &str {
@@ -1661,8 +1662,8 @@ pub fn expand_parameter_expr(
                 if is_array {
                     let mut pairs = Vec::with_capacity(entries.len());
                     for (k, v) in entries {
-                        let qk = if is_assoc { bash_quote_value_mode(&k, true, is_c_locale(env)) } else { k };
-                        let qv = bash_quote_value_mode(&v, true, is_c_locale(env));
+                        let qk = if is_assoc { bash_quote_value_mode(&k, QuoteStyle::Key, is_c_locale(env)) } else { k };
+                        let qv = bash_quote_value_mode(&v, QuoteStyle::Double, is_c_locale(env));
                         pairs.push(format!("[{qk}]={qv}"));
                     }
                     let fl = if flags.is_empty() {
@@ -1670,10 +1671,11 @@ pub fn expand_parameter_expr(
                     } else {
                         flags
                     };
-                    return Ok(format!("declare -{fl} {resolved}=({})", pairs.join(" ")));
+                    let suffix = if is_assoc && !pairs.is_empty() { " " } else { "" };
+                    return Ok(format!("declare -{fl} {resolved}=({}{suffix})", pairs.join(" ")));
                 }
                 if let Some(raw_val) = env.get(&resolved) {
-                    let quoted = bash_quote_value_mode(raw_val, false, is_c_locale(env));
+                    let quoted = bash_quote_value_mode(raw_val, QuoteStyle::Single, is_c_locale(env));
                     if flags.is_empty() {
                         return Ok(format!("{resolved}={quoted}"));
                     }
@@ -1696,21 +1698,22 @@ pub fn expand_parameter_expr(
                     let mut parts = Vec::new();
                     for (k, v) in entries {
                         if xform == "K" {
-                            let qk = if is_assoc { bash_quote_value_mode(&k, false, is_c_locale(env)) } else { k };
-                            let qv = bash_quote_value_mode(&v, true, is_c_locale(env));
+                            let qk = if is_assoc { bash_quote_value_mode(&k, QuoteStyle::Key, is_c_locale(env)) } else { k };
+                            let qv = bash_quote_value_mode(&v, QuoteStyle::Double, is_c_locale(env));
                             parts.push(format!("{qk} {qv}"));
                         } else {
                             parts.push(k);
                             parts.push(v);
                         }
                     }
-                    return Ok(parts.join(" "));
+                    let suffix = if xform == "K" && is_assoc && !parts.is_empty() { " " } else { "" };
+                    return Ok(parts.join(" ") + suffix);
                 }
                 let Some(raw_val) = env.get(&resolved) else {
                     return Ok(String::new());
                 };
                 if xform == "K" {
-                    return Ok(bash_quote_value_mode(raw_val, false, is_c_locale(env)));
+                    return Ok(bash_quote_value_mode(raw_val, QuoteStyle::Single, is_c_locale(env)));
                 }
                 return Ok(raw_val.clone());
             }
@@ -2879,7 +2882,7 @@ pub fn expand_double_quoted_at_expr(
                 if let Some(op) = op_rest.strip_prefix('@') {
                     let c_mode = is_c_locale(env);
                     match op {
-                        "Q" => return Some(elems.iter().map(|e| bash_quote_value_mode(e, false, c_mode)).collect()),
+                        "Q" => return Some(elems.iter().map(|e| bash_quote_value_mode(e, QuoteStyle::Single, c_mode)).collect()),
                         "E" => {
                             return Some(
                                 elems
@@ -3508,13 +3511,8 @@ pub fn resolve_nameref_base<'a>(base: &'a str, env: &'a BTreeMap<String, String>
     cur
 }
 
-pub fn bash_quote_value_mode(val: &str, double_quoted: bool, byte_locale: bool) -> String {
+pub fn bash_quote_value_mode(val: &str, style: QuoteStyle, byte_locale: bool) -> String {
     let bytes = crate::vfs::stream_string_to_bytes(val);
-    let style = if double_quoted {
-        safe_bash_command_printf::QuoteStyle::Double
-    } else {
-        safe_bash_command_printf::QuoteStyle::Single
-    };
     let quoted = safe_bash_command_printf::quote(&bytes, !byte_locale, style);
     crate::vfs::bytes_to_stream_string(quoted.as_bytes())
 }
@@ -3594,7 +3592,7 @@ fn apply_value_transform(
         .unwrap_or(false);
     match xform {
         "E" => Ok(decode_shell_escapes(val, c_mode, ShellMode::Parameter)),
-        "Q" => Ok(bash_quote_value_mode(val, false, c_mode)),
+        "Q" => Ok(bash_quote_value_mode(val, QuoteStyle::Single, c_mode)),
         "U" => Ok(bash_uppercase_mode(val, None, true, c_mode, extglob)),
         "u" => Ok(bash_uppercase_mode(val, None, false, c_mode, extglob)),
         "L" => Ok(bash_lowercase_mode(val, None, true, c_mode, extglob)),

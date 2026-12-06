@@ -2,6 +2,33 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { RustWasmBash } from "./index.js";
 
+test("native Wasm shares associative key quoting across declarations and metadata", async () => {
+  const shell = new RustWasmBash({ cwd: "/", forceNative: true });
+  try {
+    for (const [key, quoted] of [["safe", "safe"], ["@", '"@"'], ["a:~", '"a:~"'], ["a b", '"a b"']]) {
+      const declaration = `arr=([${quoted}]="value" )`;
+      for (const [command, expected] of [
+        ["declare -p arr", `declare -A ${declaration}\n`],
+        ['dump="${arr[@]@A}"; printf "%s\\n" "$dump"', `declare -A ${declaration}\n`],
+        ['dump="${arr[@]@K}"; printf "%s\\n" "$dump"', `${quoted} "value" \n`],
+      ]) {
+        const result = await shell.exec(`declare -A arr; arr['${key}']=value; ${command}`);
+        assert.deepEqual([result.exitCode, result.stderr, result.stdout], [0, "", expected]);
+      }
+    }
+    assert.equal(shell._companion, null);
+  } finally { await shell.dispose(); }
+});
+
+test("native Wasm restores ANSI-quoted array values without absorbing separators", async () => {
+  const shell = new RustWasmBash({ cwd: "/", forceNative: true });
+  try {
+    const result = await shell.exec("declare -A arr; arr[k]=$'\\377\\047'; dump=\"${arr[@]@A}\"; unset arr; eval \"$dump\"; printf '%q' \"${arr[k]}\"");
+    assert.deepEqual([result.exitCode, result.stderr, result.stdout], [0, "", "$'\\377\\''"]);
+    assert.equal(shell._companion, null);
+  } finally { await shell.dispose(); }
+});
+
 test("native Wasm declaration listings share attributes and assigned-state rendering", async () => {
   const shell = new RustWasmBash({ cwd: "/", forceNative: true });
   try {

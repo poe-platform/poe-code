@@ -1,6 +1,38 @@
 use safe_bash_rust::Shell;
 
 #[test]
+fn associative_metadata_roundtrip_preserves_ansi_quoted_apostrophes() {
+    for value in [r"\377\047", r"\n\047"] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell.exec(&format!("declare -A arr; arr[k]=$'{value}'; dump=\"${{arr[@]@A}}\"; unset arr; eval \"$dump\"; printf '%q' \"${{arr[k]}}\"")).unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(result.stdout, format!("$'{}\\''", if value.starts_with(r"\377") { r"\377" } else { r"\n" }));
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn associative_key_quoting_is_shared_by_declarations_set_and_metadata() {
+    for (key, quoted) in [("safe", "safe"), ("@", "\"@\""), ("a:~", "\"a:~\""), ("a b", "\"a b\"")] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        shell.exec(&format!("declare -A arr; key='{key}'; arr[$key]=value")).unwrap();
+        let declaration = format!("arr=([{quoted}]=\"value\" )");
+        for (source, expected) in [
+            ("declare -p arr", format!("declare -A {declaration}\n")),
+            ("dump=\"${arr[@]@A}\"; printf '%s\\n' \"$dump\"", format!("declare -A {declaration}\n")),
+            ("dump=\"${arr[@]@K}\"; printf '%s\\n' \"$dump\"", format!("{quoted} \"value\" \n")),
+        ] {
+            let result = shell.exec(source).unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            assert_eq!(result.stdout, expected, "{key}: {source}");
+            assert!(!result.used_typescript_bridge);
+        }
+        let result = shell.exec("set").unwrap();
+        assert_eq!(result.stdout.lines().find(|line| line.starts_with("arr=")), Some(declaration.as_str()));
+    }
+}
+
+#[test]
 fn declaration_listings_preserve_all_attributes() {
     for (source, expected) in [
         ("declare -ir z_number=7; readonly -p", "declare -ir z_number=\"7\""),

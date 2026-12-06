@@ -1,6 +1,25 @@
 use safe_bash_command_printf::{QuoteStyle, quote};
 
 #[test]
+fn associative_keys_quote_only_when_shell_syntax_requires_it() {
+    for (input, expected) in [
+        ("safe", "safe"), ("@", "\"@\""), ("a@b", "a@b"),
+        ("#x", "\"#x\""), ("x#", "x#"), ("~x", "\"~x\""), ("x~", "x~"),
+        ("a=~", "\"a=~\""), ("a:~", "\"a:~\""), (",", ","),
+        ("?", "\"?\""), ("a b", "\"a b\""), ("é\u{200b}\u{e0bf}", "é\u{200b}\u{e0bf}"),
+    ] {
+        assert_eq!(quote(input.as_bytes(), true, QuoteStyle::Key), expected);
+    }
+    assert_eq!(quote(b"\xff", true, QuoteStyle::Key), "$'\\377'");
+    for offset in 1020..1028 {
+        for suffix in [":~é", "=~é", "é?"] {
+            let input = "a".repeat(offset) + suffix;
+            assert_eq!(quote(input.as_bytes(), true, QuoteStyle::Key), format!("\"{input}\""));
+        }
+    }
+}
+
+#[test]
 fn quotes_bytes_with_locale_and_shell_metacharacter_rules() {
     for (bytes, utf8, alternate, expected) in [
         (&b""[..], true, false, "''"),

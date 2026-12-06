@@ -19,6 +19,7 @@ pub enum QuoteStyle {
     Backslash,
     Single,
     Double,
+    Key,
 }
 
 pub struct Quoter {
@@ -47,7 +48,16 @@ impl Quoter {
         while offset < bytes.len() && offset < 1024 {
             let (size, printable) = unit(&bytes[offset..], self.utf8);
             self.ansi |= !printable;
+            let first = bytes[offset];
+            if self.style == QuoteStyle::Key
+                && (b" \t\n\"'`$\\;|&()<>*?[]!^{}".contains(&first)
+                    || first == b'#' && self.previous.is_none()
+                    || first == b'~' && self.previous.is_none_or(|byte| matches!(byte, b'=' | b':')))
+            {
+                self.style = QuoteStyle::Double;
+            }
             offset += size;
+            self.previous = Some(bytes[offset - 1]);
         }
         offset
     }
@@ -56,10 +66,14 @@ impl Quoter {
         let mut out = String::new();
         if !self.started {
             self.started = true;
+            self.previous = None;
+            if self.style == QuoteStyle::Key && final_piece && bytes == b"@" {
+                self.style = QuoteStyle::Double;
+            }
             if bytes.is_empty() && final_piece {
                 return (
                     0,
-                    if self.style == QuoteStyle::Double {
+                    if matches!(self.style, QuoteStyle::Double | QuoteStyle::Key) {
                         "\"\""
                     } else {
                         "''"
@@ -122,7 +136,7 @@ impl Quoter {
                     if matches!(first, b'"' | b'$' | b'\\' | b'`') {
                         out.push('\\');
                     }
-                } else {
+                } else if self.style == QuoteStyle::Backslash {
                     let safe = size > 1
                         || first.is_ascii_alphanumeric()
                         || b"_./@%+=:-".contains(&first)

@@ -3,6 +3,7 @@ use crate::backend::{
 };
 use crate::budget::ExecutionBudget;
 use safe_bash_byte_codec_engine::escapes::ShellMode;
+use safe_bash_command_printf::QuoteStyle;
 use crate::commands::{
     ChildIo, CommandInput, FileCommandInput, FileInputPosition, try_run_command_with_input,
 };
@@ -8568,13 +8569,14 @@ impl<'a> EvalState<'a> {
                     let mut pairs = Vec::new();
                     for (k, v) in entries {
                         let qk = if is_arr_assoc {
-                            bash_quote_value_mode(&k, true, self.is_current_byte_locale())
+                            bash_quote_value_mode(&k, QuoteStyle::Key, self.is_current_byte_locale())
                         } else {
                             k
                         };
-                        pairs.push(format!("[{qk}]={}", bash_quote_value_mode(&v, true, self.is_current_byte_locale())));
+                        pairs.push(format!("[{qk}]={}", bash_quote_value_mode(&v, QuoteStyle::Double, self.is_current_byte_locale())));
                     }
-                    stdout.push_str(&format!("{name}=({})\n", pairs.join(" ")));
+                    let suffix = if is_arr_assoc && !pairs.is_empty() { " " } else { "" };
+                    stdout.push_str(&format!("{name}=({}{suffix})\n", pairs.join(" ")));
                 } else if let Some(val) = self.env.get(&name) {
                     if val
                         .chars()
@@ -8582,7 +8584,7 @@ impl<'a> EvalState<'a> {
                     {
                         stdout.push_str(&format!("{name}={val}\n"));
                     } else {
-                        stdout.push_str(&format!("{name}={}\n", bash_quote_value_mode(val, true, self.is_current_byte_locale())));
+                        stdout.push_str(&format!("{name}={}\n", bash_quote_value_mode(val, QuoteStyle::Double, self.is_current_byte_locale())));
                     }
                 }
             }
@@ -9512,21 +9514,22 @@ impl<'a> EvalState<'a> {
                     let mut pairs = Vec::with_capacity(entries.len());
                     for (k, v) in entries {
                         let qk = if is_arr_assoc {
-                            bash_quote_value_mode(&k, true, self.is_current_byte_locale())
+                            bash_quote_value_mode(&k, QuoteStyle::Key, self.is_current_byte_locale())
                         } else {
                             k
                         };
-                        let qv = bash_quote_value_mode(&v, true, self.is_current_byte_locale());
+                        let qv = bash_quote_value_mode(&v, QuoteStyle::Double, self.is_current_byte_locale());
                         pairs.push(format!("[{qk}]={qv}"));
                     }
+                    let suffix = if is_arr_assoc && !pairs.is_empty() { " " } else { "" };
                     out.push_str(&format!(
-                        "{header}=({})\n",
+                        "{header}=({}{suffix})\n",
                         pairs.join(" ")
                     ));
                 } else if let Some(val) = self.env.get(&format!("\0nameref__{name}")).or_else(|| self.env.get(name)) {
                     out.push_str(&format!(
                         "{header}={}\n",
-                        bash_quote_value_mode(val, true, self.is_current_byte_locale())
+                        bash_quote_value_mode(val, QuoteStyle::Double, self.is_current_byte_locale())
                     ));
                 } else {
                     out.push_str(&format!("{header}\n"));
@@ -15560,6 +15563,18 @@ fn scan_array_literal_entries(
         pos += 1;
         if ch == '\\' && quote != Some('\'') {
             pos = (pos + 1).min(chars.len());
+        } else if ch == '$' && quote.is_none() && chars.get(pos) == Some(&'\'') {
+            pos += 1;
+            while pos < chars.len() {
+                let c = chars[pos];
+                pos += 1;
+                if c == '\'' {
+                    break;
+                }
+                if c == '\\' {
+                    pos = (pos + 1).min(chars.len());
+                }
+            }
         } else if ch == '$' && quote != Some('\'') && chars.get(pos) == Some(&'(') {
             if chars.get(pos + 1) == Some(&'(')
                 && let Some((_, end)) =

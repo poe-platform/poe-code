@@ -142,6 +142,7 @@ pub unsafe extern "C" fn printf_quote_start(request: *mut Request, utf8: u32, st
         0 => QuoteStyle::Backslash,
         1 => QuoteStyle::Single,
         2 => QuoteStyle::Double,
+        3 => QuoteStyle::Key,
         _ => panic!("invalid quote style"),
     };
     unsafe { &mut *request }.quoter = Quoter::new(utf8 != 0, style);

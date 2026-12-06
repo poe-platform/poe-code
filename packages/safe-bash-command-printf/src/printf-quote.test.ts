@@ -4,7 +4,7 @@ import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { quotePrintf, RustQuoter } from "./printf-quote.js";
 
 test("bounded quoting rewinds without losing its ANSI decision or retaining output views", () => {
-  for (const style of ["single", "double"] as const) {
+  for (const style of ["single", "double", "key"] as const) {
     const input = Buffer.concat([Buffer.from("$'é".repeat(400)), Buffer.from([255])]);
     const quoter = new RustQuoter(true, style);
     try {
@@ -38,6 +38,26 @@ test("double quoting escapes expansion syntax without escaping apostrophes", () 
       const bytes = Buffer.from(input);
       quoter.scan(bytes);
       assert.equal(Buffer.from(quoter.render(bytes).bytes).toString(), expected);
+    } finally { quoter.close(); }
+  }
+});
+
+test("associative key quoting keeps lexical context across scan and render transfers", () => {
+  for (const input of ["safe", "@", "a@b", ",", ...Array.from({length: 8}, (_, i) => "a".repeat(1020 + i) + ":~é")]) {
+    const bytes = Buffer.from(input);
+    const quoter = new RustQuoter(true, "key");
+    try {
+      for (let offset = 0; offset < bytes.length;) offset += quoter.scan(bytes.subarray(offset));
+      for (let pass = 0; pass < 2; pass++) {
+        quoter.rewind();
+        const chunks: Uint8Array[] = [];
+        for (let offset = 0; offset < bytes.length;) {
+          const piece = quoter.render(bytes.subarray(offset));
+          chunks.push(piece.bytes);
+          offset += piece.read;
+        }
+        assert.equal(Buffer.concat(chunks).toString(), input === "@" || input.includes(":~") ? `"${input}"` : input);
+      }
     } finally { quoter.close(); }
   }
 });

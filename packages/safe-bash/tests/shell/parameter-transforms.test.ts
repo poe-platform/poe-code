@@ -276,6 +276,41 @@ for (const value of ["\u200b\u2060", "\u{1faea}"]) test(`declaration quoting sha
   assert.equal(array.exitCode, 0, array.stderr);
 });
 
+for (const [key, expected] of [
+  ["safe", "safe"], ["@", '"@"'], ["a@b", "a@b"], ["a:~", '"a:~"'],
+  ["\u200b\ue0bf", "\u200b\ue0bf"], ["a b", '"a b"'],
+] as const) test(`associative key quoting is shared by declarations, set and metadata: ${JSON.stringify(key)}`, async context => {
+  const { shell } = setup({ env: { LC_ALL: "C.UTF-8", key } });
+  context.after(() => shell.dispose());
+  const declaration = `arr=([${expected}]="value" )`;
+  for (const [source, output] of [
+    ["declare -p arr", `declare -A ${declaration}\n`],
+    ['dump="${arr[@]@A}"; say "$dump"', `declare -A ${declaration}\n`],
+    ['dump="${arr[@]@K}"; say "$dump"', `${expected} "value" \n`],
+  ] as const) {
+    const result = await shell.exec(`declare -A arr; arr[$key]=value; ${source}`);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, output);
+  }
+  const result = await shell.exec("declare -A arr; arr[$key]=value; set");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout.split("\n").find(line => line.startsWith("arr=")), declaration);
+});
+
+test("associative metadata quotes raw-byte keys without replacement decoding", async context => {
+  const { shell } = setup({ env: { LC_ALL: "C.UTF-8" } });
+  context.after(() => shell.dispose());
+  for (const [source, output] of [
+    ["declare -p arr", "declare -A arr=([$'\\377']=\"value\" )\n"],
+    ['dump="${arr[@]@A}"; say "$dump"', "declare -A arr=([$'\\377']=\"value\" )\n"],
+    ['dump="${arr[@]@K}"; say "$dump"', "$'\\377' \"value\" \n"],
+  ] as const) {
+    const result = await shell.exec(`declare -A arr; key=$'\\377'; arr[$key]=value; ${source}`);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, output);
+  }
+});
+
 test("declaration quoting enforces output byte limits", async context => {
   const { shell } = setup({ env: { value: "\x01".repeat(40) } });
   context.after(() => shell.dispose());

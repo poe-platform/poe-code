@@ -65,10 +65,10 @@ export class RustQuoter {
   readonly #wasm: Exports;
   #request: number;
 
-  constructor(utf8: boolean, style: "backslash" | "single" | "double") {
+  constructor(utf8: boolean, style: "backslash" | "single" | "double" | "key") {
     this.#wasm = runtime ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
     this.#request = this.#wasm.printf_new();
-    this.#wasm.printf_quote_start(this.#request, Number(utf8), {backslash: 0, single: 1, double: 2}[style]);
+    this.#wasm.printf_quote_start(this.#request, Number(utf8), {backslash: 0, single: 1, double: 2, key: 3}[style]);
   }
 
   #input(bytes: Uint8Array): number {

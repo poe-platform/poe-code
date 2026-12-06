@@ -4,7 +4,7 @@ import { decodeEscapeChunk } from "safe-bash-byte-codec-engine/escapes";
 import { RustQuoter } from "safe-bash-command-printf/printf-quote";
 
 interface TransformOptions {
-  readonly doubleQuoted?: boolean;
+  readonly quoteStyle?: "single" | "double" | "key";
   readonly maximumBytes: number;
   readonly byteLocale: boolean;
   readonly work: StringWork;
@@ -20,7 +20,7 @@ export async function transformParameter(value: ShellValue, operator: "Q" | "E",
     if ((await scanString(value, work)).bytes > maximumBytes) work.exhausted();
   } else if (shellValueByteLength(value) > maximumBytes) work.exhausted();
   const input = shellValueBytes(value, allocation);
-  const quoter = operator === "Q" ? new RustQuoter(!options.byteLocale, options.doubleQuoted ? "double" : "single") : undefined;
+  const quoter = operator === "Q" ? new RustQuoter(!options.byteLocale, options.quoteStyle ?? "single") : undefined;
   try {
     if (quoter) {
       for (let offset = 0; offset < input.length;) {

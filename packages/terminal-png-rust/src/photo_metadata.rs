@@ -536,50 +536,73 @@ pub fn write<'a>(
     let resolution = photo.resolution();
     if image.starts_with(b"\x89PNG\r\n\x1a\n") {
         let exif = photo.encode(MAX_EXIF)?;
-        let mut output = Vec::with_capacity(image.len().saturating_add(exif.len() + 33).min(limit));
-        output.extend(&image[..8]);
+        let mut added = Vec::with_capacity(exif.len() + 33);
+        png::chunk(&mut added, b"eXIf", &exif);
+        if let Some((x, y)) = resolution {
+            let mut data = ((x / 0.0254).round().min(u32::MAX as f64) as u32)
+                .to_be_bytes()
+                .to_vec();
+            data.extend(((y / 0.0254).round().min(u32::MAX as f64) as u32).to_be_bytes());
+            data.push(1);
+            png::chunk(&mut added, b"pHYs", &data);
+        }
+        // Validate the complete chunk sequence and budget before moving bytes.
+        // Retained chunks are compacted first so replacement metadata needs only
+        // its net growth, even when the supplied PNG already fills the limit.
+        let mut length = 8usize;
         let mut inserted = false;
+        let mut image_end = 8;
         png_chunks(&image, |kind, data, start, end| {
             let copied = if matches!(kind, b"eXIf" | b"pHYs") {
                 0
             } else {
                 end - start
             };
-            let added = if kind == b"IHDR" {
-                exif.len() + 12 + if resolution.is_some() { 21 } else { 0 }
-            } else {
-                0
-            };
-            if output
-                .len()
-                .checked_add(copied + added)
-                .is_none_or(|n| n > limit)
-            {
-                return Err(BUDGET);
-            }
-            if !matches!(kind, b"eXIf" | b"pHYs") {
-                output.extend(&image[start..end]);
-            }
+            let extra = if kind == b"IHDR" { added.len() } else { 0 };
+            length = length
+                .checked_add(copied + extra)
+                .filter(|&n| n <= limit)
+                .ok_or(BUDGET)?;
             if kind == b"IHDR" {
                 if inserted || data.len() != 13 {
                     return Err(INVALID);
                 }
                 inserted = true;
-                png::chunk(&mut output, b"eXIf", &exif);
-                if let Some((x, y)) = resolution {
-                    let mut data = ((x / 0.0254).round().min(u32::MAX as f64) as u32)
-                        .to_be_bytes()
-                        .to_vec();
-                    data.extend(((y / 0.0254).round().min(u32::MAX as f64) as u32).to_be_bytes());
-                    data.push(1);
-                    png::chunk(&mut output, b"pHYs", &data);
-                }
             }
+            image_end = end;
             Ok(())
         })?;
         if !inserted {
             return Err(INVALID);
         }
+        if let std::borrow::Cow::Borrowed(bytes) = image {
+            let mut output = Vec::with_capacity(length);
+            output.extend(&bytes[..33]);
+            output.extend(&added);
+            png_chunks(bytes, |kind, _, start, end| {
+                if !matches!(kind, b"IHDR" | b"eXIf" | b"pHYs") {
+                    output.extend(&bytes[start..end]);
+                }
+                Ok(())
+            })?;
+            return Ok(output);
+        }
+        let mut output = image.into_owned();
+        let (mut read, mut written) = (8, 8);
+        while read < image_end {
+            let end =
+                read + 12 + u32::from_be_bytes(output[read..read + 4].try_into().unwrap()) as usize;
+            if !matches!(&output[read + 4..read + 8], b"eXIf" | b"pHYs") {
+                output.copy_within(read..end, written);
+                written += end - read;
+            }
+            read = end;
+        }
+        output.truncate(written);
+        output.reserve_exact(added.len());
+        output.resize(length, 0);
+        output.copy_within(33..written, 33 + added.len());
+        output[33..33 + added.len()].copy_from_slice(&added);
         Ok(output)
     } else if image.starts_with(b"\xff\xd8") {
         let exif = photo.encode(MAX_EXIF)?;

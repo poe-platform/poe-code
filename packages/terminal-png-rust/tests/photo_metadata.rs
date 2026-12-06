@@ -113,6 +113,80 @@ fn metadata_replacement_accepts_an_exact_output_budget() {
 }
 
 #[test]
+fn png_metadata_reuses_owned_storage() {
+    let metadata = photo_metadata::read(CAMERA, 65527).unwrap();
+    let image = png::encode(257, 129, &[21, 51, 81, 127].repeat(257 * 129)).unwrap();
+    for gps in [false, true] {
+        for swap in [false, true] {
+            let expected = photo_metadata::write(&image, &metadata, gps, swap, 1 << 20).unwrap();
+            // Both initial insertion and replacement retain the supplied allocation.
+            for source in [&image, &expected] {
+                let mut owned = source.clone();
+                owned.reserve_exact(65527);
+                let pointer = owned.as_ptr();
+                let actual = photo_metadata::write(owned, &metadata, gps, swap, 1 << 20).unwrap();
+                assert_eq!(
+                    actual.as_ptr(),
+                    pointer,
+                    "PNG metadata copied the image allocation"
+                );
+                assert_eq!(actual, expected);
+            }
+        }
+    }
+}
+
+#[test]
+fn png_metadata_compacts_old_chunks_before_and_after_pixels() {
+    let chunk = |tag: &[u8; 4], bytes: &[u8]| {
+        let mut output = (bytes.len() as u32).to_be_bytes().to_vec();
+        output.extend(tag);
+        output.extend(bytes);
+        output.extend(png::crc32(&output[4..]).to_be_bytes());
+        output
+    };
+    let metadata = photo_metadata::read(CAMERA, 65527).unwrap();
+    let image = png::encode(7, 9, &[21, 51, 81, 127].repeat(63)).unwrap();
+    let text = chunk(b"tEXt", b"Comment\0Preserved");
+    let mut clean = image[..33].to_vec();
+    clean.extend(&text);
+    clean.extend(&image[33..]);
+    let expected = photo_metadata::write(&clean, &metadata, true, false, 1 << 20).unwrap();
+    for size in [0, 1, 17, 4096] {
+        let mut source = image[..33].to_vec();
+        source.extend(chunk(b"eXIf", &vec![0; size]));
+        source.extend(&text);
+        source.extend(chunk(b"pHYs", &[0; 9]));
+        source.extend(&image[33..image.len() - 12]);
+        source.extend(chunk(b"eXIf", &vec![0; size]));
+        source.extend(chunk(b"pHYs", &[0; 9]));
+        source.extend(&image[image.len() - 12..]);
+        source.extend(b"trailing bytes after IEND");
+        let limit = source.len().max(expected.len());
+        assert_eq!(
+            photo_metadata::write(&source, &metadata, true, false, limit).unwrap(),
+            expected
+        );
+        source.reserve_exact(65527);
+        let pointer = source.as_ptr();
+        let output = photo_metadata::write(source, &metadata, true, false, limit).unwrap();
+        assert_eq!(output.as_ptr(), pointer);
+        assert_eq!(output, expected);
+    }
+    for end in 0..image.len() {
+        assert!(
+            photo_metadata::write(image[..end].to_vec(), &metadata, true, false, 1 << 20).is_err()
+        );
+    }
+    let mut duplicate_header = image[..33].to_vec();
+    duplicate_header.extend(&image[8..]);
+    assert!(photo_metadata::write(duplicate_header, &metadata, true, false, 1 << 20).is_err());
+    let mut overflow = image;
+    overflow[33..37].copy_from_slice(&u32::MAX.to_be_bytes());
+    assert!(photo_metadata::write(overflow, &metadata, true, false, 1 << 20).is_err());
+}
+
+#[test]
 fn large_tiff_metadata_does_not_reserve_another_pixel_buffer() {
     let pixels: Vec<_> = (0..256 * 256)
         .flat_map(|i| [17, 89, 203, i as u8])

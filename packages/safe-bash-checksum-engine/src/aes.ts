@@ -1,4 +1,3 @@
-import {yieldTurn} from "safe-bash-contracts/yield";
 import {checksumRuntime, type Exports} from "./runtime.js";
 
 const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => checksumRuntime().aes_destroy(pointer));
@@ -74,30 +73,30 @@ export class RustAes {
   }
 
   /** AES-GCM with a fresh 96-bit nonce, appended 128-bit tag and no additional data. */
-  async encryptGcm(input: Uint8Array, nonce: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {
+  *encryptGcm(input: Uint8Array, nonce: Uint8Array, signal: AbortSignal): Generator<void, Uint8Array> {
     if (!ArrayBuffer.isView(input) || Object.prototype.toString.call(input) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
     if (input.length > 2 ** 36 - 32) throw new RangeError("Invalid GCM input length");
     signal.throwIfAborted();
     const output = new Uint8Array(input.length + 16);
     output.set(input);
-    try { await this.#gcm(output, nonce, false, signal); return output; }
+    try { yield* this.#gcm(output, nonce, false); return output; }
     catch (error) { output.fill(0); throw error; }
   }
 
   /** Verify the complete ciphertext before decrypting any bytes. */
-  async decryptGcm(input: Uint8Array, nonce: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {
+  *decryptGcm(input: Uint8Array, nonce: Uint8Array, signal: AbortSignal): Generator<void, Uint8Array> {
     if (!ArrayBuffer.isView(input) || Object.prototype.toString.call(input) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
     if (input.length < 16 || input.length - 16 > 2 ** 36 - 32) throw new RangeError("Invalid GCM input length");
     signal.throwIfAborted();
     const output = new Uint8Array(input);
     try {
-      await this.#gcm(output, nonce, true, signal);
+      yield* this.#gcm(output, nonce, true);
       output.fill(0, output.length - 16);
       return output.subarray(0, output.length - 16);
     } catch (error) { output.fill(0); throw error; }
   }
 
-  async #gcm(output: Uint8Array, nonce: Uint8Array, decrypt: boolean, signal: AbortSignal): Promise<void> {
+  *#gcm(output: Uint8Array, nonce: Uint8Array, decrypt: boolean): Generator<void> {
     if (!this.#pointer) throw new Error("AES key has been destroyed");
     if (!ArrayBuffer.isView(nonce) || Object.prototype.toString.call(nonce) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
     if (nonce.length !== 12) throw new RangeError("Invalid GCM nonce length");
@@ -121,7 +120,7 @@ export class RustAes {
           }
           if (!wasm.aes_gcm_update(state, part.length)) throw new RangeError("Invalid GCM input length");
         } finally { buffer.fill(0); }
-        await yieldTurn(signal);
+        yield;
       }
       if (!this.#pointer) throw new Error("AES key has been destroyed");
       const tag = new Uint8Array(wasm.memory.buffer, wasm.checksum_buffer(), 16);
@@ -133,7 +132,7 @@ export class RustAes {
       if (decrypt) {
         for (let offset = 0; offset < length; offset += 65520) {
           this.#transform(output.subarray(offset, Math.min(offset + 65520, length)), counter, "ctr");
-          await yieldTurn(signal);
+          yield;
         }
       }
     } finally {

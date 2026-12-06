@@ -18,7 +18,7 @@ import { certify, concat, readCertificates, sign, verifyMessage } from "./openpg
 import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
-import { yieldTurn } from "safe-bash-contracts/yield";
+import { drainCooperativeSteps, yieldTurn } from "safe-bash-contracts/yield";
 
 export interface GpgLimits {
   readonly maxBufferedBytes: number;
@@ -214,7 +214,7 @@ async function encryptSymmetric(plaintext: Uint8Array, passphrase: string, armor
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveSymmetricKey(passphrase, salt, signal);
   let cipherBuf: Uint8Array;
-  try { cipherBuf = await key.encryptGcm(plaintext, iv, signal); }
+  try { cipherBuf = await drainCooperativeSteps(key.encryptGcm(plaintext, iv, signal), signal); }
   finally { key.destroy(); }
   const envelope = new Uint8Array(SYM_MAGIC.byteLength + salt.byteLength + iv.byteLength + cipherBuf.byteLength);
   envelope.set(SYM_MAGIC, 0);
@@ -252,7 +252,7 @@ async function decryptSymmetric(input: Uint8Array, passphrase: string, signal: A
   const cipher = envelope.subarray(SYM_MAGIC.byteLength + 28);
   const key = await deriveSymmetricKey(passphrase, salt, signal);
   try {
-    return await key.decryptGcm(cipher, iv, signal);
+    return await drainCooperativeSteps(key.decryptGcm(cipher, iv, signal), signal);
   } catch {
     signal.throwIfAborted();
     throw new Error("decryption failed: Bad session key");

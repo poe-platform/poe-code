@@ -3,7 +3,7 @@ import {createCipheriv, createDecipheriv} from "node:crypto";
 import test from "node:test";
 import {RustAes} from "./aes.js";
 import {RustHash} from "./hash.js";
-import {registerYieldCheckpoint} from "safe-bash-contracts/yield";
+import {drainCooperativeSteps, registerYieldCheckpoint} from "safe-bash-contracts/yield";
 
 for (const size of [16, 24, 32]) test(`Rust ZIP AES-${size * 8} matches Node across transfer and counter boundaries`, () => {
   const key = Uint8Array.from({length: size}, (_, index) => index);
@@ -149,22 +149,22 @@ for (const size of [16, 24, 32]) test(`Rust GCM AES-${size * 8} matches Node acr
       const input = Uint8Array.from({length}, (_, i) => i * 197 + 11), saved = input.slice();
       const cipher = createCipheriv(`aes-${size * 8}-gcm`, key, nonce) as import("node:crypto").CipherGCM;
       const expected = Buffer.concat([cipher.update(input), cipher.final(), cipher.getAuthTag()]);
-      assert.deepEqual(Buffer.from(await aes.encryptGcm(input, nonce, signal)), expected);
-      assert.deepEqual(await aes.decryptGcm(expected, nonce, signal), input);
+      assert.deepEqual(Buffer.from(await drainCooperativeSteps(aes.encryptGcm(input, nonce, signal), signal)), expected);
+      assert.deepEqual(await drainCooperativeSteps(aes.decryptGcm(expected, nonce, signal), signal), input);
       assert.deepEqual(input, saved);
       const corrupted = Buffer.from(expected);
       for (const offset of new Set([0, Math.max(0, length - 1), expected.length - 1])) {
         corrupted[offset]! ^= 1;
         const before = Buffer.from(corrupted);
-        await assert.rejects(aes.decryptGcm(corrupted, nonce, signal), /authentication/);
+        await assert.rejects(drainCooperativeSteps(aes.decryptGcm(corrupted, nonce, signal), signal), /authentication/);
         assert.deepEqual(corrupted, before);
         corrupted[offset]! ^= 1;
       }
     }
-    const encrypted = await aes.encryptGcm(new Uint8Array(17), nonce, signal);
+    const encrypted = await drainCooperativeSteps(aes.encryptGcm(new Uint8Array(17), nonce, signal), signal);
     for (let offset = 0; offset < nonce.length; offset++) {
       const wrongNonce = nonce.slice(); wrongNonce[offset]! ^= 1;
-      await assert.rejects(aes.decryptGcm(encrypted, wrongNonce, signal), /authentication/);
+      await assert.rejects(drainCooperativeSteps(aes.decryptGcm(encrypted, wrongNonce, signal), signal), /authentication/);
     }
   } finally { aes.destroy(); }
 });
@@ -174,12 +174,12 @@ test("Rust GCM isolates concurrent operations and snapshots caller-owned bytes",
   const signal = new AbortController().signal;
   const plaintext = Uint8Array.from({length: 131073}, (_, i) => i);
   try {
-    const [a, b] = await Promise.all([aes.encryptGcm(plaintext, nonce, signal), aes.encryptGcm(plaintext, nonce, signal)]);
+    const [a, b] = await Promise.all([drainCooperativeSteps(aes.encryptGcm(plaintext, nonce, signal), signal), drainCooperativeSteps(aes.encryptGcm(plaintext, nonce, signal), signal)]);
     assert.deepEqual(a, b);
-    const decrypting = aes.decryptGcm(a, nonce, signal);
+    const decrypting = drainCooperativeSteps(aes.decryptGcm(a, nonce, signal), signal);
     a.fill(255); nonce.fill(255);
     assert.deepEqual(await decrypting, plaintext);
-    assert.deepEqual(await aes.decryptGcm(b, new Uint8Array(12), signal), plaintext);
+    assert.deepEqual(await drainCooperativeSteps(aes.decryptGcm(b, new Uint8Array(12), signal), signal), plaintext);
   } finally { aes.destroy(); }
 });
 
@@ -188,31 +188,31 @@ test("Rust GCM cancels between chunks, rejects destroyed keys and invalid inputs
   const signal = new AbortController().signal;
   try {
     const input = new Uint8Array(131073);
-    const encrypted = await aes.encryptGcm(input, nonce, signal);
+    const encrypted = await drainCooperativeSteps(aes.encryptGcm(input, nonce, signal), signal);
     for (const decrypt of [false, true]) {
       const controller = new AbortController(), reason = new Error("cancel GCM");
-      const pending = decrypt ? aes.decryptGcm(encrypted, nonce, controller.signal) : aes.encryptGcm(input, nonce, controller.signal);
+      const pending = decrypt ? drainCooperativeSteps(aes.decryptGcm(encrypted, nonce, controller.signal), controller.signal) : drainCooperativeSteps(aes.encryptGcm(input, nonce, controller.signal), controller.signal);
       controller.abort(reason);
       await assert.rejects(pending, error => error === reason);
-      await assert.rejects(aes.encryptGcm(input, nonce, controller.signal), error => error === reason);
+      await assert.rejects(drainCooperativeSteps(aes.encryptGcm(input, nonce, controller.signal), controller.signal), error => error === reason);
     }
     const controller = new AbortController(), reason = new Error("cancel authenticated decryption");
     let chunks = 0;
     registerYieldCheckpoint(controller.signal, () => { if (++chunks === 4) controller.abort(reason); });
-    await assert.rejects(aes.decryptGcm(encrypted, nonce, controller.signal), error => error === reason);
+    await assert.rejects(drainCooperativeSteps(aes.decryptGcm(encrypted, nonce, controller.signal), controller.signal), error => error === reason);
     assert.equal(chunks, 4);
-    assert.deepEqual(await aes.decryptGcm(encrypted, nonce, signal), input);
+    assert.deepEqual(await drainCooperativeSteps(aes.decryptGcm(encrypted, nonce, signal), signal), input);
     for (const length of [0, 11, 13]) {
-      await assert.rejects(aes.encryptGcm(input, new Uint8Array(length), signal), /nonce/);
-      await assert.rejects(aes.decryptGcm(encrypted, new Uint8Array(length), signal), /nonce/);
+      await assert.rejects(drainCooperativeSteps(aes.encryptGcm(input, new Uint8Array(length), signal), signal), /nonce/);
+      await assert.rejects(drainCooperativeSteps(aes.decryptGcm(encrypted, new Uint8Array(length), signal), signal), /nonce/);
     }
-    await assert.rejects(aes.decryptGcm(new Uint8Array(15), nonce, signal), /length/);
-    await assert.rejects(aes.encryptGcm([] as unknown as Uint8Array, nonce, signal), /Uint8Array/);
-    await assert.rejects(aes.decryptGcm([] as unknown as Uint8Array, nonce, signal), /Uint8Array/);
-    await assert.rejects(aes.encryptGcm(input, [] as unknown as Uint8Array, signal), /Uint8Array/);
-    const pending = aes.encryptGcm(input, nonce, signal);
+    await assert.rejects(drainCooperativeSteps(aes.decryptGcm(new Uint8Array(15), nonce, signal), signal), /length/);
+    await assert.rejects(drainCooperativeSteps(aes.encryptGcm([] as unknown as Uint8Array, nonce, signal), signal), /Uint8Array/);
+    await assert.rejects(drainCooperativeSteps(aes.decryptGcm([] as unknown as Uint8Array, nonce, signal), signal), /Uint8Array/);
+    await assert.rejects(drainCooperativeSteps(aes.encryptGcm(input, [] as unknown as Uint8Array, signal), signal), /Uint8Array/);
+    const pending = drainCooperativeSteps(aes.encryptGcm(input, nonce, signal), signal);
     aes.destroy();
     await assert.rejects(pending, /destroyed/);
-    await assert.rejects(aes.decryptGcm(encrypted, nonce, signal), /destroyed/);
+    await assert.rejects(drainCooperativeSteps(aes.decryptGcm(encrypted, nonce, signal), signal), /destroyed/);
   } finally { aes.destroy(); }
 });

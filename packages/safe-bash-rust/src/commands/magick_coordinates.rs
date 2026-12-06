@@ -314,7 +314,16 @@ impl Raster {
                 (bottom - top) as usize,
             )
         };
-        self.remap(w, h, |im, x, y| im.pixels[(y + top) * im.width + left + x]);
+        // Each retained row starts at or after its destination. Moving rows
+        // forwards therefore cannot overwrite pixels needed by a later row.
+        for y in 0..h {
+            let start = (y + top) * self.width + left;
+            self.pixels.copy_within(start..start + w, y * w);
+        }
+        self.pixels.truncate(w * h);
+        self.pixels.shrink_to_fit();
+        self.width = w;
+        self.height = h;
     }
     pub fn border(&mut self, g: Geometry, bg: [u8; 4], limit: usize) -> Result<(), &'static str> {
         let x = g.width.unwrap_or(0.).round().max(0.) as usize;
@@ -467,5 +476,129 @@ mod shadow_tests {
         assert_eq!((image.width, image.height), (6, 6));
         let row = &image.pixels[18..24];
         assert_eq!(row[4..], [[0, 0, 8, 9], [10, 0, 0, 0]]);
+    }
+}
+
+#[cfg(test)]
+mod crop_tests {
+    use super::*;
+
+    fn image(width: usize, height: usize) -> Raster {
+        Raster {
+            width,
+            height,
+            quantum: None,
+            pixels: (0..width * height)
+                .map(|i| [i as u8, (i / width) as u8, 93, (i * 37) as u8])
+                .collect(),
+            gray: false,
+            alpha: true,
+            orientation: Some(6),
+            density: 300,
+        }
+    }
+
+    #[test]
+    fn full_frame_crop_does_not_allocate_another_image() {
+        let mut image = image(1024, 1024);
+        let pointer = image.pixels.as_ptr();
+        image.crop(
+            Geometry::parse("1024x1024+0+0"),
+            Gravity::parse("northwest"),
+        );
+        assert_eq!(
+            image.pixels.as_ptr(),
+            pointer,
+            "full-frame crop duplicated the pixel buffer"
+        );
+    }
+
+    #[test]
+    fn cropping_preserves_every_retained_sample_and_metadata() {
+        for width in 1..=8 {
+            for height in 1..=6 {
+                let original = image(width, height);
+                for left in 0..width {
+                    for top in 0..height {
+                        for w in 1..=width - left {
+                            for h in 1..=height - top {
+                                let mut cropped = original.clone();
+                                cropped.crop(
+                                    Geometry::parse(&format!("{w}x{h}+{left}+{top}")),
+                                    Gravity::parse("northwest"),
+                                );
+                                let expected: Vec<_> = original
+                                    .pixels
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(i, _)| {
+                                        (left..left + w).contains(&(i % width))
+                                            && (top..top + h).contains(&(i / width))
+                                    })
+                                    .map(|(_, pixel)| *pixel)
+                                    .collect();
+                                assert_eq!((cropped.width, cropped.height), (w, h));
+                                assert_eq!(cropped.pixels, expected);
+                                assert_eq!(
+                                    (
+                                        cropped.gray,
+                                        cropped.alpha,
+                                        cropped.orientation,
+                                        cropped.density
+                                    ),
+                                    (false, true, Some(6), 300)
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn crop_clips_offsets_and_keeps_gravity_percent_and_subdivision_semantics() {
+        for (geometry, gravity, left, top, width, height) in [
+            ("3x3-1-1", "northwest", 0, 0, 2, 2),
+            ("3x3+6+4", "northwest", 6, 4, 1, 1),
+            ("3x3+7+0", "northwest", 0, 0, 7, 5),
+            ("3x3+8+0", "northwest", 0, 0, 1, 1),
+            ("0x0+3+2", "northwest", 3, 2, 1, 1),
+            ("50%", "northwest", 0, 0, 4, 3),
+            ("3x2", "center", 2, 1, 3, 2),
+            ("3x2+1+1", "southeast", 3, 2, 3, 2),
+            ("2x2@", "northwest", 4, 3, 3, 2),
+        ] {
+            let original = image(7, 5);
+            let mut cropped = original.clone();
+            cropped.crop(Geometry::parse(geometry), Gravity::parse(gravity));
+            let expected: Vec<_> = original
+                .pixels
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| {
+                    (left..left + width).contains(&(i % 7))
+                        && (top..top + height).contains(&(i / 7))
+                })
+                .map(|(_, pixel)| *pixel)
+                .collect();
+            assert_eq!(
+                (cropped.width, cropped.height),
+                (width, height),
+                "{geometry} {gravity}"
+            );
+            assert_eq!(cropped.pixels, expected, "{geometry} {gravity}");
+        }
+    }
+
+    #[test]
+    fn small_crop_releases_the_discarded_pixel_storage() {
+        let mut image = image(1024, 1024);
+        image.crop(
+            Geometry::parse("1x1+1023+1023"),
+            Gravity::parse("northwest"),
+        );
+        assert_eq!(image.pixels, [[255, 255, 93, 219]]);
+        assert_eq!(image.pixels.capacity(), 1);
     }
 }

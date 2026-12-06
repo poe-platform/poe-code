@@ -305,6 +305,10 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
     for (let offset = 0; reducible && offset < width * height * 4; offset += 2048) {
       const bytes = await read(image.storedData16.position + offset * 2, Math.min(4096, (width * height * 4 - offset) * 2));
       reducible = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2).every(value => value % 257 === 0);
+      if (reducible && image.storedEvaluateSamples !== undefined) {
+        const working = await read(image.storedEvaluateSamples + offset * 8, bytes.length * 4);
+        reducible = new Float64Array(working.buffer).every((value, index) => index % 4 === 3 && !alpha || value >= 0 && value <= 255);
+      }
     }
     if (reducible) sampleBytes = 1;
   }

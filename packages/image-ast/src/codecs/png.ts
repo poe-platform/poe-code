@@ -336,8 +336,9 @@ export function encodePngImage(
     ? requestedPaletteDepth === undefined ? minimumPaletteDepth : Math.max(minimumPaletteDepth, Math.min(8, requestedPaletteDepth))
     : 8;
   if (requestedColor === 3 && requestedPaletteDepth !== undefined && requestedPaletteDepth < minimumPaletteDepth) options?.onPngBitDepthFallback?.();
-  // Source precision does not require 16-bit storage for exactly reducible samples.
-  if (bitDepth === undefined && data16?.every(value => value % 257 === 0)) data16 = undefined;
+  // Only reduce exact samples when HDRI values already fit the output range.
+  if (bitDepth === undefined && data16?.every(value => value % 257 === 0)
+      && !img.evaluateSamples?.some((value, index) => (index % 4 !== 3 || hasAlpha) && !(value >= 0 && value <= 255))) data16 = undefined;
   let exactPalette = options?.palette && !options.forceOpaque && !options.pngCoder && bitDepth === undefined && requestedColor === undefined && !isBw && !data16 ? new PngPalette() : undefined;
   if (options?.pngPreserveColormap && !options.forceOpaque && img.pngPalette && !coder && requestedColor === undefined && !bitDepth && !data16) exactPalette = new PngPalette(img.pngPalette);
   if (exactPalette && !exactPalette.add(data)) exactPalette = undefined;

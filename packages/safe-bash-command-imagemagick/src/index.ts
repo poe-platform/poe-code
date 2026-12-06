@@ -13743,13 +13743,15 @@ function* prepareMagickOutput(image: RgbaImage, format: ImageFormat, dither: Mag
     image = yield* prepareInactiveAlphaOutput(image);
     if (format === "png" && (!pngCoder || pngCoder === "png00" || pngColorType !== undefined && pngColorType.trim() !== "" && Number(pngColorType) === 0)) {
         const samples = image.data16 ?? image.data, range = image.data16 ? 65535 : 255;
+        const working = (image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8)) > 8 ? image.evaluateSamples : undefined;
+        const channels = working ?? samples;
         // Native PNG drops opaque alpha only when the image fits a 256-color palette.
         const colors = image.hasAlpha ? new Set<number>() : undefined;
         let gray = true, hasAlpha = false, highDepth = false;
         for (let offset = 0; offset < samples.length && (gray || !hasAlpha); offset += 4) {
             if (offset % 16384 === 0) yield;
-            gray &&= samples[offset] === samples[offset + 1] && samples[offset + 1] === samples[offset + 2];
-            hasAlpha ||= samples[offset + 3] !== range;
+            gray &&= channels[offset] === channels[offset + 1] && channels[offset + 1] === channels[offset + 2];
+            hasAlpha ||= image.hasAlpha && working ? working[offset + 3] !== 255 : samples[offset + 3] !== range;
             if (colors && !hasAlpha) {
                 colors.add(samples[offset]! * 0x100000000 + samples[offset + 1]! * 0x10000 + samples[offset + 2]!);
                 hasAlpha = colors.size > 256;
@@ -13858,14 +13860,17 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
         // Native PNG drops opaque alpha only when the image fits a 256-color palette.
         const colors = image.hasAlpha ? new Set<number>() : undefined;
         let gray = true, hasAlpha = false, highDepth = false;
-        for (let offset = 0; offset < length && (gray || !hasAlpha); offset += 4096) {
+        const working = (image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8)) > 8 ? image.storedEvaluateSamples : undefined;
+        for (let offset = 0; offset < length && (gray || !hasAlpha); offset += 2048) {
             if (offset % 262144 === 0) await yieldTurn(signal);
             signal.throwIfAborted();
-            const bytes = await backend.storage.read(start + offset * size, Math.min(4096, length - offset) * size);
+            const count = Math.min(2048, length - offset);
+            const bytes = await backend.storage.read(start + offset * size, count * size);
             const samples = size === 2 ? new Uint16Array(bytes.slice().buffer) : bytes;
+            const channels = working === undefined ? samples : new Float64Array((await backend.storage.read(working + offset * 8, count * 8)).slice().buffer);
             for (let index = 0; index < samples.length; index += 4) {
-                gray &&= samples[index] === samples[index + 1] && samples[index + 1] === samples[index + 2];
-                hasAlpha ||= samples[index + 3] !== range;
+                gray &&= channels[index] === channels[index + 1] && channels[index + 1] === channels[index + 2];
+                hasAlpha ||= image.hasAlpha && working !== undefined ? channels[index + 3] !== 255 : samples[index + 3] !== range;
                 if (colors && !hasAlpha) {
                     colors.add(samples[index]! * 0x100000000 + samples[index + 1]! * 0x10000 + samples[index + 2]!);
                     hasAlpha = colors.size > 256;

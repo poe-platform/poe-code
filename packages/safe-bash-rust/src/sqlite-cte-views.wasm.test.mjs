@@ -34,7 +34,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 clears vi
   try {
     for (const [sql, stdout, error] of [
       ["CREATE VIEW v AS SELECT 7 AS n; SELECT n FROM v; SELECT n FROM v; SELECT a.n,b.n FROM v a JOIN v b;", "7\n7\n7|7\n", ""],
-      ["CREATE VIEW v AS SELECT n FROM t; SELECT * FROM v; CREATE TABLE t(n); INSERT INTO t VALUES(7); SELECT * FROM v;", "7\n", "no such table: t"],
+      ["CREATE VIEW v AS SELECT n FROM t; SELECT * FROM v;\nCREATE TABLE t(n); INSERT INTO t VALUES(7); SELECT * FROM v;", "7\n", "no such table: t"],
       ["CREATE VIEW v AS SELECT * FROM v; SELECT * FROM v;", "", "circularly defined"],
       ["CREATE VIEW v AS SELECT * FROM w; CREATE VIEW w AS SELECT * FROM v; SELECT * FROM v;", "", "circularly defined"],
     ]) {

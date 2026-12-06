@@ -15,6 +15,7 @@ import { prepareUtf8EreSubject } from "../../src/commands/regex-execution/ere/ma
 import { parseTomlDocument } from "safe-bash-command-yq/toml";
 import { YqLedger } from "safe-bash-command-yq/accounting";
 import { Pattern } from "safe-bash-regex-engine";
+import { quoteBytes } from "safe-bash-byte-codec-engine/quote";
 import { Budget, ProgramError } from "safe-bash-regex-engine/text/budget";
 import { Decimal, numberText } from "../../src/commands/structured/numbers.js";
 import { utf8ByteLength, utf8Encoder, utf8Decoder, encodeBase64, decodeBase64, compareBytes } from "../../src/commands/structured/bytes.js";
@@ -66,12 +67,12 @@ for (const profile of [
 
 test("optional host preserves canonical helper and type identities", async () => {
   const host = await import("../../src/optional-host.js");
-  for (const [name, value] of Object.entries({ Pattern, Budget, ProgramError })) {
+  for (const [name, value] of Object.entries({ Pattern, Budget, ProgramError, quoteBytes })) {
     assert.equal(Reflect.get(host, name), value, name);
     assert.equal(Object.hasOwn(core, name), false, `${name} must not enter the default barrel`);
   }
   const expected = { PagedStorage, IntegerTable, UsageError, ByteInputBudget, inputRequirements, textOutputRequirements, decoder, diagnostic, encoder, isDefaultCommandOptions, syncCommandEvaluators, registerDefaultExecutor, registerDefaultExecutors, builtInDirectContextExecutors, latin1Text, codeOf, compareCopyIdentity, compareObservedEntries, output, pathOf, EreLedger, EreSyntaxError, EreUnsupportedError, EreProfileLimitError, compileEre, prepareUtf8EreSubject, parseTomlDocument, YqLedger, Decimal, numberText, portableTrapExtension, executeRead, jobsExtension, signalName, utf8ByteLength, utf8Encoder, utf8Decoder, encodeBase64, decodeBase64, compareBytes };
-  assert.deepEqual(Object.keys(host).sort(), [...Object.keys(expected), "Pattern", "Budget", "ProgramError"].sort());
+  assert.deepEqual(Object.keys(host).sort(), [...Object.keys(expected), "Pattern", "Budget", "ProgramError", "quoteBytes"].sort());
   for (const name of Object.keys(expected) as (keyof typeof expected)[]) {
     assert.equal(host[name], expected[name], name);
   }
@@ -93,6 +94,12 @@ test("optional host output preserves raw bytes in the canonical source Shell", a
   assert.equal(result.exitCode, 0);
   assert.deepEqual(result.stdoutBytes, Uint8Array.of(255, 0, 195, 169));
   assert.equal(result.stderr, "");
+});
+
+test("optional host exposes shared Rust diagnostic quoting", async () => {
+  const host = await import("../../src/optional-host.js");
+  assert.deepEqual(host.quoteBytes(Uint8Array.of(255), false), new TextEncoder().encode("'\\377'"));
+  assert.deepEqual(host.quoteBytes(Uint8Array.of(239, 187, 191), "filename", true), Uint8Array.of(239, 187, 191));
 });
 
 test("optional host output retains the canonical shared output budget", async context => {

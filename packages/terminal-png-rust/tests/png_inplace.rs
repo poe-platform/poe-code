@@ -14,8 +14,10 @@ fn owned_compression_preserves_the_borrowed_deflate_stream() {
         (16384, 2),
         (16385, 2),
         (512, 512),
+        (2048, 2048),
     ] {
-        for pattern in 0..5 {
+        // Large translucent noise exercises repeated gap growth.
+        for pattern in if width == 2048 { 2..3 } else { 0..5 } {
             let mut seed = 12345u32;
             let pixels: Vec<u8> = (0..width as usize * height as usize * 4)
                 .map(|i| {

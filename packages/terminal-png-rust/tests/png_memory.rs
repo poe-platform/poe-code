@@ -61,7 +61,7 @@ static ALLOCATOR: Allocator = Allocator;
 
 #[test]
 fn png_working_buffers_do_not_overlap_after_their_last_use() {
-    let mut rgba = vec![0; 512 * 512 * 4];
+    let mut rgba = vec![0; 1024 * 1024 * 4];
     let mut seed = 12345u32;
     for byte in &mut rgba {
         seed ^= seed << 13;
@@ -71,7 +71,7 @@ fn png_working_buffers_do_not_overlap_after_their_last_use() {
     }
     let baseline = LIVE.load(Relaxed);
     PEAK.store(baseline, Relaxed);
-    let encoded = png::encode(512, 512, &rgba).unwrap();
+    let encoded = png::encode(1024, 1024, &rgba).unwrap();
     let encoding = PEAK.load(Relaxed) - baseline;
     let baseline = LIVE.load(Relaxed);
     PEAK.store(baseline, Relaxed);
@@ -83,11 +83,10 @@ fn png_working_buffers_do_not_overlap_after_their_last_use() {
     // allocation for PNG framing. A single IDAT is borrowed from the input; RGBA8
     // decoding reuses scanlines for pixels. Completed buffers must not survive
     // into the next phase.
-    // Include conservative expansion slack and the fixed compressor/decoder workspace.
+    // Allow fixed compression workspace, but not worst-case slack proportional to pixels.
     // Decoded scanline capacity stays within its exact output limit.
     assert!(
-        encoding <= zlib_rs::compress_bound(rgba.len() + 512) + 512 * 1024
-            && decoding <= rgba.len() + 131072,
+        encoding <= rgba.len() + 512 * 1024 && decoding <= rgba.len() + 131072,
         "encoding peak: {encoding}; decoding peak: {decoding}"
     );
 
@@ -106,10 +105,10 @@ fn png_working_buffers_do_not_overlap_after_their_last_use() {
         encoded.len(),
         "PNG retains excess output capacity"
     );
-    assert!(encoded.len() > rgba.len() + 512);
+    assert!(encoded.len() > rgba.len() + 1024);
     OUTPUT_SIZE.store(encoded.len(), Relaxed);
     OUTPUT_ALLOCATIONS.store(0, Relaxed);
-    let repeated = png::encode(512, 512, &rgba).unwrap();
+    let repeated = png::encode(1024, 1024, &rgba).unwrap();
     let allocations = OUTPUT_ALLOCATIONS.load(Relaxed);
     OUTPUT_SIZE.store(usize::MAX, Relaxed);
     assert_eq!(repeated, encoded);
@@ -124,11 +123,11 @@ fn png_working_buffers_do_not_overlap_after_their_last_use() {
     let owned = rgba.clone();
     let baseline = LIVE.load(Relaxed) - owned.capacity();
     PEAK.store(LIVE.load(Relaxed), Relaxed);
-    let consumed = png::encode_owned(512, 512, owned).unwrap();
+    let consumed = png::encode_owned(1024, 1024, owned).unwrap();
     let consuming = PEAK.load(Relaxed) - baseline;
     assert_eq!(consumed, encoded);
     assert!(
-        consuming <= encoding + 512,
+        consuming <= encoding + 1024,
         "consuming peak: {consuming}; borrowed working peak: {encoding}"
     );
 

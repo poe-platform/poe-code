@@ -54,9 +54,8 @@ pub async fn deflate_async(input: &[u8]) -> Vec<u8> {
     }
 }
 async fn deflate_owned_async(mut input: Vec<u8>) -> Vec<u8> {
-    // With no intermediate flushes, the conservative DEFLATE expansion bound
-    // covers every consumed prefix. Write output only into consumed input; if
-    // it catches up, move the unread suffix past that expansion allowance.
+    // Write output into consumed input. Grow the gap only when output catches
+    // unread bytes, instead of reserving the compressor's worst-case expansion.
     let length = input.len();
     let mut gap = 0;
     let mut compressor = zlib_rs::Deflate::new(6, true, 15);
@@ -79,14 +78,13 @@ async fn deflate_owned_async(mut input: Vec<u8>) -> Vec<u8> {
             .expect("valid bounded DEFLATE operation");
         offset = compressor.total_in() as usize;
         let written = (compressor.total_out() - before) as usize;
-        if gap == 0 && produced + written > offset {
-            // Most images shrink: their consumed input already provides enough
-            // space. Only expanding streams need to move the unread suffix.
-            let bound = zlib_rs::compress_bound(length);
-            gap = bound - length;
-            input.reserve_exact(gap);
-            input.resize(bound, 0);
-            input.copy_within(offset..length, gap + offset);
+        let required = (produced + written).saturating_sub(offset);
+        if required > gap {
+            let next_gap = required.max(gap * 2).max(length.min(buffer.len()));
+            input.reserve_exact(next_gap - gap);
+            input.resize(length + next_gap, 0);
+            input.copy_within(gap + offset..gap + length, next_gap + offset);
+            gap = next_gap;
         }
         input[..gap + offset][produced..produced + written].copy_from_slice(&buffer[..written]);
         produced += written;

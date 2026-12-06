@@ -88,6 +88,10 @@ function date(value: Date): string {
 export async function certificates(sub: string, args: readonly string[], io: Io, maxBits: number): Promise<number> {
   const a = new Arguments(args, "-new -x509 -nodes -noenc -noout -text -subject -issuer -dates -startdate -enddate -serial -fingerprint -sha1 -sha256 -sha384 -sha512 -verify", "-key -keyout -newkey -days -subj -addext -in -out -inform -outform -ext -checkend");
   if (a.positional.length) throw new PublicDiagnostic("unexpected certificate argument");
+  const format = a.get("-outform", "PEM");
+  if (!a.has("-noout") && !a.has("-checkend") && format !== "PEM" && format !== "DER") throw new PublicDiagnostic("format must be PEM or DER");
+  const checkend = a.has("-checkend") ? Number(a.get("-checkend")) : undefined;
+  if (checkend !== undefined && (!Number.isSafeInteger(checkend) || checkend < 0)) throw new PublicDiagnostic("invalid checkend interval");
   const hash = a.has("-sha512") ? "SHA-512" : a.has("-sha384") ? "SHA-384" : a.has("-sha1") ? "SHA-1" : "SHA-256";
   let object: X509Certificate | Pkcs10CertificateRequest;
   if (a.has("-new") || sub === "req" && (a.has("-x509") || a.has("-newkey"))) {
@@ -140,21 +144,17 @@ export async function certificates(sub: string, args: readonly string[], io: Io,
         if (extension) lines.push(extension.toString("text"));
       }
     }
-    if (a.has("-checkend")) {
-      const seconds = Number(a.get("-checkend"));
-      if (!Number.isSafeInteger(seconds) || seconds < 0) throw new PublicDiagnostic("invalid checkend interval");
-      exitCode = object.notAfter.getTime() <= Date.now() + seconds * 1000 ? 1 : 0;
+    if (checkend !== undefined) {
+      exitCode = object.notAfter.getTime() <= Date.now() + checkend * 1000 ? 1 : 0;
       lines.push(exitCode ? "Certificate will expire" : "Certificate will not expire");
     }
   }
   let output: string | Uint8Array = lines.length ? `${lines.join("\n")}\n` : "";
   if (!a.has("-noout") && !a.has("-checkend")) {
-    const format = a.get("-outform", "PEM");
     if (format === "DER") {
       if (output) await io.write(output);
       output = new Uint8Array(object.rawData);
     } else if (format === "PEM") output += `${object.toString("pem")}\n`;
-    else throw new PublicDiagnostic("format must be PEM or DER");
   }
   if (output.length) await io.write(output, a.get("-out"));
   return exitCode;

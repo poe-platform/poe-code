@@ -5,7 +5,8 @@ import { runConvertCli, runConvertCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
     it.each([
-        { name: "linked grayscale", channel: undefined, values: [10000, 10016, 10032, 10048], expected: [0, 21845, 43690, 65535] },
+        // Native PNG output reduces evenly spaced levels to two bits; retain non-byte-aligned samples.
+        { name: "linked grayscale", channel: undefined, values: [10000, 10016, 10032, 10049], expected: [0, 21399, 42798, 65535] },
         { name: "red only", channel: "R", values: [4800, 4816, 4832, 4864], expected: [0, 16384, 32768, 65535] },
         { name: "green low bits", channel: "G", values: [0x6465, 0x6466, 0x6464, 0x6465], expected: [32768, 65535, 0, 32768] },
         { name: "constant green", channel: "G", values: [0x6465, 0x6465, 0x6465, 0x6465], expected: [0x6465, 0x6465, 0x6465, 0x6465] },

@@ -1,0 +1,543 @@
+[
+  {
+    "name": "widths ''",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "30205b5d205b5d205b5d0a30205b5d205b5d205b5d0a30205b5d205b5d205b5d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "widths ' \\t '",
+    "args": [
+      "-v",
+      "FIELDWIDTHS= \t ",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "30205b5d205b5d205b5d0a30205b5d205b5d205b5d0a30205b5d205b5d205b5d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "widths '2 3'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=2 3",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "32205b61625d205b6364655d205b5d0a31205b615d205b5d205b5d0a30205b5d205b5d205b5d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "widths '+2 +3'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=+2 +3",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "32205b61625d205b6364655d205b5d0a31205b615d205b5d205b5d0a30205b5d205b5d205b5d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "widths '1:2 1:2 *'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=1:2 1:2 *",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "32205b62635d205b655d205b5d0a31205b5d205b5d205b5d0a30205b5d205b5d205b5d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "widths '2 *'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=2 *",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "32205b61625d205b6364655d205b5d0a31205b615d205b5d205b5d0a30205b5d205b5d205b5d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "widths '1:*'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=1:*",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "31205b626364655d205b5d205b5d0a31205b5d205b5d205b5d0a30205b5d205b5d205b5d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "widths '4294967295'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=4294967295",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "31205b61626364655d205b5d205b5d0a31205b615d205b5d205b5d0a30205b5d205b5d205b5d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "widths '4294967295:2'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=4294967295:2",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "31205b5d205b5d205b5d0a31205b5d205b5d205b5d0a30205b5d205b5d205b5d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "widths '2\\t3'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=2\t3",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "32205b61625d205b6364655d205b5d0a31205b615d205b5d205b5d0a30205b5d205b5d205b5d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "widths '\\n2'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=\n2",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "31205b61625d205b5d205b5d0a31205b615d205b5d205b5d0a30205b5d205b5d205b5d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "widths '\\x0b2'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=\u000b2",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "31205b61625d205b5d205b5d0a31205b615d205b5d205b5d0a30205b5d205b5d205b5d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "widths '2 \\n3'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=2 \n3",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "32205b61625d205b6364655d205b5d0a31205b615d205b5d205b5d0a30205b5d205b5d205b5d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "widths '1:\\n2'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=1:\n2",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "31205b62635d205b5d205b5d0a31205b5d205b5d205b5d0a30205b5d205b5d205b5d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "widths '0'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=0",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '0:2'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=0:2",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '0:*'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=0:*",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '+0:2'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=+0:2",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '-1'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=-1",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '1:0'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=1:0",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '1: 2'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=1: 2",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '1:\\t2'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=1:\t2",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '1:-2'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=1:-2",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '1.5'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=1.5",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '1:'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=1:",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '1:x'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=1:x",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '+*'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=+*",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '2*'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=2*",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '1:2*'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=1:2*",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '* 2'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=* 2",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '*\\xa0'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=*\u00a0",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '2\\n3'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=2\n3",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '2\\r3'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=2\r3",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '2\\x0b3'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=2\u000b3",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '2\\x0c3'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=2\f3",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '\\n'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=\n",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '4294967296'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=4294967296",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '18446744073709551616'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=18446744073709551616",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "widths '4294967296:2'",
+    "args": [
+      "-v",
+      "FIELDWIDTHS=4294967296:2",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "61626364650a610a0a",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "BEGIN{FIELDWIDTHS=\"2 3\"} {FIELDWIDTHS=\"1 1\";print NF,$1,$2}",
+    "args": [
+      "BEGIN{FIELDWIDTHS=\"2 3\"} {FIELDWIDTHS=\"1 1\";print NF,$1,$2}"
+    ],
+    "stdin": "61626364650a61626364650a",
+    "stdout": "32206162206364650a32206120620a",
+    "exitCode": 0
+  },
+  {
+    "name": "BEGIN{FIELDWIDTHS=\"2 3\"} {FS=FS;print NF,$1,$2}",
+    "args": [
+      "BEGIN{FIELDWIDTHS=\"2 3\"} {FS=FS;print NF,$1,$2}"
+    ],
+    "stdin": "61626364650a6120620a",
+    "stdout": "32206162206364650a32206120620a",
+    "exitCode": 0
+  },
+  {
+    "name": "BEGIN{FIELDWIDTHS=\"2 3\"; $0=\"12345\";print NF,$1,$2;$2=\"x\";print $0}",
+    "args": [
+      "BEGIN{FIELDWIDTHS=\"2 3\"; $0=\"12345\";print NF,$1,$2;$2=\"x\";print $0}"
+    ],
+    "stdin": "",
+    "stdout": "32203132203334350a313220780a",
+    "exitCode": 0
+  },
+  {
+    "name": "BEGIN{FIELDWIDTHS=\"2 3\";print split(\"a b c\",a),a[2]}",
+    "args": [
+      "BEGIN{FIELDWIDTHS=\"2 3\";print split(\"a b c\",a),a[2]}"
+    ],
+    "stdin": "",
+    "stdout": "3320620a",
+    "exitCode": 0
+  },
+  {
+    "name": "BEGIN{FIELDWIDTHS=1;FIELDWIDTHS++;FIELDWIDTHS+=1} {print NF,$1}",
+    "args": [
+      "BEGIN{FIELDWIDTHS=1;FIELDWIDTHS++;FIELDWIDTHS+=1} {print NF,$1}"
+    ],
+    "stdin": "6162636465660a",
+    "stdout": "31206162630a",
+    "exitCode": 0
+  },
+  {
+    "name": "BEGIN{FIELDWIDTHS=\"2 1\";getline;print NF,$1,$2}",
+    "args": [
+      "BEGIN{FIELDWIDTHS=\"2 1\";getline;print NF,$1,$2}"
+    ],
+    "stdin": "616263640a",
+    "stdout": "3220616220630a",
+    "exitCode": 0
+  },
+  {
+    "name": "BEGIN{RS=\"\";FIELDWIDTHS=\"3 2\"} {print NF,\"[\"$1\"]\",\"[\"$2\"]\"}",
+    "args": [
+      "BEGIN{RS=\"\";FIELDWIDTHS=\"3 2\"} {print NF,\"[\"$1\"]\",\"[\"$2\"]\"}"
+    ],
+    "stdin": "61620a63640a0a",
+    "stdout": "32205b61620a5d205b63645d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "BEGIN{FIELDWIDTHS=\"1 1 *\"} {print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}",
+    "args": [
+      "BEGIN{FIELDWIDTHS=\"1 1 *\"} {print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "c3a9ff610a",
+    "stdout": "33205bc35d205ba95d205bff615d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "BEGIN{FIELDWIDTHS=\"1 1 *\"} {print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}",
+    "args": [
+      "BEGIN{FIELDWIDTHS=\"1 1 *\"} {print NF,\"[\"$1\"]\",\"[\"$2\"]\",\"[\"$3\"]\"}"
+    ],
+    "stdin": "610062630a",
+    "stdout": "33205b615d205b005d205b62635d0a",
+    "exitCode": 0
+  },
+  {
+    "name": "BEGIN{FIELDWIDTHS=\"1 1\";FIELDWIDTHS=\"0:2\";print \"unreachable\"}",
+    "args": [
+      "BEGIN{FIELDWIDTHS=\"1 1\";FIELDWIDTHS=\"0:2\";print \"unreachable\"}"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "startup order ['-vFIELDWIDTHS=2 3', '-F:']",
+    "args": [
+      "-vFIELDWIDTHS=2 3",
+      "-F:",
+      "{print NF,$1,$2}"
+    ],
+    "stdin": "61623a6364650a",
+    "stdout": "32206162206364650a",
+    "exitCode": 0
+  },
+  {
+    "name": "startup order ['-F:', '-vFIELDWIDTHS=2 3']",
+    "args": [
+      "-F:",
+      "-vFIELDWIDTHS=2 3",
+      "{print NF,$1,$2}"
+    ],
+    "stdin": "61623a6364650a",
+    "stdout": "32206162203a63640a",
+    "exitCode": 0
+  }
+]

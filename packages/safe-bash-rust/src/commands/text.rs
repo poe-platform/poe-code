@@ -2237,6 +2237,7 @@ struct AwkState<'a> {
     arrays: BTreeMap<String, BTreeMap<String, Scalar>>,
     funcs: AwkFuncMap,
     fields: Vec<Scalar>,
+    field_widths: Option<Vec<awk_float::fields::FieldWidth>>,
     line: String,
     record_value: Option<Scalar>,
     nr: f64,
@@ -2287,6 +2288,7 @@ impl<'a> AwkState<'a> {
             arrays: BTreeMap::new(),
             funcs,
             fields: Vec::new(),
+            field_widths: None,
             line: String::new(),
             nr: 0.0,
             fnr: 0.0,
@@ -2448,6 +2450,13 @@ impl<'a> AwkState<'a> {
         self.record_value = None;
         let fields = if line.is_empty() {
             Vec::new()
+        } else if let Some(widths) = &self.field_widths {
+            let bytes = crate::vfs::stream_string_to_bytes(line);
+            let mut offset = 0;
+            widths.iter()
+                .map_while(|width| width.range(&mut offset, bytes.len()))
+                .map(|range| crate::vfs::bytes_to_stream_string(&bytes[range]))
+                .collect()
         } else if self.fs == " " {
             line.split([' ', '\t', '\n'])
                 .filter(|s| !s.is_empty())
@@ -2510,7 +2519,34 @@ impl<'a> AwkState<'a> {
         match name {
             "NR" => self.nr = val.number().trunc(),
             "FNR" => self.fnr = val.number().trunc(),
-            "FS" => self.fs = self.formatted(val.text(Some(&self.convfmt))),
+            "FS" => {
+                self.fs = self.formatted(val.text(Some(&self.convfmt)));
+                self.field_widths = None;
+            }
+            "FIELDWIDTHS" => {
+                let specification = self.formatted(val.text(Some(&self.convfmt)));
+                let bytes = crate::vfs::stream_string_to_bytes(&specification);
+                let mut widths = Vec::new();
+                let mut offset = 0;
+                loop {
+                    match awk_float::fields::scan_width(&bytes, &mut offset) {
+                        Ok(Some(width)) => {
+                            if widths.try_reserve(1).is_err() {
+                                self.runtime_err = Some("awk: excessive FIELDWIDTHS value\n".into());
+                                return;
+                            }
+                            widths.push(width);
+                        }
+                        Ok(None) => break,
+                        Err(message) => {
+                            self.runtime_err = Some(format!("awk: {message}\n"));
+                            return;
+                        }
+                    }
+                }
+                self.field_widths = Some(widths);
+                self.vars.insert(name.to_string(), val);
+            }
             "RS" => self.rs = self.formatted(val.text(Some(&self.convfmt))),
             "OFS" => self.ofs = self.formatted(val.text(Some(&self.convfmt))),
             "ORS" => self.ors = self.formatted(val.text(Some(&self.convfmt))),

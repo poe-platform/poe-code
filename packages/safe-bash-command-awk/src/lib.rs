@@ -2,6 +2,7 @@
 mod wasm;
 
 pub mod power;
+pub mod fields;
 
 #[derive(Debug, PartialEq)]
 pub enum FormatAmount {

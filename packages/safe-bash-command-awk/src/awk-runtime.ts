@@ -16,7 +16,7 @@ import { BytePattern as Pattern,substitute } from "safe-bash-regex-engine/text/r
 import { TimeZone, nanosecondsPerSecond } from "safe-bash-calendar-engine/time-env/calendar";
 import { formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { AwkPipes } from "./awk-pipes.js";
-import { arithmetic, bitwise, strtonum } from "./float.js";
+import { arithmetic, bitwise, strtonum, fieldWidths, fixedFields } from "./float.js";
 const textDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 function textSize(value: Value | undefined): number {
@@ -353,31 +353,7 @@ export class AwkRuntime {
     }
     this.budget.step(specification.length);
     const widths: number[] = [];
-    let index = 0;
-    const integer = (): number => {
-      if (specification[index] === "+") index++;
-      const start = index;
-      while (index < specification.length && specification[index]! >= "0" && specification[index]! <= "9") index++;
-      const value = Number(specification.slice(start, index));
-      if (start === index || !Number.isSafeInteger(value)) throw new ProgramError("invalid FIELDWIDTHS value");
-      return value;
-    };
-    while (index < specification.length) {
-      while (index < specification.length && " \t\n\r\v\f".includes(specification[index]!)) index++;
-      if (index === specification.length) break;
-      let skip = 0;
-      let width: number;
-      if (specification[index] === "*") { width = Infinity; index++; }
-      else {
-        width = integer();
-        if (specification[index] === ":") {
-          skip = width; index++;
-          if (specification[index] === "*") { width = Infinity; index++; }
-          else width = integer();
-        }
-      }
-      if (width <= 0 || index < specification.length && !" \t\n\r\v\f".includes(specification[index]!)) throw new ProgramError("invalid FIELDWIDTHS value");
-      if (width === Infinity && specification.slice(index).trim() !== "") throw new ProgramError("invalid FIELDWIDTHS value");
+    for (const [skip, width] of fieldWidths(specification)) {
       if ((widths.length + 2) * 8 > this.retention.capacity - this.retention.retainedBytes + (this.fieldWidths?.length ?? 0) * 8) throw new ProgramError("awk retained text limit exceeded");
       widths.push(skip, width);
     }
@@ -387,14 +363,10 @@ export class AwkRuntime {
   private splitFixedWidth(record: string): Scalar[] {
     this.budget.step(record.length);
     const fields: Scalar[] = [];
-    let offset = 0;
-    for (let index = 0; index < this.fieldWidths!.length && offset < record.length; index += 2) {
+    for (const [start, end] of fixedFields(this.fieldWidths!, record.length)) {
       this.budget.step();
       if (fields.length >= (this.budget.options.maxFields ?? Infinity)) throw new ProgramError("field count limit exceeded");
-      offset = Math.min(record.length, offset + this.fieldWidths![index]!);
-      const end = Math.min(record.length, offset + this.fieldWidths![index + 1]!);
-      fields.push(inputValue(record.slice(offset, end)));
-      offset = end;
+      fields.push(inputValue(record.slice(start, end)));
     }
     return fields;
   }

@@ -4,6 +4,29 @@ unsafe extern "C" {
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn awk_scan_width(value: *const Vec<u8>, mut offset: usize, output: *mut f64) -> u8 {
+    match crate::fields::scan_width(unsafe { &*value }, &mut offset) {
+        Ok(Some(field)) => {
+            unsafe { std::slice::from_raw_parts_mut(output, 3) }
+                .copy_from_slice(&[offset as f64, f64::from(field.skip), f64::from(field.width)]);
+            0
+        }
+        Ok(None) => 1,
+        Err(_) => 2,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn awk_field_range(skip: u32, width: u32, mut offset: usize, length: usize, output: *mut f64) -> bool {
+    if let Some(range) = (crate::fields::FieldWidth { skip, width }).range(&mut offset, length) {
+        unsafe { std::slice::from_raw_parts_mut(output, 2) }.copy_from_slice(&[range.start as f64, range.end as f64]);
+        true
+    } else {
+        false
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn awk_arithmetic(operator: u8, left: f64, right: f64) -> f64 {
     crate::arithmetic(operator, left, right)
 }

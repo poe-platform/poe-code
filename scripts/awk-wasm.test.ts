@@ -7,10 +7,15 @@ import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const source = `
 import {compare, formatted, inputValue, number, numeric, string, text} from "./packages/safe-bash-command-awk/src/awk-values.ts";
-import {arithmetic, bitwise, decodeString, strtonum} from "./packages/safe-bash-command-awk/src/float.ts";
+import {arithmetic, bitwise, decodeString, fieldWidths, fixedFields, strtonum} from "./packages/safe-bash-command-awk/src/float.ts";
 export function run() {
   const order = compare(numeric(strtonum("+nan")), numeric(0), "%.6g");
   return {
+    widths: [...fieldWidths("1:2 3 *")],
+    fixed: [...fixedFields([1, 2, 0, 3, 0, 4294967295], 9)],
+    widthErrors: ["0:2", "4294967296", "* 2"].map(source => {
+      try {return [...fieldWidths(source)];} catch (error) {return error.message;}
+    }),
     escapes: ["x80", "xff", "400", "777", "x4142", ""].map(spelling =>
       Array.from(decodeString(String.fromCharCode(92) + spelling), byte => byte.charCodeAt(0))),
     modifiers: ["%ld", "%hd", "%Lf"].map(format => formatted(format, [numeric(123)], text)),
@@ -57,6 +62,9 @@ it.each(["browser", "workerd"] as const)("shares AWK numeric behavior in %s", as
     finally {await runtime.dispose();}
   }
   expect(results).toEqual({
+    widths: [[1, 2], [0, 3], [0, 4294967295]],
+    fixed: [[1, 3], [3, 6], [6, 9]],
+    widthErrors: Array(3).fill("invalid FIELDWIDTHS value"),
     escapes: [[128], [255], [0], [255], [65, 52, 50], [92]],
     modifiers: ["123", "123", "123.000000"],
     formatErrors: ["not enough arguments for format", "not enough arguments for format", "not enough arguments for format", "excessive format width or precision"],

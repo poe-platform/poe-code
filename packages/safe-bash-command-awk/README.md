@@ -16,6 +16,7 @@ reassignment, while `split()` continues to use `FS` by default.
 
 Set `FIELDWIDTHS="2 3 1"` to read fixed-width byte columns, preserving spaces within
 fields. Widths may include `skip:width` entries and a final `*` for the remainder.
+Width parsing and field boundaries use shared Rust code in native and WebAssembly runtimes.
 Assigning `FS` or `FPAT` switches splitting modes; `split()` still uses `FS`.
 
 Transform text with `gensub`, sort arrays with `asort` and `asorti`, format epoch

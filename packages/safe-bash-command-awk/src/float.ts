@@ -17,6 +17,8 @@ interface Exports {
   awk_strtonum(value: number): number;
   awk_decode_string(value: number): number;
   awk_scan_format(value: number, offset: number, output: number): number;
+  awk_scan_width(value: number, offset: number, output: number): number;
+  awk_field_range(skip: number, width: number, offset: number, length: number, output: number): number;
   awk_number(value: number, length: number, numeric: number): number;
 }
 
@@ -24,6 +26,47 @@ let instance: Exports | undefined;
 let admission: ((length: number) => boolean) | undefined;
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
+
+export function* fieldWidths(source: string) {
+  const wasm = runtime();
+  const input = wasm.awk_input(source.length);
+  let output = 0;
+  try {
+    output = wasm.awk_operands(3);
+    const bytes = new Uint8Array(wasm.memory.buffer, wasm.awk_data(input), source.length);
+    for (let index = 0; index < source.length; index++) {
+      const byte = source.charCodeAt(index);
+      bytes[index] = byte < 128 ? byte : 255;
+    }
+    let offset = 0;
+    for (;;) {
+      const status = wasm.awk_scan_width(input, offset, output);
+      if (status === 1) return;
+      if (status === 2) throw new ProgramError("invalid FIELDWIDTHS value");
+      const values = new Float64Array(wasm.memory.buffer, output, 3);
+      offset = values[0]!;
+      yield [values[1]!, values[2]!] as const;
+    }
+  } finally {
+    if (output) wasm.awk_operands_destroy(output, 3);
+    wasm.awk_destroy(input);
+  }
+}
+
+export function* fixedFields(widths: readonly number[], length: number) {
+  if (!length || !widths.length) return;
+  const wasm = runtime();
+  const output = wasm.awk_operands(2);
+  try {
+    let offset = 0;
+    for (let index = 0; index < widths.length; index += 2) {
+      if (!wasm.awk_field_range(widths[index]!, widths[index + 1]!, offset, length, output)) return;
+      const values = new Float64Array(wasm.memory.buffer, output, 2);
+      offset = values[1]!;
+      yield [values[0]!, offset] as const;
+    }
+  } finally { wasm.awk_operands_destroy(output, 2); }
+}
 
 function runtime(): Exports {
   return instance ??= new WebAssembly.Instance(loadWasm(), {

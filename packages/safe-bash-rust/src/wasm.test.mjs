@@ -1,3 +1,4 @@
+import "./awk-fieldwidths.wasm.test.mjs";
 import "./awk-startup.wasm.test.mjs";
 import "./awk-escapes.wasm.test.mjs";
 import "./awk-format-errors.wasm.test.mjs";

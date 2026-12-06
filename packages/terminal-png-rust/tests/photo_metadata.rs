@@ -108,3 +108,68 @@ fn metadata_replacement_accepts_an_exact_output_budget() {
         assert!(photo_metadata::write(&output, &metadata, false, false, output.len() - 1).is_err());
     }
 }
+
+#[test]
+fn large_tiff_metadata_does_not_reserve_another_pixel_buffer() {
+    let pixels: Vec<_> = (0..256 * 256)
+        .flat_map(|i| [17, 89, 203, i as u8])
+        .collect();
+    let tags = [
+        (256u16, 4u16, 1u32, 256u32),
+        (257, 4, 1, 256),
+        (258, 3, 4, 146),
+        (259, 3, 1, 1),
+        (262, 3, 1, 2),
+        (273, 4, 1, 154),
+        (277, 3, 1, 4),
+        (278, 4, 1, 256),
+        (279, 4, 1, pixels.len() as u32),
+        (284, 3, 1, 1),
+        (338, 3, 1, 2),
+    ];
+    let mut image = b"II*\0\x08\0\0\0".to_vec();
+    image.extend((tags.len() as u16).to_le_bytes());
+    for (tag, kind, count, value) in tags {
+        image.extend(tag.to_le_bytes());
+        image.extend(kind.to_le_bytes());
+        image.extend(count.to_le_bytes());
+        image.extend(value.to_le_bytes());
+    }
+    image.extend(0u32.to_le_bytes());
+    for _ in 0..4 {
+        image.extend(8u16.to_le_bytes());
+    }
+    image.extend(&pixels);
+    let metadata = photo_metadata::read(CAMERA, 65527).unwrap();
+    for odd in [false, true] {
+        if odd {
+            image.push(0);
+        }
+        for gps in [false, true] {
+            let output =
+                photo_metadata::write(&image, &metadata, gps, true, image.len() + 65527).unwrap();
+            assert!(
+                output.capacity() <= output.len() + 65527,
+                "{}-byte TIFF retained {} bytes, odd={odd}",
+                output.len(),
+                output.capacity()
+            );
+            let decoded = terminal_png_rust::tiff::Tiff::parse(&output, 8 << 20)
+                .unwrap()
+                .decode()
+                .unwrap();
+            assert_eq!(decoded.pixels.as_flattened(), pixels);
+            assert!(
+                photo_metadata::read(&output, 65527)
+                    .unwrap()
+                    .windows(14)
+                    .any(|s| s == b"Example Camera")
+            );
+            assert_eq!(
+                photo_metadata::write(&image, &metadata, gps, true, output.len()).unwrap(),
+                output
+            );
+            assert!(photo_metadata::write(&image, &metadata, gps, true, output.len() - 1).is_err());
+        }
+    }
+}

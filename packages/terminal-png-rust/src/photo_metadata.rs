@@ -292,6 +292,7 @@ impl Photo {
             );
         }
         self.primary.sort_by_key(|f| f.tag);
+        output.reserve_exact(total - start);
         output.resize(total, 0);
         let mut value_at = values_at;
         for (at, fields) in [
@@ -643,6 +644,7 @@ pub fn write(
         photo.primary.extend(fields);
         let mut output = image.to_vec();
         if !output.len().is_multiple_of(2) {
+            output.reserve_exact(1);
             output.push(0);
         }
         let at = u32::try_from(output.len()).map_err(|_| BUDGET)?;

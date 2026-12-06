@@ -1,29 +1,19 @@
+use crate::integer::integer;
+
 pub fn unit_size(source: &[u8]) -> Option<u64> {
     if source.is_empty() {
         return None;
     }
-    let mut cursor = 0;
-    while matches!(source.get(cursor), Some(b' ' | b'\t'..=b'\r')) {
-        cursor += 1;
+    let parsed = integer(source, 0);
+    if parsed.negative {
+        return None;
     }
-    if source.get(cursor) == Some(&b'+') {
-        cursor += 1;
-    }
-    let start = cursor;
-    let mut value = 0_u64;
-    while let Some(&digit) = source.get(cursor).filter(|digit| digit.is_ascii_digit()) {
-        value = value
-            .checked_mul(10)?
-            .checked_add(u64::from(digit - b'0'))?;
-        cursor += 1;
-    }
-    if cursor == start {
-        if cursor != 0 {
-            return None;
-        }
-        value = 1;
-    }
-    let suffix = &source[cursor..];
+    let mut value = if parsed.end == 0 {
+        1
+    } else {
+        parsed.magnitude?
+    };
+    let suffix = &source[parsed.end..];
     if !suffix.is_empty() {
         let (prefix, base) = match suffix {
             [prefix] => (*prefix, 1000_u64),

@@ -83,7 +83,6 @@ const glibc231PrintableRanges = [
 ];
 
 export function blank(character: string | undefined): boolean { return character === " " || character === "\t"; }
-export function digit(character: string | undefined): boolean { return character !== undefined && character >= "0" && character <= "9"; }
 
 const nonAsciiPattern = /[\u0080-\uffff]/;
 

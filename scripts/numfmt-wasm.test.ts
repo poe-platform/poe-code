@@ -6,7 +6,7 @@ import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const source = `
-import {parseDecimal, parseSuffix, parseFormat, parseNumber, scaleNumber, formatNumber, unitSize} from "./packages/safe-bash-command-numfmt/src/numeric.ts";
+import {parseDecimal, parseSuffix, parseFormat, parseNumber, scaleNumber, formatNumber, unitSize, integerOption} from "./packages/safe-bash-command-numfmt/src/numeric.ts";
 import {fields} from "./packages/safe-bash-command-numfmt/src/selection.ts";
 export function run() {
   const parsed = parseDecimal(new TextEncoder().encode("-.125Ki"));
@@ -25,6 +25,8 @@ export function run() {
     [overflow.error, overflow.work],
     String(parseFormat(new TextEncoder().encode("%-4294967296f")).width),
     String(parseFormat(new TextEncoder().encode("%.9223372036854775807f")).precision),
+    ...[true, false].flatMap(header => ["18446744073709551615", "-9223372036854775807", "-9223372036854775808", "  +2"]
+      .map(value => integerOption(new TextEncoder().encode(value), header).toString())),
     parseSuffix(new TextEncoder().encode(" \0iX"), 1, 1),
     parseSuffix(new TextEncoder().encode("·Ki"), 4, 1, new TextEncoder().encode("·")),
   ];
@@ -51,6 +53,7 @@ it.each(["browser", "workerd"] as const)("shares numfmt extended precision in %s
     "1", "2048", "0", "1000", "0", "18446744073709551615", "0", "2048",
     [["1", "5"]], [["4294967296", "4294967296"], ["18446744073709551614", "18446744073709551614"]],
     ["-0.125", 5, 3, 3, false, 0], [2, 1_000_033], "-4294967296", "9223372036854775807",
+    "18446744073709551615", "0", "0", "2", "0", "-9223372036854775807", "0", "2",
     {error: 0, resetPrecision: true, power: 0, base: 1024, end: 3},
     {error: 0, resetPrecision: true, power: 1, base: 1024, end: 4}]);
 });

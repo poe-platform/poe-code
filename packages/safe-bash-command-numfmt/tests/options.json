@@ -1,0 +1,559 @@
+[
+  {
+    "args": [
+      "--header=1",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "header\n1000\n2.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header=+2",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "header\n1000\n2.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header= 2",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "header\n1000\n2.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header=\t2",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "header\n1000\n2.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header=\n2",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "header\n1000\n2.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header=\u000b2",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "header\n1000\n2.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header=\f2",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "header\n1000\n2.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header=\r2",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "header\n1000\n2.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header=  +2",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "header\n1000\n2.0K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header=2 ",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value '2 '\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header=",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value ''\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header= ",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value ' '\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header=+",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value '+'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header=-",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value '-'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header=0",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value '0'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header=+0",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value '+0'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header=-0",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value '-0'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header=-1",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value '-1'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header=\t-2",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value '\\t-2'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header=4294967296",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "header\n1000\n2000\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header=9223372036854775807",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "header\n1000\n2000\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header=9223372036854775808",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "header\n1000\n2000\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header=-9223372036854775807",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value '-9223372036854775807'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header=-9223372036854775808",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value '-9223372036854775808'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header=18446744073709551615",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "header\n1000\n2000\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header=18446744073709551616",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value '18446744073709551616'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header=9999999999999999999999999999999999999999",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value '9999999999999999999999999999999999999999'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header=2x",
+      "--to=iec"
+    ],
+    "stdin": "header\n1000\n2000\n",
+    "stdout": "",
+    "stderr": "numfmt: invalid header value '2x'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--padding=1",
+      "1"
+    ],
+    "stdin": "",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--padding=+2",
+      "1"
+    ],
+    "stdin": "",
+    "stdout": " 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--padding= 2",
+      "1"
+    ],
+    "stdin": "",
+    "stdout": " 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--padding=\t2",
+      "1"
+    ],
+    "stdin": "",
+    "stdout": " 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--padding=\n2",
+      "1"
+    ],
+    "stdin": "",
+    "stdout": " 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--padding=\u000b2",
+      "1"
+    ],
+    "stdin": "",
+    "stdout": " 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--padding=\f2",
+      "1"
+    ],
+    "stdin": "",
+    "stdout": " 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--padding=\r2",
+      "1"
+    ],
+    "stdin": "",
+    "stdout": " 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--padding=  +2",
+      "1"
+    ],
+    "stdin": "",
+    "stdout": " 1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--padding=2 "
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "numfmt: invalid padding value '2 '\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--padding="
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "numfmt: invalid padding value ''\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--padding= "
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "numfmt: invalid padding value ' '\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--padding=+"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "numfmt: invalid padding value '+'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--padding=-"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "numfmt: invalid padding value '-'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--padding=0"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "numfmt: invalid padding value '0'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--padding=+0"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "numfmt: invalid padding value '+0'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--padding=-0"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "numfmt: invalid padding value '-0'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--padding=-1",
+      "1"
+    ],
+    "stdin": "",
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--padding=\t-2",
+      "1"
+    ],
+    "stdin": "",
+    "stdout": "1 \n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--padding=4294967296"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--padding=9223372036854775808"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "numfmt: invalid padding value '9223372036854775808'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--padding=-9223372036854775808"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "numfmt: invalid padding value '-9223372036854775808'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--padding=18446744073709551615"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "numfmt: invalid padding value '18446744073709551615'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--padding=18446744073709551616"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "numfmt: invalid padding value '18446744073709551616'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--padding=9999999999999999999999999999999999999999"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "numfmt: invalid padding value '9999999999999999999999999999999999999999'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--padding=2x"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "stderr": "numfmt: invalid padding value '2x'\n",
+    "exitCode": 1
+  },
+  {
+    "args": [
+      "--header",
+      "--to=iec"
+    ],
+    "stdin": "heading\n1000\n",
+    "stdout": "heading\n1000\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--padding",
+      "\t-3",
+      "1"
+    ],
+    "stdin": "",
+    "stdout": "1  \n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header=2",
+      "--header=1",
+      "--to=iec"
+    ],
+    "stdin": "heading\n1000\n",
+    "stdout": "heading\n1000\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

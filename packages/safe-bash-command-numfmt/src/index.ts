@@ -1,7 +1,7 @@
 import { emitPadded } from "./padding.js";
-import { parseDecimal, parseSuffix, parseFormat, parseNumber, scaleNumber, describeNumber, formatNumber, signedMaximum, type Binary, type Rounding } from "./numeric.js";
+import { parseDecimal, parseSuffix, parseFormat, parseNumber, scaleNumber, describeNumber, formatNumber, integerOption, type Binary, type Rounding } from "./numeric.js";
 import { blank, byteText, textBytes, utf8Size, quote, NumfmtDiagnostic } from "./presentation.js";
-import { decimal, fields, unit, unitPrefixes } from "./selection.js";
+import { fields, unit, unitPrefixes } from "./selection.js";
 import { FsError, getCommandArguments, readBytes, writeBytes, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { createOutputOperation, type OutputOperation } from "safe-bash-contracts/output";
 import { shellValueByteLength } from "safe-bash-contracts/value";
@@ -175,10 +175,10 @@ function parse(context: CommandContext, limits: NumfmtLimits): Settings {
     else if (name === "from-unit") settings.fromUnit = unit(value!, settings.unicode);
     else if (name === "to-unit") settings.toUnit = unit(value!, settings.unicode);
     else if (name === "padding" || name === "header") {
-      const parsed = decimal(value ?? "1");
-      if (!parsed.found || parsed.end !== (value ?? "1").length || parsed.overflow || parsed.value === 0n || (name === "header" ? parsed.value < 0n : parsed.value > signedMaximum || parsed.value < -signedMaximum - 1n)) throw new NumfmtDiagnostic(`invalid ${name} value ${quote(value!, settings.unicode)}`);
-      if (name === "header") settings.header = parsed.value;
-      else { settings.left = parsed.value < 0n; settings.padding = parsed.value < 0n ? -parsed.value : parsed.value; }
+      const parsed = integerOption(textBytes(value ?? "1"), name === "header");
+      if (parsed === 0n) throw new NumfmtDiagnostic(`invalid ${name} value ${quote(value!, settings.unicode)}`);
+      if (name === "header") settings.header = parsed;
+      else { settings.left = parsed < 0n; settings.padding = parsed < 0n ? -parsed : parsed; }
     } else if (name === "delimiter") {
       if (value!.length > 1) throw new NumfmtDiagnostic("the delimiter must be a single character");
       settings.delimiter = value || "\0";

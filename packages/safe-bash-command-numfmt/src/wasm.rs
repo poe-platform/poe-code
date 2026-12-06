@@ -52,6 +52,18 @@ pub unsafe extern "C" fn numfmt_input(request: *mut Request, length: usize) -> *
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_integer_option(request: *mut Request, header: bool) {
+    let request = unsafe { &mut *request };
+    let bytes = if header {
+        crate::header_count(&request.input).unwrap_or(0).to_le_bytes()
+    } else {
+        crate::padding_width(&request.input).unwrap_or(0).to_le_bytes()
+    };
+    request.output.clear();
+    request.output.extend_from_slice(&bytes);
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn numfmt_unit(request: *mut Request) {
     let request = unsafe { &mut *request };
     let value = crate::unit_size(&request.input).unwrap_or(0);

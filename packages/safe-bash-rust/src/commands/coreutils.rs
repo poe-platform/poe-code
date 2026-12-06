@@ -8382,7 +8382,7 @@ fn cmd_numfmt(
     let mut format_spec: Option<String> = None;
     let mut delimiter: Option<String> = None;
     let mut padding: Option<i64> = None;
-    let mut header_lines = 0usize;
+    let mut header_lines = 0_u64;
     let mut field_ranges: Vec<(u64, u64)> = Vec::new();
     let mut zero_terminated = false;
     let mut stopped = false;
@@ -8499,33 +8499,24 @@ fn cmd_numfmt(
         } else if a == "--format" && i + 1 < args.len() {
             i += 1;
             format_spec = Some(args[i].clone());
-        } else if let Some(v) = a.strip_prefix("--padding=") {
-            let Ok(p) = v.parse::<i64>() else {
-                return err_out(&format!("numfmt: invalid padding value '{v}'\n"), 1);
+        } else if a.starts_with("--padding=") || (a == "--padding" && i + 1 < args.len()) {
+            let value = if let Some(value) = a.strip_prefix("--padding=") {
+                value
+            } else {
+                i += 1;
+                &args[i]
             };
-            if p == 0 {
-                return err_out(&format!("numfmt: invalid padding value '{v}'\n"), 1);
-            }
-            padding = Some(p);
-        } else if a == "--padding" && i + 1 < args.len() {
-            i += 1;
-            let Ok(p) = args[i].parse::<i64>() else {
-                return err_out(&format!("numfmt: invalid padding value '{}'\n", args[i]), 1);
+            let Some(width) = safe_bash_command_numfmt::padding_width(&stream_string_to_bytes(value)) else {
+                return err_out(&format!("numfmt: invalid padding value {}\n", fmt_quote::quote(value, false, unicode)), 1);
             };
-            if p == 0 {
-                return err_out(&format!("numfmt: invalid padding value '{}'\n", args[i]), 1);
-            }
-            padding = Some(p);
+            padding = Some(width);
         } else if a == "--header" {
             header_lines = 1;
-        } else if let Some(v) = a.strip_prefix("--header=") {
-            let Ok(h) = v.parse::<usize>() else {
-                return err_out(&format!("numfmt: invalid header value '{v}'\n"), 1);
+        } else if let Some(value) = a.strip_prefix("--header=") {
+            let Some(count) = safe_bash_command_numfmt::header_count(&stream_string_to_bytes(value)) else {
+                return err_out(&format!("numfmt: invalid header value {}\n", fmt_quote::quote(value, false, unicode)), 1);
             };
-            if h == 0 {
-                return err_out(&format!("numfmt: invalid header value '{v}'\n"), 1);
-            }
-            header_lines = h;
+            header_lines = count;
         } else if let Some(v) = a.strip_prefix("--field=") {
             if let Err(msg) = parse_fields(v, &mut field_ranges) {
                 return err_out(&msg, 1);

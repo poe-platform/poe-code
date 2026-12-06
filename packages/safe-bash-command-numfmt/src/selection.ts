@@ -1,19 +1,7 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import { byteText, textBytes, digit, quote, NumfmtDiagnostic } from "./presentation.js";
+import { byteText, textBytes, quote, NumfmtDiagnostic } from "./presentation.js";
 import { parseFields, unitSize } from "./numeric.js";
-const unsignedMaximum = (1n << 64n) - 1n;
 export const unitPrefixes = "KMGTPEZYRQ";
-
-export function decimal(text: string, offset = 0): { value: bigint; end: number; found: boolean; overflow: boolean } {
-  const start = offset;
-  while (text[offset] === " " || (text.charCodeAt(offset) >= 9 && text.charCodeAt(offset) <= 13)) offset++;
-  const negative = text[offset] === "-";
-  if (negative || text[offset] === "+") offset++;
-  const digits = offset;
-  let value = 0n;
-  while (digit(text[offset])) { if (value <= unsignedMaximum) value = value * 10n + BigInt(text.charCodeAt(offset) - 48); offset++; }
-  return { value: negative ? -value : value, end: offset === digits ? start : offset, found: offset !== digits, overflow: value > unsignedMaximum };
-}
 
 export function fields(text: string, unicode: boolean, maxFieldRanges: number): [bigint, bigint][] {
   const bytes = parseFields(textBytes(text), maxFieldRanges);

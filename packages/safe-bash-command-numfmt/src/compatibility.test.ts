@@ -6,12 +6,12 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createNumfmtCommand} from "./index.js";
 import {unit} from "./selection.js";
 
-const cases = ["units", "fields", "numbers", "suffixes", "formats"].flatMap(name => JSON.parse(readFileSync(new URL(`../tests/${name}.json`, import.meta.url), "utf8"))) as {args: string[]; stdout: string; stderr: string; exitCode: number}[];
+const cases = ["units", "fields", "numbers", "suffixes", "formats", "options"].flatMap(name => JSON.parse(readFileSync(new URL(`../tests/${name}.json`, import.meta.url), "utf8"))) as {args: string[]; stdin?: string; stdout: string; stderr: string; exitCode: number}[];
 for (const entry of cases) test(`numfmt: ${JSON.stringify(entry.args)}`, async () => {
   const argumentValues = createCommandArguments(entry.args);
   let stdout = "", stderr = "";
   const result = await createNumfmtCommand().execute({command: "numfmt", args: argumentValues.args, argumentValues,
-    cwd: "/", env: {LC_ALL: "C"}, fs: createMemoryFileSystem(), stdin: toByteSource(""),
+    cwd: "/", env: {LC_ALL: "C"}, fs: createMemoryFileSystem(), stdin: toByteSource(entry.stdin ?? ""),
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
     signal: new AbortController().signal});

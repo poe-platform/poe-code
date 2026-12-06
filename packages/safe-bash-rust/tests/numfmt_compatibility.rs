@@ -1,5 +1,5 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::Shell;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn command_matches_gnu_numfmt() {
@@ -10,6 +10,7 @@ fn command_matches_gnu_numfmt() {
         &include_bytes!("../../safe-bash-command-numfmt/tests/numbers.json")[..],
         &include_bytes!("../../safe-bash-command-numfmt/tests/suffixes.json")[..],
         &include_bytes!("../../safe-bash-command-numfmt/tests/formats.json")[..],
+        &include_bytes!("../../safe-bash-command-numfmt/tests/options.json")[..],
     ] {
         let Value::Array(entries) = json::parse(fixture, Default::default()).unwrap() else {
             panic!("cases");
@@ -37,7 +38,15 @@ fn command_matches_gnu_numfmt() {
                 .join(" ")
         );
         let (mut shell, _) = Shell::with_memory_fs();
-        let result = shell.exec(&source).unwrap();
+        let result = shell
+            .exec_with_options(
+                &source,
+                ExecOptions {
+                    stdin: case.get("stdin").map(text),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
         assert_eq!(
             (result.exit_code, result.stdout, result.stderr),
             (

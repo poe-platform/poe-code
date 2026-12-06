@@ -1,6 +1,5 @@
 import { loadWasm } from "#numfmt-wasm";
 
-export const signedMaximum = (1n << 63n) - 1n;
 export type Rounding = "up" | "down" | "from-zero" | "towards-zero" | "nearest";
 export type Binary = Uint8Array;
 
@@ -9,6 +8,7 @@ interface Exports {
   numfmt_new(): number;
   numfmt_destroy(request: number): void;
   numfmt_input(request: number, length: number): number;
+  numfmt_integer_option(request: number, header: boolean): void;
   numfmt_unit(request: number): void;
   numfmt_fields(request: number, maxRanges: number): void;
   numfmt_decimal(request: number): void;
@@ -48,6 +48,12 @@ export function parseDecimal(input: Uint8Array): { value: Binary; error: number;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return { value: bytes.subarray(0, 21), error: bytes[21]!, loss: bytes[22] !== 0,
     end: view.getUint32(23, true), precision: view.getUint32(27, true), work: view.getUint32(31, true) };
+}
+
+export function integerOption(input: Uint8Array, header: boolean): bigint {
+  const bytes = run(input, (wasm, request) => wasm.numfmt_integer_option(request, header));
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return header ? view.getBigUint64(0, true) : view.getBigInt64(0, true);
 }
 
 export function unitSize(text: string): bigint {

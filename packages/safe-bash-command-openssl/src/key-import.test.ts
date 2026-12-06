@@ -3,7 +3,7 @@ import {createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify} fr
 import test from "node:test";
 import {readFileSync} from "node:fs";
 import {der} from "./io.js";
-import {importKey} from "./keys.js";
+import {importKey, publicPart} from "./keys.js";
 import {normalizeKey} from "./signatures.js";
 
 for (const algorithm of ["rsa", "prime256v1", "secp384r1", "secp521r1", "ed25519"]) {
@@ -47,6 +47,8 @@ for (const fixture of ["rsa-large-exponent", "rsa-multiprime", "ec-attributes", 
     for (const format of ["PEM", "DER"]) {
       const input = format === "PEM" ? pem : der(pem, "PEM");
       const imported = await importKey(input, format);
+      const publicDer = await crypto.subtle.exportKey("spki", await publicPart(imported));
+      assert.deepEqual(Buffer.from(publicDer), publicKey.export({type: "spki", format: "der"}));
       const signature = await crypto.subtle.sign(algorithm, imported, message);
       assert.equal(verify("sha256", message, {key: publicKey, dsaEncoding: "ieee-p1363"}, Buffer.from(signature)), true);
     }

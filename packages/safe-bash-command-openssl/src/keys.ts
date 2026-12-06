@@ -20,7 +20,7 @@ export async function importKey(input: Uint8Array, format = "PEM", publicKey = f
 
 export async function publicPart(privateKey: CryptoKey): Promise<CryptoKey> {
   const jwk = await crypto.subtle.exportKey("jwk", privateKey);
-  for (const name of ["d", "p", "q", "dp", "dq", "qi"] as const) delete jwk[name];
+  for (const name of ["d", "p", "q", "dp", "dq", "qi", "oth"] as const) delete jwk[name];
   jwk.key_ops = ["verify"];
   return crypto.subtle.importKey("jwk", jwk, privateKey.algorithm, true, ["verify"]);
 }

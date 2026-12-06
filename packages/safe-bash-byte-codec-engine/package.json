@@ -18,6 +18,10 @@
     "./escapes": {
       "types": "./dist/escapes.d.ts",
       "import": "./dist/escapes.js"
+    },
+    "./case": {
+      "types": "./dist/case.d.ts",
+      "import": "./dist/case.js"
     }
   },
   "files": [

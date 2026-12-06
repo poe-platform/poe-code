@@ -2,6 +2,7 @@ import { shellValueByteLength } from "../contracts/value.js";
 import { shellValueBytes, shellValueFromBytes, type ShellValue, type ValueAllocation } from "../contracts/value.js";
 import { compilePattern, compilePatternBoundaries } from "./pattern.js";
 import { nextCodePointOffset, previousCodePointOffset, stringCheckpoint, type StringWork } from "./string-operations.js";
+import { convertCaseCharacter } from "safe-bash-byte-codec-engine/case";
 
 interface Projection {
   bytes: string;
@@ -190,15 +191,7 @@ export async function trimParameter(value: ShellValue, parts: readonly { value: 
         let converted = character;
         if ((operator.length === 2 || start === 0) && await match(character)
           && subject.invalid[start] === subject.invalid[end]) {
-          if (byteMode) {
-            const byte = bytes[start]!;
-            if (operator.startsWith("^") && byte >= 97 && byte <= 122) converted = String.fromCharCode(byte - 32);
-            if (operator.startsWith(",") && byte >= 65 && byte <= 90) converted = String.fromCharCode(byte + 32);
-          } else {
-            // Bash applies one-code-point mappings, rather than full string case folding.
-            const mapped = operator.startsWith("^") ? character.toUpperCase() : character === "İ" ? "i" : character.toLowerCase();
-            if (nextCodePointOffset(mapped, 0) === mapped.length) converted = mapped;
-          }
+          converted = convertCaseCharacter(character, operator.startsWith("^"), !byteMode);
         }
         const length = converted === character ? end - start : shellValueByteLength(converted);
         if (size + length > maximumBytes) work.exhausted();

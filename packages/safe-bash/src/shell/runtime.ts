@@ -10364,14 +10364,6 @@ export class Runtime {
     return part.transform === "K" ? this.transformValue(stateMonitor(state)?.values.get(name, rawVal) ?? rawVal, "Q", state, io) : rawVal;
   }
   private async transformValue(value: ShellValue, operator: NonNullable<Extract<WordPart, { kind: "variable" }>["transform"]>, state: State, io: IO, quoteStyle: "single" | "double" | "key" = "single"): Promise<ShellValue> {
-    if (operator === "u" || operator === "U" || operator === "L") {
-      const text = shellValueText(value);
-      if (operator === "U") return text.toUpperCase();
-      if (operator === "L") return text.toLowerCase();
-      if (!text.length) return "";
-      const first = [...text][0]!;
-      return first.toUpperCase() + text.slice(first.length);
-    }
     if (operator === "P") {
       const source = shellValueText(value);
       let text = "";
@@ -10400,7 +10392,7 @@ export class Runtime {
     }
     const allocation = io[valueScope] ?? this.budget.values.scope();
     try {
-      return await transformParameter(value, operator === "E" ? "E" : "Q", {
+      return await transformParameter(value, operator === "E" || operator === "U" || operator === "u" || operator === "L" ? operator : "Q", {
         quoteStyle,
         maximumBytes: this.budget.limits.maxExpansionBytes, byteLocale: byteLocale(state.variables), allocation, work: { remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 8 + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes") }, });
     } finally { if (!io[valueScope]) allocation.close(); }

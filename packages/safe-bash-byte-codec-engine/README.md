@@ -2,10 +2,16 @@
 
 Encode and decode TIFF/PSD PackBits, PDF RunLength and TIFF/PDF LZW; decode
 GIF LZW and PDF ASCIIHex/ASCII85; encode and decode GNU Base64, Base32,
-hexadecimal, binary and Z85 encodings, plus PEM decoding, shell escape decoding
+hexadecimal, binary and Z85 encodings, plus PEM decoding, shell escape decoding, Unicode case conversion
 and streaming raw DEFLATE, zlib and gzip.
 The shared Rust implementations run through WebAssembly in Node,
 browsers and Workers, or directly from Rust.
+
+`safe-bash-byte-codec-engine/case` provides `convertCaseCharacter(character, uppercase, unicode)`
+and `convertCaseChunk(bytes, uppercase, unicode, firstOnly = false)`. Simple character mappings
+preserve `ß` and avoid contextual final sigma; byte locales change ASCII only. Each chunk returns
+owned `bytes` and a `read` count, consuming at most 1027 bytes without splitting valid UTF-8.
+Invalid bytes remain unchanged. With `firstOnly`, only the first byte or UTF-8 character is consumed.
 
 ```ts
 import {RustLzwEncoder} from "safe-bash-byte-codec-engine";

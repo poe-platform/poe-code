@@ -3,6 +3,27 @@ use crate::{Decoder, Encoder, Step, base, pdf};
 static mut INPUT: [u8; 65536] = [0; 65536];
 static mut OUTPUT: [u8; 65536] = [0; 65536];
 static mut PACKBITS_WRITTEN: usize = 0;
+static mut CASE_WRITTEN: usize = 0;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn codec_case_point(point: u32, uppercase: bool, unicode: bool) -> u32 {
+    char::from_u32(point).map_or(point, |c| crate::case::map(c, uppercase, unicode) as u32)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn codec_case(length: usize, uppercase: bool, unicode: bool, first_only: bool) -> usize {
+    assert!(length <= 1028);
+    let input = unsafe { std::slice::from_raw_parts(lzw_input(), length) };
+    let output = unsafe { std::slice::from_raw_parts_mut(codec_decode_output(), 4096) };
+    let step = crate::case::convert(input, output, uppercase, unicode, first_only);
+    unsafe { CASE_WRITTEN = step.written; }
+    step.read
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn codec_case_written() -> usize {
+    unsafe { CASE_WRITTEN }
+}
 
 #[unsafe(no_mangle)]
 pub extern "C" fn codec_escape(length: usize, flags: u32) -> *mut crate::escapes::Escaped {

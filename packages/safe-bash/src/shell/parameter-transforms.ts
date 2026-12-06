@@ -2,6 +2,7 @@ import { shellValueByteLength, shellValueBytes, shellValueFromBytes, type ShellV
 import { scanString, stringCheckpoint, type StringWork } from "./string-operations.js";
 import { decodeEscapeChunk } from "safe-bash-byte-codec-engine/escapes";
 import { RustQuoter } from "safe-bash-command-printf/printf-quote";
+import { convertCaseChunk } from "safe-bash-byte-codec-engine/case";
 
 interface TransformOptions {
   readonly quoteStyle?: "single" | "double" | "key";
@@ -12,7 +13,7 @@ interface TransformOptions {
 }
 
 /** Two-pass transforms: output length is admitted before its buffer exists. */
-export async function transformParameter(value: ShellValue, operator: "Q" | "E", options: TransformOptions): Promise<ShellValue> {
+export async function transformParameter(value: ShellValue, operator: "Q" | "E" | "U" | "u" | "L", options: TransformOptions): Promise<ShellValue> {
   const { work, allocation, maximumBytes } = options;
   work.signal.throwIfAborted();
   if (typeof value === "string") {
@@ -38,8 +39,11 @@ export async function transformParameter(value: ShellValue, operator: "Q" | "E",
       if (!input.length && !quoter) return;
       let offset = 0;
       do {
-        const decoded = quoter ? quoter.render(input.subarray(offset))
-          : decodeEscapeChunk(input.subarray(offset), { unicode: !options.byteLocale, shell: "parameter" });
+        const rest = input.subarray(offset);
+        const decoded = quoter ? quoter.render(rest)
+          : operator === "E" ? decodeEscapeChunk(rest, { unicode: !options.byteLocale, shell: "parameter" })
+          : operator === "u" && offset > 0 ? { read: Math.min(rest.length, 1024), bytes: rest.subarray(0, 1024) }
+          : convertCaseChunk(rest, operator !== "L", !options.byteLocale, operator === "u");
         const pending = stringCheckpoint(work, decoded.read);
         if (pending) await pending;
         if (size + decoded.bytes.length > maximumBytes) work.exhausted();

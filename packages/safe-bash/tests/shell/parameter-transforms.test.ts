@@ -71,6 +71,32 @@ const cases: readonly [string, string[]][] = [
   ["values=('\\0'); args \"${values[@]@E}\"", [""]],
 ];
 
+for (const locale of ["C", "C.UTF-8"]) for (const maximumBytes of [4096, Infinity]) {
+  test(`case transforms share simple character mappings in ${locale}, limit ${maximumBytes}`, async context => {
+    const value = "ᾀßİΣé";
+    const { shell } = setup({ env: { LC_ALL: locale, value }, limits: { maxExpansionBytes: maximumBytes } });
+    context.after(() => shell.dispose());
+    for (const [operator, expected] of [
+      ["@U", "ᾈßİΣÉ"], ["@u", "ᾈßİΣé"], ["@L", "ᾀßiσé"],
+      ["^^", "ᾈßİΣÉ"], ["^", "ᾈßİΣé"], [",,", "ᾀßiσé"],
+      ["^^?", "ᾈßİΣÉ"], [",,?", "ᾀßiσé"],
+    ] as const) {
+      const result = await shell.exec(`for i in a b; do dump="\${value${operator}}"; done; say "$dump"`);
+      assert.deepEqual([result.exitCode, result.stderr, result.stdout], [0, "", (locale === "C" ? value : expected) + "\n"]);
+    }
+  });
+}
+
+test("case transforms preserve invalid bytes and do not transform past the first unit", async context => {
+  const { shell } = setup({ env: { LC_ALL: "C.UTF-8" } });
+  context.after(() => shell.dispose());
+  for (const [operator, last] of [["U", 65], ["u", 97], ["L", 97]] as const) {
+    const result = await shell.exec(`value=$'\\377a'; pass <<EOF\n\${value@${operator}}\nEOF`);
+    assert.deepEqual([result.exitCode, result.stderr], [0, ""]);
+    assert.deepEqual(result.stdoutBytes, Uint8Array.of(255, last, 10));
+  }
+});
+
 for (const operator of ["A", "K"]) test(`array @${operator} quotes printable shell metacharacters`, async () => {
   const payload = '$(echo injected) $HOME `echo injected` "double" \'single\' \\ backslash';
   const { shell } = setup({ env: { PAYLOAD: payload } });
@@ -386,7 +412,18 @@ test("escape transform admits normalized C locale output before allocating it", 
   assert.deepEqual(reservations, [68]);
 });
 
-for (const operator of ["Q", "E"] as const) for (const reason of [false, { cancelled: operator }]) test(`${operator} cooperates with live ${typeof reason} cancellation`, async () => {
+test("case conversion admits UTF-8 growth before allocating its output", async () => {
+  const reservations: number[] = [];
+  const allocation: ValueAllocation = { assertOpen() {}, reserve(bytes) { reservations.push(bytes); return { commit() {}, release() {} }; } };
+  const reason = new Error("output byte limit");
+  await assert.rejects(transformParameter("ȿ", "U", {
+    maximumBytes: 2, byteLocale: false, allocation,
+    work: { remaining: 10_000, signal: new AbortController().signal, exhausted() { throw reason; } },
+  }), error => error === reason);
+  assert.deepEqual(reservations, [66], "only the admitted input copy may exist");
+});
+
+for (const operator of ["Q", "E", "U", "u", "L"] as const) for (const reason of [false, { cancelled: operator }]) test(`${operator} cooperates with live ${typeof reason} cancellation`, async () => {
   const allocation: ValueAllocation = { assertOpen() {}, reserve() { return { commit() {}, release() {} }; } };
   const controller = new AbortController();
   const pending = transformParameter("x".repeat(100_000), operator, {

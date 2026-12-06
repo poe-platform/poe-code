@@ -4823,37 +4823,7 @@ const syncExtraRuntimeMethods = {
           out += targetVal;
           continue;
         }
-        if (part.transform !== undefined) {
-          if (part.indirect || part.prefixNames || part.specialParameter || part.length || part.substring || part.operator !== undefined || getArraySelector(part) !== undefined || (part.transform !== "U" && part.transform !== "L" && part.transform !== "u") || this.budget.limits.maxExpansionBytes !== Infinity || !isShellIdentifier(part.name) || activeArrayStore?.get(part.name) || part.name === "PIPESTATUS" || part.name === "LINENO" || part.name === "_" || part.name === "FUNCNAME" || part.name === "BASH_SOURCE" || part.name === "BASH_LINENO" || part.name === "DIRSTACK") {
-            return undefined;
-          }
-          const raw = rawVars[part.name];
-          this.requireParameter(raw, part.name, state, io, part.line ?? overrideDiagnosticLine);
-          if (raw === undefined) {
-            if (split && !part.quoted) return undefined;
-            continue;
-          }
-          const val = this._syncArithRawWriteOnly && this._syncArithTouched?.has(part.name) ? raw : (monitor?.values.get(part.name, raw) ?? raw);
-          if (typeof val !== "string") return undefined;
-          let transformed: string;
-          if (part.transform === "U") {
-            transformed = val.toUpperCase();
-          } else if (part.transform === "L") {
-            transformed = val.toLowerCase();
-          } else if (val.length === 0) {
-            transformed = "";
-          } else if (val.charCodeAt(0) < 128) {
-            transformed = val[0]!.toUpperCase() + val.slice(1);
-          } else {
-            const first = [...val][0]!;
-            transformed = first.toUpperCase() + val.slice(first.length);
-          }
-          if (split && !part.quoted) {
-            if (transformed.length === 0 || transformed.includes(" ") || transformed.includes("\t") || transformed.includes("\n") || (!rawState.noglob && hasGlobOrEscape(transformed, !!rawState.extglob))) return undefined;
-          }
-          out += transformed;
-          continue;
-        }
+        if (part.transform !== undefined) return undefined;
         if (part.prefixNames !== undefined) {
           if (
             (split && !(part.quoted && part.prefixNames === "*")) ||
@@ -12573,29 +12543,7 @@ const syncExtraRuntimeMethods = {
           }
           continue;
         }
-        if (part.transform !== undefined) {
-          if (
-            (part.transform !== "U" && part.transform !== "L" && part.transform !== "u") ||
-            part.indirect ||
-            part.specialParameter ||
-            part.length ||
-            part.substring ||
-            part.operator !== undefined ||
-            getArraySelector(part) !== undefined ||
-            this.budget.limits.maxExpansionBytes !== Infinity ||
-            !isShellIdentifier(part.name) ||
-            stateMonitor(rawState)?.store?.get(part.name) ||
-            part.name === "PIPESTATUS" ||
-            part.name === "LINENO" ||
-            part.name === "_" ||
-            part.name === "FUNCNAME" || part.name === "BASH_SOURCE" || part.name === "BASH_LINENO" ||
-            part.name === "DIRSTACK" ||
-            (rawState.nounset && rawState.variables[part.name] === undefined)
-          ) {
-            return false;
-          }
-          continue;
-        }
+        if (part.transform !== undefined) return false;
         if ( !part.indirect && !part.prefixNames && !part.length && !part.substring && !part.transform && part.operator === undefined && getArraySelector(part) === undefined && (part.name === "?" || part.name === "#" || (part.name.length === 1 && part.name >= "1" && part.name <= "9"))) {
           if (rawState.nounset && part.name >= "1" && part.name <= "9" && rawState.positional[part.name.charCodeAt(0) - 49] === undefined) return false;
           continue;

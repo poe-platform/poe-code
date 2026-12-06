@@ -2249,12 +2249,12 @@ pub fn expand_parameter_expr(
             if let Some(elems) = lookup_array_elements(var, env, pos_args) {
                 let items: Vec<String> = elems
                     .iter()
-                    .map(|w| bash_uppercase_mode(w, p, true, c_mode, extglob))
+                    .map(|w| bash_case_mode(true, w, p, true, c_mode, extglob))
                     .collect();
                 return Ok(items.join(" "));
             }
             let val = lookup_var(var, env, last_exit, pos_args);
-            return Ok(bash_uppercase_mode(&val, p, true, c_mode, extglob));
+            return Ok(bash_case_mode(true, &val, p, true, c_mode, extglob));
         }
         if let Some(pat) = op_rest.strip_prefix('^') {
             let pat_exp = if pat.is_empty() {
@@ -2268,12 +2268,12 @@ pub fn expand_parameter_expr(
             if let Some(elems) = lookup_array_elements(var, env, pos_args) {
                 let items: Vec<String> = elems
                     .iter()
-                    .map(|w| bash_uppercase_mode(w, p, false, c_mode, extglob))
+                    .map(|w| bash_case_mode(true, w, p, false, c_mode, extglob))
                     .collect();
                 return Ok(items.join(" "));
             }
             let val = lookup_var(var, env, last_exit, pos_args);
-            return Ok(bash_uppercase_mode(&val, p, false, c_mode, extglob));
+            return Ok(bash_case_mode(true, &val, p, false, c_mode, extglob));
         }
         if let Some(pat) = op_rest.strip_prefix(",,") {
             let pat_exp = if pat.is_empty() {
@@ -2287,12 +2287,12 @@ pub fn expand_parameter_expr(
             if let Some(elems) = lookup_array_elements(var, env, pos_args) {
                 let items: Vec<String> = elems
                     .iter()
-                    .map(|w| bash_lowercase_mode(w, p, true, c_mode, extglob))
+                    .map(|w| bash_case_mode(false, w, p, true, c_mode, extglob))
                     .collect();
                 return Ok(items.join(" "));
             }
             let val = lookup_var(var, env, last_exit, pos_args);
-            return Ok(bash_lowercase_mode(&val, p, true, c_mode, extglob));
+            return Ok(bash_case_mode(false, &val, p, true, c_mode, extglob));
         }
         if let Some(pat) = op_rest.strip_prefix(',') {
             let pat_exp = if pat.is_empty() {
@@ -2306,12 +2306,12 @@ pub fn expand_parameter_expr(
             if let Some(elems) = lookup_array_elements(var, env, pos_args) {
                 let items: Vec<String> = elems
                     .iter()
-                    .map(|w| bash_lowercase_mode(w, p, false, c_mode, extglob))
+                    .map(|w| bash_case_mode(false, w, p, false, c_mode, extglob))
                     .collect();
                 return Ok(items.join(" "));
             }
             let val = lookup_var(var, env, last_exit, pos_args);
-            return Ok(bash_lowercase_mode(&val, p, false, c_mode, extglob));
+            return Ok(bash_case_mode(false, &val, p, false, c_mode, extglob));
         }
 
         // Substring or array slicing ${var:offset:len}
@@ -2827,7 +2827,7 @@ pub fn expand_double_quoted_at_expr(
                     return Some(
                         elems
                             .iter()
-                            .map(|e| bash_uppercase_mode(e, p, true, c_mode, extglob))
+                            .map(|e| bash_case_mode(true, e, p, true, c_mode, extglob))
                             .collect(),
                     );
                 }
@@ -2843,7 +2843,7 @@ pub fn expand_double_quoted_at_expr(
                     return Some(
                         elems
                             .iter()
-                            .map(|e| bash_uppercase_mode(e, p, false, c_mode, extglob))
+                            .map(|e| bash_case_mode(true, e, p, false, c_mode, extglob))
                             .collect(),
                     );
                 }
@@ -2859,7 +2859,7 @@ pub fn expand_double_quoted_at_expr(
                     return Some(
                         elems
                             .iter()
-                            .map(|e| bash_lowercase_mode(e, p, true, c_mode, extglob))
+                            .map(|e| bash_case_mode(false, e, p, true, c_mode, extglob))
                             .collect(),
                     );
                 }
@@ -2875,7 +2875,7 @@ pub fn expand_double_quoted_at_expr(
                     return Some(
                         elems
                             .iter()
-                            .map(|e| bash_lowercase_mode(e, p, false, c_mode, extglob))
+                            .map(|e| bash_case_mode(false, e, p, false, c_mode, extglob))
                             .collect(),
                     );
                 }
@@ -2906,7 +2906,7 @@ pub fn expand_double_quoted_at_expr(
                             return Some(
                                 elems
                                     .iter()
-                                    .map(|e| bash_uppercase_mode(e, None, true, c_mode, extglob))
+                                    .map(|e| bash_case_mode(true, e, None, true, c_mode, extglob))
                                     .collect(),
                             );
                         }
@@ -2914,7 +2914,7 @@ pub fn expand_double_quoted_at_expr(
                             return Some(
                                 elems
                                     .iter()
-                                    .map(|e| bash_uppercase_mode(e, None, false, c_mode, extglob))
+                                    .map(|e| bash_case_mode(true, e, None, false, c_mode, extglob))
                                     .collect(),
                             );
                         }
@@ -2922,7 +2922,7 @@ pub fn expand_double_quoted_at_expr(
                             return Some(
                                 elems
                                     .iter()
-                                    .map(|e| bash_lowercase_mode(e, None, true, c_mode, extglob))
+                                    .map(|e| bash_case_mode(false, e, None, true, c_mode, extglob))
                                     .collect(),
                             );
                         }
@@ -3593,9 +3593,9 @@ fn apply_value_transform(
     match xform {
         "E" => Ok(decode_shell_escapes(val, c_mode, ShellMode::Parameter)),
         "Q" => Ok(bash_quote_value_mode(val, QuoteStyle::Single, c_mode)),
-        "U" => Ok(bash_uppercase_mode(val, None, true, c_mode, extglob)),
-        "u" => Ok(bash_uppercase_mode(val, None, false, c_mode, extglob)),
-        "L" => Ok(bash_lowercase_mode(val, None, true, c_mode, extglob)),
+        "U" => Ok(bash_case_mode(true, val, None, true, c_mode, extglob)),
+        "u" => Ok(bash_case_mode(true, val, None, false, c_mode, extglob)),
+        "L" => Ok(bash_case_mode(false, val, None, true, c_mode, extglob)),
         "P" => {
             let chars: Vec<char> = val.chars().collect();
             let mut decoded = String::new();
@@ -4686,7 +4686,8 @@ pub(super) fn is_c_locale(env: &BTreeMap<String, String>) -> bool {
     )
 }
 
-fn bash_uppercase_mode(
+fn bash_case_mode(
+    uppercase: bool,
     s: &str,
     pat: Option<&str>,
     all: bool,
@@ -4695,103 +4696,18 @@ fn bash_uppercase_mode(
 ) -> String {
     if c_mode {
         let bytes = crate::vfs::stream_string_to_bytes(s);
-        let mut out_bytes = Vec::with_capacity(bytes.len());
-        for (idx, &b) in bytes.iter().enumerate() {
-            if !all && idx > 0 {
-                out_bytes.push(b);
-                continue;
-            }
-            let ch_s = crate::vfs::bytes_to_stream_string(&[b]);
-            let should = match pat {
-                Some(p) => glob_match_full(p, &ch_s, false, extglob),
-                None => true,
-            };
-            if should && b.is_ascii_lowercase() {
-                out_bytes.push(b.to_ascii_uppercase());
-            } else {
-                out_bytes.push(b);
-            }
-        }
-        return crate::vfs::bytes_to_stream_string(&out_bytes);
+        let out: Vec<u8> = bytes.iter().enumerate().map(|(idx, &byte)| {
+            let should = (all || idx == 0) && pat.is_none_or(|p|
+                glob_match_full(p, &crate::vfs::bytes_to_stream_string(&[byte]), false, extglob));
+            if should { safe_bash_byte_codec_engine::case::map(char::from(byte), uppercase, false) as u8 } else { byte }
+        }).collect();
+        return crate::vfs::bytes_to_stream_string(&out);
     }
-    let mut out = String::new();
-    for (idx, ch) in s.chars().enumerate() {
-        if !all && idx > 0 {
-            out.push(ch);
-            continue;
-        }
-        let should = match pat {
-            Some(p) => glob_match_full(p, &ch.to_string(), false, extglob),
-            None => true,
-        };
-        if should {
-            let upper: Vec<char> = ch.to_uppercase().collect();
-            if upper.len() == 1 {
-                out.push(upper[0]);
-            } else {
-                out.push(ch);
-            }
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
-fn bash_lowercase_mode(
-    s: &str,
-    pat: Option<&str>,
-    all: bool,
-    c_mode: bool,
-    extglob: bool,
-) -> String {
-    if c_mode {
-        let bytes = crate::vfs::stream_string_to_bytes(s);
-        let mut out_bytes = Vec::with_capacity(bytes.len());
-        for (idx, &b) in bytes.iter().enumerate() {
-            if !all && idx > 0 {
-                out_bytes.push(b);
-                continue;
-            }
-            let ch_s = crate::vfs::bytes_to_stream_string(&[b]);
-            let should = match pat {
-                Some(p) => glob_match_full(p, &ch_s, false, extglob),
-                None => true,
-            };
-            if should && b.is_ascii_uppercase() {
-                out_bytes.push(b.to_ascii_lowercase());
-            } else {
-                out_bytes.push(b);
-            }
-        }
-        return crate::vfs::bytes_to_stream_string(&out_bytes);
-    }
-    let mut out = String::new();
-    for (idx, ch) in s.chars().enumerate() {
-        if !all && idx > 0 {
-            out.push(ch);
-            continue;
-        }
-        let should = match pat {
-            Some(p) => glob_match_full(p, &ch.to_string(), false, extglob),
-            None => true,
-        };
-        if should {
-            if ch == 'İ' {
-                out.push('i');
-            } else {
-                let lower: Vec<char> = ch.to_lowercase().collect();
-                if lower.len() == 1 {
-                    out.push(lower[0]);
-                } else {
-                    out.push(ch);
-                }
-            }
-        } else {
-            out.push(ch);
-        }
-    }
-    out
+    s.chars().enumerate().map(|(idx, character)| {
+        let should = (all || idx == 0) && pat.is_none_or(|p|
+            glob_match_full(p, &character.to_string(), false, extglob));
+        if should { safe_bash_byte_codec_engine::case::map(character, uppercase, true) } else { character }
+    }).collect()
 }
 
 #[cfg(test)]

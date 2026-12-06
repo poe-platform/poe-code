@@ -2,6 +2,9 @@ import {loadWasm} from "#byte-codec-wasm";
 
 export interface Exports {
   memory: WebAssembly.Memory;
+  codec_case_point(point: number, uppercase: boolean, unicode: boolean): number;
+  codec_case(length: number, uppercase: boolean, unicode: boolean, firstOnly: boolean): number;
+  codec_case_written(): number;
   codec_escape(length: number, flags: number): number;
   codec_escape_data(result: number): number;
   codec_escape_length(result: number): number;

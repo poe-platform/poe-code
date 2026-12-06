@@ -12,6 +12,7 @@ interface Exports {
   numfmt_unit(request: number): void;
   numfmt_fields(request: number, maxRanges: number): void;
   numfmt_decimal(request: number): void;
+  numfmt_suffix(request: number, length: number, mode: number, separator: number): void;
   numfmt_data(request: number): number;
   numfmt_length(request: number): number;
   numfmt_parse(request: number, integral: number, fraction: number, precision: number, negative: boolean): void;
@@ -51,6 +52,18 @@ export function parseDecimal(input: Uint8Array): { value: Binary; error: number;
 export function unitSize(text: string): bigint {
   const bytes = run(encoder.encode(text), (wasm, request) => wasm.numfmt_unit(request));
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(0, true);
+}
+
+export function parseSuffix(source: Uint8Array, length: number, mode: number, separator?: Uint8Array): {error: number; resetPrecision: boolean; power: number; base: number; end: number} {
+  const input = separator === undefined ? source : new Uint8Array(separator.length + source.length);
+  if (separator !== undefined) {
+    input.set(separator);
+    input.set(source, separator.length);
+  }
+  const bytes = run(input, (wasm, request) => wasm.numfmt_suffix(request, length, mode, separator?.length ?? -1));
+  if (bytes[0]) return {error: bytes[0], resetPrecision: false, power: 0, base: 0, end: 0};
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return {error: 0, resetPrecision: bytes[1] !== 0, power: bytes[2]!, base: view.getUint32(3, true), end: view.getUint32(7, true)};
 }
 
 export function parseFields(input: Uint8Array, maxRanges: number): Uint8Array {

@@ -1,5 +1,5 @@
 import { emitPadded } from "./padding.js";
-import { parseDecimal, parseNumber, scaleNumber, describeNumber, formatNumber, signedMaximum, type Binary, type Rounding } from "./numeric.js";
+import { parseDecimal, parseSuffix, parseNumber, scaleNumber, describeNumber, formatNumber, signedMaximum, type Binary, type Rounding } from "./numeric.js";
 import { blank, byteText, textBytes, utf8Size, quote, NumfmtDiagnostic } from "./presentation.js";
 import { decimal, fields, unit, unitPrefixes } from "./selection.js";
 import { FsError, getCommandArguments, readBytes, writeBytes, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
@@ -338,28 +338,15 @@ class Converter {
     if (parsed.error) return this.failure(parsed.error === 2 ? `value too large to be converted: ${getQuoted()}` : `invalid number: ${getQuoted()}`);
     let { value, precision, end: offset } = parsed;
     if (settings.developer) await this.output.emit(`  parsed numeric value: ${describeNumber(value).fixed}\n  input precision = ${precision}\n`, true);
-    let exponent = 0;
-    let base = settings.from === "iec" || settings.from === "iec-i" ? 1024 : 1000;
-    if (offset < text.length) {
-      if (settings.unitSeparator !== undefined && text.startsWith(settings.unitSeparator, offset)) offset += settings.unitSeparator.length;
-      else while (blank(text[offset])) offset++;
-      if (offset < text.length || settings.unitSeparator === undefined) {
-        const suffix = text[offset] === "k" ? "K" : text[offset];
-        if (suffix !== undefined && !unitPrefixes.includes(suffix)) return this.failure(`invalid suffix in input: ${getQuoted()}`);
-        if (settings.from === "none") return this.failure(`rejecting suffix in input: ${getQuoted()} (consider using --from)`);
-        exponent = suffix === undefined ? 0 : unitPrefixes.indexOf(suffix) + 1;
-        offset++;
-        if (settings.from === "auto" && backing[start + offset] === 105) {
-          base = 1024; offset++;
-          if (settings.developer) await this.output.emit("  Auto-scaling, found 'i', switching to base 1024\n", true);
-        }
-        precision = 0;
-      }
-    }
-    if (settings.from === "iec-i") {
-      if (backing[start + offset] !== 105) return this.failure(`missing 'i' suffix in input: ${getQuoted()} (e.g Ki/Mi/Gi)`);
-      offset++;
-    }
+    const suffix = parseSuffix(backing.subarray(start + offset, start + text.length + 2), text.length - offset,
+      scales.indexOf(settings.from), settings.unitSeparator === undefined ? undefined : textBytes(settings.unitSeparator));
+    if (suffix.error === 1) return this.failure(`invalid suffix in input: ${getQuoted()}`);
+    if (suffix.error === 2) return this.failure(`rejecting suffix in input: ${getQuoted()} (consider using --from)`);
+    if (suffix.error === 3) return this.failure(`missing 'i' suffix in input: ${getQuoted()} (e.g Ki/Mi/Gi)`);
+    const {base, power: exponent} = suffix;
+    offset += suffix.end;
+    if (suffix.resetPrecision) precision = 0;
+    if (settings.developer && settings.from === "auto" && base === 1024) await this.output.emit("  Auto-scaling, found 'i', switching to base 1024\n", true);
     value = scaleNumber(value, base, exponent);
     if (settings.developer) {
       const multiplier = describeNumber(scaleNumber(parseNumber("1"), base, exponent));

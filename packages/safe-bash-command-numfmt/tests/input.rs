@@ -1,4 +1,4 @@
-use safe_bash_command_numfmt::{fixed, parse_decimal};
+use safe_bash_command_numfmt::{SuffixError, fixed, parse_decimal, parse_suffix};
 
 #[test]
 fn decimal_input_preserves_precision_sign_and_suffix_position() {
@@ -35,4 +35,22 @@ fn malformed_and_overflowing_inputs_retain_the_charged_work() {
     let error = parse_decimal(b"1234567890123456789012345678901234").unwrap_err();
     assert!(error.overflow);
     assert_eq!(error.work, 33);
+}
+
+#[test]
+fn suffix_lookahead_retains_field_boundaries_and_explicit_separators() {
+    for mode in ["auto", "iec-i"] {
+        let parsed = parse_suffix(b" \0iX", 1, mode, None).unwrap();
+        assert_eq!((parsed.end, parsed.base, parsed.power), (3, 1024, 0));
+        assert!(parsed.reset_precision);
+    }
+    let parsed = parse_suffix(b"\xc2\xb7Ki", 4, "auto", Some(b"\xc2\xb7")).unwrap();
+    assert_eq!((parsed.end, parsed.base, parsed.power), (4, 1024, 1));
+    assert_eq!(
+        parse_suffix(b" Ki", 3, "auto", Some(b"")).unwrap_err(),
+        SuffixError::Invalid
+    );
+    let parsed = parse_suffix(b"_", 1, "none", Some(b"_")).unwrap();
+    assert_eq!(parsed.end, 1);
+    assert!(!parsed.reset_precision);
 }

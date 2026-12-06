@@ -138,6 +138,46 @@ pub unsafe extern "C" fn numfmt_decimal(request: *mut Request) {
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn numfmt_suffix(
+    request: *mut Request,
+    length: usize,
+    mode: u32,
+    separator: i32,
+) {
+    let request = unsafe { &mut *request };
+    let mode = match mode {
+        1 => "auto",
+        2 => "si",
+        3 => "iec",
+        4 => "iec-i",
+        _ => "none",
+    };
+    let (separator, source) = if separator < 0 {
+        (None, request.input.as_slice())
+    } else {
+        let (separator, source) = request.input.split_at(separator as usize);
+        (Some(separator), source)
+    };
+    request.output.clear();
+    match crate::parse_suffix(source, length, mode, separator) {
+        Ok(parsed) => {
+            request.output.extend_from_slice(&[
+                0,
+                u8::from(parsed.reset_precision),
+                parsed.power as u8,
+            ]);
+            request.output.extend_from_slice(&parsed.base.to_le_bytes());
+            request.output.extend_from_slice(&parsed.end.to_le_bytes());
+        }
+        Err(error) => request.output.push(match error {
+            crate::SuffixError::Invalid => 1,
+            crate::SuffixError::Forbidden => 2,
+            crate::SuffixError::MissingI => 3,
+        }),
+    }
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn numfmt_scale(
     request: *mut Request,
     base: u32,

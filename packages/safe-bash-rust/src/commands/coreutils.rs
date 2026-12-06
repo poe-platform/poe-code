@@ -8912,71 +8912,54 @@ fn parse_human_num(
     }
     let quoted = || fmt_quote::quote(work, false, unicode);
     let parsed = safe_bash_command_numfmt::parse_decimal(work.as_bytes()).map_err(|error| {
-        let message = if error.overflow { "value too large to be converted" } else { "invalid number" };
+        let message = if error.overflow {
+            "value too large to be converted"
+        } else {
+            "invalid number"
+        };
         format!("numfmt: {message}: {}\n", quoted())
     })?;
-    let base_num = parsed.value;
-    let prec = parsed.precision;
-    let mut rem = &work[parsed.end..];
-    if let Some(sep) = unit_sep
-        && !sep.is_empty()
-        && let Some(after_sep) = rem.strip_prefix(sep)
+    let remainder = &work.as_bytes()[parsed.end..];
+    let suffix = safe_bash_command_numfmt::parse_suffix(
+        remainder,
+        remainder.len(),
+        from_mode,
+        unit_sep.map(str::as_bytes),
+    )
+    .map_err(|error| {
+        use safe_bash_command_numfmt::SuffixError;
+        match error {
+            SuffixError::Invalid => format!("numfmt: invalid suffix in input: {}\n", quoted()),
+            SuffixError::Forbidden => format!(
+                "numfmt: rejecting suffix in input: {} (consider using --from)\n",
+                quoted()
+            ),
+            SuffixError::MissingI => format!(
+                "numfmt: missing 'i' suffix in input: {} (e.g Ki/Mi/Gi)\n",
+                quoted()
+            ),
+        }
+    })?;
+    if let Some(tail) = work
+        .get(parsed.end + suffix.end..)
+        .filter(|tail| !tail.is_empty())
     {
-        rem = after_sep;
+        return Err(format!(
+            "numfmt: invalid suffix in input {}: {}\n",
+            quoted(),
+            fmt_quote::quote(tail, false, unicode)
+        ));
     }
-    if rem.is_empty() {
-        return Ok((base_num, prec));
-    }
-    if from_mode == "none" || from_mode.is_empty() {
-        return Err(format!("numfmt: rejecting suffix in input: {}\n", quoted()));
-    }
-    let prefixes = "KMGTPEZYRQ";
-    let mut chars = rem.chars();
-    let first = chars.next().unwrap();
-    let norm_first = if first == 'k' { 'K' } else { first };
-    let Some(p_idx) = prefixes.find(norm_first) else {
-        return Err(format!("numfmt: invalid suffix in input: {}\n", quoted()));
-    };
-    let after_unit = chars.as_str();
-    let step = match from_mode {
-        "si" => {
-            if !after_unit.is_empty() {
-                return Err(format!("numfmt: invalid suffix in input: {}\n", quoted()));
-            }
-            1000
-        }
-        "iec" => {
-            if !after_unit.is_empty() {
-                return Err(format!("numfmt: invalid suffix in input: {}\n", quoted()));
-            }
-            1024
-        }
-        "iec-i" => {
-            if after_unit != "i" {
-                return Err(format!(
-                    "numfmt: missing 'i' suffix in input: {}\n",
-                    quoted()
-                ));
-            }
-            1024
-        }
-        "auto" => {
-            if after_unit.is_empty() {
-                1000
-            } else if after_unit == "i" {
-                1024
-            } else {
-                return Err(format!("numfmt: invalid suffix in input: {}\n", quoted()));
-            }
-        }
-        _ => return Err(format!("numfmt: invalid suffix in input: {}\n", quoted())),
-    };
     Ok((
         safe_bash_command_numfmt::multiply(
-            &base_num,
-            &safe_bash_command_numfmt::power(step, p_idx + 1),
+            &parsed.value,
+            &safe_bash_command_numfmt::power(suffix.base, suffix.power),
         ),
-        0,
+        if suffix.reset_precision {
+            0
+        } else {
+            parsed.precision
+        },
     ))
 }
 

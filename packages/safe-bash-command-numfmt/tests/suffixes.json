@@ -1,0 +1,772 @@
+[
+  {
+    "args": [
+      "--from=none",
+      "--delimiter=:",
+      "--",
+      "1"
+    ],
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=none",
+      "--delimiter=:",
+      "--",
+      "1K"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: rejecting suffix in input: '1K' (consider using --from)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=none",
+      "--delimiter=:",
+      "--",
+      "1Ki"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: rejecting suffix in input: '1Ki' (consider using --from)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=none",
+      "--delimiter=:",
+      "--",
+      "1Kii"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: rejecting suffix in input: '1Kii' (consider using --from)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=none",
+      "--delimiter=:",
+      "--",
+      "1KB"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: rejecting suffix in input: '1KB' (consider using --from)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=none",
+      "--delimiter=:",
+      "--",
+      "1MiB"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: rejecting suffix in input: '1MiB' (consider using --from)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=none",
+      "--delimiter=:",
+      "--",
+      "1i"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=none",
+      "--delimiter=:",
+      "--",
+      "1m"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1m'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=none",
+      "--delimiter=:",
+      "--",
+      "1Q"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: rejecting suffix in input: '1Q' (consider using --from)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=none",
+      "--delimiter=:",
+      "--",
+      "1..2"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1..2'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=none",
+      "--delimiter=:",
+      "--",
+      "1.5Ki"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: rejecting suffix in input: '1.5Ki' (consider using --from)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=none",
+      "--delimiter=:",
+      "--",
+      "-1.5Ki"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: rejecting suffix in input: '-1.5Ki' (consider using --from)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=none",
+      "--delimiter=:",
+      "--",
+      "1 K"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: rejecting suffix in input: '1 K' (consider using --from)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=none",
+      "--delimiter=:",
+      "--",
+      "1\tKi"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: rejecting suffix in input: '1\\tKi' (consider using --from)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=auto",
+      "--delimiter=:",
+      "--",
+      "1"
+    ],
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=auto",
+      "--delimiter=:",
+      "--",
+      "1K"
+    ],
+    "stdout": "1000\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=auto",
+      "--delimiter=:",
+      "--",
+      "1Ki"
+    ],
+    "stdout": "1024\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=auto",
+      "--delimiter=:",
+      "--",
+      "1Kii"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1Kii': 'i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=auto",
+      "--delimiter=:",
+      "--",
+      "1KB"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1KB': 'B'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=auto",
+      "--delimiter=:",
+      "--",
+      "1MiB"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1MiB': 'B'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=auto",
+      "--delimiter=:",
+      "--",
+      "1i"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=auto",
+      "--delimiter=:",
+      "--",
+      "1m"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1m'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=auto",
+      "--delimiter=:",
+      "--",
+      "1Q"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value too large to be printed: '1e+30' (consider using --to)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=auto",
+      "--delimiter=:",
+      "--",
+      "1..2"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1..2'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=auto",
+      "--delimiter=:",
+      "--",
+      "1.5Ki"
+    ],
+    "stdout": "1536\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=auto",
+      "--delimiter=:",
+      "--",
+      "-1.5Ki"
+    ],
+    "stdout": "-1536\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=auto",
+      "--delimiter=:",
+      "--",
+      "1 K"
+    ],
+    "stdout": "1000\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=auto",
+      "--delimiter=:",
+      "--",
+      "1\tKi"
+    ],
+    "stdout": "1024\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=si",
+      "--delimiter=:",
+      "--",
+      "1"
+    ],
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=si",
+      "--delimiter=:",
+      "--",
+      "1K"
+    ],
+    "stdout": "1000\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=si",
+      "--delimiter=:",
+      "--",
+      "1Ki"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1Ki': 'i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=si",
+      "--delimiter=:",
+      "--",
+      "1Kii"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1Kii': 'ii'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=si",
+      "--delimiter=:",
+      "--",
+      "1KB"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1KB': 'B'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=si",
+      "--delimiter=:",
+      "--",
+      "1MiB"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1MiB': 'iB'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=si",
+      "--delimiter=:",
+      "--",
+      "1i"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=si",
+      "--delimiter=:",
+      "--",
+      "1m"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1m'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=si",
+      "--delimiter=:",
+      "--",
+      "1Q"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value too large to be printed: '1e+30' (consider using --to)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=si",
+      "--delimiter=:",
+      "--",
+      "1..2"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1..2'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=si",
+      "--delimiter=:",
+      "--",
+      "1.5Ki"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1.5Ki': 'i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=si",
+      "--delimiter=:",
+      "--",
+      "-1.5Ki"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '-1.5Ki': 'i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=si",
+      "--delimiter=:",
+      "--",
+      "1 K"
+    ],
+    "stdout": "1000\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=si",
+      "--delimiter=:",
+      "--",
+      "1\tKi"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1\\tKi': 'i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec",
+      "--delimiter=:",
+      "--",
+      "1"
+    ],
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=iec",
+      "--delimiter=:",
+      "--",
+      "1K"
+    ],
+    "stdout": "1024\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=iec",
+      "--delimiter=:",
+      "--",
+      "1Ki"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1Ki': 'i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec",
+      "--delimiter=:",
+      "--",
+      "1Kii"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1Kii': 'ii'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec",
+      "--delimiter=:",
+      "--",
+      "1KB"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1KB': 'B'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec",
+      "--delimiter=:",
+      "--",
+      "1MiB"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1MiB': 'iB'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec",
+      "--delimiter=:",
+      "--",
+      "1i"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec",
+      "--delimiter=:",
+      "--",
+      "1m"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1m'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec",
+      "--delimiter=:",
+      "--",
+      "1Q"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: value too large to be printed: '1.26765e+30' (consider using --to)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec",
+      "--delimiter=:",
+      "--",
+      "1..2"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1..2'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec",
+      "--delimiter=:",
+      "--",
+      "1.5Ki"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1.5Ki': 'i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec",
+      "--delimiter=:",
+      "--",
+      "-1.5Ki"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '-1.5Ki': 'i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec",
+      "--delimiter=:",
+      "--",
+      "1 K"
+    ],
+    "stdout": "1024\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=iec",
+      "--delimiter=:",
+      "--",
+      "1\tKi"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1\\tKi': 'i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "--delimiter=:",
+      "--",
+      "1"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: missing 'i' suffix in input: '1' (e.g Ki/Mi/Gi)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "--delimiter=:",
+      "--",
+      "1K"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: missing 'i' suffix in input: '1K' (e.g Ki/Mi/Gi)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "--delimiter=:",
+      "--",
+      "1Ki"
+    ],
+    "stdout": "1024\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "--delimiter=:",
+      "--",
+      "1Kii"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1Kii': 'i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "--delimiter=:",
+      "--",
+      "1KB"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: missing 'i' suffix in input: '1KB' (e.g Ki/Mi/Gi)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "--delimiter=:",
+      "--",
+      "1MiB"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input '1MiB': 'B'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "--delimiter=:",
+      "--",
+      "1i"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1i'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "--delimiter=:",
+      "--",
+      "1m"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1m'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "--delimiter=:",
+      "--",
+      "1Q"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: missing 'i' suffix in input: '1Q' (e.g Ki/Mi/Gi)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "--delimiter=:",
+      "--",
+      "1..2"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: invalid suffix in input: '1..2'\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "--delimiter=:",
+      "--",
+      "1.5Ki"
+    ],
+    "stdout": "1536\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "--delimiter=:",
+      "--",
+      "-1.5Ki"
+    ],
+    "stdout": "-1536\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "--delimiter=:",
+      "--",
+      "1 K"
+    ],
+    "stdout": "",
+    "stderr": "numfmt: missing 'i' suffix in input: '1 K' (e.g Ki/Mi/Gi)\n",
+    "exitCode": 2
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "--delimiter=:",
+      "--",
+      "1\tKi"
+    ],
+    "stdout": "1024\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

@@ -8,6 +8,7 @@ fn command_matches_gnu_numfmt() {
         &include_bytes!("../../safe-bash-command-numfmt/tests/units.json")[..],
         &include_bytes!("../../safe-bash-command-numfmt/tests/fields.json")[..],
         &include_bytes!("../../safe-bash-command-numfmt/tests/numbers.json")[..],
+        &include_bytes!("../../safe-bash-command-numfmt/tests/suffixes.json")[..],
     ] {
         let Value::Array(entries) = json::parse(fixture, Default::default()).unwrap() else {
             panic!("cases");

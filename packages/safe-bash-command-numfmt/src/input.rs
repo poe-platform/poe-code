@@ -84,3 +84,73 @@ pub fn parse_decimal(source: &[u8]) -> Result<DecimalInput, DecimalError> {
         loss,
     })
 }
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SuffixError {
+    Invalid,
+    Forbidden,
+    MissingI,
+}
+
+#[derive(Debug)]
+pub struct Suffix {
+    pub end: usize,
+    pub base: u32,
+    pub power: usize,
+    pub reset_precision: bool,
+}
+
+// `source` may include bytes beyond the field terminator for GNU's IEC lookahead.
+pub fn parse_suffix(
+    source: &[u8],
+    length: usize,
+    mode: &str,
+    separator: Option<&[u8]>,
+) -> Result<Suffix, SuffixError> {
+    let field = &source[..length];
+    let mut parsed = Suffix {
+        end: 0,
+        base: if matches!(mode, "iec" | "iec-i") {
+            1024
+        } else {
+            1000
+        },
+        power: 0,
+        reset_precision: false,
+    };
+    if !field.is_empty() {
+        if let Some(separator) = separator.filter(|separator| field.starts_with(separator)) {
+            parsed.end += separator.len();
+        } else {
+            while matches!(field.get(parsed.end), Some(b' ' | b'\t')) {
+                parsed.end += 1;
+            }
+        }
+        if parsed.end < length || separator.is_none() {
+            if let Some(&byte) = field.get(parsed.end) {
+                let byte = if byte == b'k' { b'K' } else { byte };
+                parsed.power = b"KMGTPEZYRQ"
+                    .iter()
+                    .position(|&prefix| prefix == byte)
+                    .ok_or(SuffixError::Invalid)?
+                    + 1;
+            }
+            if mode == "none" {
+                return Err(SuffixError::Forbidden);
+            }
+            parsed.end += 1;
+            if mode == "auto" && source.get(parsed.end) == Some(&b'i') {
+                parsed.base = 1024;
+                parsed.end += 1;
+            }
+            parsed.reset_precision = true;
+        }
+    }
+    if mode == "iec-i" {
+        if source.get(parsed.end) != Some(&b'i') {
+            return Err(SuffixError::MissingI);
+        }
+        parsed.end += 1;
+    }
+    Ok(parsed)
+}

@@ -276,6 +276,7 @@ mod editor_size;
 mod editor_sort;
 #[path = "spreadsheet/editor_structure.rs"]
 mod editor_structure;
+pub use editor_structure::edit_sheet_span_range;
 #[path = "spreadsheet/editor_tables.rs"]
 mod editor_tables;
 #[path = "spreadsheet/office_wildcard.rs"]

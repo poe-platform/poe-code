@@ -776,21 +776,11 @@ pub(super) fn map_axis_references(
                 return Ok(Some((reference.sheets, area)));
             }
             let i = usize::from(edit.columns);
-            if a != b {
-                // A 3D span has one shared rectangle. Editing a single member
-                // cannot shift that rectangle when the insertion/deletion precedes
-                // it. Interior insertions expand it and overlapping deletions shrink
-                // it, including #REF! if the rectangle is fully deleted on a member.
-                // LibreOffice token.cxx shrinkRange/expandRange/AdjustReferenceOnShift,
-                // d5c36526e8cd74b16bcb9964d3ecd69d13b9e32a (MPL-2.0), no edge expansion.
-                let first = area[i].min(area[i + 2]);
-                if edit.delta > 0 && edit.start <= first
-                    || edit.delta < 0 && edit.start + edit.count() <= first
-                {
-                    return Ok(Some((reference.sheets, area)));
-                }
-            }
-            let changed = if reference.kind == GridReferenceKind::Cell && a == b {
+            let changed = if a != b {
+                super::editor_structure::edit_sheet_span_range(
+                    (area[i], area[i + 2]), edit.columns, edit.start, edit.delta,
+                )?
+            } else if reference.kind == GridReferenceKind::Cell {
                 edit.point(area[i]).map(|p| (p, p))
             } else {
                 edit.range(area[i], area[i + 2])

@@ -2,6 +2,34 @@ use super::{
     Spreadsheet, formula_arguments::Syntax, formulas, model, xlsx_import, xlsx_references,
 };
 
+/// Adjust an inclusive, zero-based rectangle axis shared by multiple sheets
+/// when rows or columns are inserted/deleted on one member. Edits before the
+/// rectangle leave it fixed; interior insertions expand it and overlapping
+/// deletions shrink it. A fully deleted rectangle returns `None`. Endpoint
+/// direction is preserved and expansion is capped at the worksheet boundary.
+pub fn edit_sheet_span_range(
+    range: (usize, usize),
+    columns: bool,
+    start: usize,
+    delta: i32,
+) -> Result<Option<(usize, usize)>, String> {
+    let edit = AxisEdit { sheet: 0, columns, start, delta };
+    if range.0 >= edit.maximum() || range.1 >= edit.maximum()
+        || start >= edit.maximum() || edit.count() > edit.maximum() - start
+        || delta == 0
+    {
+        return Err("Invalid sheet span row or column edit".into());
+    }
+    // LibreOffice token.cxx shrinkRange/expandRange/AdjustReferenceOnShift,
+    // d5c36526e8cd74b16bcb9964d3ecd69d13b9e32a (MPL-2.0), no edge expansion.
+    let first = range.0.min(range.1);
+    if delta > 0 && start <= first || delta < 0 && start + edit.count() <= first {
+        Ok(Some(range))
+    } else {
+        Ok(edit.range(range.0, range.1))
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct AxisEdit {
     pub sheet: usize,

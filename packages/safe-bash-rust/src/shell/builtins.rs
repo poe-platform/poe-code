@@ -1778,7 +1778,7 @@ pub(super) fn format_printf(
                     break;
                 }
             }
-            let width: Option<isize> = if raw_fmt[offset..].starts_with('*') {
+            let width: Option<i128> = if raw_fmt[offset..].starts_with('*') {
                 offset += 1;
                 let tok = val_args.get(arg_i).map(|s| s.as_str()).unwrap_or("0");
                 arg_i += 1;
@@ -1787,7 +1787,7 @@ pub(super) fn format_printf(
                     stderr.push_str(&format!("printf: '{tok}': {msg}\n"));
                     exit_code = 1;
                 }
-                Some(v as isize)
+                Some(v)
             } else {
                 let mut ws = String::new();
                 while let Some(wc) = raw_fmt[offset..].chars().next() {
@@ -1801,10 +1801,10 @@ pub(super) fn format_printf(
                 if ws.is_empty() {
                     None
                 } else {
-                    ws.parse::<isize>().ok()
+                    Some(ws.parse::<i128>().unwrap_or(i128::MAX))
                 }
             };
-            let precision: Option<usize> = if raw_fmt[offset..].starts_with('.') {
+            let precision: Option<i128> = if raw_fmt[offset..].starts_with('.') {
                 offset += 1;
                 if raw_fmt[offset..].starts_with('*') {
                     offset += 1;
@@ -1815,7 +1815,7 @@ pub(super) fn format_printf(
                         stderr.push_str(&format!("printf: '{tok}': {msg}\n"));
                         exit_code = 1;
                     }
-                    if v < 0 { None } else { Some(v as usize) }
+                    if v < 0 { None } else { Some(v) }
                 } else {
                     let mut ps = String::new();
                     while let Some(pc) = raw_fmt[offset..].chars().next() {
@@ -1826,7 +1826,11 @@ pub(super) fn format_printf(
                             break;
                         }
                     }
-                    Some(ps.parse::<usize>().unwrap_or(0))
+                    Some(if ps.is_empty() {
+                        0
+                    } else {
+                        ps.parse::<i128>().unwrap_or(i128::MAX)
+                    })
                 }
             } else {
                 None
@@ -1897,13 +1901,23 @@ pub(super) fn format_printf(
             let raw_arg = val_args.get(arg_i).map(|s| s.as_str()).unwrap_or("");
             arg_i += 1;
 
-            let mut left_align = flags.contains('-');
-            let mut abs_width = width.unwrap_or(0);
-            if abs_width < 0 {
-                left_align = true;
-                abs_width = -abs_width;
+            // Admit fields before narrowing them for the host pointer size or
+            // negating a signed width. Native and Wasm use the same bounds.
+            let signed_width = width.unwrap_or(0);
+            let abs_width = signed_width.unsigned_abs();
+            if abs_width > 1_000_000 || precision.is_some_and(|p| p > 1000) {
+                return Some(BuiltinOutcome {
+                    stdout: out,
+                    stderr: format!("{stderr}printf: format width or precision is too large\n"),
+                    exit_code: 1,
+                });
             }
+            let precision = precision.map(|p| p as usize);
             let w_usize = abs_width as usize;
+            if signed_width < 0 && !flags.contains('-') {
+                flags.push('-');
+            }
+            let left_align = flags.contains('-');
             let zero_pad = flags.contains('0') && !left_align;
             let plus_sign = flags.contains('+');
             let space_sign = flags.contains(' ');

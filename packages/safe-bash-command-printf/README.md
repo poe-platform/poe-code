@@ -12,6 +12,6 @@ Integer operands accept decimal, octal, hexadecimal, and binary prefixes, with s
 
 Floating-point operands retain Linux long-double precision and exponent range. Numeric prefixes, signed zero, rounding, alternate forms, and padding work consistently in native and WebAssembly execution.
 
-Format width is limited to 1,000,000 characters and floating-point precision to 100 digits. Output writes honor backpressure and cancellation.
+Format width is limited to 1,000,000 characters and floating-point precision to 100 digits; other precision fields are limited to 1,000. Output writes honor backpressure and cancellation.
 
 Use `createPrintfCommand()` or `createPrintfCommands()` for a command registry, or `printfCommands()` as a shell plugin. The `limits.maxWidth` and `limits.maxPrecision` options can lower the default formatting limits; `replace: true` allows the plugin to replace an existing registration.

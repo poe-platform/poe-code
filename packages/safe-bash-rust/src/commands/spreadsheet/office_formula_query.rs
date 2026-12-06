@@ -7,10 +7,10 @@ use crate::commands::search::ZeroRegex;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-#[path = "office_query_parser.rs"]
-mod parser;
 #[path = "office_query_numbers.rs"]
 mod numeric;
+#[path = "office_query_parser.rs"]
+mod parser;
 use parser::{Error, Node, Query, charge};
 type Result<T> = std::result::Result<T, Error>;
 
@@ -673,13 +673,18 @@ impl<'a> Evaluator<'a> {
                 );
             }
         }
-        let mut date_formats = BTreeMap::new();
+        let mut icu_patterns = BTreeMap::new();
         if !self.query.no_format {
             for (id, pattern) in &self.query.formats {
-                if matches!(self.kinds[*id], Kind::Date | Kind::Time | Kind::DateTime) {
+                if matches!(
+                    self.kinds[*id],
+                    Kind::Number | Kind::Date | Kind::Time | Kind::DateTime
+                ) {
                     charge(self.work, 96)?;
-                    date_formats.insert(*id, pattern.as_str());
-                    continue;
+                    icu_patterns.insert(*id, pattern.as_str());
+                    if self.kinds[*id] != Kind::Number {
+                        continue;
+                    }
                 }
                 if let Some(pattern) = format_pattern(pattern, self.kinds[*id], self.work)? {
                     column_formats.insert(*id, pattern);
@@ -716,18 +721,21 @@ impl<'a> Evaluator<'a> {
                     cached.insert(pivot.copy(self.work)?, values);
                 }
                 let value = &cached[pivot][*id];
-                let value_format = if let Value::Number(n) = value
-                    && let Some(pattern) = date_formats.get(id)
-                {
-                    date_pattern(pattern, *n, self.date1904, self.work)?
-                } else if self.kinds[*id] == Kind::Number
-                    && let Value::Number(n) = value
-                    && let Some(pattern) = column_formats.get(id)
-                {
-                    numeric::format(pattern, *n, self.work)?
-                } else {
-                    None
-                };
+                let value_format =
+                    if matches!(self.kinds[*id], Kind::Date | Kind::Time | Kind::DateTime)
+                        && let Value::Number(n) = value
+                        && let Some(pattern) = icu_patterns.get(id)
+                    {
+                        date_pattern(pattern, *n, self.date1904, self.work)?
+                    } else if self.kinds[*id] == Kind::Number
+                        && let Value::Number(n) = value
+                        && let Some(pattern) = column_formats.get(id)
+                        && let Some(icu_pattern) = icu_patterns.get(id)
+                    {
+                        numeric::format(pattern, icu_pattern, *n, self.work)?
+                    } else {
+                        None
+                    };
                 let output_format = if matches!(value, Value::Number(_) | Value::Bool(_))
                     && let Some(pattern) = value_format.as_ref().or_else(|| column_formats.get(id))
                 {

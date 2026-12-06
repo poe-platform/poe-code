@@ -4,19 +4,97 @@
 use super::{Error, Result, charge};
 use std::sync::Arc;
 
-pub(super) fn format(pattern: &str, value: f64, work: &mut usize) -> Result<Option<Arc<str>>> {
+pub(super) fn format(
+    pattern: &str,
+    icu_pattern: &str,
+    value: f64,
+    work: &mut usize,
+) -> Result<Option<Arc<str>>> {
     charge(work, pattern.len().saturating_mul(64).saturating_add(2048))?;
     let default_pattern = pattern.is_empty();
     let pattern = if default_pattern { "0.######" } else { pattern };
-    let tokens = super::super::super::dates::tokens(pattern, work).map_err(|_| Error::Limit)?;
-    let parts: Vec<_> = tokens
-        .iter()
-        .flat_map(|t| t.text.chars().map(|c| (c, t.escaped)))
-        .collect();
+    let mut parts = Vec::new();
+    let mut pads = Vec::new();
+    let mut chars = if default_pattern {
+        "0.######"
+    } else {
+        icu_pattern
+    }
+    .chars()
+    .peekable();
+    let mut quoted = false;
+    let mut padded = false;
+    while let Some(c) = chars.next() {
+        if c == '\'' {
+            if chars.peek() == Some(&'\'') {
+                chars.next();
+                parts.push(('\'', true));
+            } else {
+                quoted = !quoted;
+            }
+        } else if c == '*' && !quoted {
+            // ICU consumes one literal (a code point or a quoted string).
+            // Retain the whole string: Excel's fill character has different
+            // semantics, and ICU4J repeats multi-code-point padding intact.
+            if padded {
+                return Ok(None);
+            }
+            padded = true;
+            let Some(c) = chars.next() else {
+                return Ok(None);
+            };
+            let mut pad = String::new();
+            if c == '\'' {
+                loop {
+                    match chars.next() {
+                        Some('\'') => break,
+                        Some(c) => pad.push(c),
+                        None => return Ok(None),
+                    }
+                }
+                if pad.is_empty() {
+                    pad.push('\'');
+                }
+            } else {
+                pad.push(c);
+            }
+            pads.push((parts.len(), pad));
+        } else {
+            if c == ';' && !quoted {
+                padded = false;
+            }
+            parts.push((c, quoted));
+        }
+    }
+    if quoted {
+        return Ok(None);
+    }
     let mut sections = parts.split(|p| *p == (';', false));
     let positive = sections.next().unwrap();
     let negative = sections.next();
     let placeholder = |p: &(char, bool)| matches!(p, ('0'..='9' | '#' | '@', false));
+    for (offset, _) in &pads {
+        let begin = parts[..*offset]
+            .iter()
+            .rposition(|p| *p == (';', false))
+            .map_or(0, |i| i + 1);
+        let end = parts[*offset..]
+            .iter()
+            .position(|p| *p == (';', false))
+            .map_or(parts.len(), |i| i + offset);
+        let section = &parts[begin..end];
+        let (Some(first), Some(last)) = (
+            section.iter().position(placeholder),
+            section.iter().rposition(placeholder),
+        ) else {
+            return Ok(None);
+        };
+        let first = begin + first - usize::from(first > 0 && section[first - 1] == ('.', false));
+        let last = begin + last + usize::from(section.get(last + 1) == Some(&('.', false)));
+        if ![begin, first, last + 1, end].contains(offset) {
+            return Ok(None);
+        }
+    }
     let Some(first) = positive.iter().position(placeholder) else {
         return Ok(None);
     };
@@ -294,6 +372,7 @@ pub(super) fn format(pattern: &str, value: f64, work: &mut usize) -> Result<Opti
         shown.push('-');
     }
     shown.extend(section[..start].iter().map(|p| p.0));
+    let prefix_end = shown.len();
     shown.push_str(&integer);
     if !decimal.is_empty() || point < mantissa.len() && fraction.is_empty() {
         shown.push('.');
@@ -312,7 +391,24 @@ pub(super) fn format(pattern: &str, value: f64, work: &mut usize) -> Result<Opti
             width = last - start + 1
         ));
     }
+    let suffix_start = shown.len();
     shown.extend(section[end + 1..].iter().map(|p| p.0));
+    if let Some((offset, pad)) = pads.first().filter(|(offset, _)| *offset <= positive.len()) {
+        // ICU4J Padder measures code points, including the selected sign and
+        // affixes. Only the positive subpattern supplies width and position.
+        let count = positive.len().saturating_sub(shown.chars().count());
+        charge(work, count.saturating_mul(pad.len()).saturating_mul(4))?;
+        let offset = if *offset == 0 {
+            0
+        } else if *offset == first {
+            prefix_end
+        } else if *offset == last + 1 {
+            suffix_start
+        } else {
+            shown.len()
+        };
+        shown.insert_str(offset, &pad.repeat(count));
+    }
     // Reuse the column mask whenever Excel displays the same text. Otherwise
     // ordinary numeric queries would export one custom style per result cell.
     if !default_pattern

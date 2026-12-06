@@ -7,7 +7,7 @@ import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const source = `
 import {compare, formatted, inputValue, number, numeric, string, text} from "./packages/safe-bash-command-awk/src/awk-values.ts";
-import {arithmetic, strtonum} from "./packages/safe-bash-command-awk/src/float.ts";
+import {arithmetic, bitwise, strtonum} from "./packages/safe-bash-command-awk/src/float.ts";
 export function run() {
   const order = compare(numeric(strtonum("+nan")), numeric(0), "%.6g");
   return {
@@ -19,6 +19,7 @@ export function run() {
     input: [inputValue("\\v0\\f").kind, number(inputValue("\\f-2\\v")), inputValue("+nan").kind,
       Number.isNaN(number(inputValue("+nan"))), Object.is(number(string("-0x10")), 0),
       inputValue("1\\u00a0").kind, number(string("2😀")), number(string(""))],
+    bitwise: [bitwise("compl", [1]), bitwise("or", [9007199254740992, 1]), bitwise("lshift", [3, 18446744073709551616])],
     arithmetic: [arithmetic("^", 1, NaN), arithmetic("^", -1, Infinity), arithmetic("^", 2.5, 2.5),
       arithmetic("*", Number.MAX_VALUE, 2) === Infinity, Object.is(arithmetic("/", 1, -Infinity), -0)],
     comparisons: [order === 0, order !== 0, order < 0, order <= 0, order > 0, order >= 0],
@@ -47,6 +48,7 @@ it.each(["browser", "workerd"] as const)("shares AWK numeric behavior in %s", as
     nonfinite: ["      -nan", "      -nan", "-nan", "-NAN", "    -nan", "-n"],
     conversions: [511, 129, 18446744073709551616],
     input: ["numeric", -2, "numeric", true, true, "string", 2, 0],
+    bitwise: [18014398509481982, 1, 0],
     arithmetic: [1, 1, 9.882117688026186, true, true],
     comparisons: [false, true, false, false, false, false],
   });

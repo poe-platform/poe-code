@@ -190,3 +190,32 @@ pub fn format(
     result.push_str(&suffix);
     Ok(result)
 }
+
+pub fn bitwise(operation: u8, values: &[f64]) -> Option<f64> {
+    if values.iter().any(|value| !value.is_finite() || *value < 0.0) {
+        return None;
+    }
+    let operand = |value: f64| (value % 18446744073709551616.0) as u64;
+    let mut result = operand(values[0]);
+    match operation {
+        b'c' => result = !result,
+        b'l' => result = if values[1] < 64.0 { result << values[1] as u32 } else { 0 },
+        b'r' => result = if values[1] < 64.0 { result >> values[1] as u32 } else { 0 },
+        b'a' | b'o' | b'x' => {
+            for value in &values[1..] {
+                let value = operand(*value);
+                result = match operation {
+                    b'a' => result & value,
+                    b'o' => result | value,
+                    _ => result ^ value,
+                };
+            }
+        }
+        _ => unreachable!(),
+    }
+    // GNU awk discards leading bits until the integer fits binary64 exactly.
+    while result != 0 && 64 - result.leading_zeros() - result.trailing_zeros() > 53 {
+        result &= !(1 << (63 - result.leading_zeros()));
+    }
+    Some(result as f64)
+}

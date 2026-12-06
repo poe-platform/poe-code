@@ -35,6 +35,13 @@ for (const piped of [false, true]) {
     cases.push([`function mutation piped=${piped} ${loop}`, `mut() { j=1e400; }; j=42; ${loop}`, "0:+inf\n0:+inf\n"]);
   }
 }
+for (const name of ["and", "or", "xor", "compl", "lshift", "rshift"]) {
+  for (const value of ["-1", "+inf", "-inf", "+nan", "-nan"]) {
+    const args = `strtonum("${value}")${name === "compl" ? "" : ",1"}`;
+    cases.push([`bitwise ${name} ${value}`, `awk 'BEGIN{print "before"; print ${name}(${args})}'`,
+      "before\n", 2, `awk: invalid argument in '${name}'\n`]);
+  }
+}
 for (const runtime of ["TypeScript", "Rust"]) for (const [name, source, stdout, status = 0, stderr = ""] of cases) {
   test(`${runtime} awk nonfinite ${name}`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");

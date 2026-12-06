@@ -58,3 +58,23 @@ pub unsafe extern "C" fn awk_length(value: *const String) -> usize {
 pub unsafe extern "C" fn awk_destroy(value: *mut String) {
     drop(unsafe { Box::from_raw(value) });
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn awk_operands(length: usize) -> *mut f64 {
+    Box::into_raw(vec![0.0; length].into_boxed_slice()) as *mut f64
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn awk_bitwise(operation: u8, values: *const f64, length: usize) -> f64 {
+    crate::bitwise(operation, unsafe { std::slice::from_raw_parts(values, length) }).unwrap_or(f64::NAN)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn awk_operands_destroy(values: *mut f64, length: usize) {
+    drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(values, length)) });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn awk_bitwise_pair(operation: u8, left: f64, right: f64) -> f64 {
+    crate::bitwise(operation, &[left, right]).unwrap_or(f64::NAN)
+}

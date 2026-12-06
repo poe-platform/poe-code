@@ -17,9 +17,9 @@ Assigning `FS` or `FPAT` switches splitting modes; `split()` still uses `FS`.
 
 Transform text with `gensub`, sort arrays with `asort` and `asorti`, format epoch
 timestamps with `strftime` and `mktime`, and use GNU-style bitwise functions.
-Numeric conversion, arithmetic, and floating-point `printf` and `sprintf` formats
-use shared Rust code in native and WebAssembly runtimes. Floating-point formats
-support ties-to-even rounding and precision above 100 digits.
+Numeric conversion, arithmetic, bitwise functions, and floating-point formatting
+use shared Rust code in native and WebAssembly runtimes. Floating-point `printf`
+and `sprintf` formats support ties-to-even rounding and precision above 100 digits.
 Command pipes (`command | getline` and `print ... | command`) run through the
 virtual shell, with bounded streams and `close(command)` support.
 `system(command)` runs a virtual shell command, inherits stdin/stdout/stderr, and

@@ -5,7 +5,7 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition, type ByteSource } from "safe-bash-contracts";
 import { createAwkCommand, createAwkCommands, awkCommands } from "./index.js";
 
-for (const fixture of ["strtonum", "comparisons", "numbers", "arithmetic", "nonfinite"]) for (const entry of JSON.parse(readFileSync(new URL(`../tests/${fixture}.json`, import.meta.url), "utf8")) as {name: string; program: string; stdin: string; stdout: string}[]) {
+for (const fixture of ["strtonum", "comparisons", "numbers", "arithmetic", "nonfinite", "bitwise"]) for (const entry of JSON.parse(readFileSync(new URL(`../tests/${fixture}.json`, import.meta.url), "utf8")) as {name: string; program: string; stdin: string; stdout: string}[]) {
   test(`${fixture} follows GNU awk: ${entry.name}`, async () => {
     const result = await run(createAwkCommand(), [entry.program], entry.stdin);
     assert.deepEqual(result, {exitCode: 0, stdout: entry.stdout, stderr: ""});
@@ -338,3 +338,13 @@ test("awk regex start anchors do not restart after changing RS", async () => {
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "[first]\n[abab]\n");
 });
+
+for (const name of ["and", "or", "xor", "compl", "lshift", "rshift"]) {
+  for (const value of ["-1", "+inf", "-inf", "+nan", "-nan"]) {
+    test(`bitwise ${name} rejects ${value} and retains output`, async () => {
+      const args = `strtonum("${value}")${name === "compl" ? "" : ",1"}`;
+      const result = await run(createAwkCommand(), [`BEGIN{print "before"; print ${name}(${args})}`]);
+      assert.deepEqual(result, {exitCode: 2, stdout: "before\n", stderr: `awk: invalid argument in '${name}'\n`});
+    });
+  }
+}

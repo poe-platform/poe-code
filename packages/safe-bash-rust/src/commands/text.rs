@@ -4384,58 +4384,16 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
             }
             Some(Scalar::Number(n as f64))
         }
-        "and" => {
-            if args.is_empty() {
-                return Some(Scalar::Number(0.0));
-            }
-            let mut acc = eval_awk_value(&args[0], state).number() as u64;
-            for a in &args[1..] {
-                acc &= eval_awk_value(a, state).number() as u64;
-            }
-            Some(Scalar::Number(acc as f64))
-        }
-        "or" => {
-            let mut acc = 0u64;
-            for a in &args {
-                acc |= eval_awk_value(a, state).number() as u64;
-            }
-            Some(Scalar::Number(acc as f64))
-        }
-        "xor" => {
-            let mut acc = 0u64;
-            for a in &args {
-                acc ^= eval_awk_value(a, state).number() as u64;
-            }
-            Some(Scalar::Number(acc as f64))
-        }
-        "lshift" => {
-            let v = args
-                .first()
-                .map(|a| eval_awk_value(a, state).number() as u64)
-                .unwrap_or(0);
-            let sh = args
-                .get(1)
-                .map(|a| eval_awk_value(a, state).number() as u32)
-                .unwrap_or(0);
-            Some(Scalar::Number(v.wrapping_shl(sh) as f64))
-        }
-        "rshift" => {
-            let v = args
-                .first()
-                .map(|a| eval_awk_value(a, state).number() as u64)
-                .unwrap_or(0);
-            let sh = args
-                .get(1)
-                .map(|a| eval_awk_value(a, state).number() as u32)
-                .unwrap_or(0);
-            Some(Scalar::Number(v.wrapping_shr(sh) as f64))
-        }
-        "compl" => {
-            let v = args
-                .first()
-                .map(|a| eval_awk_value(a, state).number() as u64)
-                .unwrap_or(0);
-            Some(Scalar::Number(((!v) & ((1u64 << 53) - 1)) as f64))
+        "and" | "or" | "xor" | "compl" | "lshift" | "rshift" => {
+            let operands: Vec<_> = args.iter().map(|arg| eval_awk_value(arg, state).number()).collect();
+            Some(if let Some(value) = awk_float::bitwise(fn_name.as_bytes()[0], &operands) {
+                Scalar::Number(value)
+            } else {
+                if state.runtime_err.is_none() {
+                    state.runtime_err = Some(format!("awk: invalid argument in '{fn_name}'\n"));
+                }
+                Scalar::Unset
+            })
         }
         "sub" | "gsub" => {
             if args.len() < 2 {

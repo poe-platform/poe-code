@@ -3,6 +3,10 @@ import {ProgramError} from "safe-bash-io-engine/commands/text-programs/shared";
 
 interface Exports {
   memory: WebAssembly.Memory;
+  awk_bitwise_pair(operation: number, left: number, right: number): number;
+  awk_operands(length: number): number;
+  awk_bitwise(operation: number, values: number, length: number): number;
+  awk_operands_destroy(values: number, length: number): void;
   awk_arithmetic(operator: number, left: number, right: number): number;
   awk_format(value: number, conversion: number, precision: number, alternate: boolean): number;
   awk_data(value: number): number;
@@ -73,4 +77,20 @@ export function preciseFloat(value: number, precision: number, conversion: strin
     if (pointer) wasm.awk_destroy(pointer);
     admission = previous;
   }
+}
+
+export function bitwise(name: string, values: readonly number[]): number {
+  const wasm = runtime();
+  let result: number;
+  if (values.length <= 2) {
+    result = wasm.awk_bitwise_pair(name.charCodeAt(0), values[0]!, values[1] ?? 0);
+  } else {
+    const pointer = wasm.awk_operands(values.length);
+    try {
+      new Float64Array(wasm.memory.buffer, pointer, values.length).set(values);
+      result = wasm.awk_bitwise(name.charCodeAt(0), pointer, values.length);
+    } finally { wasm.awk_operands_destroy(pointer, values.length); }
+  }
+  if (Number.isNaN(result)) throw new ProgramError(`invalid argument in '${name}'`);
+  return result;
 }

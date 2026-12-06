@@ -16,7 +16,7 @@ import { BytePattern as Pattern,substitute } from "safe-bash-regex-engine/text/r
 import { TimeZone, nanosecondsPerSecond } from "safe-bash-calendar-engine/time-env/calendar";
 import { formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { AwkPipes } from "./awk-pipes.js";
-import { arithmetic, strtonum } from "./float.js";
+import { arithmetic, bitwise, strtonum } from "./float.js";
 const textDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 function textSize(value: Value | undefined): number {
@@ -1344,22 +1344,7 @@ export class AwkRuntime {
       } catch { return numeric(-1); }
     }
     if (["and", "or", "xor", "compl", "lshift", "rshift"].includes(name)) {
-      const operands = values.map(value => {
-        const operand = number(value);
-        if (!Number.isFinite(operand) || operand < 0) throw new ProgramError(`invalid argument in '${name}'`);
-        return BigInt.asUintN(64, BigInt(Math.trunc(operand)));
-      });
-      let result = operands[0]!;
-      if (name === "compl") result = ~result;
-      else if (name === "lshift" || name === "rshift") {
-        const shift = operands[1]!;
-        result = shift >= 64n ? 0n : name === "lshift" ? result << shift : result >> shift;
-      } else for (const operand of operands.slice(1)) result = name === "and" ? result & operand : name === "or" ? result | operand : result ^ operand;
-      result = BigInt.asUintN(64, result);
-      // GNU awk drops leading bits until the unsigned result is exactly
-      // representable as a double, rather than rounding the integer.
-      for (let bit = 63n; BigInt(Number(result)) !== result; bit--) result &= ~(1n << bit);
-      return numeric(Number(result));
+      return numeric(bitwise(name, values.map(number)));
     }
     if (name === "srand") {
       const previous = this.randomSeed;

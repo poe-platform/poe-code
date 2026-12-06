@@ -441,3 +441,225 @@ fn gregorian_calendar_widths_literals_and_text_results_survive_roundtrips() {
         }
     }
 }
+
+#[test]
+fn icu_original_am_pm_midnight_noon() {
+    // ICU 74 DateFormatTest::TestAmPmMidnightNoon, English and UTC.
+    // All active formatting expectations; commented-out midnight forms are omitted.
+    for (date, pattern, expected) in [
+        ("2015-11-13 00:00:00", "hh:mm:ss bbb", "12:00:00 AM"),
+        ("2015-11-13 00:00:30", "hh:mm:ss bbb", "12:00:30 AM"),
+        ("2015-11-13 00:30:00", "hh:mm:ss bbb", "12:30:00 AM"),
+        ("2015-11-13 06:00:00", "hh:mm:ss bbb", "06:00:00 AM"),
+        ("2015-11-13 12:00:00", "hh:mm:ss bbb", "12:00:00 noon"),
+        ("2015-11-13 18:00:00", "hh:mm:ss bbb", "06:00:00 PM"),
+        ("2015-11-13 00:00:00", "hh:mm bbb", "12:00 AM"),
+        ("2015-11-13 00:00:30", "hh:mm bbb", "12:00 AM"),
+        ("2015-11-13 00:30:00", "hh:mm bbb", "12:30 AM"),
+        ("2015-11-13 12:00:00", "hh:mm bbb", "12:00 noon"),
+        ("2015-11-13 00:00:00", "hh bbb", "12 AM"),
+        ("2015-11-13 00:00:30", "hh bbb", "12 AM"),
+        ("2015-11-13 00:30:00", "hh bbb", "12 AM"),
+        ("2015-11-13 12:00:00", "hh bbb", "12 noon"),
+        ("2015-11-13 00:00:00", "hh:mm b", "12:00 AM"),
+        ("2015-11-13 00:00:30", "hh:mm b", "12:00 AM"),
+        ("2015-11-13 00:30:00", "hh:mm b", "12:30 AM"),
+        ("2015-11-13 12:00:00", "hh:mm b", "12:00 noon"),
+        ("2015-11-13 00:00:00", "hh b", "12 AM"),
+        ("2015-11-13 00:00:30", "hh b", "12 AM"),
+        ("2015-11-13 00:30:00", "hh b", "12 AM"),
+        ("2015-11-13 12:00:00", "hh b", "12 noon"),
+        ("2015-11-13 00:00:00", "hh:mm:ss bbbb", "12:00:00 AM"),
+        ("2015-11-13 00:00:30", "hh:mm:ss bbbb", "12:00:30 AM"),
+        ("2015-11-13 00:30:00", "hh:mm:ss bbbb", "12:30:00 AM"),
+        ("2015-11-13 06:00:00", "hh:mm:ss bbbb", "06:00:00 AM"),
+        ("2015-11-13 12:00:00", "hh:mm:ss bbbb", "12:00:00 noon"),
+        ("2015-11-13 18:00:00", "hh:mm:ss bbbb", "06:00:00 PM"),
+        ("2015-11-13 00:00:00", "hh:mm bbbb", "12:00 AM"),
+        ("2015-11-13 00:00:30", "hh:mm bbbb", "12:00 AM"),
+        ("2015-11-13 00:30:00", "hh:mm bbbb", "12:30 AM"),
+        ("2015-11-13 00:00:00", "hh bbbb", "12 AM"),
+        ("2015-11-13 00:00:30", "hh bbbb", "12 AM"),
+        ("2015-11-13 00:30:00", "hh bbbb", "12 AM"),
+        ("2015-11-13 00:00:00", "hh:mm:ss bbbbb", "12:00:00 a"),
+        ("2015-11-13 00:00:30", "hh:mm:ss bbbbb", "12:00:30 a"),
+        ("2015-11-13 00:30:00", "hh:mm:ss bbbbb", "12:30:00 a"),
+        ("2015-11-13 06:00:00", "hh:mm:ss bbbbb", "06:00:00 a"),
+        ("2015-11-13 12:00:00", "hh:mm:ss bbbbb", "12:00:00 n"),
+        ("2015-11-13 18:00:00", "hh:mm:ss bbbbb", "06:00:00 p"),
+        ("2015-11-13 00:00:00", "hh:mm bbbbb", "12:00 a"),
+        ("2015-11-13 00:00:30", "hh:mm bbbbb", "12:00 a"),
+        ("2015-11-13 00:30:00", "hh:mm bbbbb", "12:30 a"),
+        ("2015-11-13 00:00:00", "hh bbbbb", "12 a"),
+        ("2015-11-13 00:00:30", "hh bbbbb", "12 a"),
+        ("2015-11-13 00:30:00", "hh bbbbb", "12 a"),
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(
+            &[(0, 0, 0, &query(&format!("datetime '{date}'"), pattern, ""))],
+            LIMIT,
+        )
+        .unwrap();
+        for saved in [
+            &book,
+            &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+            &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        ] {
+            assert_eq!(
+                saved.display(0, 0, 0, LIMIT).unwrap(),
+                expected,
+                "{date}: {pattern}"
+            );
+            assert!(matches!(
+                saved.cell(0, 0, 0).unwrap().value,
+                Some(Value::Number(_))
+            ));
+        }
+    }
+}
+
+#[test]
+fn icu_original_flexible_day_period() {
+    // ICU 74 DateFormatTest::TestFlexibleDayPeriod, English and UTC.
+    // All active formatting expectations; commented-out midnight forms are omitted.
+    for (date, pattern, expected) in [
+        ("2015-11-13 00:00:00", "hh:mm:ss BBB", "12:00:00 at night"),
+        ("2015-11-13 00:00:30", "hh:mm:ss BBB", "12:00:30 at night"),
+        ("2015-11-13 00:30:00", "hh:mm:ss BBB", "12:30:00 at night"),
+        (
+            "2015-11-13 06:00:00",
+            "hh:mm:ss BBB",
+            "06:00:00 in the morning",
+        ),
+        ("2015-11-13 12:00:00", "hh:mm:ss BBB", "12:00:00 noon"),
+        (
+            "2015-11-13 18:00:00",
+            "hh:mm:ss BBB",
+            "06:00:00 in the evening",
+        ),
+        ("2015-11-13 00:00:00", "hh:mm BBB", "12:00 at night"),
+        ("2015-11-13 00:00:30", "hh:mm BBB", "12:00 at night"),
+        ("2015-11-13 00:30:00", "hh:mm BBB", "12:30 at night"),
+        ("2015-11-13 00:00:00", "hh BBB", "12 at night"),
+        ("2015-11-13 00:00:30", "hh BBB", "12 at night"),
+        ("2015-11-13 00:30:00", "hh BBB", "12 at night"),
+        ("2015-11-13 00:00:00", "hh:mm:ss BBBB", "12:00:00 at night"),
+        ("2015-11-13 00:00:30", "hh:mm:ss BBBB", "12:00:30 at night"),
+        ("2015-11-13 00:30:00", "hh:mm:ss BBBB", "12:30:00 at night"),
+        (
+            "2015-11-13 06:00:00",
+            "hh:mm:ss BBBB",
+            "06:00:00 in the morning",
+        ),
+        ("2015-11-13 12:00:00", "hh:mm:ss BBBB", "12:00:00 noon"),
+        (
+            "2015-11-13 18:00:00",
+            "hh:mm:ss BBBB",
+            "06:00:00 in the evening",
+        ),
+        ("2015-11-13 00:00:00", "hh:mm BBBB", "12:00 at night"),
+        ("2015-11-13 00:00:30", "hh:mm BBBB", "12:00 at night"),
+        ("2015-11-13 00:30:00", "hh:mm BBBB", "12:30 at night"),
+        ("2015-11-13 00:00:00", "hh BBBB", "12 at night"),
+        ("2015-11-13 00:00:30", "hh BBBB", "12 at night"),
+        ("2015-11-13 00:30:00", "hh BBBB", "12 at night"),
+        ("2015-11-13 00:00:00", "hh:mm:ss BBBBB", "12:00:00 at night"),
+        ("2015-11-13 00:00:30", "hh:mm:ss BBBBB", "12:00:30 at night"),
+        ("2015-11-13 00:30:00", "hh:mm:ss BBBBB", "12:30:00 at night"),
+        (
+            "2015-11-13 06:00:00",
+            "hh:mm:ss BBBBB",
+            "06:00:00 in the morning",
+        ),
+        ("2015-11-13 12:00:00", "hh:mm:ss BBBBB", "12:00:00 n"),
+        (
+            "2015-11-13 18:00:00",
+            "hh:mm:ss BBBBB",
+            "06:00:00 in the evening",
+        ),
+        ("2015-11-13 00:00:00", "hh:mm BBBBB", "12:00 at night"),
+        ("2015-11-13 00:00:30", "hh:mm BBBBB", "12:00 at night"),
+        ("2015-11-13 00:30:00", "hh:mm BBBBB", "12:30 at night"),
+        ("2015-11-13 00:00:00", "hh BBBBB", "12 at night"),
+        ("2015-11-13 00:00:30", "hh BBBBB", "12 at night"),
+        ("2015-11-13 00:30:00", "hh BBBBB", "12 at night"),
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(
+            &[(0, 0, 0, &query(&format!("datetime '{date}'"), pattern, ""))],
+            LIMIT,
+        )
+        .unwrap();
+        for saved in [
+            &book,
+            &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+            &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+        ] {
+            assert_eq!(
+                saved.display(0, 0, 0, LIMIT).unwrap(),
+                expected,
+                "{date}: {pattern}"
+            );
+            assert!(matches!(
+                saved.cell(0, 0, 0).unwrap().value,
+                Some(Value::Number(_))
+            ));
+        }
+    }
+}
+
+#[test]
+fn day_periods_follow_displayed_precision_quoting_and_wide_fallbacks() {
+    // ICU4J 74.2 SimpleDateFormat, en_US and UTC reference results.
+    for (date, pattern, expected) in [
+        ("2015-11-13 12:30:30.513", "h b", "12 noon"),
+        ("2015-11-13 12:30:30.513", "h:mm b", "12:30 PM"),
+        ("2015-11-13 12:30:30.513", "h:mm:ss b", "12:30:30 PM"),
+        ("2015-11-13 12:30:30.513", "b 'm' 's'", "noon m s"),
+        ("2015-11-13 12:30:30.513", "B ''m", "in the afternoon '30"),
+        ("2015-11-13 12:30:30.513", "B b a", "noon noon PM"),
+        ("2015-11-13 12:00:01.001", "b h:mm:ss", "PM 12:00:01"),
+        ("2015-11-13 12:01:00.999", "B s", "noon 0"),
+        ("2015-11-13 12:00:00.500", "b SSS", "noon 500"),
+        ("2015-11-13 00:00:00.000", "B", "at night"),
+        ("2015-11-13 06:00:00.000", "B", "in the morning"),
+        ("2015-11-13 18:00:00.000", "B", "in the evening"),
+        ("2015-11-13 21:00:00.000", "B", "at night"),
+        ("2015-11-13 12:00:00.000", "bbbbb", "n"),
+        ("2015-11-13 12:00:00.000", "bbbbbb", "noon"),
+        ("2015-11-13 13:00:00.000", "bbbbbb", "p"),
+        ("2015-11-13 13:00:00.000", "aaaaaa", "p"),
+    ] {
+        for date1904 in [false, true] {
+            for options in ["", "options no_values"] {
+                let mut book = Spreadsheet::new();
+                book.options.date1904 = date1904;
+                book.edit(
+                    &[(
+                        0,
+                        0,
+                        0,
+                        &query(&format!("datetime '{date}'"), pattern, options),
+                    )],
+                    LIMIT,
+                )
+                .unwrap();
+                for saved in [
+                    &book,
+                    &Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap(),
+                    &Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap(),
+                ] {
+                    assert_eq!(
+                        saved.display(0, 0, 0, LIMIT).unwrap(),
+                        expected,
+                        "{date}: {pattern}, {options}, date1904={date1904}"
+                    );
+                    assert_eq!(
+                        matches!(saved.cell(0, 0, 0).unwrap().value, Some(Value::Number(_))),
+                        options.is_empty()
+                    );
+                }
+            }
+        }
+    }
+}

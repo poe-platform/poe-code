@@ -850,8 +850,22 @@ fn date_pattern(
     let millis = (serial.rem_euclid(1.) * 86400000.).round() as u64 % 86400000;
     let hour = millis / 3600000;
     let weekday = (day + 4).rem_euclid(7) as usize;
+    // ICU selects noon using displayed minutes and seconds, even when the
+    // period comes first. Quoted letters do not make those fields visible.
+    let (mut has_minute, mut has_second, mut quoted) = (false, false, false);
+    for c in pattern.chars() {
+        if c == '\'' {
+            quoted = !quoted;
+        } else if !quoted {
+            has_minute |= c == 'm';
+            has_second |= c == 's';
+        }
+    }
+    let noon = hour == 12
+        && (!has_minute || millis / 60000 % 60 == 0)
+        && (!has_second || millis / 1000 % 60 == 0);
     let mut output = String::new();
-    let mut quoted = false;
+    quoted = false;
     let mut chars = pattern.chars().peekable();
     while let Some(c) = chars.next() {
         if c == '\'' {
@@ -993,8 +1007,19 @@ fn date_pattern(
                 output.extend(std::iter::repeat_n('0', count.saturating_sub(3)));
                 None
             }
-            'a' if count <= 5 => {
-                output.push_str(if count == 5 {
+            'a' | 'b' | 'B' => {
+                // ICU's English day-period rules suppress ambiguous midnight
+                // names. Widths above five use wide noon but narrow AM/PM.
+                output.push_str(if c != 'a' && noon {
+                    if count == 5 { "n" } else { "noon" }
+                } else if c == 'B' {
+                    match hour {
+                        6..=11 => "in the morning",
+                        12..=17 => "in the afternoon",
+                        18..=20 => "in the evening",
+                        _ => "at night",
+                    }
+                } else if count >= 5 {
                     if hour >= 12 { "p" } else { "a" }
                 } else if hour >= 12 {
                     "PM"

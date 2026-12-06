@@ -174,7 +174,6 @@ export class AwkRuntime {
         const pair = DEFAULT_VARIABLES[i]!;
         this.storeScalar(this.variables, pair[0], pair[1]);
       }
-      this.storeScalar(this.variables, "ARGC", numeric(args.length + 1));
       if (inspection !== undefined || retention.capacity <= 65536 || budget.options.maxArrayEntries !== undefined || budget.options.maxBufferBytes !== undefined || budget.options.maxRetainedBytes !== undefined) {
         this.ensureEnviron();
       }
@@ -185,6 +184,8 @@ export class AwkRuntime {
       }
       if (separator !== undefined) this.set("FS", string(separator));
       for (const assignment of assignments) this.assignment(assignment);
+      this.storeScalar(this.variables, "ARGC", numeric(args.length + 1));
+      this.storeScalar(this.variables, "FNR", SCALAR_ZERO);
     } catch (error) { this.releaseStore(this.variables); throw error; }
   }
 

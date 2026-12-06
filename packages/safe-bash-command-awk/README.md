@@ -2,6 +2,9 @@
 
 Use `awk --help` (or `awk -h`) for command usage.
 
+Set startup variables with `-v NAME=value` or `--assign NAME=value`. Assignments
+and `-F` field separators take effect in command-line order, before `BEGIN` runs.
+
 Run `awk` against an injected virtual filesystem with portable byte streams. Regular expressions count UTF-8 characters by default and in UTF-8 locales; C/POSIX locales retain byte matching. Use `-b` or `--characters-as-bytes` to force byte matching. String indexes and other string operations remain byte-oriented.
 
 Set `RS` to a multi-character extended regular expression to split records, for example `RS="::"` or `RS="[,:]"`. Regex separators ignore empty matches and buffer the remaining input to EOF, subject to buffer and retention limits. Single-byte separators and paragraph mode (`RS=""`) read incrementally.

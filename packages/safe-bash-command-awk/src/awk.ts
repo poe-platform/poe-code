@@ -57,7 +57,6 @@ function executeAwkSlow(
     const budget = new Budget(context, options);
     const programs: string[] = [];
     const assignments: string[] = [];
-    let separator: string | undefined;
     let hasMain = false;
     let ordchr = false;
     let operandAssignments = true;
@@ -105,7 +104,7 @@ function executeAwkSlow(
         if (name !== "ordchr" && name !== "ordchr.so") throw new ProgramError(`unsupported awk extension '${value}'`);
         ordchr = true;
       }
-      if (flag === "F") separator = decodeString(byteString(value));
+      if (flag === "F") assignments.push(`FS=${byteString(value)}`);
       if (flag === "v") {
         if (!/^[A-Za-z_][A-Za-z0-9_]*=/u.test(value)) throw new ProgramError("-v requires a NAME=value assignment");
         assignments.push(byteString(value));
@@ -130,12 +129,11 @@ function executeAwkSlow(
       const remainingArgs = index >= context.args.length ? EMPTY_ARGS : context.args.slice(index);
       const maxRetained = options.maxRetainedBytes ?? Infinity;
       const retention = new AwkRetention(maxRetained, context.signal);
-      return new AwkRuntime(program, context, budget, retention, remainingArgs, assignments, separator, operandAssignments, ordchr, observer).runSyncOrAsync();
+      return new AwkRuntime(program, context, budget, retention, remainingArgs, assignments, undefined, operandAssignments, ordchr, observer).runSyncOrAsync();
     }
     return (async () => {
     programs.length = 0;
     assignments.length = 0;
-    separator = undefined;
     hasMain = false;
     ordchr = false;
     operandAssignments = true;
@@ -169,7 +167,7 @@ function executeAwkSlow(
         }
         continue;
       }
-      const flag = option === "--field-separator" ? "F" : option === "--source" ? "e" : option === "--exec" ? "E" : option === "--include" ? "i" : option === "--load" ? "l" : option.startsWith("--") ? undefined : argument[1];
+      const flag = option === "--field-separator" ? "F" : option === "--assign" ? "v" : option === "--file" ? "f" : option === "--source" ? "e" : option === "--exec" ? "E" : option === "--include" ? "i" : option === "--load" ? "l" : option.startsWith("--") ? undefined : argument[1];
       if (flag !== "F" && flag !== "v" && flag !== "f" && flag !== "e" && flag !== "E" && flag !== "i" && flag !== "l") throw new ProgramError(`unsupported awk option '${argument}'`);
       const attached = argument.startsWith("--") ? equals < 0 ? undefined : argument.slice(equals + 1) : argument.length > 2 ? argument.slice(2) : undefined;
       const value = attached ?? context.args[++index];
@@ -179,7 +177,7 @@ function executeAwkSlow(
         if (name !== "ordchr" && name !== "ordchr.so") throw new ProgramError(`unsupported awk extension '${value}'`);
         ordchr = true;
       }
-      if (flag === "F") separator = decodeString(byteString(value));
+      if (flag === "F") assignments.push(`FS=${byteString(value)}`);
       if (flag === "v") {
         if (!/^[A-Za-z_][A-Za-z0-9_]*=/u.test(value)) throw new ProgramError("-v requires a NAME=value assignment");
         assignments.push(byteString(value));
@@ -235,7 +233,7 @@ function executeAwkSlow(
     const hasInspection = inspection.trace !== undefined || inspection.dump !== undefined || inspection.profile !== undefined;
     const observer = hasInspection ? new AwkInspection(context, budget, inspection) : undefined;
     const remainingArgs = index >= context.args.length ? EMPTY_ARGS : context.args.slice(index);
-    return new AwkRuntime(program, context, budget, new AwkRetention(options.maxRetainedBytes ?? Infinity, context.signal), remainingArgs, assignments, separator, operandAssignments, ordchr, observer).run();
+    return new AwkRuntime(program, context, budget, new AwkRetention(options.maxRetainedBytes ?? Infinity, context.signal), remainingArgs, assignments, undefined, operandAssignments, ordchr, observer).run();
     })();
   }
 }

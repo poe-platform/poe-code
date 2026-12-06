@@ -2273,8 +2273,6 @@ struct AwkState<'a> {
 
 impl<'a> AwkState<'a> {
     fn new(
-        fs: String,
-        mut vars: BTreeMap<String, String>,
         funcs: AwkFuncMap,
         cwd: &str,
         vfs: &'a dyn SafeBashFs,
@@ -2282,41 +2280,22 @@ impl<'a> AwkState<'a> {
         output: AwkOutput<'a>,
         create_mode: u32,
     ) -> Self {
-        let ofs = vars.get("OFS").cloned().unwrap_or_else(|| " ".to_string());
-        let ors = vars.get("ORS").cloned().unwrap_or_else(|| "\n".to_string());
-        let rs = vars.get("RS").cloned().unwrap_or_else(|| "\n".to_string());
-        let ofmt = vars
-            .get("OFMT")
-            .cloned()
-            .unwrap_or_else(|| "%.6g".to_string());
-        let convfmt = vars
-            .get("CONVFMT")
-            .cloned()
-            .unwrap_or_else(|| "%.6g".to_string());
-        vars.entry("SUBSEP".to_string())
-            .or_insert_with(|| "\x1c".to_string());
-        let nr = vars
-            .remove("NR")
-            .map_or(0.0, |v| Scalar::input(v).number().trunc());
         Self {
-            vars: vars
-                .into_iter()
-                .map(|(k, v)| (k, Scalar::input(v)))
-                .collect(),
+            vars: BTreeMap::from([("SUBSEP".into(), Scalar::Text("\x1c".into()))]),
             record_value: None,
             timezone: String::new(),
             arrays: BTreeMap::new(),
             funcs,
             fields: Vec::new(),
             line: String::new(),
-            nr,
+            nr: 0.0,
             fnr: 0.0,
-            fs,
-            rs,
-            ofs,
-            ors,
-            ofmt,
-            convfmt,
+            fs: " ".into(),
+            rs: "\n".into(),
+            ofs: " ".into(),
+            ors: "\n".into(),
+            ofmt: "%.6g".into(),
+            convfmt: "%.6g".into(),
             output,
             next_requested: false,
             nextfile_requested: false,
@@ -2649,8 +2628,7 @@ fn run_awk<'a>(
     fs: &'a dyn SafeBashFs,
     output: AwkOutput<'a>,
 ) -> BuiltinOutcome {
-    let mut field_sep = " ".to_string();
-    let mut vars = BTreeMap::new();
+    let mut assignments = Vec::new();
     let mut program_parts: Vec<String> = Vec::new();
     let mut saw_explicit_prog = false;
     let mut ordchr = false;
@@ -2731,19 +2709,19 @@ fn run_awk<'a>(
                 return err_out("awk: -F requires an argument\n", 2);
             }
             i += 1;
-            field_sep = decode_awk_string(&args[i]);
+            assignments.push(("FS".to_string(), decode_awk_string(&args[i])));
         } else if !end_of_opts
             && let Some(rest) = a
                 .strip_prefix("-F")
                 .or_else(|| a.strip_prefix("--field-separator="))
         {
-            field_sep = decode_awk_string(rest);
+            assignments.push(("FS".to_string(), decode_awk_string(rest)));
         } else if !end_of_opts && a == "--field-separator" {
             if i + 1 >= args.len() {
                 return err_out("awk: --field-separator requires an argument\n", 2);
             }
             i += 1;
-            field_sep = decode_awk_string(&args[i]);
+            assignments.push(("FS".to_string(), decode_awk_string(&args[i])));
         } else if !end_of_opts && (a == "-v" || a == "--assign") {
             if i + 1 >= args.len() {
                 return err_out(&format!("awk: {a} requires an argument\n"), 2);
@@ -2753,7 +2731,7 @@ fn run_awk<'a>(
                 if !is_valid_awk_ident(k) {
                     return err_out("awk: -v requires a NAME=value assignment\n", 2);
                 }
-                vars.insert(k.to_string(), decode_awk_string(v));
+                assignments.push((k.to_string(), decode_awk_string(v)));
             } else {
                 return err_out("awk: -v requires a NAME=value assignment\n", 2);
             }
@@ -2764,7 +2742,7 @@ fn run_awk<'a>(
                 if !is_valid_awk_ident(k) {
                     return err_out("awk: -v requires a NAME=value assignment\n", 2);
                 }
-                vars.insert(k.to_string(), decode_awk_string(v));
+                assignments.push((k.to_string(), decode_awk_string(v)));
             } else {
                 return err_out("awk: -v requires a NAME=value assignment\n", 2);
             }
@@ -2949,7 +2927,14 @@ fn run_awk<'a>(
             .get("\0umask")
             .and_then(|s| u32::from_str_radix(s, 8).ok())
             .unwrap_or(0o022);
-    let mut state = AwkState::new(field_sep, vars, funcs, cwd, fs, stdin, output, mode);
+    let mut state = AwkState::new(funcs, cwd, fs, stdin, output, mode);
+    for (name, value) in assignments {
+        state.set_var(&name, Scalar::input(value));
+        if state.runtime_err.is_some() {
+            return state.finish();
+        }
+    }
+    state.fnr = 0.0;
     state.timezone = env.get("TZ").cloned().unwrap_or_default();
     state.operand_assignments = operand_assignments;
     state.finite_input_quota =

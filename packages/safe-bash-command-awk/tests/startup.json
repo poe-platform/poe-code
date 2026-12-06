@@ -1,0 +1,257 @@
+[
+  {
+    "name": "assign FS",
+    "args": [
+      "-v",
+      "FS=,",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\"}"
+    ],
+    "stdin": "left,right:tail\n",
+    "stdout": "2 [left] [right:tail]\n",
+    "exitCode": 0
+  },
+  {
+    "name": "F then assign",
+    "args": [
+      "-F:",
+      "-v",
+      "FS=,",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\"}"
+    ],
+    "stdin": "left,right:tail\n",
+    "stdout": "2 [left] [right:tail]\n",
+    "exitCode": 0
+  },
+  {
+    "name": "assign then F",
+    "args": [
+      "-v",
+      "FS=,",
+      "-F:",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\"}"
+    ],
+    "stdin": "left,right:tail\n",
+    "stdout": "2 [left,right] [tail]\n",
+    "exitCode": 0
+  },
+  {
+    "name": "long assign then F",
+    "args": [
+      "--assign=FS=,",
+      "--field-separator",
+      ":",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\"}"
+    ],
+    "stdin": "left,right:tail\n",
+    "stdout": "2 [left,right] [tail]\n",
+    "exitCode": 0
+  },
+  {
+    "name": "long F then assign",
+    "args": [
+      "--field-separator=:",
+      "--assign",
+      "FS=,",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\"}"
+    ],
+    "stdin": "left,right:tail\n",
+    "stdout": "2 [left] [right:tail]\n",
+    "exitCode": 0
+  },
+  {
+    "name": "repeated F",
+    "args": [
+      "-F,",
+      "-F",
+      ":",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\"}"
+    ],
+    "stdin": "left,right:tail\n",
+    "stdout": "2 [left,right] [tail]\n",
+    "exitCode": 0
+  },
+  {
+    "name": "repeated assign",
+    "args": [
+      "-vFS=:",
+      "-vFS=,",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\"}"
+    ],
+    "stdin": "left,right:tail\n",
+    "stdout": "2 [left] [right:tail]\n",
+    "exitCode": 0
+  },
+  {
+    "name": "escaped FS",
+    "args": [
+      "-vFS=:",
+      "-F\\x2c",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\"}"
+    ],
+    "stdin": "left,right:tail\n",
+    "stdout": "2 [left] [right:tail]\n",
+    "exitCode": 0
+  },
+  {
+    "name": "empty FS",
+    "args": [
+      "-vFS=:",
+      "-F",
+      "",
+      "{print NF,\"[\"$1\"]\",\"[\"$2\"]\"}"
+    ],
+    "stdin": "left,right:tail\n",
+    "stdout": "15 [l] [e]\n",
+    "exitCode": 0
+  },
+  {
+    "name": "FNR resets",
+    "args": [
+      "-vFNR=12",
+      "BEGIN{print FNR}"
+    ],
+    "stdin": "",
+    "stdout": "0\n",
+    "exitCode": 0
+  },
+  {
+    "name": "NR preserved",
+    "args": [
+      "-vNR=12",
+      "BEGIN{print NR}"
+    ],
+    "stdin": "",
+    "stdout": "12\n",
+    "exitCode": 0
+  },
+  {
+    "name": "ARGC resets",
+    "args": [
+      "-vARGC=12",
+      "BEGIN{print ARGC}"
+    ],
+    "stdin": "",
+    "stdout": "1\n",
+    "exitCode": 0
+  },
+  {
+    "name": "filename preserved",
+    "args": [
+      "-vFILENAME=custom",
+      "BEGIN{print FILENAME}"
+    ],
+    "stdin": "",
+    "stdout": "custom\n",
+    "exitCode": 0
+  },
+  {
+    "name": "NF before OFS",
+    "args": [
+      "-vNF=3",
+      "-vOFS=,",
+      "BEGIN{print NF,\"[\"$0\"]\"}"
+    ],
+    "stdin": "",
+    "stdout": "3,[  ]\n",
+    "exitCode": 0
+  },
+  {
+    "name": "OFS before NF",
+    "args": [
+      "-vOFS=,",
+      "-vNF=3",
+      "BEGIN{print NF,\"[\"$0\"]\"}"
+    ],
+    "stdin": "",
+    "stdout": "3,[,,]\n",
+    "exitCode": 0
+  },
+  {
+    "name": "NF rebuilt eagerly",
+    "args": [
+      "-vNF=3",
+      "-vOFS=,",
+      "-vNF=2",
+      "BEGIN{print NF,\"[\"$0\"]\"}"
+    ],
+    "stdin": "",
+    "stdout": "2,[,]\n",
+    "exitCode": 0
+  },
+  {
+    "name": "repeated NF",
+    "args": [
+      "-vNF=3",
+      "-vNF=1",
+      "BEGIN{print NF,\"[\"$0\"]\"}"
+    ],
+    "stdin": "",
+    "stdout": "1 []\n",
+    "exitCode": 0
+  },
+  {
+    "name": "negative NF fails",
+    "args": [
+      "-vNF=-1",
+      "BEGIN{print \"unreachable\"} END{print \"unreachable\"}"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "negative NF cannot be hidden",
+    "args": [
+      "-vNF=-1",
+      "-vNF=1",
+      "BEGIN{print \"unreachable\"}"
+    ],
+    "stdin": "",
+    "stdout": "",
+    "exitCode": 2
+  },
+  {
+    "name": "output settings",
+    "args": [
+      "-vOFS=,",
+      "-vORS=;",
+      "-vOFMT=%.2f",
+      "BEGIN{print 1.25,2.5}"
+    ],
+    "stdin": "",
+    "stdout": "1.25,2.50;",
+    "exitCode": 0
+  },
+  {
+    "name": "ordinary scalar retains input type",
+    "args": [
+      "-vn=012",
+      "BEGIN{print n,n+0,n==12}"
+    ],
+    "stdin": "",
+    "stdout": "012 12 1\n",
+    "exitCode": 0
+  },
+  {
+    "name": "CONVFMT before NF",
+    "args": [
+      "-vCONVFMT=%.2f",
+      "-vNF=2",
+      "BEGIN{print NF,\"[\"$0\"]\"}"
+    ],
+    "stdin": "",
+    "stdout": "2 [ ]\n",
+    "exitCode": 0
+  },
+  {
+    "name": "RS assignment",
+    "args": [
+      "-vRS=:",
+      "-vOFS=,",
+      "{print NR,$0}"
+    ],
+    "stdin": "left:right:",
+    "stdout": "1,left\n2,right\n",
+    "exitCode": 0
+  }
+]

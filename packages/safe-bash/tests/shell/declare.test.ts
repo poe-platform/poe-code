@@ -287,7 +287,7 @@ for (const [source, expected] of [
   ['x=outer; f(){ local -urx x=inner; }; f; x=next; printf %s "$x"; envget x', 'next<unset>'],
   ['f(){ local -A x=([key]=value); local -p x; }; f', 'declare -A x=([key]="value" )\n'],
   ['f(){ local -a x; local -p; }; f', 'declare -a x\n'],
-  ['declare -i ZZ=2; declare -p', 'declare -r BASHOPTS="globskipdots:patsub_replacement:sourcepath"\ndeclare -- BASH_ARGV0="virtual-bash"\ndeclare -- BASH_COMMAND="declare -p"\n' + "declare -- IFS=$' \\t\\n'\n" + 'declare -- OPTERR="1"\ndeclare -i OPTIND="1"\ndeclare -a PIPESTATUS=([0]="0")\ndeclare -x PWD="/"\ndeclare -r SHELLOPTS="braceexpand:hashall"\ndeclare -i ZZ="2"\n'],
+  ['declare -i ZZ=2; declare -p', 'declare -r BASHOPTS="globskipdots:patsub_replacement:sourcepath"\ndeclare -- BASH_ARGV0="virtual-bash"\ndeclare -- BASH_COMMAND="declare -p"\ndeclare -ir EUID="1000"\ndeclare -- HOSTNAME="sandbox"\ndeclare -- HOSTTYPE="x86_64"\n' + "declare -- IFS=$' \\t\\n'\n" + 'declare -- MACHTYPE="x86_64-pc-linux-gnu"\ndeclare -- OPTERR="1"\ndeclare -i OPTIND="1"\ndeclare -- OSTYPE="linux-gnu"\ndeclare -a PIPESTATUS=([0]="0")\ndeclare -ir PPID="0"\ndeclare -- PS4="+ "\ndeclare -x PWD="/"\ndeclare -r SHELLOPTS="braceexpand:hashall"\ndeclare -x SHLVL="1"\ndeclare -ir UID="1000"\ndeclare -i ZZ="2"\n'],
   ['declare x; declare -p x', 'declare -- x\n'],
 ] as const) test(`declaration compatibility: ${source}`, async t => {
   const { shell, commands } = setup();
@@ -364,10 +364,10 @@ for (const [source, expected] of [
   ['f(){ printf hello; }; export -f f; export -fn f; bash -c \'type -t f\'; f', 'hello'],
   ['f(){ printf hello; }; export -f f; (export -fn f); bash -c f', 'hello'],
   ['f(){ printf hello; }; export -f f; env -i bash -c \'type -t f\'; printf %s "$?"', '1'],
-  ['export AUDIT=SYNTHETIC; export -p', 'declare -x AUDIT="SYNTHETIC"\ndeclare -x PWD="/"\n'],
-  ['export AUDIT=\'a"b\\c$`\'; export -p', 'declare -x AUDIT="a\\"b\\\\c\\$\\`"\ndeclare -x PWD="/"\n'],
-  ["export AUDIT='a\nb'; export -p", "declare -x AUDIT=$'a\\nb'\ndeclare -x PWD=\"/\"\n"],
-  ['export ABSENT; export -p', 'declare -x ABSENT\ndeclare -x PWD="/"\n'],
+  ['export AUDIT=SYNTHETIC; export -p', 'declare -x AUDIT="SYNTHETIC"\ndeclare -x PWD="/"\ndeclare -x SHLVL="1"\n'],
+  ['export AUDIT=\'a"b\\c$`\'; export -p', 'declare -x AUDIT="a\\"b\\\\c\\$\\`"\ndeclare -x PWD="/"\ndeclare -x SHLVL="1"\n'],
+  ["export AUDIT='a\nb'; export -p", "declare -x AUDIT=$'a\\nb'\ndeclare -x PWD=\"/\"\ndeclare -x SHLVL=\"1\"\n"],
+  ['export ABSENT; export -p', 'declare -x ABSENT\ndeclare -x PWD="/"\ndeclare -x SHLVL="1"\n'],
   ['export -p AUDIT=hello; envget AUDIT', 'hello'],
   ['f(){ printf hello; }; export -f f; export -fp', 'f () \n{ \n    printf hello\n}\ndeclare -fx f\n'],
   ['f(){ printf hello; }; export -f f; export -f', 'f () \n{ \n    printf hello\n}\ndeclare -fx f\n'],

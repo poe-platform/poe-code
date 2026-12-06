@@ -16,7 +16,7 @@ for (const listing of ["readonly", "readonly -p"]) {
       const result = await shell.exec(`${declarations}; ${listing}`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
-      assert.equal(result.stdout, 'declare -r BASHOPTS="globskipdots:patsub_replacement:sourcepath"\ndeclare -r SHELLOPTS="braceexpand:hashall"\n' + stdout);
+      assert.equal(result.stdout, 'declare -r BASHOPTS="globskipdots:patsub_replacement:sourcepath"\ndeclare -r EUID="1000"\ndeclare -r PPID="0"\ndeclare -r SHELLOPTS="braceexpand:hashall"\ndeclare -r UID="1000"\n' + stdout);
     });
   }
 }

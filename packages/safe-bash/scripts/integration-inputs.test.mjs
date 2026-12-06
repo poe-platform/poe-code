@@ -476,7 +476,7 @@ test("extracted command and codec tests remain owned by their private workspaces
   for (const [workspace, names] of [
     ["safe-bash-command-iconv", ["acquisition-close", "synchronous-close", "boundaries", "controls", "extent-diagnostics", "native", "safety", "translit-policy", "translit", "unicode-regressions"]],
     ["safe-bash-command-xz", ["xz-blocks", "xz-checks", "xz-compress-memory-review", "xz-compress-memory", "xz-filters", "xz-format", "xz-list", "xz-memory"]],
-    ["safe-bash-compression-engine", ["bounded-codec-single-member", "bounded-codec", "native-optional-limits"]],
+    ["safe-bash-compression-engine", ["bounded-codec-single-member", "bounded-codec", "native-optional-limits", "sync"]],
   ]) {
     const directory = `packages/${workspace}`;
     const manifest = JSON.parse(readRegularInput(root, directory + "/package.json", 65536));
@@ -964,7 +964,6 @@ function assertSource7Discovery(files) {
     "tests/commands/cp-remove-destination.test.ts",
     "tests/commands/cp-update.test.ts",
     "tests/commands/bytes/input-budget.test.ts",
-    "tests/commands/sync-gzip.test.ts",
     "tests/commands/node-safejs.test.ts",
     "tests/commands/node-source-maps.test.ts",
     "tests/commands/node-text-encoder.test.ts",

@@ -9,6 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 #[path = "office_query_parser.rs"]
 mod parser;
+#[path = "office_query_scientific.rs"]
+mod scientific;
 use parser::{Error, Node, Query, charge};
 type Result<T> = std::result::Result<T, Error>;
 
@@ -714,15 +716,20 @@ impl<'a> Evaluator<'a> {
                     cached.insert(pivot.copy(self.work)?, values);
                 }
                 let value = &cached[pivot][*id];
-                let date_format = if let Value::Number(n) = value
+                let value_format = if let Value::Number(n) = value
                     && let Some(pattern) = date_formats.get(id)
                 {
                     date_pattern(pattern, *n, self.date1904, self.work)?
+                } else if self.kinds[*id] == Kind::Number
+                    && let Value::Number(n) = value
+                    && let Some(pattern) = column_formats.get(id)
+                {
+                    scientific::format(pattern, *n, self.work)?
                 } else {
                     None
                 };
                 let output_format = if matches!(value, Value::Number(_) | Value::Bool(_))
-                    && let Some(pattern) = date_format.as_ref().or_else(|| column_formats.get(id))
+                    && let Some(pattern) = value_format.as_ref().or_else(|| column_formats.get(id))
                 {
                     let kind = match self.kinds[*id] {
                         Kind::Date => FormatKind::Date,
@@ -732,7 +739,7 @@ impl<'a> Evaluator<'a> {
                         _ => FormatKind::Number,
                     };
                     let pattern = if let Value::Number(n) = value
-                        && date_format.is_none()
+                        && value_format.is_none()
                         && *n < 0.
                         && !self.date1904
                         && !self.query.no_format

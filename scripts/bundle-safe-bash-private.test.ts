@@ -2,7 +2,8 @@ import { relative, sep } from "node:path";
 import { expect, it } from "vitest";
 import { resolvePrivateCommandBuild, resolveBrowserShellBuild } from "./bundle-safe-bash.mjs";
 import { build } from "esbuild";
-import { runInNewContext } from "node:vm";
+import { runInNewContext, runInThisContext } from "node:vm";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
@@ -152,67 +153,58 @@ it("preserves the portable export surface when canonical owners remain external"
   expect(names[1]).toEqual(names[0]);
 }, 120_000);
 
-it("exposes canonical enable factories through public package imports", async () => {
-  const api = await import("@poe-platform/safe-bash");
-  const core = await import("@poe-platform/safe-bash/core");
-  const browser = await import("../packages/safe-bash/src/core.browser.js");
-  const command = await import("@poe-platform/safe-bash/commands/enable");
-  const canonical = await import("safe-bash-command-enable");
-  for (const entry of [api, core, browser, command]) {
-    expect(entry.createEnableCommand).toBe(canonical.createEnableCommand);
-    expect(entry.createEnableCommands).toBe(canonical.createEnableCommands);
-    expect(entry.enableCommands).toBe(canonical.enableCommands);
-  }
-  expect(api.createEnableCommand().name).toBe("enable");
-  expect(api.createEnableCommands().map(command => command.name)).toEqual(["enable"]);
-});
-
-it("exposes canonical ls factories through public package imports without changing standard commands", async () => {
-  const api = await import("@poe-platform/safe-bash");
-  const core = await import("@poe-platform/safe-bash/core");
-  const command = await import("@poe-platform/safe-bash/commands/ls");
-  const canonical = await import("safe-bash-command-ls");
-  for (const entry of [api, core, command]) {
-    expect(entry.createLsCommand).toBe(canonical.createLsCommand);
-    expect(entry.createLsCommands).toBe(canonical.createLsCommands);
-    expect(entry.lsCommands).toBe(canonical.lsCommands);
-  }
-  expect(api.createLsCommand().name).toBe("ls");
-  expect(api.createLsCommands().map(command => command.name)).toEqual(["ls"]);
-  expect(api.createStandardCommands().filter(command => command.name === "ls")).toHaveLength(1);
-});
-
-it("exposes canonical trash factories through public package imports", async () => {
-  const api = await import("@poe-platform/safe-bash");
-  const core = await import("@poe-platform/safe-bash/core");
-  const browser = await import("../packages/safe-bash/src/core.browser.js");
-  const command = await import("@poe-platform/safe-bash/commands/trash");
-  const canonical = await import("safe-bash-command-trash");
-  for (const entry of [api, core, browser, command]) {
-    expect(entry.createTrashCommand).toBe(canonical.createTrashCommand);
-    expect(entry.createTrashCommands).toBe(canonical.createTrashCommands);
-    expect(entry.trashCommands).toBe(canonical.trashCommands);
-  }
-  expect(api.createTrashCommand().name).toBe("trash-put");
-  expect(api.createTrashCommands().map(command => command.name))
-    .toEqual(["trash-put", "trash-list", "trash-restore"]);
-  expect(api.trashCommands().name).toBe("trash-commands");
-});
-
-it("exposes canonical basenc factories through public package imports", async () => {
-  const api = await import("@poe-platform/safe-bash");
-  const core = await import("@poe-platform/safe-bash/core");
-  const browser = await import("../packages/safe-bash/src/core.browser.js");
-  const command = await import("@poe-platform/safe-bash/commands/basenc");
-  const canonical = await import("safe-bash-command-basenc");
-  for (const entry of [api, core, browser, command]) {
-    expect(entry.createBasencCommand).toBe(canonical.createBasencCommand);
-    expect(entry.createBasencCommands).toBe(canonical.createBasencCommands);
-    expect(entry.basencCommands).toBe(canonical.basencCommands);
-  }
-  expect(api.createBasencCommand().name).toBe("basenc");
-  expect(api.createBasencCommands().map(command => command.name)).toEqual(["basenc"]);
-  expect(api.createStandardCommands().filter(command => command.name === "basenc")).toHaveLength(0);
+it("shares canonical command factories across shell entrypoints", async () => {
+  // One bundle avoids asking Vitest to transform the entire shell source graph.
+  const root = process.cwd();
+  const names = ["enable", "ls", "trash", "basenc"];
+  const options = resolveBrowserShellBuild(root);
+  const result = await build({
+    ...options, entryPoints: undefined, outdir: undefined, outfile: "/memory/command-identities.cjs",
+    splitting: false, sourcemap: false, platform: "node", conditions: [], define: undefined, format: "cjs",
+    plugins: [], external: ["poe-code/safe-js/core"],
+    logOverride: {"empty-import-meta": "silent", "ignored-bare-import": "silent"},
+    alias: { ...Object.fromEntries(Object.entries(options.alias).map(([name, target]) => [name,
+      target === "poe-code/safe-fs/core" ? path.join(root, "packages/safe-fs/src/core.ts") :
+      target === "poe-code/safe-fs" ? path.join(root, "packages/safe-fs/src") : target])),
+      "@poe-platform/safe-bash": path.join(root, "packages/safe-bash/src/index.ts"),
+      "@poe-platform/safe-bash/core": path.join(root, "packages/safe-bash/src/core.ts"),
+      "poe-code/safe-fs": path.join(root, "packages/safe-fs/src"),
+      "poe-code/safe-fs/core": path.join(root, "packages/safe-fs/src/core.ts"),
+      "@poe-code/xml-ast": path.join(root, "packages/xml-ast/src/index.ts"),
+      ...Object.fromEntries(names.flatMap(name => [
+        ["@poe-platform/safe-bash/commands/" + name, path.join(root, "packages/safe-bash/src/commands", name, "index.ts")],
+        ["safe-bash-command-" + name, path.join(root, "packages/safe-bash-command-" + name, "src/index.ts")],
+      ])),
+    },
+    stdin: {resolveDir: root, contents: `
+      import * as api from "@poe-platform/safe-bash";
+      import * as core from "@poe-platform/safe-bash/core";
+      import * as browser from "./packages/safe-bash/src/core.browser.ts";
+      ${names.map(name => `import * as ${name} from "safe-bash-command-${name}";
+        import * as ${name}Entry from "@poe-platform/safe-bash/commands/${name}";`).join("\n")}
+      export const identities = [${names.map(name => {
+        const title = name[0]!.toUpperCase() + name.slice(1);
+        return `[api, core, browser, ${name}Entry].every(entry =>
+          entry.create${title}Command === ${name}.create${title}Command &&
+          entry.create${title}Commands === ${name}.create${title}Commands &&
+          entry.${name}Commands === ${name}.${name}Commands)`;
+      }).join(",")}];
+      export const commands = [api.createEnableCommand().name, api.createLsCommand().name,
+        api.createTrashCommand().name, api.createBasencCommand().name];
+      export const families = [api.createEnableCommands(), api.createLsCommands(),
+        api.createTrashCommands(), api.createBasencCommands()].map(commands => commands.map(command => command.name));
+      export const plugins = [api.trashCommands().name, api.basencCommands().name];
+      export const standard = api.createStandardCommands().map(command => command.name);
+    `},
+  });
+  const module = {exports: {} as {identities: boolean[]; commands: string[]; families: string[][]; plugins: string[]; standard: string[]}};
+  runInThisContext(`(function(require, module, exports) {${result.outputFiles[0]!.text}\n})`)(createRequire(import.meta.url), module, module.exports);
+  expect(module.exports.identities).toEqual([true, true, true, true]);
+  expect(module.exports.commands).toEqual(["enable", "ls", "trash-put", "basenc"]);
+  expect(module.exports.families).toEqual([["enable"], ["ls"], ["trash-put", "trash-list", "trash-restore"], ["basenc"]]);
+  expect(module.exports.plugins).toEqual(["trash-commands", "basenc-commands"]);
+  expect(module.exports.standard.filter(name => name === "ls")).toHaveLength(1);
+  expect(module.exports.standard).not.toContain("basenc");
 });
 
 it("keeps root conditional runtimes unresolved until browser or workerd consumption", async () => {

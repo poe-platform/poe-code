@@ -103,10 +103,13 @@ pub fn encode_owned(width: u32, height: u32, mut rgba: Vec<u8>) -> Result<Vec<u8
     rgba.reserve_exact(height as usize);
     rgba.resize(rgba.len() + height as usize, 0);
     // Expand backward so each Up filter still reads the original preceding row.
+    // Move each row first so filtering can use disjoint, contiguous slices.
     for y in (1..height as usize).rev() {
         let start = y * row;
-        for x in (0..row).rev() {
-            rgba[start + y + 1 + x] = rgba[start + x].wrapping_sub(rgba[start - row + x]);
+        rgba.copy_within(start..start + row, start + y + 1);
+        let (previous, current) = rgba.split_at_mut(start + y + 1);
+        for (byte, above) in current[..row].iter_mut().zip(&previous[start - row..start]) {
+            *byte = byte.wrapping_sub(*above);
         }
         rgba[start + y] = 2;
     }

@@ -13,7 +13,9 @@ fn consuming_pixels_preserves_png_bytes_and_all_channels() {
         (31, 33),
         (256, 256),
         (1, 65535),
+        (2, 65535),
         (65535, 1),
+        (65535, 2),
     ] {
         for spare in [0, height as usize, width as usize * height as usize * 4] {
             let mut pixels = vec![0; width as usize * height as usize * 4];

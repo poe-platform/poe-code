@@ -145,9 +145,15 @@ async fn decode_pixels_async(
         Some(&data[start..])
     });
     let mut raw = Vec::new();
-    let end = deflate_member_async(pieces, expected, Some(&mut raw))
+    let end = deflate_member_async(pieces, expected, Some(&mut raw), expected)
         .await
-        .map_err(|_| "Invalid PNG image data")?;
+        .map_err(|error| {
+            if error == "image exceeds memory budget" {
+                "image exceeds memory budget"
+            } else {
+                "Invalid PNG image data"
+            }
+        })?;
     if raw.len() != expected {
         return Err("Truncated PNG image data");
     }

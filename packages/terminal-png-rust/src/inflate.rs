@@ -22,7 +22,7 @@ pub async fn inflate_raw_bounded_async(
     limit: usize,
 ) -> Result<(Vec<u8>, usize), String> {
     let mut out = Vec::new();
-    let used = deflate_member_async(std::iter::once(data), limit, Some(&mut out)).await?;
+    let used = deflate_member_async(std::iter::once(data), limit, Some(&mut out), 0).await?;
     Ok((out, used))
 }
 
@@ -33,19 +33,32 @@ pub fn deflate_member(
     limit: usize,
     output: Option<&mut Vec<u8>>,
 ) -> Result<usize, String> {
-    block_on(deflate_member_async(std::iter::once(data), limit, output))
+    block_on(deflate_member_async(
+        std::iter::once(data),
+        limit,
+        output,
+        0,
+    ))
 }
 
 pub(crate) async fn deflate_member_async<'a>(
     pieces: impl IntoIterator<Item = &'a [u8]>,
     limit: usize,
     mut output: Option<&mut Vec<u8>>,
+    output_capacity: usize,
 ) -> Result<usize, String> {
     let (mut decoder, mut buffer) = INFLATE_WORKSPACE
         .with_borrow_mut(Option::take)
         .unwrap_or_else(|| (zlib_rs::Inflate::new(false, 15), vec![0; 65536]));
     decoder.reset(false);
     let result = async {
+        // Allocate the retained workspace before a known-size image buffer. In
+        // Wasm, placing it after pixels splits the freed image allocation and
+        // prevents later edits from reusing that space without growing memory.
+        if let Some(out) = &mut output {
+            out.try_reserve_exact(output_capacity)
+                .map_err(|_| "image exceeds memory budget")?;
+        }
         let mut pieces = pieces.into_iter();
         let mut data = &[][..];
         let mut offset = 0usize;

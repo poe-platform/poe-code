@@ -53,6 +53,51 @@ pub async fn deflate_async(input: &[u8]) -> Vec<u8> {
         }
     }
 }
+async fn deflate_owned_async(mut input: Vec<u8>) -> Vec<u8> {
+    // With no intermediate flushes, the conservative DEFLATE expansion bound
+    // covers every consumed prefix. Write output only into consumed input; if
+    // it catches up, move the unread suffix past that expansion allowance.
+    let length = input.len();
+    let mut gap = 0;
+    let mut compressor = zlib_rs::Deflate::new(6, true, 15);
+    let mut buffer = [0; 4096];
+    let mut offset = 0;
+    let mut produced = 0;
+    loop {
+        let end = length.min(offset + buffer.len());
+        let before = compressor.total_out();
+        let status = compressor
+            .compress(
+                &input[gap + offset..gap + end],
+                &mut buffer,
+                if end == length {
+                    zlib_rs::DeflateFlush::Finish
+                } else {
+                    zlib_rs::DeflateFlush::NoFlush
+                },
+            )
+            .expect("valid bounded DEFLATE operation");
+        offset = compressor.total_in() as usize;
+        let written = (compressor.total_out() - before) as usize;
+        if gap == 0 && produced + written > offset {
+            // Most images shrink: their consumed input already provides enough
+            // space. Only expanding streams need to move the unread suffix.
+            let bound = zlib_rs::compress_bound(length);
+            gap = bound - length;
+            input.reserve_exact(gap);
+            input.resize(bound, 0);
+            input.copy_within(offset..length, gap + offset);
+        }
+        input[..gap + offset][produced..produced + written].copy_from_slice(&buffer[..written]);
+        produced += written;
+        yield_now().await;
+        if status == zlib_rs::Status::StreamEnd {
+            input.truncate(produced);
+            return input;
+        }
+    }
+}
+
 pub fn crc32(input: &[u8]) -> u32 {
     block_on(crc32_async(input))
 }
@@ -119,8 +164,7 @@ pub fn encode_owned(width: u32, height: u32, mut rgba: Vec<u8>) -> Result<Vec<u8
 }
 
 fn encode_scanlines(width: u32, height: u32, data: Vec<u8>) -> Vec<u8> {
-    let compressed = deflate(&data);
-    drop(data);
+    let compressed = block_on(deflate_owned_async(data));
     let mut header = Vec::with_capacity(13);
     header.extend(width.to_be_bytes());
     header.extend(height.to_be_bytes());

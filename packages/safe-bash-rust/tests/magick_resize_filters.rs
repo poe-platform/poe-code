@@ -82,22 +82,35 @@ fn uncached_coefficients_match_cached_pixels() {
     let source: Vec<_> = (0..400)
         .flat_map(|i| [i as u8, (i * 17) as u8, (i * 53) as u8, (i * 29) as u8])
         .collect();
-    fs.write_file(
-        "/source.png",
-        &terminal_png_rust::png::encode(20, 20, &source).unwrap(),
-    )
-    .unwrap();
-    let command = "magick /source.png -filter lanczos -resize 30x25! -depth 8 rgba:/out";
-    let result = shell.exec(command).unwrap();
-    assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let cached = fs.read_file("/out").unwrap();
-    shell.set_limits(safe_bash_rust::ShellLimits {
-        max_input_bytes: 4096,
-        ..Default::default()
-    });
-    let result = shell.exec(command).unwrap();
-    assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    assert_eq!(fs.read_file("/out").unwrap(), cached);
+    for (width, height, target) in [(20, 20, "30x25!"), (40, 10, "30x7!")] {
+        fs.write_file(
+            "/source.png",
+            &terminal_png_rust::png::encode(width, height, &source).unwrap(),
+        )
+        .unwrap();
+        for filter in [
+            "point", "box", "triangle", "hermite", "catrom", "cubic", "mitchell", "lanczos2",
+            "lanczos",
+        ] {
+            let command =
+                format!("magick /source.png -filter {filter} -resize {target} -depth 8 rgba:/out");
+            shell.set_limits(safe_bash_rust::ShellLimits::default());
+            let result = shell.exec(&command).unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            let cached = fs.read_file("/out").unwrap();
+            shell.set_limits(safe_bash_rust::ShellLimits {
+                max_input_bytes: 4096,
+                ..Default::default()
+            });
+            let result = shell.exec(&command).unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            assert_eq!(
+                fs.read_file("/out").unwrap(),
+                cached,
+                "{width}x{height}: {command}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -110,14 +123,22 @@ fn filtered_resize_handles_long_single_pixel_axes() {
                 .unwrap(),
         )
         .unwrap();
-        for target in ["3x17!", "17x3!"] {
+        for (target, pixels) in [
+            ("3x17!", 51),
+            ("17x3!", 51),
+            ("1x65537!", 65537),
+            ("65537x1!", 65537),
+        ] {
             let result = shell
                 .exec(&format!(
                     "magick /source.png -filter lanczos -resize {target} -depth 8 rgba:/out"
                 ))
                 .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            assert_eq!(fs.read_file("/out").unwrap(), [199, 101, 53, 1].repeat(51));
+            assert_eq!(
+                fs.read_file("/out").unwrap(),
+                [199, 101, 53, 1].repeat(pixels)
+            );
         }
     }
 }

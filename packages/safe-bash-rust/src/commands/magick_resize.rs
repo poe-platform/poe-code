@@ -176,15 +176,20 @@ impl Raster {
         } else {
             // A single premultiplied scanline retains low-alpha precision and
             // negative filter lobes without a full floating-point image. Use
-            // the shorter source axis for the scratch line, including 1px images.
-            let horizontal_first = self.width > self.height;
+            // contiguous rows when this fits the scratch budget without growing
+            // the intermediate image. Keep the shorter axis for tight budgets
+            // and extreme aspect-ratio changes.
+            let output_bytes = w * h * 4;
+            let row_fits = self.width.saturating_mul(size_of::<[f64; 4]>())
+                <= (limit - output_bytes).min(limit / 8);
+            let rows_are_smaller = self.width as u64 * h as u64 <= self.height as u64 * w as u64;
+            let horizontal_first = self.width > self.height && !(row_fits && rows_are_smaller);
             let (first_source, first_target, line_source, line_target) = if horizontal_first {
                 (self.width, w, self.height, h)
             } else {
                 (self.height, h, self.width, w)
             };
             let scratch_bytes = line_source.saturating_mul(size_of::<[f64; 4]>());
-            let output_bytes = w * h * 4;
             if scratch_bytes > limit - output_bytes {
                 return Err("image exceeds memory budget");
             }

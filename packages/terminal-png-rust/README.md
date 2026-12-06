@@ -70,13 +70,17 @@ implementations. CRC, inflation, filtering, pixel reconstruction and compression
 yield in bounded batches, allowing a browser host to cancel between polls.
 
 `photo_metadata::read` retains bounded standard EXIF camera, date, author, GPS,
-Windows photo titles/comments/authors/keywords/subjects, and
+Windows photo titles/comments/authors/keywords/subjects, XMP packets, IPTC records and
 print-resolution fields from JPEG, PNG, TIFF and WebP. `photo_metadata::write`
 attaches them to freshly encoded upright sRGB PNG/JPEG/TIFF pixels, correcting
 orientation and dimensions and optionally swapping the resolution axes after a
 quarter turn. GPS retention is explicit. Rebuilt directories omit embedded
-thumbnails, maker notes, private TIFF payloads and source color profiles; XMP and
-IPTC are not copied. Metadata is capped to one JPEG APP1 segment (65,527 bytes).
+thumbnails, maker notes, private TIFF payloads and source color profiles. XMP uses
+namespace-aware geometry/color updates and GPS exclusion while retaining custom
+properties and Unicode text. IPTC captions, authors and keywords survive export;
+stale raster descriptors and previews are removed. JPEG, PNG and TIFF use their
+standard XMP/IPTC framing, and WebP XMP is supported on import. Extended XMP is
+rejected. Combined metadata is capped at 65,527 bytes.
 
 `office_image::characterize` admits PNG, JPEG, GIF, BMP and TIFF headers for Office embedding and preserves independent horizontal/vertical resolution. It validates the container header without decoding pixels.
 

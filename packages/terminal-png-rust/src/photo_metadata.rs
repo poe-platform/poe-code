@@ -2,10 +2,13 @@
 //! Rebuild directories from descriptive fields: never retain thumbnails, maker
 //! notes, image offsets, source profiles, or arbitrary private TIFF payloads.
 use crate::{image_header, png};
+mod iptc;
+mod xmp;
 
 const MAX_EXIF: usize = 65527; // One JPEG APP1 payload, excluding Exif\0\0.
 const INVALID: &str = "Invalid photo metadata";
 const BUDGET: &str = "Photo metadata exceeds the size limit";
+const XMP_JPEG: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 
 struct Field {
     tag: u16,
@@ -36,7 +39,7 @@ fn number(fields: &[Field], tag: u16) -> Option<u32> {
 fn descriptive(tag: u16) -> bool {
     matches!(
         tag,
-        269..=272 | 274 | 282 | 283 | 296 | 305 | 306 | 315 | 316 | 33432 | 18246 | 18249 | 40091..=40095
+        269..=272 | 274 | 282 | 283 | 296 | 305 | 306 | 315 | 316 | 33432 | 18246 | 18249 | 40091..=40095 | 700 | 33723
     )
 }
 fn camera(tag: u16) -> bool {
@@ -135,7 +138,8 @@ impl<'a> Tiff<'a> {
                 .and_then(|b| b.get(..len))
                 .ok_or(INVALID)?
                 .to_vec();
-            if !self.little {
+            // XMP and IPTC are byte packets even in legacy LONG-valued TIFF fields.
+            if !self.little && !matches!(tag, 700 | 33723) {
                 let word = match kind {
                     3 => 2,
                     4 | 5 | 9 | 10 | 11 => 4,
@@ -146,7 +150,15 @@ impl<'a> Tiff<'a> {
                     part.reverse();
                 }
             }
-            fields.push(Field { tag, kind, value });
+            fields.push(Field {
+                tag,
+                kind: match tag {
+                    700 => 1,
+                    33723 => 7,
+                    _ => kind,
+                },
+                value,
+            });
         }
         Ok(fields)
     }
@@ -391,13 +403,107 @@ fn png_chunks(
     }
     Err(INVALID)
 }
-/// Read bounded standard camera/date/author/GPS EXIF and physical resolution.
+fn packet(slot: &mut Option<Vec<u8>>, data: &[u8], limit: usize) -> Result<(), &'static str> {
+    if data.len() > limit.min(MAX_EXIF) {
+        return Err(BUDGET);
+    }
+    if slot.is_some() {
+        return Err(INVALID);
+    }
+    *slot = Some(data.to_vec());
+    Ok(())
+}
+
+fn replaced_chunk(kind: &[u8], data: &[u8]) -> bool {
+    matches!(kind, b"eXIf" | b"pHYs")
+        || (matches!(kind, b"iTXt" | b"tEXt" | b"zTXt")
+            && (data.starts_with(b"XML:com.adobe.xmp\0")
+                || data.starts_with(b"Raw profile type iptc\0")))
+}
+
+fn text_chunk(
+    kind: &[u8],
+    data: &[u8],
+    limit: usize,
+) -> Result<Option<(u16, Vec<u8>)>, &'static str> {
+    let Some(at) = data.iter().position(|&b| b == 0) else {
+        return Ok(None);
+    };
+    let tag = match &data[..at] {
+        b"XML:com.adobe.xmp" => 700,
+        b"Raw profile type iptc" => 33723,
+        _ => return Ok(None),
+    };
+    let mut text = &data[at + 1..];
+    let compressed = if kind == b"iTXt" {
+        let header = text
+            .get(..2)
+            .filter(|b| b[0] <= 1 && b[1] == 0)
+            .ok_or(INVALID)?;
+        let compressed = header[0] == 1;
+        text = &text[2..];
+        for _ in 0..2 {
+            let end = text.iter().position(|&b| b == 0).ok_or(INVALID)?;
+            text = &text[end + 1..];
+        }
+        compressed
+    } else if kind == b"zTXt" {
+        if text.first() != Some(&0) {
+            return Err(INVALID);
+        }
+        text = &text[1..];
+        true
+    } else {
+        false
+    };
+    let budget = if tag == 33723 {
+        limit.min(MAX_EXIF) * 2 + 256
+    } else {
+        limit.min(MAX_EXIF)
+    };
+    let decoded;
+    if compressed {
+        let header = text.get(..2).ok_or(INVALID)?;
+        if text.len() < 6
+            || header[0] & 15 != 8
+            || header[0] >> 4 > 7
+            || header[1] & 32 != 0
+            || u16::from_be_bytes([header[0], header[1]]) % 31 != 0
+        {
+            return Err(INVALID);
+        }
+        let (bytes, used) =
+            crate::inflate::inflate_raw_bounded(&text[2..], budget).map_err(|_| INVALID)?;
+        if used != text.len() - 6
+            || png::adler32(&bytes)
+                != u32::from_be_bytes(text[text.len() - 4..].try_into().unwrap())
+        {
+            return Err(INVALID);
+        }
+        decoded = bytes;
+        text = &decoded;
+    }
+    if text.len() > budget {
+        return Err(BUDGET);
+    }
+    Ok(Some((
+        tag,
+        if tag == 33723 {
+            iptc::raw_profile(text, limit.min(MAX_EXIF))?
+        } else {
+            text.to_vec()
+        },
+    )))
+}
+
+/// Read bounded EXIF, XMP, IPTC and physical resolution.
 /// Unsupported containers return no metadata. Malformed supported metadata is an
 /// error; callers may still offer a pixel-only edit without silently claiming retention.
 pub fn read(source: &[u8], limit: usize) -> Result<Vec<u8>, &'static str> {
     let mut photo = Photo::default();
     let mut density = None;
     let mut seen = false;
+    let (mut xmp_packet, mut iptc_packet) = (None, None);
     if source.starts_with(b"\xff\xd8") {
         jpeg_segments(source, |marker, start, end| {
             let data = &source[start..end];
@@ -407,6 +513,14 @@ pub fn read(source: &[u8], limit: usize) -> Result<Vec<u8>, &'static str> {
                 }
                 seen = true;
                 photo = Photo::parse(data, limit)?;
+            } else if marker == 0xe1 && data.starts_with(XMP_JPEG) {
+                packet(&mut xmp_packet, &data[XMP_JPEG.len()..], limit)?;
+            } else if marker == 0xe1 && data.starts_with(b"http://ns.adobe.com/xmp/extension/\0") {
+                return Err("Extended XMP is unsupported");
+            } else if marker == 0xed && data.starts_with(b"Photoshop 3.0\0") {
+                if let Some(bytes) = iptc::photoshop(data, limit.min(MAX_EXIF))? {
+                    packet(&mut iptc_packet, &bytes, limit)?;
+                }
             } else if marker == 0xe0 && data.starts_with(b"JFIF\0") && data.len() >= 12 {
                 let x = u16::from_be_bytes([data[8], data[9]]) as u32;
                 let y = u16::from_be_bytes([data[10], data[11]]) as u32;
@@ -418,7 +532,7 @@ pub fn read(source: &[u8], limit: usize) -> Result<Vec<u8>, &'static str> {
         })?;
     } else if source.starts_with(b"\x89PNG\r\n\x1a\n") {
         png_chunks(source, |kind, data, start, end| {
-            if matches!(kind, b"eXIf" | b"pHYs") {
+            if replaced_chunk(kind, data) {
                 if png::crc32(&source[start + 4..end - 4])
                     != u32::from_be_bytes(source[end - 4..end].try_into().unwrap())
                 {
@@ -430,12 +544,24 @@ pub fn read(source: &[u8], limit: usize) -> Result<Vec<u8>, &'static str> {
                     }
                     seen = true;
                     photo = Photo::parse(data, limit)?;
-                } else if data.len() == 9 && data[8] == 1 {
+                } else if kind == b"pHYs" && data.len() == 9 && data[8] == 1 {
                     let x = u32::from_be_bytes(data[..4].try_into().unwrap());
                     let y = u32::from_be_bytes(data[4..8].try_into().unwrap());
                     if x > 0 && y > 0 {
                         density = Some((x, y, 3, 100));
                     }
+                } else if matches!(kind, b"iTXt" | b"tEXt" | b"zTXt")
+                    && let Some((tag, bytes)) = text_chunk(kind, data, limit)?
+                {
+                    packet(
+                        if tag == 700 {
+                            &mut xmp_packet
+                        } else {
+                            &mut iptc_packet
+                        },
+                        &bytes,
+                        limit,
+                    )?;
                 }
             }
             Ok(())
@@ -465,6 +591,8 @@ pub fn read(source: &[u8], limit: usize) -> Result<Vec<u8>, &'static str> {
                 }
                 seen = true;
                 photo = Photo::parse(&source[at + 8..next], limit)?;
+            } else if &header[..4] == b"XMP " {
+                packet(&mut xmp_packet, &source[at + 8..next], limit)?;
             }
             at = next
                 .checked_add(len % 2)
@@ -475,8 +603,34 @@ pub fn read(source: &[u8], limit: usize) -> Result<Vec<u8>, &'static str> {
     if let Some((x, y, unit, denominator)) = density {
         photo.density(x, y, unit, denominator);
     }
-    if number(&photo.primary, 274).is_some_and(|n| (5..=8).contains(&n)) {
+    for (tag, packet) in [(700, xmp_packet), (33723, iptc_packet)] {
+        if let Some(value) = packet {
+            if photo
+                .primary
+                .iter()
+                .any(|f| f.tag == tag && f.value != value)
+            {
+                return Err(INVALID);
+            }
+            set(
+                &mut photo.primary,
+                tag,
+                if tag == 700 { 1 } else { 7 },
+                value,
+            );
+        }
+    }
+    let swap = number(&photo.primary, 274).is_some_and(|n| (5..=8).contains(&n));
+    if swap {
         photo.swap_resolution();
+    }
+    for field in &mut photo.primary {
+        if field.tag == 700 {
+            field.value = xmp::rewrite(&field.value, None, true, swap)?;
+        }
+        if field.tag == 33723 {
+            field.value = iptc::normalize(&field.value, None, limit.min(MAX_EXIF))?;
+        }
     }
     if !photo.empty() {
         set(&mut photo.primary, 274, 3, 1u16.to_le_bytes().to_vec());
@@ -485,7 +639,7 @@ pub fn read(source: &[u8], limit: usize) -> Result<Vec<u8>, &'static str> {
 }
 /// Attach camera metadata to a newly encoded PNG/JPEG/TIFF containing upright
 /// sRGB pixels. GPS is explicit; source thumbnails and maker notes are discarded.
-/// This rewrites EXIF, not arbitrary XMP/IPTC from an unrelated source container.
+/// XMP and IPTC use each output container's standard metadata framing.
 pub fn write<'a>(
     image: impl Into<std::borrow::Cow<'a, [u8]>>,
     metadata: &[u8],
@@ -533,11 +687,69 @@ pub fn write<'a>(
         photo.swap_resolution();
     }
     photo.normalized(width, height, include_gps);
+    for field in &mut photo.primary {
+        if field.tag == 700 {
+            field.value =
+                xmp::rewrite(&field.value, Some((width, height)), include_gps, swap_axes)?;
+        }
+        if field.tag == 33723 {
+            field.value = iptc::normalize(&field.value, Some((width, height)), MAX_EXIF)?;
+        }
+    }
+    // The complete normalized metadata must fit when it is read back, even
+    // when JPEG/PNG store the packets outside EXIF in separate segments/chunks.
+    let metadata_size = 14
+        + if photo.camera.is_empty() { 0 } else { 18 }
+        + if photo.gps.is_empty() { 0 } else { 18 }
+        + photo
+            .primary
+            .iter()
+            .chain(&photo.camera)
+            .chain(&photo.gps)
+            .map(|f| {
+                12 + if f.value.len() > 4 {
+                    (f.value.len() + 1) & !1
+                } else {
+                    0
+                }
+            })
+            .sum::<usize>();
+    if metadata_size > MAX_EXIF {
+        return Err(BUDGET);
+    }
     let resolution = photo.resolution();
+    let mut xmp_packet = None;
+    let mut iptc_packet = None;
+    if image.starts_with(b"\x89PNG") || image.starts_with(b"\xff\xd8") {
+        for tag in [700, 33723] {
+            if let Some(at) = photo.primary.iter().position(|f| f.tag == tag) {
+                let field = photo.primary.remove(at);
+                if tag == 700 {
+                    xmp_packet = Some(field.value);
+                } else {
+                    iptc_packet = Some(field.value);
+                }
+            }
+        }
+    }
     if image.starts_with(b"\x89PNG\r\n\x1a\n") {
         let exif = photo.encode(MAX_EXIF)?;
         let mut added = Vec::with_capacity(exif.len() + 33);
         png::chunk(&mut added, b"eXIf", &exif);
+        if let Some(bytes) = xmp_packet {
+            let mut data = b"XML:com.adobe.xmp\0\0\0\0\0".to_vec();
+            data.extend(bytes);
+            png::chunk(&mut added, b"iTXt", &data);
+        }
+        if let Some(bytes) = iptc_packet {
+            use std::fmt::Write;
+            let mut text = format!("Raw profile type iptc\0\niptc\n{:8}\n", bytes.len());
+            for byte in bytes {
+                write!(&mut text, "{byte:02x}").unwrap();
+            }
+            text.push('\n');
+            png::chunk(&mut added, b"tEXt", text.as_bytes());
+        }
         if let Some((x, y)) = resolution {
             let mut data = ((x / 0.0254).round().min(u32::MAX as f64) as u32)
                 .to_be_bytes()
@@ -553,7 +765,7 @@ pub fn write<'a>(
         let mut inserted = false;
         let mut image_end = 8;
         png_chunks(&image, |kind, data, start, end| {
-            let copied = if matches!(kind, b"eXIf" | b"pHYs") {
+            let copied = if replaced_chunk(kind, data) {
                 0
             } else {
                 end - start
@@ -579,8 +791,8 @@ pub fn write<'a>(
             let mut output = Vec::with_capacity(length);
             output.extend(&bytes[..33]);
             output.extend(&added);
-            png_chunks(bytes, |kind, _, start, end| {
-                if !matches!(kind, b"IHDR" | b"eXIf" | b"pHYs") {
+            png_chunks(bytes, |kind, data, start, end| {
+                if kind != b"IHDR" && !replaced_chunk(kind, data) {
                     output.extend(&bytes[start..end]);
                 }
                 Ok(())
@@ -592,7 +804,7 @@ pub fn write<'a>(
         while read < image_end {
             let end =
                 read + 12 + u32::from_be_bytes(output[read..read + 4].try_into().unwrap()) as usize;
-            if !matches!(&output[read + 4..read + 8], b"eXIf" | b"pHYs") {
+            if !replaced_chunk(&output[read + 4..read + 8], &output[read + 8..end - 4]) {
                 output.copy_within(read..end, written);
                 written += end - read;
             }
@@ -614,10 +826,40 @@ pub fn write<'a>(
         output.extend(((exif.len() + 8) as u16).to_be_bytes());
         output.extend(b"Exif\0\0");
         output.extend(exif);
+        if let Some(bytes) = xmp_packet {
+            let size = bytes.len() + XMP_JPEG.len() + 2;
+            if size > u16::MAX as usize || output.len() + size + 2 > limit {
+                return Err(BUDGET);
+            }
+            output.extend(b"\xff\xe1");
+            output.extend((size as u16).to_be_bytes());
+            output.extend(XMP_JPEG);
+            output.extend(bytes);
+        }
+        if let Some(bytes) = iptc_packet {
+            let size = bytes.len() + bytes.len() % 2 + 28;
+            if size > u16::MAX as usize || output.len() + size + 2 > limit {
+                return Err(BUDGET);
+            }
+            output.extend(b"\xff\xed");
+            output.extend((size as u16).to_be_bytes());
+            output.extend(b"Photoshop 3.0\0");
+            output.extend(b"8BIM\x04\x04\0\0");
+            output.extend((bytes.len() as u32).to_be_bytes());
+            output.extend(&bytes);
+            if bytes.len() % 2 == 1 {
+                output.push(0);
+            }
+        }
         let mut copied = 2;
         let end = jpeg_segments(&image, |marker, start, end| {
             let data = &image[start..end];
-            if marker == 0xe1 && data.starts_with(b"Exif\0\0") {
+            if (marker == 0xe1
+                && (data.starts_with(b"Exif\0\0")
+                    || data.starts_with(XMP_JPEG)
+                    || data.starts_with(b"http://ns.adobe.com/xmp/extension/\0")))
+                || (marker == 0xed && data.starts_with(b"Photoshop 3.0\0"))
+            {
                 copied = end;
                 return Ok(());
             }

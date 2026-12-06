@@ -10801,7 +10801,21 @@ impl<'a> EvalState<'a> {
                         self.budget.limits.max_expansion_bytes
                     )));
                 }
-                self.env.insert(format!("{resolved}[{i}]"), value);
+                let key = format!("{resolved}[{i}]");
+                if integer {
+                    let stored_elems = self.env.keys().filter(|key| {
+                        key.strip_prefix(&arr_prefix).and_then(|sub| sub.strip_suffix(']')).is_some()
+                    }).count();
+                    if stored_elems + usize::from(!self.env.contains_key(&key)) > self.budget.limits.max_expansion_fields {
+                        sync_array_metadata(&resolved, self.env);
+                        return Ok(BuiltinOutcome {
+                            stdout: String::new(),
+                            stderr: format!("{stderr}{prefix}indexed array: private Map slot limit exceeded\n"),
+                            exit_code: 1,
+                        });
+                    }
+                }
+                self.env.insert(key, value);
                 if integer { sync_array_metadata(&resolved, self.env); }
             }
             if !integer { sync_array_metadata(&resolved, self.env); }

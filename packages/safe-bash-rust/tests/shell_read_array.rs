@@ -84,3 +84,18 @@ fn read_array_checks_converted_field_size_before_publishing() {
     assert!(error.contains("maxExpansionBytes"), "{error}");
     assert_eq!(shell.exec("printf '%s' \"${#values[@]}\"").unwrap().stdout, "0");
 }
+
+#[test]
+fn read_array_counts_entries_created_by_integer_conversion() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    shell.exec("declare -ai values").unwrap();
+    shell.set_limits(ShellLimits { max_expansion_fields: 4, ..Default::default() });
+    let result = shell.exec_with_options("read -ra values", ExecOptions {
+        stdin: Some("values[10]=1,values[11]=2,values[12]=3,values[13]=4\n".into()),
+        ..Default::default()
+    }).unwrap();
+    assert_eq!(result.exit_code, 1, "{result:?}");
+    assert!(result.stderr.contains("slot limit exceeded"), "{result:?}");
+    shell.set_limits(ShellLimits::default());
+    assert_eq!(shell.exec("printf '%s:%s' \"${#values[@]}\" \"${values[0]-missing}\"").unwrap().stdout, "4:missing");
+}

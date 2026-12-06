@@ -307,6 +307,8 @@ impl Raster {
                 let inv = 1. / (rx * ry);
                 let linear = kernel == Kernel::Linear;
                 let offset = if linear { 0.5 } else { 1.5 };
+                // Every pixel uses one of the same 65 quantized phases.
+                let cubic_weights: [[i32; 4]; 65] = std::array::from_fn(cubic);
                 let mut dx = offset;
                 self.remap(w, h, |im, x, y| {
                     if x == 0 {
@@ -335,8 +337,8 @@ impl Raster {
                                     }),
                             )
                         } else {
-                            let cx = cubic(phase(dx));
-                            let cy = cubic(phase(dy));
+                            let cx = cubic_weights[phase(dx)];
+                            let cy = cubic_weights[phase(dy)];
                             // Keep both convolution axes in Q24; rounding the
                             // intermediate row would lose low-alpha colors again.
                             alpha_pixel(cy.into_iter().enumerate().flat_map(|(j, wy)| {
@@ -366,8 +368,8 @@ impl Raster {
                             }
                         }
                     } else {
-                        let cx = cubic(phase(dx));
-                        let cy = cubic(phase(dy));
+                        let cx = cubic_weights[phase(dx)];
+                        let cy = cubic_weights[phase(dy)];
                         for (j, wy) in cy.into_iter().enumerate() {
                             let mut row = [2048; 4];
                             for (i, wx) in cx.into_iter().enumerate() {

@@ -1930,22 +1930,14 @@ impl<'a> EvalState<'a> {
         } else {
             stderr.push_str(&format!("{pfx}{clean_msg}\n"));
         }
-        let is_subshell = self
-            .env
-            .get("BASH_SUBSHELL")
-            .and_then(|s| s.parse::<u32>().ok())
-            .unwrap_or(0)
-            > 0;
         let posix = self.env.get("\0set_posix").is_some_and(|value| value == "1");
-        let code = if readonly_parameter {
-            if self.errexit { 1 }
-            else if posix {
-                if matches!(self.input_mode, InputMode::CommandString) { 127 } else { 1 }
-            } else if !matches!(self.input_mode, InputMode::Script) { 1 }
-            else { 2 }
-        } else if is_param_err && !is_subshell { 127 } else { 1 };
+        let code = if (readonly_parameter || is_param_err) && self.errexit { 1 }
+        else if is_param_err || readonly_parameter && posix {
+            if matches!(self.input_mode, InputMode::CommandString) { 127 } else { 1 }
+        } else if readonly_parameter && matches!(self.input_mode, InputMode::Script) { 2 }
+        else { 1 };
         self.last_exit = code;
-        if readonly_parameter && self.isolated_inline_input { return code; }
+        if (readonly_parameter || is_param_err) && self.isolated_inline_input { return code; }
         self.exit_requested = Some(code);
         self.discard_requested = (arithmetic_expansion || readonly_parameter && !self.errexit && !posix)
             && !self.subshell_environment;
@@ -2641,7 +2633,7 @@ impl<'a> EvalState<'a> {
         self.stage_depth += 1;
         let mut res = self.eval_command_node(node, stdin, standalone);
         if let Err(EvalError::Syntax(msg)) = &res
-            && msg.starts_with("__param_ro__")
+            && (msg.starts_with("__param_ro__") || msg.starts_with("__param_err__"))
         {
             res = self.take_pending_output().map(|(stdout, mut stderr)| {
                 let exit_code = self.fatal_expansion_error(msg, &mut stderr);
@@ -4474,16 +4466,17 @@ impl<'a> EvalState<'a> {
                         exit_code,
                     }
                 }
-                Err(EvalError::Syntax(msg)) if msg.starts_with("__param_ro__") => {
-                    let exit_code = self.fatal_expansion_error(&msg, &mut debug_out.stderr);
-                    let mut out = BuiltinOutcome {
-                        stdout: debug_out.stdout,
-                        stderr: debug_out.stderr,
-                        exit_code,
-                    };
-                    self.route_outcome(&mut out);
+                Err(EvalError::Syntax(msg))
+                    if msg.starts_with("__param_ro__") || msg.starts_with("__param_err__") => {
+                    let out = self.take_pending_output().map(|(stdout, stderr)| {
+                        debug_out.stdout.push_str(&stdout);
+                        debug_out.stderr.push_str(&stderr);
+                        debug_out.exit_code = self.fatal_expansion_error(&msg, &mut debug_out.stderr);
+                        self.route_outcome(&mut debug_out);
+                        debug_out
+                    });
                     self.restore_redirects(saved_fds, saved_in);
-                    return Ok(out);
+                    return out;
                 }
                 Err(e) => {
                     self.restore_redirects(saved_fds, saved_in);
@@ -4851,6 +4844,7 @@ impl<'a> EvalState<'a> {
                     Err(EvalError::Syntax(msg))
                         if !msg.starts_with("__arith_expansion__")
                             && !msg.starts_with("__param_ro__")
+                            && !msg.starts_with("__param_err__")
                             && msg.contains("readonly variable") =>
                     {
                         let code = if is_posix && (is_special_head || expanded_words.is_empty()) {
@@ -4875,10 +4869,8 @@ impl<'a> EvalState<'a> {
         }
 
         let mut temp_saved = Vec::new();
-        let inline_prefix =
-            has_inline_input && !expanded_words.is_empty() && !simple.assignments.is_empty();
         let readonly_exit = is_posix.then_some(if is_special_head { 127 } else { 1 });
-        if inline_prefix {
+        if !expanded_words.is_empty() && !simple.assignments.is_empty() {
             if !self.bind_command_prefix(
                 simple,
                 stdin,
@@ -4939,6 +4931,7 @@ impl<'a> EvalState<'a> {
                     Err(EvalError::Syntax(msg)) => {
                         let code = if !msg.starts_with("__arith_expansion__")
                             && !msg.starts_with("__param_ro__")
+                            && !msg.starts_with("__param_err__")
                             && msg.contains("readonly variable")
                         {
                             let code = if is_posix { 127 } else { 1 };
@@ -4986,27 +4979,8 @@ impl<'a> EvalState<'a> {
             return Ok(out);
         }
 
-        if inline_prefix {
-            for binding in &mut temp_saved {
-                binding.exchange(self.env);
-            }
-        } else {
-            let input = if use_local {
-                &mut local_stdin
-            } else {
-                &mut *stdin
-            };
-            if !self.bind_command_prefix(
-                simple,
-                input,
-                &mut temp_saved,
-                &mut debug_out,
-                readonly_exit,
-            )? {
-                self.route_outcome(&mut debug_out);
-                self.restore_redirects(saved_fds, saved_in);
-                return Ok(debug_out);
-            }
+        for binding in &mut temp_saved {
+            binding.exchange(self.env);
         }
 
         if !simple.assignments.iter().any(|(k, _, _)| k == "_") {
@@ -5176,6 +5150,9 @@ impl<'a> EvalState<'a> {
             Ok(true)
         });
         self.in_prefix_assignment = prev;
+        if !matches!(result, Ok(true)) {
+            for mut binding in saved.drain(..).rev() { binding.exchange(self.env); }
+        }
         result
     }
 
@@ -12225,18 +12202,12 @@ impl<'a> EvalState<'a> {
                                 .or_else(|| msg.strip_prefix("__arith_expansion__"))
                                 .unwrap_or(&msg);
                             let prefix = self.diag_prefix();
-                            let in_subshell = self
-                                .env
-                                .get("BASH_SUBSHELL")
-                                .and_then(|v| v.parse::<u32>().ok())
-                                .unwrap_or(0)
-                                > 0;
                             let (stdout, mut stderr) = self.take_pending_output()?;
-                            let code = if readonly_parameter {
+                            let code = if readonly_parameter || is_param_err {
                                 self.fatal_expansion_error(&msg, &mut stderr)
                             } else {
                                 stderr.push_str(&format!("{prefix}{clean}\n"));
-                                if is_param_err && !in_subshell { 127 } else { 1 }
+                                1
                             };
                             let mut err_out = BuiltinOutcome {
                                 stdout,
@@ -20406,11 +20377,11 @@ hash -l
             ),
             (
                 "printf xyz >/f; x=$(head -c1) bash -c 'echo $x; cat' </f; cat",
-                "x\nyzabcdef",
+                "a\nxyzbcdef",
             ),
             (
                 "printf xyz >/f; exec 3</f; x=$(head -c1) bash -c 'echo $x' <&3; cat <&3; cat",
-                "x\nyzabcdef",
+                "a\nxyzbcdef",
             ),
         ] {
             let (mut shell, _) = crate::shell::Shell::with_memory_fs();

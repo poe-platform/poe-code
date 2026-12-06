@@ -97,3 +97,29 @@ fn unquoted_parameter_assignment_evaluates_its_operand_once() {
         }
     }
 }
+
+#[test]
+fn fatal_parameter_expansion_preserves_completed_substitution_output() {
+    for operator in ["?", ":?"] {
+        for quoted in [false, true] {
+            let (mut shell, _) = Shell::with_memory_fs();
+            let word = format!("${{v{operator}$(printf side >&2; printf required)}}");
+            let word = if quoted { format!("\"{word}\"") } else { word };
+            let source = format!(": {word}; printf skipped\nprintf skipped");
+            let result = shell.exec(&source).unwrap();
+            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()),
+                (127, "", "sideshell: line 1: v: required\n"), "{source}");
+        }
+    }
+}
+
+#[test]
+fn command_prefix_expansion_uses_input_before_command_redirects() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    fs.write_file("/input", b"inner").unwrap();
+    let result = shell.exec_with_options(
+        "f() { printf '%s|' \"$value\"; cat; }; value=$(cat) f < /input",
+        ExecOptions { stdin: Some("outer".into()), ..Default::default() },
+    ).unwrap();
+    assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "outer|inner", ""));
+}

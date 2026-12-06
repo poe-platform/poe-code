@@ -5,6 +5,11 @@ export interface Exports {
   checksum_buffer(): number;
   crypt_allocate(length: number): number;
   crypt_create(input: number, length: number, passwordLength: number, mode: number): number;
+  crypt_release(input: number, length: number): void;
+  crypt_create_formatted(input: number, length: number, passwordLength: number, mode: number, maxIterations: number): number;
+  crypt_error_length(): number;
+  crypt_advance(pointer: number): number;
+  crypt_finish_formatted(pointer: number): number;
   crypt_rounds(pointer: number, count: number): void;
   crypt_finish(pointer: number): number;
   crypt_destroy(pointer: number): void;

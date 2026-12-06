@@ -9,6 +9,7 @@ pub struct Hash {
 // Calls are synchronous and cannot re-enter this instance. Only the JS adapter
 // owns live digest pointers and copies data through this fixed transfer buffer.
 static mut BUFFER: [u8; 65536] = [0; 65536];
+static mut CRYPT_ERROR_LENGTH: usize = 0;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn checksum_buffer() -> *mut u8 {
@@ -27,6 +28,47 @@ pub unsafe extern "C" fn crypt_create(input: *mut u8, length: usize, password_le
     let state = crate::CryptPassword::new(mode, &input[..password_length], &input[password_length..]).unwrap();
     for byte in &mut *input { unsafe { std::ptr::write_volatile(byte, 0) }; }
     Box::into_raw(Box::new(state))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn crypt_release(input: *mut u8, length: usize) {
+    let mut input = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(input, length)) };
+    for byte in &mut *input { unsafe { std::ptr::write_volatile(byte, 0) }; }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn crypt_create_formatted(input: *mut u8, length: usize, password_length: usize, mode: u32, max_iterations: u32) -> *mut crate::CryptPassword {
+    let mut input = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(input, length)) };
+    let mode = match mode { 1 => "1", 2 => "apr1", 5 => "5", 6 => "6", _ => "" };
+    let state = crate::CryptPassword::from_salt(mode, &input[..password_length], &input[password_length..], max_iterations);
+    for byte in &mut *input { unsafe { std::ptr::write_volatile(byte, 0) }; }
+    match state {
+        Ok(state) => Box::into_raw(Box::new(state)),
+        Err(error) => {
+            let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), error.len()) };
+            buffer.copy_from_slice(error.as_bytes());
+            unsafe { CRYPT_ERROR_LENGTH = error.len(); }
+            std::ptr::null_mut()
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn crypt_error_length() -> usize {
+    unsafe { CRYPT_ERROR_LENGTH }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn crypt_advance(state: *mut crate::CryptPassword) -> usize {
+    unsafe { (*state).advance(256) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn crypt_finish_formatted(state: *const crate::CryptPassword) -> usize {
+    let result = unsafe { (*state).formatted() };
+    let buffer = unsafe { std::slice::from_raw_parts_mut(checksum_buffer(), result.len()) };
+    buffer.copy_from_slice(&result);
+    result.len()
 }
 
 #[unsafe(no_mangle)]

@@ -7,6 +7,8 @@ pub struct CryptPassword {
     password: Vec<u8>,
     salt: Vec<u8>,
     iteration: usize,
+    prefix: Vec<u8>,
+    remaining: usize,
 }
 
 impl CryptPassword {
@@ -78,7 +80,81 @@ impl CryptPassword {
             password,
             salt,
             iteration: 0,
+            prefix: Vec::new(),
+            remaining: 0,
         })
+    }
+
+    /// Parse OpenSSL's salt/round syntax and preserve its byte-oriented output.
+    pub fn from_salt(
+        mode: &str,
+        password: &[u8],
+        mut salt: &[u8],
+        max_iterations: u32,
+    ) -> Result<Self, String> {
+        let (salt_limit, mut rounds) = match mode {
+            "1" | "apr1" => (8, 1000),
+            "5" | "6" => (16, 5000),
+            _ => return Err("unsupported password hash format".into()),
+        };
+        let mut prefix = format!("${mode}$").into_bytes();
+        if salt_limit == 16
+            && let Some(rest) = salt.strip_prefix(b"rounds=")
+        {
+            let separator = rest
+                .iter()
+                .position(|&byte| byte == b'$')
+                .ok_or("invalid crypt rounds")?;
+            let value = &rest[..separator];
+            let parsed = if value.is_empty() {
+                0
+            } else {
+                let start = value
+                    .iter()
+                    .position(|byte| !byte.is_ascii_whitespace() && *byte != 0x0b)
+                    .unwrap_or(value.len());
+                let value = &value[start..];
+                let (negative, digits) = if let Some(value) = value.strip_prefix(b"-") {
+                    (true, value)
+                } else {
+                    (false, value.strip_prefix(b"+").unwrap_or(value))
+                };
+                if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+                    return Err("invalid crypt rounds".into());
+                }
+                match std::str::from_utf8(digits).unwrap().parse::<u64>() {
+                    Ok(value) if negative => value.wrapping_neg(),
+                    Ok(value) => value,
+                    Err(_) => u64::MAX,
+                }
+            };
+            rounds = parsed.clamp(1000, 999_999_999) as u32;
+            prefix.extend_from_slice(format!("rounds={rounds}$").as_bytes());
+            salt = &rest[separator + 1..];
+        }
+        if rounds > max_iterations {
+            return Err("password hash exceeds maximum iterations".into());
+        }
+        let salt = &salt[..salt.len().min(salt_limit)];
+        prefix.extend_from_slice(salt);
+        prefix.push(b'$');
+        let mut state = Self::new(mode, password, salt)?;
+        state.prefix = prefix;
+        state.remaining = rounds as usize;
+        Ok(state)
+    }
+
+    pub fn advance(&mut self, maximum: usize) -> usize {
+        let count = self.remaining.min(maximum);
+        self.rounds(count);
+        self.remaining -= count;
+        self.remaining
+    }
+
+    pub fn formatted(&self) -> Vec<u8> {
+        let mut output = self.prefix.clone();
+        output.extend_from_slice(self.encoded().as_bytes());
+        output
     }
 
     pub fn rounds(&mut self, count: usize) {
@@ -171,6 +247,7 @@ impl Drop for CryptPassword {
             .iter_mut()
             .chain(&mut self.salt)
             .chain(&mut self.digest)
+            .chain(&mut self.prefix)
         {
             unsafe { std::ptr::write_volatile(byte, 0) };
         }

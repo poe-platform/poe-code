@@ -10149,38 +10149,11 @@ fn openssl_write_bytes(
     }
 }
 
-fn openssl_crypt_password(password: &str, salt_input: &str, mode: &str) -> Result<String, String> {
+fn openssl_crypt_password(password: &str, salt_input: &str, mode: &str) -> Result<Vec<u8>, String> {
     if password.len() > 1024 { return Err("password exceeds maximum password size".into()); }
-    let mut rounds = if mode == "1" || mode == "apr1" {
-        1000usize
-    } else {
-        5000usize
-    };
-    let mut round_prefix = String::new();
-    let mut salt_rem = salt_input;
-    if (mode == "5" || mode == "6")
-        && let Some(rest) = salt_rem.strip_prefix("rounds=")
-    {
-        let Some((val, after)) = rest.split_once('$') else {
-            return Err("invalid crypt rounds".to_string());
-        };
-        if val.is_empty() || !val.chars().all(|c| c.is_ascii_digit()) {
-            return Err("invalid crypt rounds".to_string());
-        }
-        let parsed = val
-            .parse::<usize>()
-            .map_err(|_| "invalid crypt rounds".to_string())?;
-        rounds = parsed.max(1000);
-        round_prefix = format!("rounds={rounds}$");
-        salt_rem = after;
-    }
-    let max_salt = if mode == "1" || mode == "apr1" { 8 } else { 16 };
-    let salt_first = salt_rem.split('$').next().unwrap_or("");
-    let salt: String = salt_first.chars().take(max_salt).collect();
-    if rounds > 1_000_000 { return Err("password hash exceeds maximum iterations".into()); }
-    let mut state = safe_bash_checksum_engine::CryptPassword::new(mode, password.as_bytes(), salt.as_bytes())?;
-    state.rounds(rounds);
-    Ok(format!("${mode}${round_prefix}{salt}${}", state.encoded()))
+    let mut state = safe_bash_checksum_engine::CryptPassword::from_salt(mode, password.as_bytes(), salt_input.as_bytes(), 1_000_000)?;
+    state.advance(usize::MAX);
+    Ok(state.formatted())
 }
 
 const ED25519_PKCS8: &[u8] = b"\x30\x2e\x02\x01\x00\x30\x05\x06\x03\x2b\x65\x70\x04\x22\x04\x20";
@@ -10582,7 +10555,7 @@ fn cmd_openssl(
             if passwords.is_empty() {
                 return Err("password required via argument or -stdin".to_string());
             }
-            let mut out = String::new();
+            let mut out = Vec::new();
             for mut pw in passwords {
                 if pw.ends_with('\r') {
                     pw.pop();
@@ -10600,10 +10573,10 @@ fn cmd_openssl(
                         .collect()
                 };
                 let hashed = openssl_crypt_password(&pw, &salt, mode)?;
-                out.push_str(&hashed);
-                out.push('\n');
+                out.extend_from_slice(&hashed);
+                out.push(b'\n');
             }
-            return Ok(ok_out(&out));
+            return openssl_write_bytes(&out, None, cwd, fs);
         }
         if sub == "enc" {
             let mut ciphers = Vec::new();
@@ -13589,6 +13562,20 @@ mod tests {
             assert_eq!(result.exit_code, 1);
             assert!(result.stderr.contains("invalid PEM"), "{}", result.stderr);
             assert_eq!(fs.read_file("/output").unwrap(), b"keep output");
+        }
+    }
+
+    #[test]
+    fn openssl_password_hashes_preserve_native_salt_bytes() {
+        for line in include_str!("../../../safe-bash-checksum-engine/tests/fixtures/crypt-formatted.txt").lines().filter(|line| !line.starts_with('#')) {
+            let fields: Vec<_> = line.split_whitespace().collect();
+            let salt = String::from_utf8(openssl_hex_decode(fields[1]).unwrap()).unwrap();
+            let mut expected = openssl_hex_decode(fields[2]).unwrap();
+            expected.push(b'\n');
+            let argv = vec!["passwd".into(), format!("-{}", fields[0]), "-salt".into(), salt, "password".into()];
+            let result = try_run_archive_command("openssl", &argv, "", "/", &BTreeMap::new(), &MemoryVfs::new()).unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            assert_eq!(crate::vfs::stream_string_to_bytes(&result.stdout), expected, "{line}");
         }
     }
 

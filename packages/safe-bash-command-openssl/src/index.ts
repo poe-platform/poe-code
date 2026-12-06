@@ -11,7 +11,7 @@ import { cipherFlags, encrypt } from "./encryption.js";
 import { importKey, keys, publicPart } from "./keys.js";
 import { RustSigningKey } from "./signatures.js";
 import { certificates } from "./certificates.js";
-import { cryptPassword } from "./password.js";
+import { formatCryptPassword } from "safe-bash-checksum-engine/crypt";
 
 export interface OpensslLimits {
   readonly maxBufferedBytes: number;
@@ -177,9 +177,13 @@ async function execute(context: CommandContext, limits: OpensslLimits): Promise<
     if (!passwords.length) throw new PublicDiagnostic("password required via argument or -stdin");
     for (let password of passwords) {
       if (password.endsWith("\r")) password = password.slice(0, -1);
-      if (utf8.encode(password).length > limits.maxPasswordBytes) throw new PublicDiagnostic("password exceeds maximum password size");
-      const salt = a.has("-salt") ? a.get("-salt") : Array.from(crypto.getRandomValues(new Uint8Array(8)), n => "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"[n & 63]).join("");
-      await io.write(`${await cryptPassword(password, salt, mode, context.signal, limits.maxIterations)}\n`);
+      const encoded = utf8.encode(password);
+      try {
+        if (encoded.length > limits.maxPasswordBytes) throw new PublicDiagnostic("password exceeds maximum password size");
+        const salt = a.has("-salt") ? a.get("-salt") : Array.from(crypto.getRandomValues(new Uint8Array(8)), n => "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"[n & 63]).join("");
+        const hash = await formatCryptPassword(mode, encoded, utf8.encode(salt), limits.maxIterations, context);
+        await io.write(concatBytes(hash, new Uint8Array([10])));
+      } finally { encoded.fill(0); }
     }
   } else if (sub === "pkeyutl") {
     const a = new Arguments(args, "-sign -verify -rawin -pubin", "-inkey -in -out -sigfile -digest");

@@ -12,7 +12,7 @@ const cases = [
   ["string formatting", `awk 'BEGIN {printf "%s|%.2s|%8s\\n", exp(1000), log(0), sqrt(-1)}'`, "inf|-i|     nan\n"],
   ["format variables", `awk 'BEGIN {OFMT="%+G"; CONVFMT="%E"; x=exp(1000); print x, "value=" x}'`, "+INF value=INF\n"],
   ["field spelling", "printf '1.5e309\\n' | awk '{print $1, int($1)}'", "1.5e309 inf\n"],
-  ["finite controls", `awk 'BEGIN {printf "%.1f|%.0e|%.6g\\n", 1.25, 2.5, 999999.5; print int(-1.9), sqrt(4)}'`, "1.3|3e+00|1e+06\n-1 2\n"],
+  ["finite controls", `awk 'BEGIN {printf "%.1f|%.0e|%.6g\\n", 1.25, 2.5, 999999.5; print int(-1.9), sqrt(4)}'`, "1.2|2e+00|1e+06\n-1 2\n"],
   ...["d", "i", "u", "o", "x", "X"].map(format => [
     `nonfinite %${format}`, `awk 'BEGIN {print "before"; printf "%${format}", "1e999"; print "after"}'`,
     "before\n", 2, "awk: cannot format a non-finite number\n",

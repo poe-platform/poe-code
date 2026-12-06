@@ -93,6 +93,13 @@ pub fn orient_png(
         return Err("image exceeds memory budget");
     }
     image.orient(orientation);
+    if orientation >= 5 && image.alpha && !image.gray {
+        // Reserve scanlines and up to 64 KiB of compression expansion before
+        // PNG headers and compressor workspace pin the new RGBA allocation.
+        image.pixels.reserve_exact(
+            image.height.div_ceil(4) + image.pixels.len().min(16 * 1024),
+        );
+    }
     let output = image.png();
     if output.len() > max_output_bytes {
         return Err("output byte limit exceeded");

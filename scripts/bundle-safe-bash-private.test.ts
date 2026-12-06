@@ -24,7 +24,8 @@ it("keeps OpenSSL certificate dependencies inside its published portable bundle"
   expect(imports).not.toContain("@peculiar/x509");
   expect(imports).not.toContain("reflect-metadata/lite");
   expect(imports).toContain("safe-bash-contracts");
-  expect(imports.every(specifier => specifier === "safe-bash-contracts" ||
+  expect(imports).toContain("#openssl-wasm");
+  expect(imports.every(specifier => specifier === "safe-bash-contracts" || specifier === "#openssl-wasm" ||
     specifier.startsWith("safe-bash-contracts/") || specifier.startsWith("@poe-code/safe-fs/"))).toBe(true);
 });
 

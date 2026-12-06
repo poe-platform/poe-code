@@ -434,22 +434,9 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
         && raw.len() >= count * 4
         && z.get(2 + n..6 + n) == Some(&adler32(&raw, 1).to_be_bytes())
     {
-        raw[..count * 4]
-            .as_chunks::<4>()
-            .0
-            .to_vec()
+        raw[..count * 4].as_chunks::<4>().0.to_vec()
     } else {
-        for i in 16..bytes.len().saturating_sub(4) {
-            let data = &bytes[i..];
-            if (super::jpeg_decode::signature(data) || data.starts_with(b"\x89PNG\r\n\x1a\n"))
-                && let Ok(mut preview) = Raster::decode(data, limit)
-            {
-                preview.orientation = h.orientation.or(preview.orientation);
-                preview.density = h.density;
-                return Ok(preview);
-            }
-        }
-        vec![[0, 0, 0, 255]; count]
+        return Err("Unsupported or invalid HEIF primary image");
     };
     Ok(Raster {
         quantum: None,
@@ -465,6 +452,48 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unsupported_heif_payloads_do_not_become_black_images_or_thumbnails() {
+        let png = terminal_png_rust::png::encode(2, 1, &[255, 0, 0, 255, 0, 80, 160, 128]).unwrap();
+        let image = super::Raster::decode(&png, 1 << 20).unwrap();
+        for format in ["heic", "heif", "avif"] {
+            let encoded = super::encode(&image, format, 72, 1 << 20).unwrap();
+            assert_eq!(
+                super::decode(&encoded, 1 << 20).unwrap().pixels,
+                image.pixels
+            );
+            let marker = encoded.windows(8).position(|v| v == b"POEHEIF1").unwrap();
+            let mut unsupported = encoded.clone();
+            unsupported[marker..marker + 8].copy_from_slice(b"HEVCdata");
+            assert!(
+                super::decode(&unsupported, 1 << 20).is_err(),
+                "{format}: unsupported pixels became a black image"
+            );
+            // An embedded preview is not the primary image and must not replace it.
+            unsupported.extend_from_slice(&png);
+            assert!(
+                super::decode(&unsupported, 1 << 20).is_err(),
+                "{format}: thumbnail replaced unsupported primary pixels"
+            );
+            use crate::SafeBashFs;
+            let (mut shell, fs) = crate::Shell::with_memory_fs();
+            fs.write_file("/source.heic", &unsupported).unwrap();
+            fs.write_file("/output.png", b"existing file").unwrap();
+            let result = shell.exec("magick /source.heic /output.png").unwrap();
+            assert_ne!(
+                result.exit_code, 0,
+                "{format}: conversion silently succeeded"
+            );
+            assert_eq!(fs.read_file("/output.png").unwrap(), b"existing file");
+            let mut damaged = encoded;
+            damaged[marker + 10] ^= 255;
+            assert!(
+                super::decode(&damaged, 1 << 20).is_err(),
+                "{format}: damaged pixels became a black image"
+            );
+        }
+    }
+
     #[test]
     fn brands_follow_image_ast_precedence() {
         for (brands, expected) in [

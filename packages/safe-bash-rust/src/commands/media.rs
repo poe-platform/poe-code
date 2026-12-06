@@ -21912,15 +21912,9 @@ mod media_unit_tests {
         let mut corrupt = bytes;
         let start = corrupt.windows(8).position(|b| b == b"POEHEIF1").unwrap() + 8;
         corrupt[start] = 0;
-        assert_eq!(
-            png_pixels::Raster::decode(&corrupt, 4096).unwrap().pixels,
-            vec![[0, 0, 0, 255]; 20]
-        );
+        assert!(png_pixels::Raster::decode(&corrupt, 4096).is_err());
         corrupt.extend(im.png());
-        assert_eq!(
-            png_pixels::Raster::decode(&corrupt, 4096).unwrap().pixels,
-            im.pixels
-        );
+        assert!(png_pixels::Raster::decode(&corrupt, 4096).is_err());
     }
 
     #[test]

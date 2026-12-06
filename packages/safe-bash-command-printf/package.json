@@ -61,7 +61,8 @@
     "safe-bash-io-engine": "*",
     "safe-bash-calendar-engine": "*",
     "@poe-code/safe-fs": "*",
-    "safe-bash-command-numfmt": "*"
+    "safe-bash-command-numfmt": "*",
+    "mcp-protocol-rust": "*"
   },
   "imports": {
     "#printf-wasm": {

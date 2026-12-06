@@ -11,6 +11,7 @@ path = "src/lib.rs"
 wasm = []
 
 [dependencies]
+mcp-protocol-rust = { path = "../mcp-protocol-rust" }
 safe-bash-command-numfmt = { path = "../safe-bash-command-numfmt" }
 num-bigint-dig = { version = "=0.8.6", default-features = false, features = ["u64_digit"] }
 num-traits = { version = "=0.2.19", default-features = false }

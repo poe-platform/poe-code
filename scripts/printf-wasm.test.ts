@@ -6,8 +6,8 @@ import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const source = `
-import {formatFloat, formatInteger, printfInteger} from "./packages/safe-bash-command-printf/src/numeric.ts";
-export function run() {
+import {formatFloat, formatInteger, printfInteger, quotePrintf} from "./packages/safe-bash-command-printf/src/numeric.ts";
+export async function run() {
   return [
     formatFloat("9007199254740993", "f", 0, "", 0),
     formatFloat("1.5", "a", undefined, "", 0),
@@ -17,7 +17,8 @@ export function run() {
     {text: printfInteger(" ".repeat(12299) + "-0B101", false).value.toString()},
     {text: printfInteger("18446744073709551615", true).value.toString()},
     {text: formatInteger(18446744073709551615n, "X", undefined, "#", 0)},
-    {text: formatInteger(-42n, "d", 4, "-0", 8)}
+    {text: formatInteger(-42n, "d", 4, "-0", 8)},
+    {text: new TextDecoder().decode(await quotePrintf(new Uint8Array([195, 169, 255]), true, new AbortController().signal))}
   ];
 }`;
 
@@ -31,14 +32,14 @@ it.each(["browser", "workerd"] as const)("shares printf extended precision in %s
     const context = {AbortSignal, AbortController, TextEncoder, TextDecoder, Uint8Array, WebAssembly, atob,
       printf: undefined as {run(): unknown} | undefined};
     runInNewContext(bundle.outputFiles![0]!.text, context);
-    results = JSON.parse(JSON.stringify(context.printf!.run()));
+    results = JSON.parse(JSON.stringify(await context.printf!.run()));
   } else {
     const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
-      ...workerdBundle(bundle, 'export default {fetch() {return Response.json(api.run());}};')});
+      ...workerdBundle(bundle, 'export default {async fetch() {return Response.json(await api.run());}};')});
     try {results = await (await runtime.dispatchFetch("https://printf.test")).json();}
     finally {await runtime.dispose();}
   }
-  expect(results).toEqual([{text: "9007199254740993"}, {text: "0xcp-3"}, {text: "+2.0e+00"}, {text: "2."}, {text: "-0", error: "Numerical result out of range"}, {text: "-5"}, {text: "18446744073709551615"}, {text: "0XFFFFFFFFFFFFFFFF"}, {text: "-0042   "}]);
+  expect(results).toEqual([{text: "9007199254740993"}, {text: "0xcp-3"}, {text: "+2.0e+00"}, {text: "2."}, {text: "-0", error: "Numerical result out of range"}, {text: "-5"}, {text: "18446744073709551615"}, {text: "0XFFFFFFFFFFFFFFFF"}, {text: "-0042   "}, {text: "$'é\\377'"}]);
 });
 
 it("keeps the printf Wasm loader conditional in the shared shell bundle", async () => {

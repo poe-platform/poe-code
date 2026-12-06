@@ -43,3 +43,20 @@ test("native Wasm printf rejects fields before 32-bit narrowing", async () => {
     assert.equal(shell._companion, null);
   } finally { await shell.dispose(); }
 });
+
+test("native Wasm printf quotes raw bytes and applies byte precision", async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
+  try {
+    for (const [script, expected] of [
+      [String.raw`LC_ALL=C printf '%8q' $'\xff'`, Buffer.from(" $'\\377'")],
+      ["LC_ALL=C printf '%q' é", Buffer.from("$'\\303\\251'")],
+      ["LC_ALL=C.UTF-8 printf '%.1Q' é", Buffer.from("$'\\303'")],
+      ["LC_ALL=C.UTF-8 printf '%4.1q' é", Buffer.from([32, 32, 32, 195])],
+      ["LC_ALL=C.UTF-8 printf '%8q' '\u{e0bf}'", Buffer.from("     \u{e0bf}")],
+    ]) {
+      const result = await shell.exec(script);
+      assert.deepEqual([result.exitCode, Buffer.from(result.stdoutBytes), result.stderr], [0, expected, ""], script);
+    }
+    assert.equal(shell._companion, null);
+  } finally { await shell.dispose(); }
+});

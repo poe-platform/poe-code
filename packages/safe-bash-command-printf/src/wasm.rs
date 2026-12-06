@@ -1,3 +1,4 @@
+use crate::quote::Quoter;
 use crate::{format_float, format_integer, integer::IntegerParser};
 
 pub struct Request {
@@ -5,6 +6,7 @@ pub struct Request {
     input: [u8; 12300],
     output: String,
     integer: IntegerParser,
+    quoter: Quoter,
 }
 
 #[unsafe(no_mangle)]
@@ -13,6 +15,7 @@ pub extern "C" fn printf_new() -> *mut Request {
         input: [0; 12300],
         output: String::new(),
         integer: IntegerParser::new(false),
+        quoter: Quoter::new(true, false),
     }))
 }
 
@@ -97,6 +100,31 @@ pub unsafe extern "C" fn printf_format_integer(
             3
         }
     }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_quote_start(request: *mut Request, utf8: u32, alternate: u32) {
+    unsafe { &mut *request }.quoter = Quoter::new(utf8 != 0, alternate != 0);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_quote_scan(request: *mut Request, length: usize) -> usize {
+    let request = unsafe { &mut *request };
+    request.quoter.scan(&request.input[..length])
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_quote_render(
+    request: *mut Request,
+    length: usize,
+    final_piece: u32,
+) -> usize {
+    let request = unsafe { &mut *request };
+    let (used, text) = request
+        .quoter
+        .render(&request.input[..length], final_piece != 0);
+    request.output = text;
+    used
 }
 
 #[unsafe(no_mangle)]

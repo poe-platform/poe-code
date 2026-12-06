@@ -1949,6 +1949,7 @@ dependencies = [
 name = "safe-bash-command-printf"
 version = "0.1.0"
 dependencies = [
+ "mcp-protocol-rust",
  "num-bigint-dig",
  "num-traits",
  "safe-bash-command-numfmt",

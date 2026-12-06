@@ -1520,60 +1520,6 @@ fn builtin_hash(
     }
 }
 
-fn printf_quote_value(s: &str, alternate: bool) -> String {
-    if s.is_empty() {
-        return "''".to_string();
-    }
-    let ansi = s
-        .chars()
-        .any(|c| (c as u32) < 0x20 || (c as u32) == 0x7f || c.is_control());
-    if ansi {
-        let mut out = String::from("$'");
-        for c in s.chars() {
-            match c {
-                '\x07' => out.push_str("\\a"),
-                '\x08' => out.push_str("\\b"),
-                '\t' => out.push_str("\\t"),
-                '\n' => out.push_str("\\n"),
-                '\x0b' => out.push_str("\\v"),
-                '\x0c' => out.push_str("\\f"),
-                '\r' => out.push_str("\\r"),
-                '\x1b' => out.push_str("\\E"),
-                '\'' => out.push_str("\\'"),
-                '\\' => out.push_str("\\\\"),
-                _ if (c as u32) < 0x20 || (c as u32) == 0x7f || c.is_control() => {
-                    let mut buf = [0u8; 4];
-                    for &b in c.encode_utf8(&mut buf).as_bytes() {
-                        out.push_str(&format!("\\{b:03o}"));
-                    }
-                }
-                _ => out.push(c),
-            }
-        }
-        out.push('\'');
-        return out;
-    }
-    if alternate {
-        return format!("'{}'", s.replace('\'', "'\\''"));
-    }
-    let mut out = String::new();
-    let chars: Vec<char> = s.chars().collect();
-    for (idx, &ch) in chars.iter().enumerate() {
-        let safe = (ch as u32) >= 128
-            || ch.is_ascii_alphanumeric()
-            || "_./@%+=:-".contains(ch)
-            || (ch == '#' && idx > 0)
-            || (ch == '~' && idx > 0 && !matches!(chars[idx - 1], ':' | '='));
-        if safe {
-            out.push(ch);
-        } else {
-            out.push('\\');
-            out.push(ch);
-        }
-    }
-    out
-}
-
 pub fn builtin_printf(args: &[String], env: &mut BTreeMap<String, String>) -> BuiltinOutcome {
     let mut idx = 0usize;
     let mut assign_var: Option<String> = None;
@@ -2004,20 +1950,25 @@ pub(super) fn format_printf(
                     pad_string(&s, w_usize, left_align, false)
                 }
                 'q' | 'Q' => {
-                    let src = if conv == 'Q'
-                        && let Some(p) = precision
-                    {
-                        raw_arg.chars().take(p).collect::<String>()
+                    let bytes = crate::vfs::stream_string_to_bytes(raw_arg);
+                    let source = if conv == 'Q' {
+                        &bytes[..precision.unwrap_or(bytes.len()).min(bytes.len())]
                     } else {
-                        raw_arg.to_string()
+                        &bytes
                     };
-                    let mut quoted = printf_quote_value(&src, alt_form);
-                    if conv == 'q'
-                        && let Some(p) = precision
-                    {
-                        quoted = quoted.chars().take(p).collect::<String>();
+                    let quoted = safe_bash_command_printf::quote(source, unicode, alt_form);
+                    let bytes = if conv == 'q' {
+                        &quoted.as_bytes()[..precision.unwrap_or(quoted.len()).min(quoted.len())]
+                    } else {
+                        quoted.as_bytes()
+                    };
+                    let padding = " ".repeat(w_usize.saturating_sub(bytes.len()));
+                    let text = crate::vfs::bytes_to_stream_string(bytes);
+                    if left_align {
+                        format!("{text}{padding}")
+                    } else {
+                        format!("{padding}{text}")
                     }
-                    pad_string(&quoted, w_usize, left_align, false)
                 }
                 'c' | 'C' => {
                     let ch_str = raw_arg

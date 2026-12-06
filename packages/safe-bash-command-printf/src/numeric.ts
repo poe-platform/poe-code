@@ -1,5 +1,6 @@
 import { loadWasm } from "#printf-wasm";
 import { UsageError } from "safe-bash-contracts/diagnostics";
+import { yieldTurn } from "safe-bash-contracts/yield";
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -12,6 +13,9 @@ interface Exports {
   printf_integer_push(request: number, length: number): number;
   printf_integer_value(request: number): bigint;
   printf_integer_error(request: number): number;
+  printf_quote_start(request: number, utf8: number, alternate: number): void;
+  printf_quote_scan(request: number, length: number): number;
+  printf_quote_render(request: number, length: number, finalPiece: number): number;
   printf_format_integer(request: number, value: bigint, flags: number, conversion: number, precision: number, width: number): number;
   printf_format(request: number, length: number, flags: number, conversion: number, precision: number, width: number): number;
 }
@@ -19,6 +23,36 @@ interface Exports {
 let runtime: Exports | undefined;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+
+export async function quotePrintf(bytes: Uint8Array, utf8: boolean, signal: AbortSignal, alternate = false): Promise<Uint8Array> {
+  signal.throwIfAborted();
+  const wasm = runtime ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
+  const request = wasm.printf_new();
+  try {
+    wasm.printf_quote_start(request, Number(utf8), Number(alternate));
+    for (let offset = 0; offset < bytes.length;) {
+      if (offset) await yieldTurn(signal);
+      const piece = bytes.subarray(offset, offset + 1028);
+      new Uint8Array(wasm.memory.buffer, wasm.printf_input(request), 12300).set(piece);
+      offset += wasm.printf_quote_scan(request, piece.length);
+    }
+    const chunks: Uint8Array[] = [];
+    let total = 0, offset = 0;
+    do {
+      if (offset) await yieldTurn(signal);
+      const piece = bytes.subarray(offset, offset + 1028);
+      new Uint8Array(wasm.memory.buffer, wasm.printf_input(request), 12300).set(piece);
+      offset += wasm.printf_quote_render(request, piece.length, Number(offset + piece.length === bytes.length));
+      const chunk = new Uint8Array(wasm.memory.buffer, wasm.printf_data(request), wasm.printf_length(request)).slice();
+      chunks.push(chunk);
+      total += chunk.length;
+    } while (offset < bytes.length);
+    const output = new Uint8Array(total);
+    offset = 0;
+    for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.length; }
+    return output;
+  } finally { wasm.printf_destroy(request); }
+}
 
 export function formatInteger(value: bigint, conversion: string, precision: number | undefined, flags: string, width: number): string {
   if (!Number.isSafeInteger(width) || width < 0 || width > 1_000_000 ||

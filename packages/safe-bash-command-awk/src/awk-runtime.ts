@@ -16,7 +16,7 @@ import { BytePattern as Pattern,substitute } from "safe-bash-regex-engine/text/r
 import { TimeZone, nanosecondsPerSecond } from "safe-bash-calendar-engine/time-env/calendar";
 import { formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { AwkPipes } from "./awk-pipes.js";
-import { arithmetic, bitwise, strtonum, fieldWidths, fixedFields } from "./float.js";
+import { arithmetic, bitwise, strtonum, fieldWidths, fixedFields, counter } from "./float.js";
 const textDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 function textSize(value: Value | undefined): number {
@@ -153,9 +153,9 @@ export class AwkRuntime {
   private fpatActive = false;
   private rsText = "\n";
   private convfmtText = "%.6g";
-  private nrNum = 0;
+  private nrCount = 0n;
   private nrDirty = false;
-  private fnrNum = 0;
+  private fnrCount = 0n;
   private fnrDirty = false;
   private nfNum = 0;
   private nfDirty = false;
@@ -200,8 +200,8 @@ export class AwkRuntime {
   }
   private store(name: string): Map<string, Value> { return this.frames.at(-1)?.has(name) ? this.frames.at(-1)! : this.variables; }
   private syncSpecialVars(): void {
-    if (this.nrDirty) { this.nrDirty = false; this.storeScalar(this.variables, "NR", numeric(this.nrNum)); }
-    if (this.fnrDirty) { this.fnrDirty = false; this.storeScalar(this.variables, "FNR", numeric(this.fnrNum)); }
+    if (this.nrDirty) { this.nrDirty = false; this.variables.set("NR", numeric(Number(this.nrCount))); }
+    if (this.fnrDirty) { this.fnrDirty = false; this.variables.set("FNR", numeric(Number(this.fnrCount))); }
     if (this.nfDirty) {
       if (this.fieldCount < 0) this.ensureSliceFieldsSplit();
       this.nfDirty = false;
@@ -210,8 +210,8 @@ export class AwkRuntime {
   }
   private get(name: string): Value {
     if (this.frames.length === 0 || !this.frames.at(-1)!.has(name)) {
-      if (name === "NR" && this.nrDirty) { this.nrDirty = false; this.storeScalar(this.variables, "NR", numeric(this.nrNum)); }
-      else if (name === "FNR" && this.fnrDirty) { this.fnrDirty = false; this.storeScalar(this.variables, "FNR", numeric(this.fnrNum)); }
+      if (name === "NR" && this.nrDirty) { this.nrDirty = false; this.variables.set("NR", numeric(Number(this.nrCount))); }
+      else if (name === "FNR" && this.fnrDirty) { this.fnrDirty = false; this.variables.set("FNR", numeric(Number(this.fnrCount))); }
       else if (name === "NF" && this.nfDirty) {
         if (this.fieldCount < 0) this.ensureSliceFieldsSplit();
         this.nfDirty = false;
@@ -240,6 +240,13 @@ export class AwkRuntime {
     return this.retention.replace(0, shellValueByteLength(path), () => path.split("").join(""));
   }
   private storeScalar(store: Map<string, Value>, name: string, value: Scalar): void {
+    let count: bigint | undefined;
+    if (store === this.variables && (name === "NR" || name === "FNR")) {
+      const original = number(value);
+      count = counter(original);
+      const coerced = Number(count);
+      if (coerced !== original) value = numeric(coerced);
+    }
     if (value.kind === "string" || value.kind === "numeric") this.budget.check(value.text);
     this.retention.admit(textSize(store.get(name)), textSize(value));
     const owned = ownScalar(value);
@@ -253,8 +260,8 @@ export class AwkRuntime {
       else if (name === "FPAT") this.fpatActive = true;
       else if (name === "RS") this.rsText = this.asText(owned);
       else if (name === "CONVFMT") this.convfmtText = this.asText(owned);
-      else if (name === "NR") { this.nrNum = number(owned); this.nrDirty = false; }
-      else if (name === "FNR") { this.fnrNum = number(owned); this.fnrDirty = false; }
+      else if (name === "NR") { this.nrCount = count!; this.nrDirty = false; }
+      else if (name === "FNR") { this.fnrCount = count!; this.fnrDirty = false; }
       else if (name === "NF") { this.nfNum = number(owned); this.nfDirty = false; }
     }
   }
@@ -292,7 +299,7 @@ export class AwkRuntime {
   private setNumber(name: string, n: number): Scalar {
     const valNum = (n | 0) === n && (n !== 0 || 1 / n > 0) ? (n | 0) : n;
     const store = this.store(name);
-    if ((name === "NF" || name === "FS" || name === "FIELDWIDTHS" || name === "FPAT") && store === this.variables) {
+    if ((name === "NF" || name === "NR" || name === "FNR" || name === "FS" || name === "FIELDWIDTHS" || name === "FPAT") && store === this.variables) {
       const val = numeric(valNum);
       this.set(name, val);
       return val;
@@ -305,8 +312,6 @@ export class AwkRuntime {
     if (store === this.variables) {
       if (name === "RS") this.rsText = this.asText(box);
       else if (name === "CONVFMT") this.convfmtText = this.asText(box);
-      else if (name === "NR") { this.nrNum = valNum; this.nrDirty = false; }
-      else if (name === "FNR") { this.fnrNum = valNum; this.fnrDirty = false; }
     }
     return box;
   }
@@ -2081,27 +2086,21 @@ export class AwkRuntime {
   }
 
   private incrementCounter(name: string): void {
-    if (this.frames.length === 0 || !this.frames.at(-1)!.has(name)) {
-      const nrVal = name === "NR" && !this.nrDirty ? this.variables.get("NR") : undefined;
-      if (nrVal && !("entries" in nrVal) && nrVal.kind === "number") {
-        this.nrNum++;
+    if (this.store(name) === this.variables) {
+      const value = scalar(this.variables.get(name) ?? unset);
+      const size = textSize(value);
+      if (size) {
+        this.retention.release(size);
+        this.variables.set(name, SCALAR_ZERO);
+      }
+      if (name === "NR") {
+        this.nrCount = BigInt.asIntN(64, this.nrCount + 1n);
         this.nrDirty = true;
-        return;
-      }
-      if (name === "NR" && this.nrDirty) {
-        this.nrNum++;
-        return;
-      }
-      const fnrVal = name === "FNR" && !this.fnrDirty ? this.variables.get("FNR") : undefined;
-      if (fnrVal && !("entries" in fnrVal) && fnrVal.kind === "number") {
-        this.fnrNum++;
+      } else {
+        this.fnrCount = BigInt.asIntN(64, this.fnrCount + 1n);
         this.fnrDirty = true;
-        return;
       }
-      if (name === "FNR" && this.fnrDirty) {
-        this.fnrNum++;
-        return;
-      }
+      return;
     }
     this.set(name, numeric(number(this.getScalar(name)) + 1));
   }
@@ -2152,12 +2151,13 @@ export class AwkRuntime {
           if (p) await p;
           const next = this.asText(this.array("ARGV").entries.get(String(this.argument++)) ?? unset);
           if (!next) continue;
-          if (this.operandAssignments && /^[A-Za-z_][A-Za-z0-9_]*=/u.test(next)) { this.assignment(next); continue; }
+          if (this.operandAssignments && /^[A-Za-z_][A-Za-z0-9_]*=/u.test(next)) { if (!next.startsWith("FNR=")) this.assignment(next); continue; }
           file = next; this.sawFile = true; break;
         }
         if (file === undefined && !this.sawFile && !this.defaultUsed) { file = "-"; this.defaultUsed = true; }
         if (file === undefined) return undefined;
-        this.set("FILENAME", string(file)); this.set("FNR", numeric(0));
+        this.set("FILENAME", string(file));
+        if (this.sawFile) this.set("FNR", numeric(0));
         this.mainReader = new Reader(input(this.context, decodeBytes(encodeBytes(file, "latin1"), "utf8")), this.budget, this.retention, this.flushStdout);
       }
       const record = await this.mainReader.read(this.varText("RS"));
@@ -2181,12 +2181,13 @@ export class AwkRuntime {
       const next = this.asText(this.array("ARGV").entries.get(argKey) ?? unset);
       if (!next) continue;
       if (this.operandAssignments && isOperandAssignment(next)) {
-        this.assignment(next);
+        // FNR operand assignments do not change the input counter in GNU awk.
+        if (!next.startsWith("FNR=")) this.assignment(next);
         continue;
       }
       this.sawFile = true;
       this.set("FILENAME", string(next));
-      if (this.fnrNum !== 0 || this.fnrDirty || this.variables.get("FNR") !== SCALAR_ZERO) {
+      if (this.fnrCount !== 0n || this.fnrDirty || this.variables.get("FNR") !== SCALAR_ZERO) {
         this.set("FNR", SCALAR_ZERO);
       }
       const utf8File = isAsciiText(next) ? next : decodeBytes(encodeBytes(next, "latin1"), "utf8");
@@ -2224,7 +2225,6 @@ export class AwkRuntime {
     if (!this.sawFile && !this.defaultUsed) {
       this.defaultUsed = true;
       this.set("FILENAME", string("-"));
-      this.set("FNR", numeric(0));
       this.mainReader = new Reader(input(this.context, "-"), this.budget, this.retention, this.flushStdout);
       return true;
     }

@@ -7,10 +7,11 @@ import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const source = `
 import {compare, formatted, inputValue, number, numeric, string, text} from "./packages/safe-bash-command-awk/src/awk-values.ts";
-import {arithmetic, bitwise, decodeString, fieldWidths, fixedFields, strtonum} from "./packages/safe-bash-command-awk/src/float.ts";
+import {arithmetic, bitwise, counter, decodeString, fieldWidths, fixedFields, strtonum} from "./packages/safe-bash-command-awk/src/float.ts";
 export function run() {
   const order = compare(numeric(strtonum("+nan")), numeric(0), "%.6g");
   return {
+    counters: [1.5, -1.5, 1e20, Infinity, NaN].map(value => counter(value).toString()),
     widths: [...fieldWidths("1:2 3 *")],
     fixed: [...fixedFields([1, 2, 0, 3, 0, 4294967295], 9)],
     widthErrors: ["0:2", "4294967296", "* 2"].map(source => {
@@ -62,6 +63,7 @@ it.each(["browser", "workerd"] as const)("shares AWK numeric behavior in %s", as
     finally {await runtime.dispose();}
   }
   expect(results).toEqual({
+    counters: ["1", "-1", ...Array(3).fill("-9223372036854775808")],
     widths: [[1, 2], [0, 3], [0, 4294967295]],
     fixed: [[1, 3], [3, 6], [6, 9]],
     widthErrors: Array(3).fill("invalid FIELDWIDTHS value"),

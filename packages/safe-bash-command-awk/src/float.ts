@@ -8,6 +8,7 @@ interface Exports {
   awk_operands(length: number): number;
   awk_bitwise(operation: number, values: number, length: number): number;
   awk_operands_destroy(values: number, length: number): void;
+  awk_counter(value: number): bigint;
   awk_arithmetic(operator: number, left: number, right: number): number;
   awk_format(value: number, conversion: number, precision: number, flags: number, width: number): number;
   awk_data(value: number): number;
@@ -72,6 +73,11 @@ function runtime(): Exports {
   return instance ??= new WebAssembly.Instance(loadWasm(), {
     env: {admit: (length: number) => admission?.(length >>> 0) ?? false},
   }).exports as unknown as Exports;
+}
+
+export function counter(value: number): bigint {
+  if (Number.isSafeInteger(value)) return BigInt(value);
+  return runtime().awk_counter(value);
 }
 
 export function arithmetic(operator: string, left: number, right: number): number {

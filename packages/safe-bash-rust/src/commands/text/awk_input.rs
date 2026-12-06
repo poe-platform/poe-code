@@ -176,12 +176,12 @@ impl AwkState<'_> {
     pub(super) fn read_main(&mut self, mut record_phase_start: bool) -> Option<String> {
         loop {
             if self.reader.is_none() {
-                let name = loop {
+                let (name, reset_fnr) = loop {
                     if self.argument as f64 >= self.get_var("ARGC").number() {
                         if self.saw_file {
                             return None;
                         }
-                        break "-".to_owned();
+                        break ("-".to_owned(), false);
                     }
                     let next = self
                         .arrays
@@ -198,10 +198,13 @@ impl AwkState<'_> {
                         && let Some((k, v)) = next.split_once('=')
                         && is_valid_awk_ident(k)
                     {
-                        self.set_var(k, Scalar::input(decode_awk_string(v)));
+                        // GNU awk ignores FNR assignments between input operands.
+                        if k != "FNR" {
+                            self.set_var(k, Scalar::input(decode_awk_string(v)));
+                        }
                         continue;
                     }
-                    break next;
+                    break (next, true);
                 };
                 self.saw_file = true;
                 let path = crate::vfs::path::absolute_operand(&self.cwd, &name);
@@ -242,7 +245,10 @@ impl AwkState<'_> {
                     }
                 }
                 self.set_var("FILENAME", Scalar::Text(name));
-                self.fnr = 0.0;
+                if reset_fnr {
+                    self.fnr = 0;
+                    self.vars.remove("FNR");
+                }
             }
             record_phase_start = false;
             let rs = crate::vfs::stream_string_to_bytes(&self.rs);
@@ -258,8 +264,10 @@ impl AwkState<'_> {
                 self.vfs,
             ) {
                 Ok(Some(line)) => {
-                    self.nr += 1.0;
-                    self.fnr += 1.0;
+                    self.nr = self.nr.wrapping_add(1);
+                    self.fnr = self.fnr.wrapping_add(1);
+                    self.vars.remove("NR");
+                    self.vars.remove("FNR");
                     return Some(line);
                 }
                 Ok(None) => self.reader = None,

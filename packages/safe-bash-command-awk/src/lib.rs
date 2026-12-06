@@ -85,6 +85,15 @@ pub fn decode_string(source: &[u8]) -> Vec<u8> {
     output
 }
 
+#[cfg_attr(all(feature = "wasm", target_arch = "wasm32"), unsafe(export_name = "awk_counter"))]
+pub extern "C" fn counter(value: f64) -> i64 {
+    if (-9223372036854775808.0..9223372036854775808.0).contains(&value) {
+        value as i64
+    } else {
+        i64::MIN
+    }
+}
+
 pub fn arithmetic(operator: u8, left: f64, right: f64) -> f64 {
     match operator {
         b'+' => left + right,

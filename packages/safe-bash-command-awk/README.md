@@ -4,6 +4,8 @@ Use `awk --help` (or `awk -h`) for command usage.
 
 Set startup variables with `-v NAME=value` or `--assign NAME=value`. Assignments
 and `-F` field separators take effect in command-line order, before `BEGIN` runs.
+`NR` and `FNR` use signed 64-bit record counts and shared Rust assignment conversion.
+Fractional assignments truncate toward zero; record counts keep advancing above `2^53`.
 
 Run `awk` against an injected virtual filesystem with portable byte streams. Regular expressions count UTF-8 characters by default and in UTF-8 locales; C/POSIX locales retain byte matching. Use `-b` or `--characters-as-bytes` to force byte matching. String indexes and other string operations remain byte-oriented.
 

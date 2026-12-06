@@ -2240,8 +2240,8 @@ struct AwkState<'a> {
     field_widths: Option<Vec<awk_float::fields::FieldWidth>>,
     line: String,
     record_value: Option<Scalar>,
-    nr: f64,
-    fnr: f64,
+    nr: i64,
+    fnr: i64,
     fs: String,
     rs: String,
     ofs: String,
@@ -2290,8 +2290,8 @@ impl<'a> AwkState<'a> {
             fields: Vec::new(),
             field_widths: None,
             line: String::new(),
-            nr: 0.0,
-            fnr: 0.0,
+            nr: 0,
+            fnr: 0,
             fs: " ".into(),
             rs: "\n".into(),
             ofs: " ".into(),
@@ -2503,8 +2503,8 @@ impl<'a> AwkState<'a> {
     fn get_var(&self, name: &str) -> Scalar {
         match name {
             "NF" => Scalar::Number(self.fields.len() as f64),
-            "NR" => Scalar::Number(self.nr),
-            "FNR" => Scalar::Number(self.fnr),
+            "NR" => self.vars.get(name).cloned().unwrap_or(Scalar::Number(self.nr as f64)),
+            "FNR" => self.vars.get(name).cloned().unwrap_or(Scalar::Number(self.fnr as f64)),
             "FS" => Scalar::Text(self.fs.clone()),
             "RS" => Scalar::Text(self.rs.clone()),
             "OFS" => Scalar::Text(self.ofs.clone()),
@@ -2517,8 +2517,13 @@ impl<'a> AwkState<'a> {
 
     fn set_var(&mut self, name: &str, val: Scalar) {
         match name {
-            "NR" => self.nr = val.number().trunc(),
-            "FNR" => self.fnr = val.number().trunc(),
+            "NR" | "FNR" => {
+                let original = val.number();
+                let coerced = awk_float::counter(original);
+                let value = if original == coerced as f64 { val } else { Scalar::Number(coerced as f64) };
+                if name == "NR" { self.nr = coerced; } else { self.fnr = coerced; }
+                self.vars.insert(name.to_string(), value);
+            }
             "FS" => {
                 self.fs = self.formatted(val.text(Some(&self.convfmt)));
                 self.field_widths = None;
@@ -2970,7 +2975,7 @@ fn run_awk<'a>(
             return state.finish();
         }
     }
-    state.fnr = 0.0;
+    state.set_var("FNR", Scalar::Number(0.0));
     state.timezone = env.get("TZ").cloned().unwrap_or_default();
     state.operand_assignments = operand_assignments;
     state.finite_input_quota =

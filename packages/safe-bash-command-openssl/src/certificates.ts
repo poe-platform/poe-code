@@ -6,7 +6,7 @@ import {
   X509CertificateGenerator, type Extension, type GeneralNameType, type JsonName,
 } from "@peculiar/x509";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import { Arguments, der, Io, pem } from "./io.js";
+import { Arguments, der, Io, pem, utf8 } from "./io.js";
 import { generate, importKey, publicPart, signingAlgorithm } from "./keys.js";
 
 function subject(value: string): JsonName {
@@ -93,6 +93,7 @@ export async function certificates(sub: string, args: readonly string[], io: Io,
   const checkend = a.has("-checkend") ? Number(a.get("-checkend")) : undefined;
   if (checkend !== undefined && (!Number.isSafeInteger(checkend) || checkend < 0)) throw new PublicDiagnostic("invalid checkend interval");
   const hash = a.has("-sha512") ? "SHA-512" : a.has("-sha384") ? "SHA-384" : a.has("-sha1") ? "SHA-1" : "SHA-256";
+  const outputs: [Uint8Array | string, string?][] = [];
   let object: X509Certificate | Pkcs10CertificateRequest;
   if (a.has("-new") || sub === "req" && (a.has("-x509") || a.has("-newkey"))) {
     let pair: CryptoKeyPair;
@@ -112,7 +113,7 @@ export async function certificates(sub: string, args: readonly string[], io: Io,
       const notBefore = new Date(Math.floor(Date.now() / 1000) * 1000);
       object = await X509CertificateGenerator.createSelfSigned({ name, keys: pair, notBefore, notAfter: new Date(notBefore.getTime() + days * 86400000), extensions: requestedExtensions, signingAlgorithm: algorithm }, crypto);
     } else object = await Pkcs10CertificateRequestGenerator.create({ name, keys: pair, extensions: requestedExtensions, signingAlgorithm: algorithm }, crypto);
-    if (a.has("-keyout")) await io.write(pem("PRIVATE KEY", new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey))), a.get("-keyout"));
+    if (a.has("-keyout")) outputs.push([pem("PRIVATE KEY", new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey))), a.get("-keyout")]);
   } else {
     const input = der(await io.read(a.get("-in")), a.get("-inform", "PEM"));
     const parseOptions = { berOptions: { maxDepth: 32, maxNodes: 10000, maxContentLength: io.maxBytes } };
@@ -152,10 +153,15 @@ export async function certificates(sub: string, args: readonly string[], io: Io,
   let output: string | Uint8Array = lines.length ? `${lines.join("\n")}\n` : "";
   if (!a.has("-noout") && !a.has("-checkend")) {
     if (format === "DER") {
-      if (output) await io.write(output);
+      if (output) outputs.push([output]);
       output = new Uint8Array(object.rawData);
     } else if (format === "PEM") output += `${object.toString("pem")}\n`;
   }
-  if (output.length) await io.write(output, a.get("-out"));
+  if (output.length) outputs.push([output, a.get("-out")]);
+  const encoded = outputs.map(([bytes, file]) => [typeof bytes === "string" ? utf8.encode(bytes) : bytes, file] as const);
+  for (const [bytes] of encoded) {
+    if (bytes.length > io.maxBytes) throw new PublicDiagnostic(`output exceeds maximum buffered size of ${io.maxBytes} bytes`);
+  }
+  for (const [bytes, file] of encoded) await io.write(bytes, file);
   return exitCode;
 }

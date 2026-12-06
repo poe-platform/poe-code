@@ -62,6 +62,9 @@ impl Quoter {
             if bytes.is_empty() && final_piece {
                 return (0, "''".into());
             }
+            if self.alternate && final_piece && bytes == b"'" {
+                return (1, "\\'".into());
+            }
             if self.ansi {
                 out.push_str("$'");
             } else if self.alternate {

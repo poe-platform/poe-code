@@ -11,6 +11,7 @@ fn printf_quotes_raw_bytes_and_unprintable_characters_in_the_selected_locale() {
         (r"LC_ALL=C.UTF-8 printf '%8q' $'\xff'", " $'\\377'"),
         ("LC_ALL=C.UTF-8 printf '%8q' '\u{e0bf}'", "     \u{e0bf}"),
         ("LC_ALL=C.UTF-8 printf '%.1Q' é", "$'\\303'"),
+        (r#"printf '%#4.1Q' "'tail""#, "  \\'"),
     ] {
         let result = shell.exec(script).unwrap();
         assert_eq!(

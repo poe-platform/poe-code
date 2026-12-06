@@ -6,6 +6,7 @@ fn quotes_bytes_with_locale_and_shell_metacharacter_rules() {
         (&b""[..], true, false, "''"),
         (&b"a b'c\\d"[..], true, false, "a\\ b\\'c\\\\d"),
         (&b"a'b"[..], true, true, "'a'\\''b'"),
+        (&b"'"[..], true, true, "\\'"),
         (&b"#x~x:~=~"[..], true, false, "\\#x~x:\\~=\\~"),
         (&b"\xff"[..], true, false, "$'\\377'"),
         (&b"\n\xff"[..], true, false, "$'\\n\\377'"),

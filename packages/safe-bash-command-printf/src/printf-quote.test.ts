@@ -13,6 +13,7 @@ test("Wasm quoting preserves UTF-8 units and shell context across transfer bound
   }
   assert.equal(Buffer.from(await quotePrintf(Buffer.from("é"), false, signal)).toString(), "$'\\303\\251'");
   assert.equal(Buffer.from(await quotePrintf(Buffer.from("a'b"), true, signal, true)).toString(), "'a'\\''b'");
+  assert.equal(Buffer.from(await quotePrintf(Buffer.from("'"), true, signal, true)).toString(), "\\'");
   assert.equal(Buffer.from(await quotePrintf(new Uint8Array(), true, signal)).toString(), "''");
   assert.equal(Buffer.from(await quotePrintf(Buffer.from("\u{1faea}"), true, signal)).toString(), "\u{1faea}");
 });

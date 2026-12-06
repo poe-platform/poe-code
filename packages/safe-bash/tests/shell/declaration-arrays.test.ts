@@ -5,6 +5,36 @@ import { basicCommands } from "../../src/commands/basic.js";
 import { agentCommands, createMemoryFileSystem, Shell } from "../../src/index.js";
 import { setup } from "./helpers.js";
 
+for (const [source, expected] of [
+  ['declare -ir z_number=7; readonly -p', 'declare -ir z_number="7"\n'],
+  ['declare -ru z_case=mix; readonly -p', 'declare -ru z_case="MIX"\n'],
+  ['declare -nr z_ref=z_target; readonly -p', 'declare -nr z_ref="z_target"\n'],
+  ['declare -ix z_number=7; export -p', 'declare -ix z_number="7"\n'],
+  ['declare -ax z_array=([2]="two words"); export -p', 'declare -ax z_array=([2]="two words")\n'],
+  ['declare -air z_array=(2 3); readonly -ap', 'declare -air z_array=([0]="2" [1]="3")\n'],
+  ['declare -rx z_both=value; readonly -p', 'declare -rx z_both="value"\n'],
+  ['declare -rx z_both=value; export -p', 'declare -rx z_both="value"\n'],
+  ['declare -ar z_unset; readonly -p', 'declare -ar z_unset\n'],
+  ['declare -ar z_empty=(); readonly -p', 'declare -ar z_empty=()\n'],
+  ['declare -ilrx z_number=7; readonly -p', 'declare -irxl z_number="7"\n'],
+  ['declare -irux z_number=7; export -p', 'declare -irxu z_number="7"\n'],
+  ['declare -A z_assoc=([key]=value); readonly z_assoc; declare -ar z_array=(2 3); readonly -ap', 'declare -ar z_array=([0]="2" [1]="3")\n'],
+  ['z_scalar=value; declare -a z_array=(2 3); declare -ap', 'declare -a z_array=([0]="2" [1]="3")\n'],
+  ['z_scalar=value; declare -ap z_scalar', 'declare -- z_scalar="value"\n'],
+  ["sh -c 'declare -ir z_number=7; readonly -p'", 'readonly z_number="7"\n'],
+  ["sh -c 'declare -ax z_array=(2 3); export -p'", 'export -a z_array=([0]="2" [1]="3")\n'],
+  ['declare -r z_read=r; declare -x z_export=x; declare -rx z_both=rx; declare -rxp', 'declare -rx z_both="rx"\ndeclare -x z_export="x"\ndeclare -r z_read="r"\n'],
+  ['declare -a z_array=(two); declare -ar z_read=(one); readonly z_scalar=s; declare -arp', 'declare -ar z_read=([0]="one")\n'],
+  ['z_plain=plain; declare +rp z_plain', 'declare -- z_plain="plain"\n'],
+] as const) test(`declaration listings retain all attributes: ${source}`, async context => {
+  const { shell } = setup();
+  context.after(() => shell.dispose());
+  const result = await shell.exec(source);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout.split("\n").filter(line => line.includes(" z_")).join("\n") + "\n", expected);
+});
+
 for (const listing of ["readonly", "readonly -p"]) {
   for (const [declarations, stdout] of [
     ['ra=(1 2); readonly ra; readonly r=1', 'declare -r r="1"\ndeclare -ar ra=([0]="1" [1]="2")\n'],
@@ -16,7 +46,7 @@ for (const listing of ["readonly", "readonly -p"]) {
       const result = await shell.exec(`${declarations}; ${listing}`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
-      assert.equal(result.stdout, 'declare -r BASHOPTS="globskipdots:patsub_replacement:sourcepath"\ndeclare -r EUID="1000"\ndeclare -r PPID="0"\ndeclare -r SHELLOPTS="braceexpand:hashall"\ndeclare -r UID="1000"\n' + stdout);
+      assert.equal(result.stdout, 'declare -r BASHOPTS="globskipdots:patsub_replacement:sourcepath"\ndeclare -ir EUID="1000"\ndeclare -ir PPID="0"\ndeclare -r SHELLOPTS="braceexpand:hashall"\ndeclare -ir UID="1000"\n' + stdout);
     });
   }
 }

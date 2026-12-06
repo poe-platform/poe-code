@@ -310,7 +310,7 @@ During IFS splitting, a backslash protects one byte, including the first byte of
 a multibyte separator; raw reads retain normal UTF-8 separator matching.
 `export -n NAME` removes a variable's export attribute while keeping its value;
 `export -f NAME` passes a defined function to virtual child shells, and `export -fn NAME`
-stops passing it. `export -p` prints reusable variable declarations; `export -fp` lists
+stops passing it. `export -p` preserves variable attributes and array contents in reusable declarations; `export -fp` lists
 exported functions. Arrays can carry an export attribute, but their elements are
 not included in child command environments.
 `declare` supports integer (`-i`), ASCII case conversion (`-l`/`-u`), scalar

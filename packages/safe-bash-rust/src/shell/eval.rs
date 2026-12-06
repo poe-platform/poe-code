@@ -9219,6 +9219,7 @@ impl<'a> EvalState<'a> {
     fn builtin_declare(&mut self, cmd: &str, args: &[String]) -> Result<BuiltinOutcome, EvalError> {
         let mut enabled: BTreeSet<char> = BTreeSet::new();
         let mut disabled: BTreeSet<char> = BTreeSet::new();
+        let mut print_attributes = BTreeSet::new();
         if cmd == "readonly" {
             enabled.insert('r');
         }
@@ -9276,6 +9277,9 @@ impl<'a> EvalState<'a> {
                                 exit_code: 2,
                             });
                         }
+                    }
+                    if !is_plus && cmd != "export" && "aAinrxlu".contains(ch) {
+                        print_attributes.insert(ch);
                     }
                     if cmd == "export" && ch == 'n' {
                         enabled.remove(&'x');
@@ -9441,69 +9445,23 @@ impl<'a> EvalState<'a> {
             });
         }
 
-        if (cmd == "readonly" || cmd == "export") && operands.is_empty() {
-            let mut out = String::new();
-            let mut candidate_names: BTreeSet<String> = BTreeSet::new();
-            for k in self.env.keys() {
-                if let Some(n) = k.strip_prefix("\0attr__") {
-                    candidate_names.insert(n.to_string());
-                } else if !k.starts_with('\0') && !k.contains('[') {
-                    candidate_names.insert(k.clone());
-                }
+        let listing_attribute = if operands.is_empty() {
+            match cmd {
+                "readonly" => Some('r'),
+                "export" => Some('x'),
+                _ => None,
             }
-            for name in candidate_names {
-                let (has_var, is_arr_assoc, is_arr, entries, flags) =
-                    get_var_meta_info(&name, self.env);
-                if !has_var {
-                    continue;
-                }
-                if cmd == "readonly" {
-                    if !flags.contains('r') {
-                        continue;
-                    }
-                    if is_arr {
-                        let mut pairs = Vec::new();
-                        for (k, v) in entries {
-                            let qk = if is_arr_assoc {
-                                bash_quote_value_mode(&k, true, self.is_current_byte_locale())
-                            } else {
-                                k
-                            };
-                            pairs.push(format!("[{qk}]={}", bash_quote_value_mode(&v, true, self.is_current_byte_locale())));
-                        }
-                        let prefix_fl = if is_arr_assoc { "Ar" } else { "ar" };
-                        out.push_str(&format!(
-                            "declare -{prefix_fl} {name}=({})\n",
-                            pairs.join(" ")
-                        ));
-                    } else if let Some(val) = self.env.get(&name) {
-                        out.push_str(&format!("declare -r {name}={}\n", bash_quote_value_mode(val, true, self.is_current_byte_locale())));
-                    } else {
-                        out.push_str(&format!("declare -r {name}\n"));
-                    }
-                } else {
-                    if !flags.contains('x') {
-                        continue;
-                    }
-                    if let Some(val) = self.env.get(&name) {
-                        out.push_str(&format!("declare -x {name}={}\n", bash_quote_value_mode(val, true, self.is_current_byte_locale())));
-                    } else {
-                        out.push_str(&format!("declare -x {name}\n"));
-                    }
-                }
-            }
-            return Ok(BuiltinOutcome {
-                stdout: out,
-                stderr: String::new(),
-                exit_code: 0,
-            });
-        }
-
-        if print_mode {
+        } else {
+            None
+        };
+        if listing_attribute.is_some() || print_mode && !matches!(cmd, "readonly" | "export") {
+            let posix_listing = listing_attribute.is_some() && self.get_shopt_enabled("posix", true);
             let mut out = String::new();
             let mut stderr = String::new();
             let mut status = 0;
-            let names: Vec<String> = if !operands.is_empty() {
+            let unnamed = operands.is_empty();
+            let filters: Vec<_> = print_attributes.iter().filter(|attr| "inrxlu".contains(**attr)).collect();
+            let names: Vec<String> = if !unnamed {
                 operands
             } else {
                 let mut set = BTreeSet::new();
@@ -9527,6 +9485,13 @@ impl<'a> EvalState<'a> {
             for name in &names {
                 let (has_var, is_arr_assoc, is_arr, entries, flags) =
                     get_var_meta_info(name, self.env);
+                if listing_attribute.is_some_and(|attr| !flags.contains(attr))
+                    || unnamed && (print_attributes.contains(&'a') && (!is_arr || is_arr_assoc)
+                        || print_attributes.contains(&'A') && !is_arr_assoc
+                        || !filters.is_empty() && !filters.iter().any(|attr| flags.contains(**attr)))
+                {
+                    continue;
+                }
                 if !has_var {
                     stderr.push_str(&format!("{cmd}: {name}: not found\n"));
                     status = 1;
@@ -9537,7 +9502,13 @@ impl<'a> EvalState<'a> {
                 } else {
                     format!("-{flags}")
                 };
-                if is_arr {
+                let header = if posix_listing {
+                    let kind = if is_arr_assoc { " -A" } else if is_arr { " -a" } else { "" };
+                    format!("{cmd}{kind} {name}")
+                } else {
+                    format!("declare {flag_str} {name}")
+                };
+                if is_arr && self.env.contains_key(&format!("\0keys__{name}")) {
                     let mut pairs = Vec::with_capacity(entries.len());
                     for (k, v) in entries {
                         let qk = if is_arr_assoc {
@@ -9549,16 +9520,16 @@ impl<'a> EvalState<'a> {
                         pairs.push(format!("[{qk}]={qv}"));
                     }
                     out.push_str(&format!(
-                        "declare {flag_str} {name}=({})\n",
+                        "{header}=({})\n",
                         pairs.join(" ")
                     ));
-                } else if let Some(val) = self.env.get(name) {
+                } else if let Some(val) = self.env.get(&format!("\0nameref__{name}")).or_else(|| self.env.get(name)) {
                     out.push_str(&format!(
-                        "declare {flag_str} {name}={}\n",
+                        "{header}={}\n",
                         bash_quote_value_mode(val, true, self.is_current_byte_locale())
                     ));
                 } else {
-                    out.push_str(&format!("declare {flag_str} {name}\n"));
+                    out.push_str(&format!("{header}\n"));
                 }
             }
             return Ok(BuiltinOutcome {
@@ -9778,19 +9749,6 @@ impl<'a> EvalState<'a> {
                     self.env.insert("\0getopts_int".into(), "0".into());
                 }
 
-                if is_nameref {
-                    if let Some(target) = val_opt {
-                        let target_base = target.split_once('[').map(|(b, _)| b).unwrap_or(&target);
-                        if target == base_name || !is_valid_shell_ident(target_base) {
-                            decl_stderr.push_str(&format!("{cmd}: {target}: invalid name reference\n"));
-                            decl_status = 1;
-                            continue;
-                        }
-                        self.env.insert(format!("\0nameref__{base_name}"), target);
-                    }
-                    continue;
-                }
-
                 let mut cur_attr = self
                     .env
                     .get(&format!("\0attr__{base_name}"))
@@ -9803,6 +9761,19 @@ impl<'a> EvalState<'a> {
                     if "aAilnrux".contains(e) && !cur_attr.contains(e) {
                         cur_attr.push(e);
                     }
+                }
+                if is_nameref {
+                    if let Some(target) = val_opt {
+                        let target_base = target.split_once('[').map(|(b, _)| b).unwrap_or(&target);
+                        if target == base_name || !is_valid_shell_ident(target_base) {
+                            decl_stderr.push_str(&format!("{cmd}: {target}: invalid name reference\n"));
+                            decl_status = 1;
+                            continue;
+                        }
+                        self.env.insert(format!("\0nameref__{base_name}"), target);
+                    }
+                    self.env.insert(format!("\0attr__{base_name}"), cur_attr);
+                    continue;
                 }
                 let pre_attr: String = cur_attr.chars().filter(|&c| c != 'r').collect();
                 if pre_attr.is_empty() {

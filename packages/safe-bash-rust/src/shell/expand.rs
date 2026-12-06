@@ -3562,20 +3562,20 @@ pub fn get_var_meta_info(
     if attr.contains('i') {
         flags.push('i');
     }
-    if attr.contains('l') {
-        flags.push('l');
-    }
     if attr.contains('n') || env.contains_key(&format!("\0nameref__{resolved}")) {
         flags.push('n');
     }
     if attr.contains('r') {
         flags.push('r');
     }
-    if attr.contains('u') {
-        flags.push('u');
-    }
     if attr.contains('x') {
         flags.push('x');
+    }
+    if attr.contains('l') {
+        flags.push('l');
+    }
+    if attr.contains('u') {
+        flags.push('u');
     }
     (has_var, is_assoc, is_array, entries, flags)
 }

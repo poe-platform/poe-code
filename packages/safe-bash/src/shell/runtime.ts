@@ -9394,42 +9394,56 @@ export class Runtime {
       const locals = command === "declare" && enabled.has("g") ? undefined : state.locals.at(-1);
       const localDeclaration = command === "local" || command === "declare" && locals !== undefined;
       if (command === "local" && !locals) { await writeDiagnostic(stderr, "local: not in a function\n"); return 1; }
-      if ((command === "declare" || command === "local") && enabled.has("p")) {
-        let status = 0;
-        const names = declarationArgs.length ? declarationArgs : command === "local" ? [...locals!.keys()] : [...new Set([...Object.keys(state.variables), ...state.variableAttributes?.keys() ?? [], ...state.exported, ...state.readonlyVariables ?? [], ...arrayStore(state)?.bindings.keys() ?? []])];
-        for (const name of declarationArgs.length ? names : names.sort()) {
-          this.signal.throwIfAborted();
-          const binding = arrayStore(state)?.get(name);
-          if (!binding && !Object.hasOwn(state.variables, name) && !locals?.has(name) && !state.variableAttributes?.has(name) && !state.exported.has(name) && !state.readonlyVariables?.has(name)) {
-            await this.diagnostic(context, `${context.command}: ${name}: not found`);
-            status = 1;
-            continue;
+      const attributeListing = !declarationArgs.length && (command === "readonly" || command === "export");
+      if ((command === "declare" || command === "local") && (enabled.has("p") || disabled.has("p")) || attributeListing) {
+        const allocation = this.budget.values.scope();
+        try {
+          let status = 0;
+          const selected = command === "readonly" ? state.readonlyVariables : state.exported;
+          if (attributeListing) allocation.reserve((selected?.size ?? 0) * 32, selected?.size ?? 0);
+          const names = attributeListing ? [...selected ?? []] : declarationArgs.length ? declarationArgs : command === "local" ? [...locals!.keys()] : [...new Set([...Object.keys(state.variables), ...state.variableAttributes?.keys() ?? [], ...state.exported, ...state.readonlyVariables ?? [], ...arrayStore(state)?.bindings.keys() ?? []])];
+          const filters = [...enabled].filter(flag => "inrxlu".includes(flag));
+          for (const name of declarationArgs.length ? names : names.sort()) {
+            this.signal.throwIfAborted();
+            const binding = arrayStore(state)?.get(name);
+            if (!binding && !Object.hasOwn(state.variables, name) && !locals?.has(name) && !state.variableAttributes?.has(name) && !state.exported.has(name) && !state.readonlyVariables?.has(name)) {
+              await this.diagnostic(context, `${context.command}: ${name}: not found`);
+              status = 1;
+              continue;
+            }
+            const attributes = state.variableAttributes?.get(name) ?? "";
+            const flags = [..."aAinrxlu"].filter(flag => flag === "a" ? binding && !binding.associative : flag === "A" ? binding?.associative : flag === "r" ? state.readonlyVariables?.has(name) : flag === "x" ? state.exported.has(name) : attributes.includes(flag)).join("");
+            if (!declarationArgs.length && (indexedReadonly && (!binding || binding.associative)
+              || !attributeListing && (enabled.has("a") && !flags.includes("a") || enabled.has("A") && !flags.includes("A")
+                || filters.length > 0 && !filters.some(flag => flags.includes(flag))))) continue;
+            const header = attributeListing && state.profile === "sh"
+              ? `${command}${binding ? binding.associative ? " -A" : " -a" : ""}`
+              : `declare ${flags ? `-${flags}` : "--"}`;
+            await writeText(stdout, `${header} ${name}`);
+            if (binding?.assigned) {
+              if (attributeListing) allocation.reserve(binding.values.size * 16, binding.values.size);
+              binding.retain();
+              try {
+                await writeText(stdout, "=(");
+                let first = true;
+                for (const index of [...binding.values.keys()].sort((left, right) => left - right)) {
+                  await writeText(stdout, first ? "[" : " [");
+                  if (binding.associative) await this.printDeclarationValue(binding.keys.get(binding.keyByIndex.get(index)!)!.text.shellValue, state, context, true);
+                  else await writeText(stdout, String(index));
+                  await writeText(stdout, "]=");
+                  await this.printDeclarationValue(binding.getValue(index)!, state, context);
+                  first = false;
+                }
+                await writeText(stdout, binding.associative && !first ? " )" : ")");
+              } finally { await binding.release(); }
+            } else if (!binding && Object.hasOwn(state.variables, name)) {
+              await writeText(stdout, "=");
+              await this.printDeclarationValue(stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name]!, state, context);
+            }
+            await writeText(stdout, "\n");
           }
-          const attributes = state.variableAttributes?.get(name) ?? "";
-          const flags = [..."aAilnrux"].filter(flag => flag === "a" ? binding && !binding.associative : flag === "A" ? binding?.associative : flag === "r" ? state.readonlyVariables?.has(name) : flag === "x" ? state.exported.has(name) : attributes.includes(flag)).join("");
-          await writeText(stdout, `declare ${flags ? `-${flags}` : "--"} ${name}`);
-          if (binding?.assigned) {
-            binding.retain();
-            try {
-              await writeText(stdout, "=(");
-              let first = true;
-              for (const index of [...binding.values.keys()].sort((left, right) => left - right)) {
-                await writeText(stdout, first ? "[" : " [");
-                if (binding.associative) await this.printDeclarationValue(binding.keys.get(binding.keyByIndex.get(index)!)!.text.shellValue, state, context, true);
-                else await writeText(stdout, String(index));
-                await writeText(stdout, "]=");
-                await this.printDeclarationValue(binding.getValue(index)!, state, context);
-                first = false;
-              }
-              await writeText(stdout, binding.associative && !first ? " )" : ")");
-            } finally { await binding.release(); }
-          } else if (!binding && Object.hasOwn(state.variables, name)) {
-            await writeText(stdout, "=");
-            await this.printDeclarationValue(stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name]!, state, context);
-          }
-          await writeText(stdout, "\n");
-        }
-        return status;
+          return status;
+        } finally { allocation.close(); }
       }
       let status = 0;
       if (!declarationArgs.length && context.command === "typeset" && disabled.has("x")) {
@@ -9440,40 +9454,6 @@ export class Runtime {
       }
       if (!declarationArgs.length) {
         const names = command === "readonly" ? state.readonlyVariables ?? [] : state.exported;
-        if (command === "readonly" && (readonlySyntax || state.profile !== "sh")) {
-          const allocation = this.budget.values.scope();
-          try {
-            const count = state.readonlyVariables?.size ?? 0;
-            allocation.reserve(count * 32, count);
-            for (const name of [...names].sort()) {
-              this.signal.throwIfAborted();
-              const binding = arrayStore(state)?.get(name);
-              if (indexedReadonly && !binding) continue;
-              if (binding) {
-                binding.retain();
-                try {
-                  allocation.reserve(binding.values.size * 16, binding.values.size);
-                  await writeText(stdout, `declare -ar ${name}=(`);
-                  let first = true;
-                  for (const index of [...binding.values.keys()].sort((left, right) => left - right)) {
-                    await writeText(stdout, `${first ? "" : " "}[${index}]=`);
-                    await this.printDeclarationValue(binding.getValue(index)!, state, context);
-                    first = false;
-                  }
-                  await writeText(stdout, ")\n");
-                } finally { await binding.release(); }
-              } else {
-                await writeText(stdout, `declare -r ${name}`);
-                if (Object.hasOwn(state.variables, name)) {
-                  await writeText(stdout, "=");
-                  await this.printDeclarationValue(stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name]!, state, context);
-                }
-                await writeText(stdout, "\n");
-              }
-            }
-          } finally { allocation.close(); }
-          return 0;
-        }
         for (const name of names) if (arrayStore(state)?.get(name)) { await this.diagnostic(context, "indexed array: listing indexed bindings is unsupported"); return 2; }
         const prefix = state.profile === "sh" ? command : command === "readonly" ? "declare -r" : "declare -x";
         for (const name of [...names].sort()) {
@@ -10345,7 +10325,7 @@ export class Runtime {
     const name = part.indirect ? shellValueText(state.variables[baseName] ?? "") : baseName;
     const binding = arrayStore(state)?.get(name);
     const attributes = state.variableAttributes?.get(name) ?? "";
-    const flags = [..."aAilnrux"].filter(flag =>
+    const flags = [..."aAinrxlu"].filter(flag =>
       flag === "a" ? Boolean(binding && !binding.associative)
       : flag === "A" ? Boolean(binding?.associative)
       : flag === "r" ? Boolean(state.readonlyVariables?.has(name))

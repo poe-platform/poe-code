@@ -1,4 +1,5 @@
 import "./printf-fields.wasm.test.mjs";
+import "./declaration-listing.wasm.test.mjs";
 import "./matroska-copy.wasm.test.mjs";
 import "./openssl-entropy.wasm.test.mjs";
 import "./openssl-ed25519.wasm.test.mjs";

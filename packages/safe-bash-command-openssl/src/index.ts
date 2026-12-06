@@ -8,7 +8,7 @@ import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { Arguments, der, hex, Io, text, unbase64, utf8 } from "./io.js";
 import { cipherFlags, encrypt } from "./encryption.js";
-import { keys } from "./keys.js";
+import { importKey, keys, publicPart } from "./keys.js";
 import { RustSigningKey } from "./signatures.js";
 import { certificates } from "./certificates.js";
 import { cryptPassword } from "./password.js";
@@ -54,29 +54,46 @@ async function signatureOperation(a: Arguments, io: Io, pkeyutl: boolean, hash: 
   if (!keyFile || (!sign && !signatureFile)) throw new PublicDiagnostic("sign/verify requires a key and verification requires a signature");
   const publicKey = pkeyutl ? a.has("-pubin") : a.has("-verify");
   let key: RustSigningKey | undefined;
+  let webCryptoKey: CryptoKey | undefined;
   let closed = false;
   const close = (): void => {
     if (closed) return;
     closed = true;
     key?.close();
   };
+  const checkOpen = (): void => {
+    io.context.signal.throwIfAborted();
+    if (closed) throw new PublicDiagnostic("signing operation is closed");
+  };
   io.context.registerCleanup?.(close);
   try {
-    if (closed) throw new PublicDiagnostic("signing operation is closed");
+    checkOpen();
     const encoded = await io.read(keyFile);
-    io.context.signal.throwIfAborted();
-    if (closed) throw new PublicDiagnostic("signing operation is closed");
-    key = new RustSigningKey(der(encoded, "PEM"), publicKey);
+    checkOpen();
+    try { key = new RustSigningKey(der(encoded, "PEM"), publicKey); }
+    catch (error) {
+      if (!(error instanceof Error) || error.message !== "could not read a supported key") throw error;
+      // Retain portable RSA inputs outside the Rust library's exponent/prime bounds.
+      const imported = await importKey(encoded, "PEM", publicKey, hash === "md5" ? "MD5" : `SHA-${hash.slice(3)}`);
+      checkOpen();
+      if (imported.algorithm.name !== "RSASSA-PKCS1-v1_5") throw error;
+      webCryptoKey = !sign && imported.type === "private" ? await publicPart(imported) : imported;
+      checkOpen();
+    }
     const input = await io.read(pkeyutl ? a.get("-in") : a.positional[0]);
-    io.context.signal.throwIfAborted();
+    checkOpen();
     if (sign) {
-      const signature = key.execute(input, hash);
+      const signature = key ? key.execute(input, hash)
+        : new Uint8Array(await crypto.subtle.sign(webCryptoKey!.algorithm, webCryptoKey!, input));
+      checkOpen();
       await io.write(a.has("-hex") ? `${hex(signature)}\n` : signature, a.get("-out"));
       return 0;
     }
     const signature = await io.read(signatureFile);
-    io.context.signal.throwIfAborted();
-    const valid = key.execute(input, hash, signature);
+    checkOpen();
+    const valid = key ? key.execute(input, hash, signature)
+      : await crypto.subtle.verify(webCryptoKey!.algorithm, webCryptoKey!, signature, input);
+    checkOpen();
     if (pkeyutl && !valid) await writeText(io.context.stderr, "Signature Verification Failure\n");
     else await io.write(pkeyutl ? "Signature Verified Successfully\n" : valid ? "Verified OK\n" : "Verification Failure\n", a.get("-out"));
     return valid ? 0 : 1;

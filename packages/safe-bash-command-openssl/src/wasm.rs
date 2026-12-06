@@ -1,4 +1,8 @@
 use crate::signatures::Key;
+use rsa::pkcs8::{
+    PrivateKeyInfo,
+    der::{Decode, Encode},
+};
 
 #[link(wasm_import_module = "env")]
 unsafe extern "C" {
@@ -48,10 +52,21 @@ pub unsafe extern "C" fn signature_length(request: *const Request) -> usize {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn signature_parse(request: *mut Request, public: bool) -> i32 {
     let request = unsafe { &mut *request };
-    let bytes = &request.buffers[0];
     // The portable caller already admitted this DER through its input-byte budget.
     // Keep maxKeyBits generation-only; native callers retain their smaller bounds.
     let result: Result<Key, String> = (|| {
+        // Portable input has already passed its byte budget. Drop legal PKCS#8
+        // attributes before applying the native EC key-material size bound.
+        if let Ok(info) = PrivateKeyInfo::from_der(&request.buffers[0])
+            && info.algorithm.oid.to_string() == "1.2.840.10045.2.1"
+        {
+            let encoded = info.to_der().map_err(|error| error.to_string())?;
+            for byte in &mut request.buffers[0] {
+                unsafe { std::ptr::write_volatile(byte, 0) };
+            }
+            request.buffers[0] = encoded;
+        }
+        let bytes = &request.buffers[0];
         let bits = bytes
             .len()
             .checked_mul(8)

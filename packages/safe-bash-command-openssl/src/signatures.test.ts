@@ -79,3 +79,14 @@ test("portable RSA imports retain signing and verification above 4096 bits", () 
     assert.equal(signatureOperation(publicKey.export({type, format: "der"}), message, "sha256", true, native), true);
   }
 });
+
+for (const curve of ["prime256v1", "secp384r1", "secp521r1"]) {
+  test(`Wasm signing retains ${curve} SEC1 keys without optional curve/public fields`, () => {
+    const {privateKey, publicKey} = generateKeyPairSync("ec", {namedCurve: curve});
+    const scalar = Buffer.from(privateKey.export({format: "jwk"}).d!, "base64url");
+    const sec1 = Buffer.concat([Buffer.from([0x30, scalar.length + 5, 0x02, 0x01, 0x01, 0x04, scalar.length]), scalar]);
+    const message = new Uint8Array([1, 255, 0]);
+    const signature = signatureOperation(sec1, message, "sha256", false);
+    assert.equal(verify("sha256", message, publicKey, signature), true);
+  });
+}

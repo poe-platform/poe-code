@@ -27,3 +27,37 @@ fn portable_rsa_bounds_do_not_expand_native_imports() {
     invalid[index + oid.len() - 1] = 2;
     assert!(RsaKey::parse(&invalid, invalid.len(), 0..=invalid.len() * 8).is_err());
 }
+
+#[test]
+fn sec1_private_keys_without_optional_curve_parameters_retain_their_curve() {
+    use rsa::pkcs8::{
+        PrivateKeyInfo,
+        der::{Decode, Encode},
+    };
+    use safe_bash_command_openssl::EcKey;
+    for curve in ["prime256v1", "secp384r1", "secp521r1"] {
+        let original = EcKey::generate(curve, [7; 32]).unwrap();
+        let pkcs8 = original.to_der(false).unwrap();
+        let info = PrivateKeyInfo::from_der(&pkcs8).unwrap();
+        let mut sec1 = sec1::EcPrivateKey::from_der(info.private_key).unwrap();
+        sec1.parameters = None;
+        let encoded = sec1.to_der().unwrap();
+        let imported = EcKey::parse(&encoded).unwrap();
+        assert_eq!(imported.curve_name(), original.curve_name());
+        assert_eq!(
+            imported.to_der(true).unwrap(),
+            original.to_der(true).unwrap()
+        );
+        let signature = imported.sign("sha256", b"message", [9; 32]).unwrap();
+        assert!(original.verify("sha256", b"message", &signature).unwrap());
+        let mut wrong_public = sec1.public_key.unwrap().to_vec();
+        wrong_public[1] ^= 1;
+        sec1.public_key = Some(&wrong_public);
+        assert!(EcKey::parse(&sec1.to_der().unwrap()).is_err());
+        sec1.public_key = None;
+        sec1.parameters = Some(sec1::EcParameters::NamedCurve(
+            "1.3.132.0.10".parse().unwrap(),
+        ));
+        assert!(EcKey::parse(&sec1.to_der().unwrap()).is_err());
+    }
+}

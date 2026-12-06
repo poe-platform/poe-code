@@ -39,6 +39,17 @@ macro_rules! ec_keys {
                 let private_der = private_info.as_ref().map_or(bytes, |info| info.private_key);
                 let private = sec1::EcPrivateKey::from_der(private_der).ok();
                 let public_info = SubjectPublicKeyInfoRef::try_from(bytes).ok();
+                if private_info.is_none() && public_info.is_none()
+                    && private.as_ref().is_some_and(|key| key.parameters.is_none())
+                {
+                    // Bare SEC1 may omit the curve. Each decoder checks scalar size
+                    // and the optional public point before accepting its curve.
+                    $(if let Ok(key) = $curve::SecretKey::from_sec1_der(bytes) {
+                        let public = key.public_key();
+                        return Ok(Self::$variant { private: Some(key), public });
+                    })+
+                    return Err("invalid EC private key".into());
+                }
                 let oid = if let Some(info) = &private_info {
                     info.algorithm.parameters_oid().ok()
                 } else if let Some(info) = &public_info {

@@ -1807,10 +1807,10 @@ fn parse_rx_branches(
                         'b' => RxAtom::WordBoundary(false),
                         'y' if sed => RxAtom::WordBoundary(false),
                         'B' | 'Y' if sed => RxAtom::WordBoundary(true),
-                        'a' if sed => RxAtom::Char('\x07'),
-                        'f' if sed => RxAtom::Char('\x0c'),
-                        'v' if sed => RxAtom::Char('\x0b'),
-                        'B' if rg => RxAtom::WordBoundary(true),
+                        'a' if sed || yq => RxAtom::Char('\x07'),
+                        'f' if sed || yq => RxAtom::Char('\x0c'),
+                        'v' if sed || yq => RxAtom::Char('\x0b'),
+                        'B' if rg || yq => RxAtom::WordBoundary(true),
                         '<' => RxAtom::WordStart,
                         '>' => RxAtom::WordEnd,
                         'n' if !allow_newline => {
@@ -1821,7 +1821,7 @@ fn parse_rx_branches(
                         'n' => RxAtom::Char('\n'),
                         't' => RxAtom::Char('\t'),
                         'r' => RxAtom::Char('\r'),
-                        'A' if mdq => RxAtom::Begin,
+                        'A' if mdq || yq => RxAtom::Begin,
                         'z' if mdq || yq => RxAtom::End,
                         c @ ('Z' | 'G' | 'K') if mdq => RxAtom::MdqPosition(c),
                         '0'..='9' if mdq => {
@@ -11005,6 +11005,33 @@ fn parse_xargs_whitespace_items(
 mod tests {
     use super::*;
     use crate::vfs::MemoryVfs;
+
+    #[test]
+    fn re2_assertions_and_control_escapes() {
+        for (pattern, subject, expected) in [
+            (r"\B", "", vec![(0, 0)]),
+            (r"\B", "a", vec![]),
+            (r"foo\B", "foox", vec![(0, 3)]),
+            (r"foo\B", "foo!", vec![]),
+            (r"\B", "é", vec![(0, 0), (2, 2)]),
+            (r"\Aabc", "abc", vec![(0, 3)]),
+            (r"\Aabc", "xabc", vec![]),
+            (r"(?m:\Aabc)", "\nabc", vec![]),
+            (r"\A\z", "", vec![(0, 0)]),
+            (r"\\A", r"\A", vec![(0, 2)]),
+            (r"\a", "\x07", vec![(0, 1)]),
+            (r"\f", "\x0c", vec![(0, 1)]),
+            (r"\v", "\x0b", vec![(0, 1)]),
+            (r"[\a\f\v]", "\x07\x0c\x0b", vec![(0, 1), (1, 2), (2, 3)]),
+            (r"\a|\f|\v", "afv", vec![]),
+        ] {
+            assert_eq!(
+                ZeroRegex::yq(pattern).unwrap().find_all(subject),
+                expected,
+                "{pattern} on {subject}"
+            );
+        }
+    }
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()

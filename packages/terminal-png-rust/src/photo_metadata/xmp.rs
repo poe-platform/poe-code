@@ -529,9 +529,10 @@ fn discard(namespace: &str, name: &str, gps: bool, edited: bool) -> bool {
                     ))))
 }
 
-fn value(namespace: &str, name: &str, dimensions: Option<(u32, u32)>) -> Option<String> {
-    let (width, height) = dimensions?;
+fn value(namespace: &str, name: &str, output: Option<(u32, u32, &str)>) -> Option<String> {
+    let (width, height, mime) = output?;
     Some(match (namespace, name) {
+        ("http://purl.org/dc/elements/1.1/", "format") => mime.into(),
         (TIFF, "Orientation") | (EXIF, "ColorSpace") => "1".into(),
         (TIFF, "ImageWidth") | (EXIF, "PixelXDimension") => width.to_string(),
         (TIFF, "ImageLength") | (EXIF, "PixelYDimension") => height.to_string(),
@@ -581,7 +582,7 @@ fn namespaces<'a>(
 fn rewrite_element(
     element: &mut Element,
     parent: &[(&str, &str)],
-    dimensions: Option<(u32, u32)>,
+    output: Option<(u32, u32, &str)>,
     gps: bool,
     swap: bool,
 ) -> Result<bool, &'static str> {
@@ -594,9 +595,9 @@ fn rewrite_element(
     let mut scope = parent.to_vec();
     namespaces(&declarations, &mut scope)?;
     let (namespace, local) = expanded(&element.name, &scope, false)?;
-    let removed = discard(namespace, local, gps, dimensions.is_some());
+    let removed = discard(namespace, local, gps, output.is_some());
     if !removed {
-        let replacement = value(namespace, local, dimensions);
+        let replacement = value(namespace, local, output);
         let local = local.to_owned();
         swap_name(&mut element.name, namespace, &local, swap);
         let mut names: HashMap<String, Vec<&str>> = HashMap::new();
@@ -612,10 +613,10 @@ fn rewrite_element(
                 return Err(INVALID);
             }
             uris.push(namespace);
-            if replacement.is_some() || discard(namespace, local, gps, dimensions.is_some()) {
+            if replacement.is_some() || discard(namespace, local, gps, output.is_some()) {
                 continue;
             }
-            if let Some(new) = value(namespace, local, dimensions) {
+            if let Some(new) = value(namespace, local, output) {
                 text = new;
             }
             let local = local.to_owned();
@@ -629,7 +630,7 @@ fn rewrite_element(
             let mut children = Vec::new();
             for mut child in std::mem::take(&mut element.children) {
                 if let Node::Element(ref mut child) = child
-                    && !rewrite_element(child, &scope, dimensions, gps, swap)?
+                    && !rewrite_element(child, &scope, output, gps, swap)?
                 {
                     continue;
                 }
@@ -717,12 +718,12 @@ fn parse(bytes: &[u8]) -> Result<Element, &'static str> {
 
 pub(super) fn rewrite(
     bytes: &[u8],
-    dimensions: Option<(u32, u32)>,
+    output: Option<(u32, u32, &str)>,
     gps: bool,
     swap: bool,
 ) -> Result<Vec<u8>, &'static str> {
     let mut root = parse(bytes)?;
-    if !rewrite_element(&mut root, &[], dimensions, gps, swap)? {
+    if !rewrite_element(&mut root, &[], output, gps, swap)? {
         return Err(INVALID);
     }
     let mut output = String::with_capacity(bytes.len());

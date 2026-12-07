@@ -246,3 +246,39 @@ fn iptc_captions_keywords_and_authors_survive_exports() {
         }
     }
 }
+
+#[test]
+fn xmp_format_describes_the_export_container_without_changing_custom_fields() {
+    let png = png::encode(2, 3, &[20, 40, 60, 255].repeat(6)).unwrap();
+    let tiff = tiff::encode_owned(2, 3, vec![[20, 40, 60, 255]; 6], 72, None, 1 << 20).unwrap();
+    let jpeg = include_bytes!("fixtures/xmp-only.jpg");
+    for property in ["d:format=\"image/jpeg\"", ""] {
+        let xml = format!(
+            "<m xmlns:d=\"http://purl.org/dc/elements/1.1/\" xmlns:c=\"urn:custom\" c:format=\"original\" {property}><d:format>image/jpeg</d:format><c:title>Preserved</c:title></m>"
+        );
+        let metadata = photo_metadata::read(&xmp_jpeg(xml.as_bytes()), 65527).unwrap();
+        assert!(
+            std::str::from_utf8(field(&metadata, 700))
+                .unwrap()
+                .contains("image/jpeg")
+        );
+        for (image, expected) in [
+            (png.as_slice(), "image/png"),
+            (jpeg.as_slice(), "image/jpeg"),
+            (tiff.as_slice(), "image/tiff"),
+        ] {
+            let output = photo_metadata::write(image, &metadata, true, false, 1 << 20).unwrap();
+            let read = photo_metadata::read(&output, 65527).unwrap();
+            let xml = std::str::from_utf8(field(&read, 700)).unwrap();
+            assert!(
+                xml.contains(&format!("<d:format>{expected}</d:format>")),
+                "{xml}"
+            );
+            if !property.is_empty() {
+                assert!(xml.contains(&format!("d:format=\"{expected}\"")), "{xml}");
+            }
+            assert!(xml.contains("c:format=\"original\""));
+            assert!(xml.contains("<c:title>Preserved</c:title>"));
+        }
+    }
+}

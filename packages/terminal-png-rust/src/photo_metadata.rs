@@ -669,7 +669,7 @@ pub fn write<'a>(
         return Ok(image.into_owned());
     }
     let mut photo = Photo::parse(metadata, MAX_METADATA)?;
-    let (width, height) = if image.starts_with(b"\x89PNG\r\n\x1a\n") {
+    let (width, height, mime) = if image.starts_with(b"\x89PNG\r\n\x1a\n") {
         let h = image
             .get(8..24)
             .filter(|b| &b[..8] == b"\0\0\0\rIHDR")
@@ -677,10 +677,11 @@ pub fn write<'a>(
         (
             u32::from_be_bytes(h[8..12].try_into().unwrap()),
             u32::from_be_bytes(h[12..16].try_into().unwrap()),
+            "image/png",
         )
     } else if image.starts_with(b"\xff\xd8") {
         let h = image_header::jpeg(&image)?;
-        (h.width, h.height)
+        (h.width, h.height, "image/jpeg")
     } else {
         let tiff = Tiff::new(&image)?;
         let mut remaining = MAX_EXIF;
@@ -692,6 +693,7 @@ pub fn write<'a>(
         (
             number(&fields, 256).ok_or(INVALID)?,
             number(&fields, 257).ok_or(INVALID)?,
+            "image/tiff",
         )
     };
     if width == 0 || height == 0 {
@@ -703,8 +705,12 @@ pub fn write<'a>(
     photo.normalized(width, height, include_gps);
     for field in &mut photo.primary {
         if field.tag == 700 {
-            field.value =
-                xmp::rewrite(&field.value, Some((width, height)), include_gps, swap_axes)?;
+            field.value = xmp::rewrite(
+                &field.value,
+                Some((width, height, mime)),
+                include_gps,
+                swap_axes,
+            )?;
         }
         if field.tag == 33723 {
             field.value = iptc::normalize(&field.value, Some((width, height)), MAX_EXIF)?;

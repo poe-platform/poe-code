@@ -1859,6 +1859,31 @@ fn parse_rx_branches(
                         'n' => RxAtom::Char('\n'),
                         't' => RxAtom::Char('\t'),
                         'r' => RxAtom::Char('\r'),
+                        'R' if office == Some(true) => {
+                            // PCRE2's Unicode newline sequence is atomic: once
+                            // CRLF matches, a suffix cannot backtrack to CR alone.
+                            // Reuse group repetition so counts refer to newlines,
+                            // including variable-width CRLF, rather than scalars.
+                            let token = |atom| RxToken {
+                                atom,
+                                case: RxCase::Sensitive,
+                                min: 1,
+                                max: Some(1),
+                                lazy: false,
+                            };
+                            parsed.requires_vm = true;
+                            parsed.cross_line = true;
+                            parsed.close_group(
+                                vec![
+                                    vec![token(RxAtom::Char('\r')), token(RxAtom::Char('\n'))],
+                                    vec![token(RxAtom::MdqClass(
+                                        std::borrow::Cow::Borrowed(&[0xa, 0xe, 0x85, 0x86, 0x2028, 0x202a]),
+                                        false,
+                                    ))],
+                                ],
+                                RxGroup::Atomic,
+                            )
+                        }
                         'A' if mdq || yq => RxAtom::Begin,
                         'z' if mdq || yq => RxAtom::End,
                         c @ ('Z' | 'G' | 'K') if mdq => RxAtom::MdqPosition(c),

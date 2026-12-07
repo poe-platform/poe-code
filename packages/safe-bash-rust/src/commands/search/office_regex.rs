@@ -379,6 +379,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn excel_newline_sequences_are_atomic_bounded_and_dialect_specific() {
+        for (pattern, subject, expected) in [
+            (r"\A\R\z", "\r\n", true),
+            (r"\A\R\n\z", "\r\n", false),
+            (r"\A\R{2}\z", "\r\n", false),
+            (r"\A\R{2}\z", "\n\r", true),
+            (r"\A\R{2}\z", "\r\n\r\n", true),
+            (r"\A\R+?\n\z", "\r\n", false),
+            (r"\A\R+?\n\z", "\r\n\n", true),
+            (r"\A\R++\n\z", "\r\n\n", false),
+            (r"\A(\R)\1\z", "\r\n\r\n", true),
+            (r"\A\R\z", "\u{2029}", true),
+            (r"\A\R\z", "\u{2027}", false),
+            (r"\Q\R\E", r"\R", true),
+            (r"\\R", r"\R", true),
+        ] {
+            let mut work = 10_000_000;
+            let regex = ZeroRegex::excel(pattern, false, &mut work).unwrap().unwrap();
+            assert_eq!(regex.office_match(subject, false, false, &mut work), Some(expected), "{pattern}");
+        }
+        for pattern in [r"\R", r"[\R]"] {
+            assert!(ZeroRegex::re2(pattern, &mut 10_000_000).unwrap().is_none());
+            assert!(ZeroRegex::office(pattern, false, &mut 10_000_000).unwrap().is_none());
+            assert!(ZeroRegex::mdq(pattern).is_err());
+        }
+        assert!(ZeroRegex::excel(r"[\R]", false, &mut 10_000_000).unwrap().is_none());
+        let regex = ZeroRegex::excel(r"\R+$", false, &mut 10_000_000).unwrap().unwrap();
+        assert!(regex.office_match(&("\r\n".repeat(100) + "x"), false, false, &mut 4096).is_none());
+    }
+
+    #[test]
     fn excel_requires_an_atom_at_each_repetition_operator() {
         for pattern in [
             "a(?i){3}", "a(?i)*", "a(?i)+", "a(?i)?", "{2}", "{,2}", "{2,}", "{2,1}", "*", "+", "?",

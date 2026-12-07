@@ -20,6 +20,27 @@ fn fixture(mode: BackendMode) -> (Shell, MemoryVfs) {
 }
 
 #[test]
+fn native_qoi_encoding_matches_independent_color_index_and_run_vectors() {
+    let (mut shell, fs) = fixture(BackendMode::NativeOnly);
+    for line in include_str!("../../safe-bash-byte-codec-engine/tests/fixtures/qoi-encode.txt").lines().filter(|line| !line.starts_with('#')) {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        let hex = |s: &str| -> Vec<u8> {
+            (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+        };
+        let pixels = hex(fields[1]);
+        let png = terminal_png_rust::png::encode((pixels.len() / 4) as u32, 1, &pixels).unwrap();
+        fs.write_file("/work/input.png", &png).unwrap();
+        let pixel_format = if fields[0] == "1" { "rgba" } else { "rgb24" };
+        let result = shell.exec(&format!("ffmpeg -y -i input.png -pix_fmt {pixel_format} output.qoi")).unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert!(!result.used_typescript_bridge);
+        let bytes = fs.read_file("/work/output.qoi").unwrap();
+        assert_eq!(&bytes[..4], b"qoif");
+        assert_eq!(&bytes[14..bytes.len() - 8], hex(fields[2]), "{line}");
+    }
+}
+
+#[test]
 fn hybrid_montage_retains_real_pixels_without_replaying_prior_commands() {
     let (mut shell, fs) = fixture(BackendMode::Hybrid);
     let result = shell.exec("printf once >> visits; montage red.ppm blue.ppm -tile 2x1 -geometry 2x1+0+0 -depth 8 'sheet with space.ppm'; printf after").unwrap();

@@ -13,6 +13,7 @@ pub mod z85;
 mod lzw;
 pub mod packbits;
 pub mod png;
+pub mod qoi;
 pub mod pdf;
 pub use lzw::Decoder;
 

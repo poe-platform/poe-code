@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import {RustQoiEncoder} from "safe-bash-byte-codec-engine";
 import type { RgbaImage } from "../ast.js";
 import { encodeQoiImage, encodeQoiFromStorage } from "./qoi-output.js";
 import { decodeQoiImage } from "./qoi-input.js";
@@ -69,4 +70,38 @@ it("flushes runs before color and alpha changes and wraps color deltas", () => {
   const encoded = encodeQoiImage(image);
   expect(Array.from(encoded.subarray(14, -8))).toEqual([193, 85, 85, 255, 254, 254, 254, 0, 192, 165, 102]);
   expect(decodeQoiImage(encoded).data).toEqual(image.data);
+});
+
+it("reuses color indexes in both encoders across storage blocks", async () => {
+  const width = 2051, data = new Uint8Array(width * 4);
+  for (let i = 0; i < width; i++) data.set(i % 2 ? [16, 240, 80, 255] : [128, 64, 32, 255], i * 4);
+  const image: RgbaImage = {width, height: 1, data, format: "raw", space: "srgb", channels: 3, depth: "uchar", hasAlpha: false, density: 72};
+  const expected = Buffer.from([254, 128, 64, 32, 254, 16, 240, 80, ...Array.from({length: width - 2}, (_, i) => i % 2 ? 5 : 21)]);
+  const bytes = encodeQoiImage(image);
+  expect(Buffer.from(bytes.subarray(14, -8))).toEqual(expected);
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of encodeQoiFromStorage({...image, position: 0}, {
+    allocate() {throw new Error("Unexpected allocation");},
+    async read(offset, length) {expect(length).toBeLessThanOrEqual(4096); return data.subarray(offset, offset + length);},
+    async write() {throw new Error("Unexpected write");},
+  }, new AbortController().signal)) chunks.push(chunk);
+  expect(Buffer.concat(chunks)).toEqual(Buffer.from(bytes));
+  expect(decodeQoiImage(bytes).data).toEqual(data);
+});
+
+it.each([false, true])("closes the Rust encoder after retained output stops, readFailure=%s", async readFailure => {
+  const close = vi.spyOn(RustQoiEncoder.prototype, "close");
+  const reason = new Error("pixel storage failed");
+  const image: RgbaImage = {width: 1, height: 1, data: Uint8Array.of(17, 34, 51, 128), format: "raw", space: "srgb", channels: 4, depth: "uchar", hasAlpha: true, density: 72};
+  const stream = encodeQoiFromStorage({...image, position: 0}, {
+    allocate() {throw new Error("Unexpected allocation");},
+    async read() {if (readFailure) throw reason; return image.data;},
+    async write() {throw new Error("Unexpected write");},
+  }, new AbortController().signal);
+  try {
+    await stream.next();
+    if (readFailure) await expect(stream.next()).rejects.toBe(reason);
+    else {expect((await stream.next()).done).toBe(false); await stream.return(undefined);}
+    expect(close).toHaveBeenCalled();
+  } finally {await stream.return(undefined); close.mockRestore();}
 });

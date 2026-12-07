@@ -6,6 +6,37 @@ static mut PACKBITS_WRITTEN: usize = 0;
 static mut CASE_WRITTEN: usize = 0;
 static mut PNG_SCORES: [u64; 5] = [0; 5];
 
+pub struct QoiSession {
+    encoder: Option<crate::qoi::Encoder>,
+    output: Vec<u8>,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn codec_qoi_create(alpha: bool) -> *mut QoiSession {
+    Box::into_raw(Box::new(QoiSession {encoder: Some(crate::qoi::Encoder::new(alpha)), output: Vec::new()}))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_qoi_push(session: *mut QoiSession, length: usize, final_chunk: bool) -> usize {
+    assert!(length <= 16384 && length.is_multiple_of(4));
+    let session = unsafe { &mut *session };
+    let input = unsafe { std::slice::from_raw_parts(lzw_input(), length) };
+    session.output.clear();
+    session.encoder.as_mut().unwrap().push(input.as_chunks::<4>().0, &mut session.output);
+    if final_chunk { session.encoder.take().unwrap().finish(&mut session.output); }
+    session.output.len()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_qoi_output(session: *const QoiSession) -> *const u8 {
+    unsafe { (*session).output.as_ptr() }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_qoi_destroy(session: *mut QoiSession) {
+    drop(unsafe { Box::from_raw(session) });
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn codec_png_pixels(length: usize, depth: usize, color: u8, count: usize, palette_length: usize, transparency_length: usize, wide: bool) -> u8 {
     assert!(length <= 32768 && count <= 4096 && palette_length <= 768 && transparency_length <= 256);

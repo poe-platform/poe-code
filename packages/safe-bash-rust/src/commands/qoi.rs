@@ -1,4 +1,5 @@
 use super::png_pixels::Raster;
+use safe_bash_byte_codec_engine::qoi::hash;
 
 pub(super) struct Image<'a> {
     pub data: &'a [u8],
@@ -110,11 +111,6 @@ impl<'a> Image<'a> {
     }
 }
 
-fn hash(p: [u8; 4]) -> usize {
-    (usize::from(p[0]) * 3 + usize::from(p[1]) * 5 + usize::from(p[2]) * 7 + usize::from(p[3]) * 11)
-        % 64
-}
-
 pub(super) fn images(mut bytes: &[u8], limit: usize) -> Result<Vec<Image<'_>>, &'static str> {
     let mut out = Vec::new();
     while !bytes.is_empty() {
@@ -151,63 +147,9 @@ pub(super) fn encode(
     out.extend_from_slice(&(im.width as u32).to_be_bytes());
     out.extend_from_slice(&(im.height as u32).to_be_bytes());
     out.extend_from_slice(&[if alpha { 4 } else { 3 }, u8::from(linear)]);
-    let mut index = [[0; 4]; 64];
-    let mut previous = [0, 0, 0, 255];
-    let mut run = 0u8;
-    for &source in &im.pixels {
-        let mut pixel = source;
-        if !alpha {
-            pixel[3] = 255;
-        }
-        if pixel == previous {
-            run += 1;
-            if run == 62 {
-                out.push(192 | (run - 1));
-                run = 0;
-            }
-        } else {
-            if run > 0 {
-                out.push(192 | (run - 1));
-                run = 0;
-            }
-            let slot = hash(pixel);
-            if index[slot] == pixel {
-                out.push(slot as u8);
-            } else {
-                index[slot] = pixel;
-                if pixel[3] != previous[3] {
-                    out.push(255);
-                    out.extend_from_slice(&pixel);
-                } else {
-                    let delta = [0, 1, 2].map(|c| pixel[c].wrapping_sub(previous[c]) as i8);
-                    let red = delta[0].wrapping_sub(delta[1]);
-                    let blue = delta[2].wrapping_sub(delta[1]);
-                    if delta.iter().all(|v| (-2..=1).contains(v)) {
-                        out.push(
-                            64 | ((delta[0] + 2) as u8) << 4
-                                | ((delta[1] + 2) as u8) << 2
-                                | (delta[2] + 2) as u8,
-                        );
-                    } else if (-32..=31).contains(&delta[1])
-                        && (-8..=7).contains(&red)
-                        && (-8..=7).contains(&blue)
-                    {
-                        out.extend_from_slice(&[
-                            128 | (delta[1] + 32) as u8,
-                            ((red + 8) as u8) << 4 | (blue + 8) as u8,
-                        ]);
-                    } else {
-                        out.push(254);
-                        out.extend_from_slice(&pixel[..3]);
-                    }
-                }
-            }
-        }
-        previous = pixel;
-    }
-    if run > 0 {
-        out.push(192 | (run - 1));
-    }
+    let mut encoder = safe_bash_byte_codec_engine::qoi::Encoder::new(alpha);
+    encoder.push(&im.pixels, &mut out);
+    encoder.finish(&mut out);
     out.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 1]);
     Ok(out)
 }

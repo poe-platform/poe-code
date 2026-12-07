@@ -3,7 +3,7 @@
 Encode and decode TIFF/PSD PackBits, PDF RunLength and TIFF/PDF LZW; decode
 GIF LZW and PDF ASCIIHex/ASCII85; encode and decode GNU Base64, Base32,
 hexadecimal, binary and Z85 encodings, plus PEM decoding, shell escape decoding, diagnostic quoting, Unicode case conversion
-and streaming raw DEFLATE, zlib and gzip, plus PNG row filtering and pixel expansion.
+and streaming raw DEFLATE, zlib and gzip, plus PNG row filtering, pixel expansion and QOI encoding.
 The shared Rust implementations run through WebAssembly in Node,
 browsers and Workers, or directly from Rust.
 
@@ -87,6 +87,13 @@ expands packed, indexed, grayscale, RGB and RGBA samples into caller-owned outpu
 It preserves 16-bit samples in `rgba16` and gaps between Adam7 pixels when `stride`
 is greater than one. Transfers are bounded to 4096 pixels. Native Rust callers use
 `png::PixelDecoder` for the same palette lookup and full-precision transparency.
+
+`RustQoiEncoder(alpha)` accepts complete RGBA pixels with `push(bytes, final)` and
+yields owned QOI opcode chunks. Color indexes and runs survive chunk boundaries;
+`alpha = false` makes pixels opaque. Pass `final = true` to flush the last run and
+close the encoder, or call `close()` when abandoning input. Each Wasm transfer is
+bounded to 4096 pixels. The caller supplies the QOI header and end marker.
+Native Rust callers use `qoi::Encoder` with the same compression rules.
 
 `safe-bash-byte-codec-engine/escapes` exports `escapeBytes(input, zeroOctal?,
 bareOctal?, unicode?, literalFormat?)` for `echo` and `printf` escape rules.

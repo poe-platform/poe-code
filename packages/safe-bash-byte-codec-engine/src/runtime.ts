@@ -2,6 +2,10 @@ import {loadWasm} from "#byte-codec-wasm";
 
 export interface Exports {
   memory: WebAssembly.Memory;
+  codec_qoi_create(alpha: boolean): number;
+  codec_qoi_push(pointer: number, length: number, final: boolean): number;
+  codec_qoi_output(pointer: number): number;
+  codec_qoi_destroy(pointer: number): void;
   codec_png_pixels(length: number, depth: number, color: number, count: number, paletteLength: number, transparencyLength: number, wide: boolean): number;
   codec_png_score(length: number, stride: number, reset: boolean): number;
   codec_png_filter(length: number, stride: number, filter: number): void;

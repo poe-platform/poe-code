@@ -79,8 +79,7 @@ mod rich_text_edit;
 pub use rich_text_edit::{edit_text_runs, format_text_runs, replace_text_runs, splice_text_runs};
 pub use model::legacy_buttons::{legacy_button_anchors, set_legacy_button_anchors};
 #[cfg(test)]
-#[path = "spreadsheet/office_name_order.rs"]
-mod name_order;
+use crate::commands::office_name_order as name_order;
 #[path = "spreadsheet/office_number_format.rs"]
 mod number_format;
 #[path = "spreadsheet/office_ods_formula.rs"]

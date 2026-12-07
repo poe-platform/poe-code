@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 
-pub(in crate::commands::archive) struct Name {
-    pub(in crate::commands::archive) key: String,
-    pub(in crate::commands::archive) scope: Option<usize>,
-    pub(in crate::commands::archive) dependencies: Vec<usize>,
-    pub(in crate::commands::archive) relative: bool,
+pub(super) struct Name {
+    pub(super) key: String,
+    pub(super) scope: Option<usize>,
+    pub(super) dependencies: Vec<usize>,
+    pub(super) relative: bool,
 }
 
 struct Export<'a> {
@@ -55,7 +55,7 @@ impl Export<'_> {
     }
 }
 
-pub(in crate::commands::archive) fn order(
+pub(super) fn order(
     names: &[Name],
     sheets: usize,
     used: &[(usize, usize)],
@@ -78,7 +78,7 @@ pub(in crate::commands::archive) fn order(
         .iter()
         .enumerate()
         .map(|(index, name)| {
-            super::collation::uppercase(&name.key, work)
+            super::office_collation::uppercase(&name.key, work)
                 .map(|key| (index, key))
                 .ok_or(LIMIT)
         })

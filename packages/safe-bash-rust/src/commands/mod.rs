@@ -9,6 +9,8 @@ mod gh_config;
 mod office_collation;
 mod office_csv_encoding;
 mod office_formula_gamma_log;
+#[cfg(test)]
+mod office_name_order;
 mod office_ods_case_fold;
 mod office_ods_function_names;
 pub mod integrations;

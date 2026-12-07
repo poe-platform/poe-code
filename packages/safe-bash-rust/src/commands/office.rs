@@ -22,8 +22,7 @@ pub(in crate::commands) mod formulas;
 #[path = "office_function_names.rs"]
 pub(super) mod function_names;
 #[cfg(test)]
-#[path = "office_name_order.rs"]
-pub(super) mod name_order;
+pub(super) use crate::commands::office_name_order as name_order;
 #[path = "office_number_format.rs"]
 pub(super) mod number_format;
 #[path = "office_formula_sheet_name.rs"]

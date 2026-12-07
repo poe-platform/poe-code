@@ -52,3 +52,17 @@ it("preserves RGBA16 pixels across bounded transfers and row boundaries", () => 
   }
   expect(crc32(decodePng(png(width, 2, 16, 6, raw)).data)).toBe(crc32(expected));
 });
+
+it.each([[1, 8], [3, 16], [2, 4], [4, 2], [6, 1]])("rejects unsupported PNG color %i at %i bits", (color, depth) => {
+  expect(() => decodePng(png(1, 1, depth, color, new Uint8Array(9)))).toThrow("Unsupported PNG encoding");
+});
+
+for (const depth of [1, 2, 4]) it.each([7, 8, 9])(`preserves packed ${depth}-bit row padding at width %i`, width => {
+  const rowBytes = Math.ceil(width * depth / 8), raw = new Uint8Array((rowBytes + 1) * 2), expected: number[] = [];
+  for (let y = 0; y < 2; y++) for (let x = 0; x < width; x++) {
+    const sample = (x + y * 3) % (1 << depth), gray = sample * 255 / ((1 << depth) - 1);
+    raw[y * (rowBytes + 1) + 1 + Math.floor(x * depth / 8)]! |= sample << (8 - depth - x * depth % 8);
+    expected.push(gray, gray, gray, 255);
+  }
+  expect([...decodePng(png(width, 2, depth, 0, raw)).data]).toEqual(expected);
+});

@@ -1,3 +1,4 @@
+import {writePngPixels} from "safe-bash-byte-codec-engine";
 import {PagedStorage,IntegerTable} from "@poe-code/safe-fs/storage";
 import type {PdfRetainedPage} from "../retained-document.js";
 import {renderRetainedPagePixels,type PdfRetainedPixelOptions} from "./retained-page-pixels.js";
@@ -91,109 +92,31 @@ export function *decodePngSteps(pngBytes: Uint8Array): Generator<void, RgbaBitma
   });
   const data = new Uint8Array(width * height * 4);
   const rowBytes = Math.max(1, Math.ceil((width * colors * bitDepth) / 8));
-  const readSubByteSample = (rowStart: number, x: number): number => {
-    if (bitDepth === 8) return unpredicted[rowStart + x] ?? 0;
-    if (bitDepth === 4) {
-      const b = unpredicted[rowStart + (x >> 1)] ?? 0;
-      return x & 1 ? b & 0x0f : (b >> 4) & 0x0f;
-    }
-    if (bitDepth === 2) {
-      const b = unpredicted[rowStart + (x >> 2)] ?? 0;
-      return (b >> (6 - ((x & 3) * 2))) & 0x03;
-    }
-    if (bitDepth === 1) {
-      const b = unpredicted[rowStart + (x >> 3)] ?? 0;
-      return (b >> (7 - (x & 7))) & 0x01;
-    }
-    return unpredicted[rowStart + x * 2] ?? 0;
-  };
-
-  if (colorType === 3) {
-    for (let y = 0; y < height; y++) {
-    if (++work % 16384 === 0) yield;
-      const rowStart = y * rowBytes;
-      for (let x = 0; x < width; x++) {
-    if (++work % 16384 === 0) yield;
-        const idx = readSubByteSample(rowStart, x);
-        const dst = (y * width + x) * 4;
-        if (plteChunk && idx * 3 + 2 < plteChunk.length) {
-          data[dst] = plteChunk[idx * 3]!;
-          data[dst + 1] = plteChunk[idx * 3 + 1]!;
-          data[dst + 2] = plteChunk[idx * 3 + 2]!;
-        } else {
-          data[dst] = idx;
-          data[dst + 1] = idx;
-          data[dst + 2] = idx;
-        }
-        data[dst + 3] = trnsChunk && idx < trnsChunk.length ? trnsChunk[idx]! : 255;
-      }
-    }
-  } else if (colorType === 6) {
-    const step = bitDepth === 16 ? 8 : 4;
-    const chOff = bitDepth === 16 ? 2 : 1;
-    for (let i = 0; i < width * height; i++) {
-    if (++work % 16384 === 0) yield;
-      data[i * 4] = unpredicted[i * step] ?? 0;
-      data[i * 4 + 1] = unpredicted[i * step + chOff] ?? 0;
-      data[i * 4 + 2] = unpredicted[i * step + chOff * 2] ?? 0;
-      data[i * 4 + 3] = unpredicted[i * step + chOff * 3] ?? 255;
-    }
-  } else if (colorType === 2) {
-    const step = bitDepth === 16 ? 6 : 3;
-    const chOff = bitDepth === 16 ? 2 : 1;
-    const trnsR = trnsChunk && trnsChunk.length >= 6 ? (trnsChunk[0]! << 8) | trnsChunk[1]! : -1;
-    const trnsG = trnsChunk && trnsChunk.length >= 6 ? (trnsChunk[2]! << 8) | trnsChunk[3]! : -1;
-    const trnsB = trnsChunk && trnsChunk.length >= 6 ? (trnsChunk[4]! << 8) | trnsChunk[5]! : -1;
-    for (let i = 0; i < width * height; i++) {
-    if (++work % 16384 === 0) yield;
-      const r = unpredicted[i * step] ?? 0;
-      const g = unpredicted[i * step + chOff] ?? 0;
-      const b = unpredicted[i * step + chOff * 2] ?? 0;
-      data[i * 4] = r;
-      data[i * 4 + 1] = g;
-      data[i * 4 + 2] = b;
-      const rawR = bitDepth === 16 ? ((unpredicted[i * step] ?? 0) << 8) | (unpredicted[i * step + 1] ?? 0) : r;
-      const rawG = bitDepth === 16 ? ((unpredicted[i * step + 2] ?? 0) << 8) | (unpredicted[i * step + 3] ?? 0) : g;
-      const rawB = bitDepth === 16 ? ((unpredicted[i * step + 4] ?? 0) << 8) | (unpredicted[i * step + 5] ?? 0) : b;
-      data[i * 4 + 3] = trnsR >= 0 && rawR === trnsR && rawG === trnsG && rawB === trnsB ? 0 : 255;
-    }
-  } else if (colorType === 4) {
-    const step = bitDepth === 16 ? 4 : 2;
-    const chOff = bitDepth === 16 ? 2 : 1;
-    for (let i = 0; i < width * height; i++) {
-    if (++work % 16384 === 0) yield;
-      const g = unpredicted[i * step] ?? 0;
-      data[i * 4] = g;
-      data[i * 4 + 1] = g;
-      data[i * 4 + 2] = g;
-      data[i * 4 + 3] = unpredicted[i * step + chOff] ?? 255;
-    }
-  } else {
-    const maxSample = bitDepth < 8 ? (1 << bitDepth) - 1 : 255;
-    const trnsGray = trnsChunk && trnsChunk.length >= 2 ? (trnsChunk[0]! << 8) | trnsChunk[1]! : -1;
-    for (let y = 0; y < height; y++) {
-    if (++work % 16384 === 0) yield;
-      const rowStart = y * rowBytes;
-      for (let x = 0; x < width; x++) {
-    if (++work % 16384 === 0) yield;
-        const dst = (y * width + x) * 4;
-        if (bitDepth === 16) {
-          const s16 = ((unpredicted[rowStart + x * 2] ?? 0) << 8) | (unpredicted[rowStart + x * 2 + 1] ?? 0);
-          const g = s16 >>> 8;
-          data[dst] = g;
-          data[dst + 1] = g;
-          data[dst + 2] = g;
-          data[dst + 3] = trnsGray >= 0 && s16 === trnsGray ? 0 : 255;
-        } else {
-          const s = readSubByteSample(rowStart, x);
-          const g = bitDepth < 8 ? Math.round((s * 255) / maxSample) : s;
-          data[dst] = g;
-          data[dst + 1] = g;
-          data[dst + 2] = g;
-          data[dst + 3] = trnsGray >= 0 && s === trnsGray ? 0 : 255;
+  // Preserve the PDF renderer's grayscale fallback for missing palette entries.
+  const palette = colorType === 3 ? Uint8Array.from({length: 768}, (_, i) => Math.floor(i / 3)) : undefined;
+  if (palette && plteChunk) palette.set(plteChunk.subarray(0, Math.min(768, plteChunk.length - plteChunk.length % 3)));
+  // Coalesce byte-aligned rows so narrow images do not need one Wasm call per row.
+  const paddedRows = width * colors * bitDepth % 8 !== 0;
+  const columns = paddedRows ? width : width * height, rows = paddedRows ? height : 1;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x += 4096) {
+    const count = Math.min(4096, columns - x), offset = y * rowBytes + x * colors * bitDepth / 8;
+    const length = Math.ceil(count * colors * bitDepth / 8);
+    let row = unpredicted.subarray(offset, offset + length);
+    if (row.length < length) {
+      const available = row.length, padded = new Uint8Array(length);
+      padded.set(row);
+      // Missing rows recover as zero samples with opaque explicit alpha.
+      if (colorType === 4 || colorType === 6) {
+        const sampleBytes = bitDepth / 8;
+        for (let at = (colors - 1) * sampleBytes; at < length; at += colors * sampleBytes) {
+          if (at >= available) padded[at] = 255;
         }
       }
+      row = padded;
     }
+    const start = (y * width + x) * 4;
+    writePngPixels(row, data.subarray(start, start + count * 4), bitDepth, colorType, palette, trnsChunk);
+    if ((work += count) >= 16384) { work = 0; yield; }
   }
   return { width, height, data };
 }

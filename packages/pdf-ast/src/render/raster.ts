@@ -1,4 +1,4 @@
-import {writePngPixels} from "safe-bash-byte-codec-engine";
+import {pngPasses, writePngPixels} from "safe-bash-byte-codec-engine";
 import {PagedStorage,IntegerTable} from "@poe-code/safe-fs/storage";
 import type {PdfRetainedPage} from "../retained-document.js";
 import {renderRetainedPagePixels,type PdfRetainedPixelOptions} from "./retained-page-pixels.js";
@@ -48,7 +48,7 @@ export function *decodePngSteps(pngBytes: Uint8Array): Generator<void, RgbaBitma
     throw new Error("Invalid PNG signature");
   }
   const view = new DataView(pngBytes.buffer, pngBytes.byteOffset, pngBytes.byteLength);
-  let width = 0, height = 0, bitDepth = 8, colorType = 2;
+  let width = 0, height = 0, bitDepth = 8, colorType = 2, interlaced = false;
   let plteChunk: Uint8Array | undefined;
   let trnsChunk: Uint8Array | undefined;
   const idatParts: Uint8Array[] = [];
@@ -63,6 +63,8 @@ export function *decodePngSteps(pngBytes: Uint8Array): Generator<void, RgbaBitma
       height = view.getUint32(pos + 12, false);
       bitDepth = chunkData[8]!;
       colorType = chunkData[9]!;
+      if (chunkData[10] !== 0 || chunkData[11] !== 0 || (chunkData[12] !== 0 && chunkData[12] !== 1)) throw new Error("Unsupported PNG encoding");
+      interlaced = chunkData[12] === 1;
     } else if (type === "PLTE") {
       plteChunk = chunkData;
     } else if (type === "tRNS") {
@@ -84,39 +86,41 @@ export function *decodePngSteps(pngBytes: Uint8Array): Generator<void, RgbaBitma
   }
   const inflated = decodeFlate(mergedIdat);
   const colors = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 4 ? 2 : 1;
-  const unpredicted = applyPredictor(inflated, {
-    Predictor: 15,
-    Columns: width,
-    Colors: colors,
-    BitsPerComponent: bitDepth,
-  });
   const data = new Uint8Array(width * height * 4);
-  const rowBytes = Math.max(1, Math.ceil((width * colors * bitDepth) / 8));
   // Preserve the PDF renderer's grayscale fallback for missing palette entries.
   const palette = colorType === 3 ? Uint8Array.from({length: 768}, (_, i) => Math.floor(i / 3)) : undefined;
   if (palette && plteChunk) palette.set(plteChunk.subarray(0, Math.min(768, plteChunk.length - plteChunk.length % 3)));
-  // Coalesce byte-aligned rows so narrow images do not need one Wasm call per row.
-  const paddedRows = width * colors * bitDepth % 8 !== 0;
-  const columns = paddedRows ? width : width * height, rows = paddedRows ? height : 1;
-  for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x += 4096) {
-    const count = Math.min(4096, columns - x), offset = y * rowBytes + x * colors * bitDepth / 8;
-    const length = Math.ceil(count * colors * bitDepth / 8);
-    let row = unpredicted.subarray(offset, offset + length);
-    if (row.length < length) {
-      const available = row.length, padded = new Uint8Array(length);
-      padded.set(row);
-      // Missing rows recover as zero samples with opaque explicit alpha.
-      if (colorType === 4 || colorType === 6) {
-        const sampleBytes = bitDepth / 8;
-        for (let at = (colors - 1) * sampleBytes; at < length; at += colors * sampleBytes) {
-          if (at >= available) padded[at] = 255;
+  let passOffset = 0;
+  for (const pass of pngPasses(width, height, interlaced)) {
+    const rowBytes = Math.max(1, Math.ceil(pass.width * colors * bitDepth / 8));
+    const end = passOffset + (rowBytes + 1) * pass.height;
+    const unpredicted = applyPredictor(inflated.subarray(passOffset, interlaced ? end : inflated.length), {
+      Predictor: 15, Columns: pass.width, Colors: colors, BitsPerComponent: bitDepth
+    });
+    passOffset = end;
+    // Coalesce byte-aligned, noninterlaced rows to reduce Wasm calls for narrow images.
+    const separateRows = interlaced || pass.width * colors * bitDepth % 8 !== 0;
+    const columns = separateRows ? pass.width : pass.width * pass.height, rows = separateRows ? pass.height : 1;
+    for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x += 4096) {
+      const count = Math.min(4096, columns - x), offset = y * rowBytes + x * colors * bitDepth / 8;
+      const length = Math.ceil(count * colors * bitDepth / 8);
+      let row = unpredicted.subarray(offset, offset + length);
+      if (row.length < length) {
+        const available = row.length, padded = new Uint8Array(length);
+        padded.set(row);
+        // Missing rows recover as zero samples with opaque explicit alpha.
+        if (colorType === 4 || colorType === 6) {
+          const sampleBytes = bitDepth / 8;
+          for (let at = (colors - 1) * sampleBytes; at < length; at += colors * sampleBytes) {
+            if (at >= available) padded[at] = 255;
+          }
         }
+        row = padded;
       }
-      row = padded;
+      const start = ((pass.y + y * pass.dy) * width + pass.x + x * pass.dx) * 4;
+      writePngPixels(row, data.subarray(start, start + ((count - 1) * pass.dx + 1) * 4), bitDepth, colorType, palette, trnsChunk, undefined, pass.dx);
+      if ((work += count) >= 16384) { work = 0; yield; }
     }
-    const start = (y * width + x) * 4;
-    writePngPixels(row, data.subarray(start, start + count * 4), bitDepth, colorType, palette, trnsChunk);
-    if ((work += count) >= 16384) { work = 0; yield; }
   }
   return { width, height, data };
 }

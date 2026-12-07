@@ -19,6 +19,18 @@ function png(width: number, height: number, depth: number, color: number, raw: U
 
 const vectors = readFileSync(new URL("../../../safe-bash-byte-codec-engine/tests/fixtures/png-pixels.txt", import.meta.url), "utf8")
   .trim().split("\n").filter(line => !line.startsWith("#"));
+for (const [index, line] of readFileSync(new URL("../fixtures/png-adam7.txt", import.meta.url), "utf8").trim().split("\n").filter(line => !line.startsWith("#")).entries()) {
+  it(`decodes independent Adam7 PNG vector ${index}`, () => {
+    const [width, height, depth, color, encoded, rgba] = line.split(" ");
+    const bytes = Buffer.from(encoded!, "base64"), original = Buffer.from(bytes);
+    expect([...bytes.subarray(24, 29)]).toEqual([Number(depth), Number(color), 0, 0, 1]);
+    const decoded = decodePng(bytes);
+    expect([decoded.width, decoded.height]).toEqual([Number(width), Number(height)]);
+    expect(decoded.data).toEqual(Uint8Array.from(Buffer.from(rgba!, "hex")));
+    expect(bytes).toEqual(original);
+  });
+}
+
 for (const [index, line] of vectors.entries()) {
   it(`expands shared independent PNG sample vector ${index}`, () => {
     const [depth, color, width, row, palette, transparency, wide] = line.split(" ");
@@ -55,6 +67,12 @@ it("preserves RGBA16 pixels across bounded transfers and row boundaries", () => 
 
 it.each([[1, 8], [3, 16], [2, 4], [4, 2], [6, 1]])("rejects unsupported PNG color %i at %i bits", (color, depth) => {
   expect(() => decodePng(png(1, 1, depth, color, new Uint8Array(9)))).toThrow("Unsupported PNG encoding");
+});
+
+it.each([[26, 1], [27, 1], [28, 2], [28, 255]])("rejects unsupported PNG header method at %i with value %i", (offset, value) => {
+  const input = png(1, 1, 8, 6, new Uint8Array(5));
+  input[offset] = value;
+  expect(() => decodePng(input)).toThrow("Unsupported PNG encoding");
 });
 
 for (const depth of [1, 2, 4]) it.each([7, 8, 9])(`preserves packed ${depth}-bit row padding at width %i`, width => {

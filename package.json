@@ -1078,6 +1078,10 @@
     "#printf-wasm": {
       "workerd": "./packages/safe-bash/dist/printf/module.workerd.js",
       "default": "./packages/safe-bash/dist/printf/module.js"
+    },
+    "#truncate-wasm": {
+      "workerd": "./packages/safe-bash/dist/truncate/module.workerd.js",
+      "default": "./packages/safe-bash/dist/truncate/module.js"
     }
   },
   "main": "./dist/index.js",

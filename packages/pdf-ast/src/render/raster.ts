@@ -141,9 +141,9 @@ export function *decodePngSteps(pngBytes: Uint8Array): Generator<void, RgbaBitma
   } else if (colorType === 2) {
     const step = bitDepth === 16 ? 6 : 3;
     const chOff = bitDepth === 16 ? 2 : 1;
-    const trnsR = trnsChunk && trnsChunk.length >= 6 ? (bitDepth === 16 ? (trnsChunk[0]! << 8) | trnsChunk[1]! : trnsChunk[1]!) : -1;
-    const trnsG = trnsChunk && trnsChunk.length >= 6 ? (bitDepth === 16 ? (trnsChunk[2]! << 8) | trnsChunk[3]! : trnsChunk[3]!) : -1;
-    const trnsB = trnsChunk && trnsChunk.length >= 6 ? (bitDepth === 16 ? (trnsChunk[4]! << 8) | trnsChunk[5]! : trnsChunk[5]!) : -1;
+    const trnsR = trnsChunk && trnsChunk.length >= 6 ? (trnsChunk[0]! << 8) | trnsChunk[1]! : -1;
+    const trnsG = trnsChunk && trnsChunk.length >= 6 ? (trnsChunk[2]! << 8) | trnsChunk[3]! : -1;
+    const trnsB = trnsChunk && trnsChunk.length >= 6 ? (trnsChunk[4]! << 8) | trnsChunk[5]! : -1;
     for (let i = 0; i < width * height; i++) {
     if (++work % 16384 === 0) yield;
       const r = unpredicted[i * step] ?? 0;
@@ -170,7 +170,7 @@ export function *decodePngSteps(pngBytes: Uint8Array): Generator<void, RgbaBitma
     }
   } else {
     const maxSample = bitDepth < 8 ? (1 << bitDepth) - 1 : 255;
-    const trnsGray = trnsChunk && trnsChunk.length >= 2 ? (bitDepth === 16 ? (trnsChunk[0]! << 8) | trnsChunk[1]! : trnsChunk[1]!) : -1;
+    const trnsGray = trnsChunk && trnsChunk.length >= 2 ? (trnsChunk[0]! << 8) | trnsChunk[1]! : -1;
     for (let y = 0; y < height; y++) {
     if (++work % 16384 === 0) yield;
       const rowStart = y * rowBytes;

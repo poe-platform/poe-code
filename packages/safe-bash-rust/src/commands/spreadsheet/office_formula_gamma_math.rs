@@ -11,9 +11,7 @@ pub(super) mod temme;
 // http://www.apache.org/licenses/LICENSE-2.0 .
 use super::super::{rounding::approximate, summation::Sum};
 use super::{Value, math::exp};
-#[path = "office_formula_gamma_log.rs"]
-mod logarithm;
-pub(in super::super) use logarithm::ln;
+pub(in super::super) use crate::commands::office_formula_gamma_log::ln;
 
 const MAX_GAMMA: f64 = 171.624376956302;
 const LANCZOS_G: f64 = 6.02468004077673;

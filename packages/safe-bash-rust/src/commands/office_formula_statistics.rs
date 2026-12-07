@@ -3,8 +3,7 @@ use super::{Value, lookup::number, math::logarithm::log};
 mod combinatorial;
 #[path = "office_formula_gamma_math.rs"]
 mod gamma;
-#[path = "office_formula_gamma_log.rs"]
-pub(super) mod logarithm;
+pub(super) use crate::commands::office_formula_gamma_log as logarithm;
 #[path = "office_formula_normal_math.rs"]
 pub(super) mod math;
 #[path = "office_formula_public_combinatorial.rs"]

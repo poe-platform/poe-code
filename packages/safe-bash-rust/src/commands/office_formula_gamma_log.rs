@@ -18,7 +18,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 // THE SOFTWARE.
-pub(in crate::commands::archive::office::formulas) fn ln(x: f64) -> f64 {
+pub(super) fn ln(x: f64) -> f64 {
     let mut bits = x.to_bits();
     if (0.9375..1.064697265625).contains(&x) {
         if x == 1. {

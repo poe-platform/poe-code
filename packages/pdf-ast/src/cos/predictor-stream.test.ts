@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { crc32 } from "node:zlib";
 import { applyPredictor } from "./filters.js";
 import { decodePredictorChunks } from "./predictor-stream.js";
 
@@ -15,6 +16,36 @@ async function collect(input: AsyncIterable<Uint8Array>) {
 }
 
 describe("streaming PDF predictors", () => {
+  // Independent Python reconstruction; checksums from zlib.crc32.
+  it.each([
+    [1, 1, 19, 801832190],
+    [3, 2, 7, 2835909432],
+    [5, 4, 13, 901805923],
+    [13, 8, 5003, 2674617601],
+    [5, 16, 7001, 465729103],
+    [32769, 8, 3, 2077443846],
+    [65537, 8, 3, 1207037187],
+  ])("matches independent PNG rows for %i components at %i bits and %i columns", async (Colors, BitsPerComponent, Columns, checksum) => {
+    const parms = {Predictor: 15, Colors, BitsPerComponent, Columns};
+    const rowBytes = Math.ceil(Colors * BitsPerComponent * Columns / 8);
+    const input = new Uint8Array((rowBytes + 1) * 5 + rowBytes);
+    for (let filter = 0; filter < 5; filter++) {
+      const offset = filter * (rowBytes + 1);
+      input[offset] = filter;
+      for (let i = 0; i < rowBytes; i++) input[offset + i + 1] = i * 197 + filter * 31 + 11;
+    }
+    input[(rowBytes + 1) * 5] = 255; // An incomplete final row remains discarded.
+    const originalChecksum = crc32(input), chunks: Uint8Array[] = [];
+    async function* source() { for (let at = 0; at < input.length; at += 4093) yield input.subarray(at, at + 4093); }
+    for await (const chunk of decodePredictorChunks(source(), parms, {chunkBytes: 4096})) {
+      expect(chunk.length).toBeLessThanOrEqual(4096);
+      chunks.push(chunk);
+    }
+    expect(crc32(Buffer.concat(chunks))).toBe(checksum);
+    expect(crc32(applyPredictor(input, parms))).toBe(checksum);
+    expect(crc32(input)).toBe(originalChecksum);
+  });
+
   it.each([1, 2, 4, 8, 16])("matches packed and multicomponent TIFF rows at %i bits", async BitsPerComponent => {
     const parms = { Predictor: 2, Colors: 3, Columns: 7, BitsPerComponent };
     const size = Math.ceil(21 * BitsPerComponent / 8);

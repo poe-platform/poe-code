@@ -1,7 +1,7 @@
 import {byteCodecRuntime, type Exports} from "./runtime.js";
 export {RustInflater} from "./inflate.js";
 export {RustDeflater} from "./deflate.js";
-export {filterPngRow, RustPngRowDecoder, writePngPixels} from "./png.js";
+export {filterPngRow, unfilterPngRow, RustPngRowDecoder, writePngPixels} from "./png.js";
 export {RustQoiDecoder, RustQoiEncoder} from "./qoi.js";
 
 const cleanup = /* @__PURE__ */ new FinalizationRegistry<number>(pointer => byteCodecRuntime().lzw_destroy(pointer));

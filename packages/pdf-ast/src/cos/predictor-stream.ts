@@ -1,3 +1,4 @@
+import { unfilterPngRow } from "safe-bash-byte-codec-engine";
 import { readBytes } from "@poe-code/safe-fs/contracts";
 import { PdfError } from "../errors.js";
 import type { PdfFilterDecodeParms } from "./filters.js";
@@ -54,21 +55,7 @@ export async function* decodePredictorChunks(input: AsyncIterable<Uint8Array>, p
       if (offset < rowBytes) continue;
       if (png) {
         if (filter > 4) throw new PdfError("E_CAPABILITY", `Invalid PNG row predictor type: ${filter}`);
-        for (let i = 0; i < rowBytes; i++) {
-          const left = i >= pixelBytes ? row[i - pixelBytes]! : 0;
-          const up = previous[i]!;
-          const upLeft = i >= pixelBytes ? previous[i - pixelBytes]! : 0;
-          let prediction = 0;
-          if (filter === 1) prediction = left;
-          else if (filter === 2) prediction = up;
-          else if (filter === 3) prediction = (left + up) >>> 1;
-          else if (filter === 4) {
-            const value = left + up - upLeft;
-            const a = Math.abs(value - left), b = Math.abs(value - up), c = Math.abs(value - upLeft);
-            prediction = a <= b && a <= c ? left : b <= c ? up : upLeft;
-          }
-          row[i] = (row[i]! + prediction) & 255;
-        }
+        unfilterPngRow(row, previous, pixelBytes, filter);
       } else if (bits === 8) {
         for (let i = pixelBytes; i < rowBytes; i++) row[i] = (row[i]! + row[i - pixelBytes]!) & 255;
       } else if (bits === 16) {

@@ -1,5 +1,30 @@
 import {byteCodecRuntime, type Exports} from "./runtime.js";
 
+/** Reconstruct a complete row with bounded transfers, including wide PDF pixels. */
+export function unfilterPngRow(row: Uint8Array, previous: Uint8Array, stride: number, filter: number): void {
+  if (!Number.isSafeInteger(stride) || stride < 1) throw new RangeError("Invalid PNG pixel stride");
+  if (!Number.isInteger(filter) || filter < 0 || filter > 4) throw new RangeError("Invalid PNG row filter");
+  for (const bytes of [row, previous]) {
+    if (!ArrayBuffer.isView(bytes) || Object.prototype.toString.call(bytes) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
+  }
+  if (!row.length || filter === 0) return;
+  const wasm = byteCodecRuntime();
+  for (let offset = 0; offset < row.length; offset += 32768) {
+    const length = Math.min(32768, row.length - offset), prefix = Math.min(stride, length);
+    // A stride wider than this chunk only refers to earlier chunks. Place that
+    // left window directly before the current bytes and use the shorter stride.
+    const start = Math.max(0, offset - stride), end = Math.max(0, offset - stride + prefix);
+    for (const [source, pointer] of [[row, wasm.lzw_input()], [previous, wasm.codec_decode_output()]] as const) {
+      const buffer = new Uint8Array(wasm.memory.buffer, pointer, prefix + length);
+      buffer.fill(0);
+      if (end > start) buffer.set(source.subarray(start, end), Math.max(0, stride - offset));
+      buffer.set(source.subarray(offset, offset + length), prefix);
+    }
+    wasm.codec_png_unfilter(length, prefix, filter);
+    row.subarray(offset, offset + length).set(new Uint8Array(wasm.memory.buffer, wasm.lzw_input() + prefix, length));
+  }
+}
+
 /** Expand a row into RGBA views, preserving gaps between Adam7 pass pixels. */
 export function writePngPixels(row: Uint8Array, rgba: Uint8Array, depth: number, color: number,
   palette?: Uint8Array, transparency?: Uint8Array, rgba16?: Uint16Array, stride = 1): void {

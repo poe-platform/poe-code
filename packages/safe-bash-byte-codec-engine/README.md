@@ -77,6 +77,10 @@ row chunk and the corresponding previous-row bytes to `push(row, previous)`;
 missing previous-row bytes are zero. Pixel strides are 1–8 bytes and filters are
 0–4. Predictor history survives chunk boundaries; use a new decoder for each row
 and call `close()` when finished. Rust callers use `png::unfilter` directly.
+`unfilterPngRow(row, previous, stride, filter)` reconstructs a complete row in place
+with bounded transfers and no retained state. It also accepts PDF component strides
+larger than eight bytes, without allocating a full row in Wasm. Missing previous-row
+bytes are zero; the previous row remains unchanged.
 `filterPngRow(row, previous, stride, filter)` filters a row in place and returns
 the filter used. Filters 0–4 are explicit; 5 selects the smallest sum of absolute
 signed residuals, choosing the lowest filter on ties. It uses bounded scratch

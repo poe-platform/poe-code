@@ -14,6 +14,7 @@ export interface Exports {
   codec_png_pixels(length: number, depth: number, color: number, count: number, paletteLength: number, transparencyLength: number, wide: boolean): number;
   codec_png_score(length: number, stride: number, reset: boolean): number;
   codec_png_filter(length: number, stride: number, filter: number): void;
+  codec_png_unfilter(length: number, stride: number, filter: number): void;
   codec_png_create(stride: number, filter: number): number;
   codec_png_push(pointer: number, length: number, previousLength: number): void;
   codec_png_destroy(pointer: number): void;

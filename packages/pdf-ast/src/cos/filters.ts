@@ -1,4 +1,4 @@
-import {RustLzwEncoder, CodecFormat, encodePackBits} from "safe-bash-byte-codec-engine";
+import {RustLzwEncoder, CodecFormat, encodePackBits, unfilterPngRow} from "safe-bash-byte-codec-engine";
 import {createPdfByteFilterDecoder} from "./byte-filter.js";
 import { validateFlateDistances } from "./flate-stream.js";
 import { decodeCcittFax } from "./ccitt.js";
@@ -166,24 +166,9 @@ export function applyPredictor(bytes: Uint8Array, parms?: PdfFilterDecodeParms):
       if (filter > 4) {
         throw new PdfError("E_CAPABILITY", `Invalid PNG row predictor type: ${filter}`);
       }
-      for (let i = 0; i < rowBytes; i++) {
-        const raw = bytes[srcBase + 1 + i]!;
-        const left = i >= bytesPerPixel ? out[dstBase + i - bytesPerPixel]! : 0;
-        const up = r > 0 ? out[dstBase - rowBytes + i]! : 0;
-        const upLeft = r > 0 && i >= bytesPerPixel ? out[dstBase - rowBytes + i - bytesPerPixel]! : 0;
-        let pred = 0;
-        if (filter === 1) pred = left;
-        else if (filter === 2) pred = up;
-        else if (filter === 3) pred = (left + up) >>> 1;
-        else if (filter === 4) {
-          const p = left + up - upLeft;
-          const pa = Math.abs(p - left);
-          const pb = Math.abs(p - up);
-          const pc = Math.abs(p - upLeft);
-          pred = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
-        }
-        out[dstBase + i] = (raw + pred) & 0xff;
-      }
+      const row = out.subarray(dstBase, dstBase + rowBytes);
+      row.set(bytes.subarray(srcBase + 1, srcBase + 1 + rowBytes));
+      unfilterPngRow(row, out.subarray(Math.max(0, dstBase - rowBytes), dstBase), bytesPerPixel, filter);
     }
     return out;
   }

@@ -122,6 +122,14 @@ pub extern "C" fn codec_png_filter(length: usize, stride: usize, filter: u8) {
     crate::png::filter(row, previous, stride, filter, 8).unwrap();
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn codec_png_unfilter(length: usize, stride: usize, filter: u8) {
+    assert!(length <= 32768 && stride > 0 && stride <= length && filter <= 4);
+    let row = unsafe { std::slice::from_raw_parts_mut(lzw_input(), length + stride) };
+    let previous = unsafe { std::slice::from_raw_parts(codec_decode_output(), length + stride) };
+    crate::png::unfilter(row, previous, stride, filter, stride).unwrap();
+}
+
 pub struct PngRow {
     stride: usize,
     filter: u8,

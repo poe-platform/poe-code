@@ -2,7 +2,31 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {crc32} from "node:zlib";
 import test from "node:test";
-import {filterPngRow, RustPngRowDecoder} from "./png.js";
+import {filterPngRow, RustPngRowDecoder, unfilterPngRow} from "./png.js";
+
+test("complete PNG rows use bounded transfers for arbitrary PDF component strides", () => {
+  const vectors = readFileSync(new URL("../tests/fixtures/png-filters.txt", import.meta.url), "utf8");
+  for (const line of vectors.trim().split("\n").filter(line => !line.startsWith("#"))) {
+    const [length, previousLength, stride, filter, checksum] = line.split(" ").map(Number) as [number, number, number, number, number];
+    if (stride === 0) continue;
+    const backing = new Uint8Array(length + 2).fill(61), row = backing.subarray(1, -1);
+    row.set(Uint8Array.from({length}, (_, i) => i * 197 + 11));
+    const previous = Uint8Array.from({length: previousLength}, (_, i) => i * 73 + 91), before = previous.slice();
+    unfilterPngRow(row, previous, stride, filter);
+    assert.equal(crc32(row), checksum, line);
+    assert.deepEqual(previous, before);
+    assert.equal(backing[0], 61);
+    assert.equal(backing[backing.length - 1], 61);
+  }
+});
+
+test("complete PNG rows reject invalid metadata and byte views", () => {
+  for (const stride of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => unfilterPngRow(new Uint8Array(), new Uint8Array(), stride, 0), RangeError);
+  }
+  for (const filter of [-1, 5, 1.5, NaN]) assert.throws(() => unfilterPngRow(new Uint8Array(), new Uint8Array(), 1, filter), RangeError);
+  assert.throws(() => unfilterPngRow([] as unknown as Uint8Array, new Uint8Array(), 1, 0), TypeError);
+});
 
 test("PNG reconstruction matches independent vectors across Wasm and row chunks", () => {
   const vectors = readFileSync(new URL("../tests/fixtures/png-filters.txt", import.meta.url), "utf8");

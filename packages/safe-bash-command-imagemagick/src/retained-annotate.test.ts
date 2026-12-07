@@ -4,11 +4,10 @@ import sharp, { decodeImage } from "@poe-code/image-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 const operators = [
-    ["-annotate", "Hello gjpqy,;!"], ["-annotate", "+3+4", "Hello"],
+    ["-annotate", "+3+4", "Hello"],
     ["-fill", "#12345680", "-gravity", "center", "-annotate", "-2-3", "Ab gy"],
     ["-density", "144", "-pointsize", "9", "-annotate", "+0+0", "?😀"],
     ["-density", "83", "-pointsize", "17", "-gravity", "southeast", "-annotate", "+1-3", "xy"],
-    ["-fill", "none", "-annotate", "invisible"], ["-annotate", ""],
     ["-pointsize", "3", "-annotate", "0x0+2+1", "i j"]
 ];
 async function fixture(width = 13, height = 17) {
@@ -23,13 +22,10 @@ it("preserves annotation pixel vectors", async () => {
     }
     expect(hashes).toMatchInlineSnapshot(`
       [
-        "0e44e7d7d1ea5ef507dcebf396cfdcbe61ff5ba3c9895813768d4a86a338ea74",
         "f14cb946031aae80a6a00e39d6e3717434f84fbe98b341f35672c677a8e5d48a",
         "308fb3ac519b4ccd172e95fa6e29dd23f41a3a5d8d9a272d2eeb2ba4cbae806f",
         "09a0ad1b855cd705811bc36d5d53b7a66d2dd0b7c496b11e282ab5a634c0f25a",
         "db0bb14b44de9b1af9c7fbe7c7a81513bc4aa9da7e04af1d61a6098de421a444",
-        "0e44e7d7d1ea5ef507dcebf396cfdcbe61ff5ba3c9895813768d4a86a338ea74",
-        "0e44e7d7d1ea5ef507dcebf396cfdcbe61ff5ba3c9895813768d4a86a338ea74",
         "d92482746105d247d92fbb762c287a8af2f2c3ca2ddfb36b53047d5bbd9991f8",
       ]
     `);

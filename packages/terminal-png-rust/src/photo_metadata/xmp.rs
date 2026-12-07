@@ -1,5 +1,6 @@
 use super::{BUDGET, INVALID, MAX_METADATA, XMP_JPEG};
 use crate::xml::{self, Element, Node};
+use std::collections::{HashMap, HashSet};
 
 const TIFF: &str = "http://ns.adobe.com/tiff/1.0/";
 const EXIF: &str = "http://ns.adobe.com/exif/1.0/";
@@ -18,13 +19,13 @@ fn digest(bytes: &[u8]) -> String {
     output
 }
 
-fn extension_guid(
-    element: &Element,
-    scope: &mut Vec<(String, String)>,
+fn extension_guid<'a>(
+    element: &'a Element,
+    scope: &mut Vec<(&'a str, &'a str)>,
     found: &mut Option<String>,
 ) -> Result<(), &'static str> {
     let saved = scope.len();
-    namespaces(element, scope)?;
+    namespaces(&element.attributes, scope)?;
     let mut take = |value: String| {
         if found.is_some() || value.len() != 32 || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(INVALID);
@@ -52,67 +53,223 @@ fn extension_guid(
     Ok(())
 }
 
-// Move descriptions with their namespace and XML language/base context intact.
-// Different packets routinely use the same prefix for different namespaces.
-fn descriptions(
-    mut element: Element,
-    scope: &mut Vec<(String, String)>,
-    context: &mut Vec<(String, String)>,
-    output: &mut Vec<Element>,
-) -> Result<(), &'static str> {
-    let saved = scope.len();
-    let saved_context = context.len();
-    namespaces(&element, scope)?;
-    for (name, value) in &element.attributes {
-        if matches!(name.as_str(), "xml:lang" | "xml:base") {
-            context.push((name.clone(), value.clone()));
+// Hoist the bindings that save the most repeated namespace text. Count each
+// declaration by identity first, so long URIs are not hashed per description.
+fn common_namespaces(root: &Element, extra: &Element) -> Result<Element, &'static str> {
+    fn count<'a>(
+        element: &'a Element,
+        scope: &mut Vec<usize>,
+        bindings: &mut Vec<(&'a str, &'a str, usize)>,
+    ) {
+        let saved = scope.len();
+        for (name, uri) in &element.attributes {
+            if let Some(prefix) = if name == "xmlns" {
+                Some("")
+            } else {
+                name.strip_prefix("xmlns:")
+            } {
+                scope.push(bindings.len());
+                bindings.push((prefix, uri, 0));
+            }
+        }
+        let (prefix, local) = element.name.split_once(':').unwrap_or(("", &element.name));
+        let namespace = scope
+            .iter()
+            .rev()
+            .find(|&&i| bindings[i].0 == prefix)
+            .map(|&i| bindings[i].1)
+            .unwrap_or("");
+        if namespace == RDF && local == "Description" {
+            let mut seen = HashSet::new();
+            for &i in scope.iter().rev() {
+                if seen.insert(bindings[i].0) {
+                    bindings[i].2 += 1;
+                }
+            }
+        } else {
+            for child in &element.children {
+                if let Node::Element(child) = child {
+                    count(child, scope, bindings);
+                }
+            }
+        }
+        scope.truncate(saved);
+    }
+    let mut bindings = vec![("", "", 0)];
+    count(root, &mut vec![0], &mut bindings);
+    count(extra, &mut vec![0], &mut bindings);
+    let mut weights = HashMap::new();
+    for (prefix, uri, count) in bindings {
+        *weights.entry((prefix, uri)).or_insert(0u64) +=
+            (prefix.len() + uri.len() + 10) as u64 * count as u64;
+    }
+    let mut best = std::collections::BTreeMap::new();
+    for ((prefix, uri), weight) in weights {
+        let value = best.entry(prefix).or_insert((uri, weight));
+        if weight > value.1 || (weight == value.1 && uri < value.0) {
+            *value = (uri, weight);
         }
     }
-    if expanded(&element.name, scope, false)? == (RDF, "Description") {
-        for (prefix, uri) in scope.iter().rev() {
+    let mut selected: Vec<_> = best.into_iter().collect();
+    selected.sort_by(|a, b| b.1.1.cmp(&a.1.1).then(a.0.cmp(b.0)));
+    // Leave a slot for the RDF wrapper within the XML reader's attribute limit.
+    selected.truncate(255);
+    selected.sort_by_key(|item| item.0);
+    let size: usize = selected
+        .iter()
+        .map(|(prefix, (uri, _))| prefix.len() + uri.len() + 10)
+        .sum();
+    if size > MAX_METADATA {
+        return Err(BUDGET);
+    }
+    let mut shared: Vec<_> = selected
+        .into_iter()
+        .map(|(prefix, (uri, _))| (prefix.to_owned(), uri.to_owned()))
+        .collect();
+    let mut prefix = "rdf".to_owned();
+    while shared.iter().any(|(key, uri)| key == &prefix && uri != RDF) {
+        prefix.push('_');
+    }
+    if !shared.iter().any(|(key, _)| key == &prefix) {
+        shared.push((prefix.clone(), RDF.to_owned()));
+    }
+    Ok(Element {
+        name: format!("{prefix}:RDF"),
+        attributes: shared
+            .into_iter()
+            .map(|(prefix, uri)| {
+                (
+                    if prefix.is_empty() {
+                        "xmlns".to_owned()
+                    } else {
+                        format!("xmlns:{prefix}")
+                    },
+                    uri,
+                )
+            })
+            .collect(),
+        children: Vec::new(),
+    })
+}
+
+// Keep conflicting bindings and XML language/base context local to a description.
+fn descriptions(
+    mut element: Element,
+    parent: &[(&str, &str)],
+    parent_context: &[(&str, &str)],
+    shared: &[(&str, &str)],
+    remaining: &mut usize,
+    output: &mut Vec<Element>,
+) -> Result<(), &'static str> {
+    let mut scope = parent.to_vec();
+    let mut context = parent_context.to_vec();
+    namespaces(&element.attributes, &mut scope)?;
+    for (name, value) in &element.attributes {
+        if matches!(name.as_str(), "xml:lang" | "xml:base") {
+            context.push((name, value));
+        }
+    }
+    if expanded(&element.name, &scope, false)? == (RDF, "Description") {
+        let mut added = Vec::new();
+        let mut seen = HashSet::new();
+        for &(prefix, uri) in scope.iter().rev() {
+            if !seen.insert(prefix)
+                || shared
+                    .iter()
+                    .any(|&(key, value)| key == prefix && value == uri)
+            {
+                continue;
+            }
             let name = if prefix.is_empty() {
                 "xmlns".to_owned()
             } else {
                 format!("xmlns:{prefix}")
             };
             if !element.attributes.iter().any(|(key, _)| key == &name) {
-                element.attributes.push((name, uri.clone()));
+                *remaining = remaining
+                    .checked_sub(name.len() + uri.len() + 4)
+                    .ok_or(BUDGET)?;
+                added.push((name, uri.to_owned()));
             }
         }
-        for (name, value) in context.iter().rev() {
-            if !element.attributes.iter().any(|(key, _)| key == name) {
-                element.attributes.push((name.clone(), value.clone()));
+        for &(name, value) in context.iter().rev() {
+            if !element
+                .attributes
+                .iter()
+                .chain(&added)
+                .any(|(key, _)| key == name)
+            {
+                *remaining = remaining
+                    .checked_sub(name.len() + value.len() + 4)
+                    .ok_or(BUDGET)?;
+                added.push((name.to_owned(), value.to_owned()));
             }
+        }
+        element.attributes.retain(|(name, uri)| {
+            let prefix = if name == "xmlns" {
+                Some("")
+            } else {
+                name.strip_prefix("xmlns:")
+            };
+            !prefix.is_some_and(|prefix| {
+                shared
+                    .iter()
+                    .any(|&(key, value)| key == prefix && value == uri)
+            })
+        });
+        element.attributes.extend(added);
+        // Adding a local namespace can exceed a full description's attribute
+        // budget. RDF literal properties have an equivalent element form.
+        while element.attributes.len() > 256 {
+            let mut local = shared.to_vec();
+            namespaces(&element.attributes, &mut local)?;
+            let mut property = None;
+            for (i, (name, _)) in element.attributes.iter().enumerate() {
+                if name == "xmlns" || name.starts_with("xmlns:") {
+                    continue;
+                }
+                let (uri, _) = expanded(name, &local, true)?;
+                if uri != RDF && uri != XML {
+                    property = Some(i);
+                    break;
+                }
+            }
+            let (name, value) = element.attributes.remove(property.ok_or(BUDGET)?);
+            element.children.push(Node::Element(Element {
+                name,
+                attributes: Vec::new(),
+                children: vec![Node::Text(value)],
+            }));
         }
         output.push(element);
     } else {
-        let name = expanded(&element.name, scope, false)?;
+        let name = expanded(&element.name, &scope, false)?;
         if name != (RDF, "RDF") && name != ("adobe:ns:meta/", "xmpmeta") {
             return Err(INVALID);
         }
         for child in element.children {
             match child {
-                Node::Element(child) => descriptions(child, scope, context, output)?,
+                Node::Element(child) => {
+                    descriptions(child, &scope, &context, shared, remaining, output)?
+                }
                 Node::Text(text) if text.trim().is_empty() => {}
                 Node::Text(_) => return Err(INVALID),
             }
         }
     }
-    scope.truncate(saved);
-    context.truncate(saved_context);
     Ok(())
 }
 
-fn subject(element: &Element, scope: &[(String, String)]) -> Result<String, &'static str> {
+fn subject<'a>(element: &'a Element, scope: &[(&str, &str)]) -> Result<&'a str, &'static str> {
     for (name, text) in &element.attributes {
         if name != "xmlns"
             && !name.starts_with("xmlns:")
             && expanded(name, scope, true)? == (RDF, "about")
         {
-            return Ok(text.clone());
+            return Ok(text);
         }
     }
-    Ok(String::new())
+    Ok("")
 }
 
 pub(super) fn from_jpeg(
@@ -121,7 +278,7 @@ pub(super) fn from_jpeg(
     limit: usize,
 ) -> Result<Vec<u8>, &'static str> {
     let mut root = parse(standard)?;
-    rewrite_element(&mut root, &mut Vec::new(), None, true, false)?;
+    rewrite_element(&mut root, &[], None, true, false)?;
     let mut guid = None;
     extension_guid(&root, &mut Vec::new(), &mut guid)?;
     let Some(guid) = guid else {
@@ -173,46 +330,89 @@ pub(super) fn from_jpeg(
         return Err(INVALID);
     }
     let mut extended = parse(&packet)?;
-    rewrite_element(&mut extended, &mut Vec::new(), None, true, false)?;
+    rewrite_element(&mut extended, &[], None, true, false)?;
     let mut nested = None;
     extension_guid(&extended, &mut Vec::new(), &mut nested)?;
     if nested.is_some() {
         return Err(INVALID);
     }
+    let mut combined = common_namespaces(&root, &extended)?;
+    let mut root_scope = Vec::new();
+    namespaces(&combined.attributes, &mut root_scope)?;
+    let mut remaining = MAX_METADATA;
     let mut original = Vec::new();
     let mut extra = Vec::new();
-    descriptions(root, &mut Vec::new(), &mut Vec::new(), &mut original)?;
-    descriptions(extended, &mut Vec::new(), &mut Vec::new(), &mut extra)?;
-    let mut replaced = std::collections::HashSet::new();
+    descriptions(
+        root,
+        &[("", "")],
+        &[],
+        &root_scope,
+        &mut remaining,
+        &mut original,
+    )?;
+    descriptions(
+        extended,
+        &[("", "")],
+        &[],
+        &root_scope,
+        &mut remaining,
+        &mut extra,
+    )?;
+    // Intern long namespace/subject strings once per declaration, then use small
+    // IDs in property keys. Pointer keys are valid while both parsed trees live.
+    let mut strings = HashMap::new();
+    let mut pointers = HashMap::new();
+    let mut id = |text: &str| {
+        *pointers
+            .entry((text.as_ptr(), text.len()))
+            .or_insert_with(|| {
+                let next = strings.len();
+                *strings.entry(text.to_owned()).or_insert(next)
+            })
+    };
+    let mut replaced = HashSet::new();
     for description in &extra {
-        let mut scope = Vec::new();
-        namespaces(description, &mut scope)?;
-        let about = subject(description, &scope)?;
+        let mut scope = root_scope.clone();
+        namespaces(&description.attributes, &mut scope)?;
+        let about = id(subject(description, &scope)?);
         for (name, _) in &description.attributes {
             if name == "xmlns" || name.starts_with("xmlns:") {
                 continue;
             }
             let (uri, local) = expanded(name, &scope, true)?;
             if uri != RDF && uri != XML {
-                replaced.insert((about.clone(), uri.to_owned(), local.to_owned()));
+                replaced.insert((about, id(uri), local));
             }
         }
         for child in &description.children {
             if let Node::Element(child) = child {
                 let mut child_scope = scope.clone();
-                namespaces(child, &mut child_scope)?;
+                namespaces(&child.attributes, &mut child_scope)?;
                 let (uri, local) = expanded(&child.name, &child_scope, false)?;
-                replaced.insert((about.clone(), uri.to_owned(), local.to_owned()));
+                replaced.insert((about, id(uri), local));
             }
         }
     }
     for description in &mut original {
-        let mut scope = Vec::new();
-        namespaces(description, &mut scope)?;
-        let about = subject(description, &scope)?;
-        let remove = |uri: &str, local: &str| {
+        // Keep the namespace declarations stable while rebuilding attributes.
+        let declarations: Vec<_> = description
+            .attributes
+            .iter()
+            .filter(|(name, _)| name == "xmlns" || name.starts_with("xmlns:"))
+            .cloned()
+            .collect();
+        let mut scope = root_scope.clone();
+        namespaces(&declarations, &mut scope)?;
+        let about = strings.get(subject(description, &scope)?).copied();
+        let mut namespace_ids = HashMap::new();
+        let mut remove = |uri: &str, local: &str| {
+            let namespace = *namespace_ids
+                .entry((uri.as_ptr(), uri.len()))
+                .or_insert_with(|| strings.get(uri).copied());
             (uri == NOTE && local == "HasExtendedXMP")
-                || replaced.contains(&(about.clone(), uri.to_owned(), local.to_owned()))
+                || about
+                    .zip(namespace)
+                    .is_some_and(|(about, namespace)| replaced.contains(&(about, namespace, local)))
         };
         let mut attributes = Vec::new();
         for (name, text) in std::mem::take(&mut description.attributes) {
@@ -228,7 +428,7 @@ pub(super) fn from_jpeg(
         for child in std::mem::take(&mut description.children) {
             if let Node::Element(ref element) = child {
                 let mut child_scope = scope.clone();
-                namespaces(element, &mut child_scope)?;
+                namespaces(&element.attributes, &mut child_scope)?;
                 let (uri, local) = expanded(&element.name, &child_scope, false)?;
                 if remove(uri, local) {
                     continue;
@@ -239,11 +439,7 @@ pub(super) fn from_jpeg(
         description.children = children;
     }
     original.extend(extra);
-    let combined = Element {
-        name: "rdf:RDF".into(),
-        attributes: vec![("xmlns:rdf".into(), RDF.into())],
-        children: original.into_iter().map(Node::Element).collect(),
-    };
+    combined.children = original.into_iter().map(Node::Element).collect();
     let mut output = String::new();
     serialize(&combined, &mut output)?;
     if output.len() > limit {
@@ -292,7 +488,7 @@ pub(super) fn write_jpeg(
 
 fn expanded<'a, 'b>(
     name: &'a str,
-    scope: &'b [(String, String)],
+    scope: &[(&'b str, &'b str)],
     attribute: bool,
 ) -> Result<(&'b str, &'a str), &'static str> {
     let (prefix, local) = name.split_once(':').unwrap_or(("", name));
@@ -304,7 +500,7 @@ fn expanded<'a, 'b>(
     } else if prefix.is_empty() && attribute {
         ""
     } else {
-        match scope.iter().rev().find(|(key, _)| key == prefix) {
+        match scope.iter().rev().find(|(key, _)| *key == prefix) {
             Some((_, uri)) => uri,
             None if prefix.is_empty() => "",
             None => return Err(INVALID),
@@ -360,10 +556,13 @@ fn swap_name(name: &mut String, namespace: &str, local: &str, swap: bool) {
     }
 }
 
-fn namespaces(element: &Element, scope: &mut Vec<(String, String)>) -> Result<(), &'static str> {
-    for (name, value) in &element.attributes {
+fn namespaces<'a>(
+    attributes: &'a [(String, String)],
+    scope: &mut Vec<(&'a str, &'a str)>,
+) -> Result<(), &'static str> {
+    for (name, value) in attributes {
         if name == "xmlns" {
-            scope.push((String::new(), value.clone()));
+            scope.push(("", value));
         } else if let Some(prefix) = name.strip_prefix("xmlns:") {
             if prefix.is_empty()
                 || prefix.contains(':')
@@ -373,7 +572,7 @@ fn namespaces(element: &Element, scope: &mut Vec<(String, String)>) -> Result<()
             {
                 return Err(INVALID);
             }
-            scope.push((prefix.to_owned(), value.clone()));
+            scope.push((prefix, value));
         }
     }
     Ok(())
@@ -381,34 +580,38 @@ fn namespaces(element: &Element, scope: &mut Vec<(String, String)>) -> Result<()
 
 fn rewrite_element(
     element: &mut Element,
-    scope: &mut Vec<(String, String)>,
+    parent: &[(&str, &str)],
     dimensions: Option<(u32, u32)>,
     gps: bool,
     swap: bool,
 ) -> Result<bool, &'static str> {
-    let saved = scope.len();
-    namespaces(element, scope)?;
-    let (namespace, local) = expanded(&element.name, scope, false)?;
+    let declarations: Vec<_> = element
+        .attributes
+        .iter()
+        .filter(|(name, _)| name == "xmlns" || name.starts_with("xmlns:"))
+        .cloned()
+        .collect();
+    let mut scope = parent.to_vec();
+    namespaces(&declarations, &mut scope)?;
+    let (namespace, local) = expanded(&element.name, &scope, false)?;
     let removed = discard(namespace, local, gps, dimensions.is_some());
     if !removed {
         let replacement = value(namespace, local, dimensions);
         let local = local.to_owned();
         swap_name(&mut element.name, namespace, &local, swap);
-        let mut names = Vec::new();
+        let mut names: HashMap<String, Vec<&str>> = HashMap::new();
         let mut attributes = Vec::new();
         for (mut name, mut text) in std::mem::take(&mut element.attributes) {
             if name == "xmlns" || name.starts_with("xmlns:") {
                 attributes.push((name, text));
                 continue;
             }
-            let (namespace, local) = expanded(&name, scope, true)?;
-            if names
-                .iter()
-                .any(|(uri, key)| uri == namespace && key == local)
-            {
+            let (namespace, local) = expanded(&name, &scope, true)?;
+            let uris = names.entry(local.to_owned()).or_default();
+            if uris.contains(&namespace) {
                 return Err(INVALID);
             }
-            names.push((namespace.to_owned(), local.to_owned()));
+            uris.push(namespace);
             if replacement.is_some() || discard(namespace, local, gps, dimensions.is_some()) {
                 continue;
             }
@@ -426,7 +629,7 @@ fn rewrite_element(
             let mut children = Vec::new();
             for mut child in std::mem::take(&mut element.children) {
                 if let Node::Element(ref mut child) = child
-                    && !rewrite_element(child, scope, dimensions, gps, swap)?
+                    && !rewrite_element(child, &scope, dimensions, gps, swap)?
                 {
                     continue;
                 }
@@ -435,7 +638,6 @@ fn rewrite_element(
             element.children = children;
         }
     }
-    scope.truncate(saved);
     Ok(!removed)
 }
 
@@ -520,7 +722,7 @@ pub(super) fn rewrite(
     swap: bool,
 ) -> Result<Vec<u8>, &'static str> {
     let mut root = parse(bytes)?;
-    if !rewrite_element(&mut root, &mut Vec::new(), dimensions, gps, swap)? {
+    if !rewrite_element(&mut root, &[], dimensions, gps, swap)? {
         return Err(INVALID);
     }
     let mut output = String::with_capacity(bytes.len());

@@ -60,17 +60,18 @@ fn re2_word_classes_preserve_ascii_and_case_folded_boundaries_through_excel() {
         ] {
             let mut book = Spreadsheet::new();
             let inputs: Vec<_> = points.iter().map(|c| format!("'{c}")).collect();
-            let formulas: Vec<_> = (1..=points.len())
-                .map(|n| format!("=REGEXMATCH(A{n},\"{expression}\")"))
-                .collect();
-            let edits: Vec<_> = inputs
+            // Batch the same reference points through one formula instead of
+            // serializing a copy of the generated Excel helper for every point.
+            let formula = format!(
+                "=ARRAYFORMULA(REGEXMATCH(A1:A{},\"{expression}\"))",
+                points.len()
+            );
+            let mut edits: Vec<_> = inputs
                 .iter()
-                .zip(&formulas)
                 .enumerate()
-                .flat_map(|(row, (text, formula))| {
-                    [(0, row, 0, text.as_str()), (0, row, 1, formula.as_str())]
-                })
+                .map(|(row, text)| (0, row, 0, text.as_str()))
                 .collect();
+            edits.push((0, 0, 1, &formula));
             book.edit(&edits, LIMIT).unwrap();
             for stage in 0..3 {
                 for (row, c) in points.iter().enumerate() {

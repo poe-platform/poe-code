@@ -825,6 +825,39 @@ fn sort_direction<'a>(
     Some(())
 }
 
+// Match the complete generated body, including its closing parenthesis. A
+// similar user-authored Excel LAMBDA must retain its ordinary Excel meaning.
+pub(super) fn regex_helper(source: &str) -> Option<(&'static str, usize)> {
+    for (versions, name) in SHEETS_REGEX.iter().zip([
+        "REGEXMATCH.SHEETS", "REGEXREPLACE.SHEETS", "REGEXEXTRACT.SHEETS",
+    ]) {
+        for helper in versions.iter().rev() {
+            let body = helper.strip_prefix("_xlfn.LAMBDA(")?;
+            if source.starts_with(body) { return Some((name, body.len())); }
+            // XLSX import removes the reserved local-parameter prefix. Match
+            // that spelling too, without changing quoted pattern/replacement text.
+            let mut expected = body.as_bytes();
+            let actual = source.as_bytes();
+            let mut offset = 0;
+            let mut quoted = false;
+            while !expected.is_empty() {
+                if !quoted && expected.starts_with(b"_xlpm.")
+                    && !actual[offset..].starts_with(b"_xlpm.")
+                {
+                    expected = &expected[6..];
+                    continue;
+                }
+                if actual.get(offset) != expected.first() { break; }
+                quoted ^= expected[0] == b'"';
+                expected = &expected[1..];
+                offset += 1;
+            }
+            if expected.is_empty() { return Some((name, offset)); }
+        }
+    }
+    None
+}
+
 // Upgrade only code which exactly reproduces a saved authored formula under
 // the previous Sheets helpers. Imported Excel calls and unrelated display
 // strings keep their own semantics.

@@ -1,4 +1,4 @@
-// Original bounded-repeat cases from PCRE2 10.46, commit
+// Original repeated-capture cases from PCRE2 10.46, commit
 // b2bd4254b379b9d7dc9a3dda060a7e27009ccdff, testdata/test{input,output}1.
 // Patterns, subjects and captures are unchanged.
 // PCRE2 LICENCE.md declares testdata public domain; no PCRE2 dependency is used.
@@ -14,7 +14,7 @@ fn text(value: &json::Value) -> String {
 }
 
 #[test]
-fn original_pcre2_bounded_captures_survive_json_and_excel() {
+fn original_pcre2_repeated_captures_survive_json_and_excel() {
     let json::Value::Array(cases) = json::parse(
         include_bytes!("fixtures/pcre2-bounded-captures.json"),
         Default::default(),
@@ -23,6 +23,15 @@ fn original_pcre2_bounded_captures_survive_json_and_excel() {
         panic!()
     };
     assert_eq!(cases.len(), 26);
+    let json::Value::Array(unbounded) = json::parse(
+        include_bytes!("fixtures/pcre2-unbounded-captures.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!()
+    };
+    assert_eq!(unbounded.len(), 40);
+    let cases: Vec<_> = cases.into_iter().chain(unbounded).collect();
     let mut book = Spreadsheet::new();
     for (row, case) in cases.iter().enumerate() {
         let json::Value::Array(case) = case else {

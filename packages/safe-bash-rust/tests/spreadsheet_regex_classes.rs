@@ -55,17 +55,18 @@ fn re2_digit_and_space_ranges_match_at_every_boundary() {
         ] {
             let mut book = Spreadsheet::new();
             let inputs: Vec<_> = points.iter().map(|c| format!("'{c}")).collect();
-            let formulas: Vec<_> = (1..=points.len())
-                .map(|n| format!("=REGEXMATCH(A{n},\"{pattern}\")"))
-                .collect();
-            let edits: Vec<_> = inputs
+            // Batch the same reference points through one formula instead of
+            // serializing a copy of the generated Excel helper for every point.
+            let formula = format!(
+                "=ARRAYFORMULA(REGEXMATCH(A1:A{},\"{pattern}\"))",
+                points.len()
+            );
+            let mut edits: Vec<_> = inputs
                 .iter()
-                .zip(&formulas)
                 .enumerate()
-                .flat_map(|(row, (text, formula))| {
-                    [(0, row, 0, text.as_str()), (0, row, 1, formula.as_str())]
-                })
+                .map(|(row, text)| (0, row, 0, text.as_str()))
                 .collect();
+            edits.push((0, 0, 1, &formula));
             book.edit(&edits, LIMIT).unwrap();
             let json = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
             let excel = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();

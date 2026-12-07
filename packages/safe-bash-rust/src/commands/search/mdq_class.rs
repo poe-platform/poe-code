@@ -240,6 +240,39 @@ pub(super) fn yq_ascii(name: &str, insensitive: bool) -> Result<Vec<u32>, RxPars
     .finish(insensitive))
 }
 
+pub(super) fn yq_shorthand(c: char, insensitive: bool) -> Option<Vec<u32>> {
+    let ranges = match c.to_ascii_lowercase() {
+        's' => &[('\t', '\n'), ('\x0c', '\r'), (' ', ' ')][..],
+        'd' | 'w' => super::bracket_shorthand(&['\\', c.to_ascii_lowercase()])?,
+        _ => return None,
+    };
+    Some(
+        Bracket {
+            ranges: ranges
+                .iter()
+                .map(|&(lo, hi)| (lo as u32, hi as u32 + 1))
+                .collect(),
+            negate: c.is_ascii_uppercase(),
+            ..Default::default()
+        }
+        .finish(insensitive),
+    )
+}
+
+pub(super) fn re2_capture_name(name: &[char]) -> bool {
+    if name.iter().all(char::is_ascii) {
+        return !name.is_empty() && name.iter().all(|c| c.is_ascii_alphanumeric() || *c == '_');
+    }
+    // RE2 accepts these general categories at every position, without Python's
+    // leading-character restriction or Unicode normalization.
+    let categories = ["L", "Nl", "Mn", "Mc", "Nd", "Pc"].map(|name| lookup(name, false).unwrap());
+    name.iter().all(|&c| {
+        categories
+            .iter()
+            .any(|edges| edges.partition_point(|&edge| edge <= c as u32) % 2 == 1)
+    })
+}
+
 // Fold literal ranges before unioning properties: a negated property must not
 // be case-folded a second time after its complement has been taken.
 pub(super) fn yq_bracket(

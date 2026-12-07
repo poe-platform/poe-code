@@ -654,8 +654,12 @@ impl ZeroRegex {
     }
 
     pub(super) fn yq(pattern: &str) -> Result<Self, String> {
-        let mut parsed =
-            parse_rx_branches(pattern, false, RxDialect::Yq).map_err(|err| err.message)?;
+        parse_rx_branches(pattern, false, RxDialect::Yq)
+            .map(Self::from_re2_branches)
+            .map_err(|err| err.message)
+    }
+
+    fn from_re2_branches(mut parsed: ParsedRegex) -> Self {
         // Like Go regexp/syntax (issue 46123), compile a nullable star as an
         // optional plus, so the initial empty path and loop continuation
         // keep distinct priorities.
@@ -685,7 +689,7 @@ impl ZeroRegex {
         }
         let mut rx = Self::from_branches([parsed], false, false, false);
         rx.search = RxSearch::Re2;
-        Ok(rx)
+        rx
     }
 
     pub(super) fn jq(pattern: &str, flags: &str, filter: &str) -> Result<Self, String> {
@@ -1367,6 +1371,7 @@ enum RxDialect<'a> {
     Rg { flags: RxFlags, dot_nul: bool },
     Jq(&'a str),
     Yq,
+    Re2,
 }
 
 #[derive(Debug)]
@@ -1585,6 +1590,7 @@ fn yq_escape(
     chars: &[char],
     idx: &mut usize,
     in_class: bool,
+    re2: bool,
 ) -> Result<Option<char>, RxParseError> {
     let invalid = || {
         RxParseError::from(format!(
@@ -1613,7 +1619,7 @@ fn yq_escape(
     } else {
         "afnrtvdDsSwWpPxAbBzQ"
     };
-    if escaped.is_ascii_alphabetic() && !allowed.contains(escaped) {
+    if re2 && !escaped.is_ascii() || escaped.is_ascii_alphabetic() && !allowed.contains(escaped) {
         return Err(invalid());
     }
     Ok(None)
@@ -1626,7 +1632,8 @@ fn parse_rx_branches(
 ) -> Result<ParsedRegex, RxParseError> {
     let jq = matches!(dialect, RxDialect::Jq(_));
     let sed = matches!(dialect, RxDialect::SedExtended { .. } | RxDialect::Csplit);
-    let yq = matches!(dialect, RxDialect::Yq);
+    let re2 = matches!(dialect, RxDialect::Re2);
+    let yq = matches!(dialect, RxDialect::Yq) || re2;
     let strict_ere = sed || jq || yq;
     let mdq = matches!(dialect, RxDialect::Mdq | RxDialect::Office { .. });
     let office = match dialect {
@@ -1810,7 +1817,10 @@ fn parse_rx_branches(
                     let (edges, invert) = yq_unicode_class(&chars, &mut idx, mode.icase)?;
                     parsed.cross_line = true;
                     RxAtom::MdqClass(edges.into(), invert)
-                } else if yq && let Some(c) = yq_escape(nc, &chars, &mut idx, false)? {
+                } else if yq && let Some(edges) = mdq_class::yq_shorthand(nc, mode.icase) {
+                    parsed.cross_line |= matches!(nc, 's' | 'S' | 'D' | 'W');
+                    RxAtom::MdqClass(edges.into(), false)
+                } else if yq && let Some(c) = yq_escape(nc, &chars, &mut idx, false, re2)? {
                     RxAtom::Char(c)
                 } else if mdq
                     && let Some((edges, invert)) =
@@ -1980,14 +1990,20 @@ fn parse_rx_branches(
             }
             '\\' if strict_ere => return Err("trailing backslash in regular expression".into()),
             c @ ('{' | '}')
-                if yq && (c == '}' || parse_yq_quantifier(&chars[idx..])?.is_none()) =>
+                if yq && (c == '}' || parse_yq_quantifier(&chars[idx..], re2)?.is_none()) =>
             {
                 idx += 1;
                 RxAtom::Char(c)
             }
+            '*' | '+' | '?' | '{' if yq && !out.is_empty() => {
+                // Inline flags do not create an atom. A following quantifier
+                // repeats the previous token, retaining that token's flags.
+                let previous = out.pop().unwrap();
+                parsed.close_group(vec![vec![previous]], RxGroup::Plain)
+            }
             '*' | '+' | '?' | '{' if yq => {
                 let mut end = if chars[idx] == '{' {
-                    idx + parse_yq_quantifier(&chars[idx..])?.unwrap().2
+                    idx + parse_yq_quantifier(&chars[idx..], re2)?.unwrap().2
                 } else {
                     idx + 1
                 };
@@ -2043,7 +2059,7 @@ fn parse_rx_branches(
                         return Ok('\\');
                     }
                     *idx += 1;
-                    if yq && let Some(value) = yq_escape(esc, &chars, idx, true)? {
+                    if yq && let Some(value) = yq_escape(esc, &chars, idx, true, re2)? {
                         return Ok(value);
                     }
                     if esc == 'n' && !allow_newline {
@@ -2124,7 +2140,14 @@ fn parse_rx_branches(
                     if let Some(class) = bracket_shorthand(&chars[idx..]) {
                         parsed.requires_vm |= matches!(chars[idx + 1], 'S' | 'W' | 'D');
                         parsed.cross_line |= matches!(chars[idx + 1], 's' | 'S' | 'W' | 'D');
-                        ranges.extend_from_slice(class);
+                        if yq {
+                            properties.extend(yq_class_ranges(
+                                mdq_class::yq_shorthand(chars[idx + 1], mode.icase).unwrap(),
+                                false,
+                            ));
+                        } else {
+                            ranges.extend_from_slice(class);
+                        }
                         idx += 2;
                         if rg && matches!(&chars[idx..], ['-', end, ..] if *end != ']') {
                             return Err("invalid ERE character range".into());
@@ -2414,8 +2437,12 @@ fn parse_rx_branches(
                         let start = if tail[1] == 'P' { 3 } else { 2 };
                         let name = &tail[start..end];
                         if yq
-                            && (name.is_empty()
-                                || !name.iter().all(|c| c.is_ascii_alphanumeric() || *c == '_'))
+                            && if re2 {
+                                !mdq_class::re2_capture_name(name)
+                            } else {
+                                name.is_empty()
+                                    || !name.iter().all(|c| c.is_ascii_alphanumeric() || *c == '_')
+                            }
                         {
                             return Err("invalid named capture".into());
                         }
@@ -2615,7 +2642,9 @@ fn parse_rx_branches(
                 }
                 '{' => {
                     if yq {
-                        if let Some((low, high, consumed)) = parse_yq_quantifier(&chars[idx..])? {
+                        if let Some((low, high, consumed)) =
+                            parse_yq_quantifier(&chars[idx..], re2)?
+                        {
                             min = low;
                             max = high;
                             idx += consumed;
@@ -2746,7 +2775,7 @@ fn parse_rx_branches(
             if yq && idx != before_quantifier {
                 if chars[before_quantifier] == '{'
                     && (min >= 2 || max.is_some_and(|n| n >= 2))
-                    && !yq_repeat_valid(&atom, max.unwrap_or(min), &parsed.groups)
+                    && !yq_repeat_valid(&atom, max.unwrap_or(min), &parsed.groups, re2)
                 {
                     let operator: String = chars[before_quantifier..idx].iter().collect();
                     return Err(format!(
@@ -2756,9 +2785,8 @@ fn parse_rx_branches(
                 }
                 let next = match chars.get(idx) {
                     Some('*' | '+' | '?') => Some(idx + 1),
-                    Some('{') => {
-                        parse_yq_quantifier(&chars[idx..])?.map(|(_, _, consumed)| idx + consumed)
-                    }
+                    Some('{') => parse_yq_quantifier(&chars[idx..], re2)?
+                        .map(|(_, _, consumed)| idx + consumed),
                     _ => None,
                 };
                 if let Some(mut end) = next {
@@ -2857,6 +2885,7 @@ fn parse_rx_branches(
 // Go treats malformed intervals (including leading zeroes) as literal braces.
 fn parse_yq_quantifier(
     chars: &[char],
+    re2: bool,
 ) -> Result<Option<(usize, Option<usize>, usize)>, RxParseError> {
     let mut at = 1;
     let count = |at: &mut usize| {
@@ -2868,7 +2897,8 @@ fn parse_yq_quantifier(
                 .saturating_add(*c as usize - '0' as usize);
             *at += 1;
         }
-        (start != *at && (chars[start] != '0' || *at == start + 1)).then_some(value)
+        (start != *at && (!re2 || *at - start <= 9) && (chars[start] != '0' || *at == start + 1))
+            .then_some(value)
     };
     let Some(min) = count(&mut at) else {
         return Ok(None);
@@ -2896,7 +2926,7 @@ fn parse_yq_quantifier(
     Ok(Some((min, max, at)))
 }
 
-fn yq_repeat_valid(atom: &RxAtom, count: usize, groups: &[RxBranches]) -> bool {
+fn yq_repeat_valid(atom: &RxAtom, count: usize, groups: &[RxBranches], re2: bool) -> bool {
     if count == 0 {
         return true;
     }
@@ -2904,7 +2934,7 @@ fn yq_repeat_valid(atom: &RxAtom, count: usize, groups: &[RxBranches]) -> bool {
     while let Some((atom, limit)) = pending.pop() {
         if let RxAtom::Group { index, .. } = atom {
             for token in groups[*index].iter().flatten() {
-                if token.max == Some(0) {
+                if token.max == Some(0) && !re2 {
                     continue;
                 }
                 let count = token.max.unwrap_or(token.min);
@@ -3502,10 +3532,11 @@ impl RxProgram {
                                 *count += 1;
                             }
                         } else if state.pos == *from {
-                            if self.excel && (max.is_some() || *count == 0 || *count < min) {
+                            if self.excel {
                                 // Finite repeats try every remaining copy, including
                                 // empty captures and alternatives needed by a suffix.
-                                // Preserve the initial/required empty unbounded copies.
+                                // Commit an unbounded repeat's final empty capture, then
+                                // exit once the required copies are complete.
                                 *count += 1;
                                 if max.is_none() && *count >= min {
                                     state.repeats.pop();
@@ -11138,6 +11169,66 @@ mod tests {
     }
 
     #[test]
+    fn re2_syntax_keeps_cpp_and_go_differences() {
+        // C++ RE2 parse.cc (2da0056814cf180480a19f5cf811e7e1c054bf6d):
+        // ParseEscape, ParseInteger, RepetitionWalker, IsValidCaptureName.
+        for (pattern, cpp, go) in [
+            (r"\é", false, true),
+            (r"[\é]", false, true),
+            (r"\_", true, true),
+            ("(?P<Δ>a)", true, false),
+            ("(?P<1>a)", true, true),
+            ("(?P<·>a)", false, false),
+            ("a{1000000000}", true, false),
+            ("a{1001}", false, false),
+            ("(?:a{1000}){0}{2}", false, false),
+            ("(?:(?:a{1000}){0}){2}", false, true),
+        ] {
+            assert_eq!(
+                ZeroRegex::re2(pattern, &mut (128 * 1024 * 1024))
+                    .unwrap()
+                    .is_some(),
+                cpp,
+                "RE2 {pattern}"
+            );
+            assert_eq!(ZeroRegex::yq(pattern).is_ok(), go, "Go {pattern}");
+        }
+        assert!(ZeroRegex::re2("a", &mut 0).is_none());
+    }
+
+    #[test]
+    fn re2_shorthands_flags_and_empty_matches() {
+        for (pattern, subject, expected) in [
+            (r"\s", "\x0b", vec![]),
+            (r"[\s]", "\x0b", vec![]),
+            (r"\S", "\x0b", vec![(0, 1)]),
+            (r"(?i)\w", "Kſ", vec![(0, 3), (3, 5)]),
+            (r"(?i)[\W]", "Kſ!", vec![(5, 6)]),
+            (r"a(?i){2}", "Aa aa", vec![(3, 5)]),
+            (r"a*", "aaé", vec![(0, 2), (4, 4)]),
+            (r"a*?", "aé", vec![(0, 0), (1, 1), (3, 3)]),
+        ] {
+            let mut work = 128 * 1024 * 1024;
+            let regex = ZeroRegex::re2(pattern, &mut work).unwrap().unwrap();
+            let actual: Vec<_> = regex
+                .office_matches(subject, true, false, &mut work)
+                .unwrap()
+                .into_iter()
+                .map(|spans| spans[0].unwrap())
+                .collect();
+            assert_eq!(actual, expected, "RE2 {pattern} on {subject}");
+            let go: Vec<_> = ZeroRegex::yq(pattern)
+                .unwrap()
+                .office_matches(subject, true, false, &mut work)
+                .unwrap()
+                .into_iter()
+                .map(|spans| spans[0].unwrap())
+                .collect();
+            assert_eq!(go, expected, "Go {pattern} on {subject}");
+        }
+    }
+
+    #[test]
     fn re2_reference_captures() {
         let cases = include_str!("../../tests/fixtures/re2-repeat-captures.tsv");
         let mut failures = 0;
@@ -11147,6 +11238,20 @@ mod tests {
             let subject = parts.next().unwrap();
             let expected: Vec<_> = parts.map(|v| (v != "NONE").then_some(v)).collect();
             let expected = (expected != vec![Some("NO_MATCH")]).then_some(expected);
+            let mut work = 128 * 1024 * 1024;
+            let native = ZeroRegex::re2(pattern, &mut work)
+                .unwrap()
+                .unwrap()
+                .office_matches(subject, false, false, &mut work)
+                .unwrap()
+                .pop()
+                .map(|spans| {
+                    spans
+                        .into_iter()
+                        .map(|span| span.map(|(a, b)| &subject[a..b]))
+                        .collect::<Vec<_>>()
+                });
+            assert_eq!(native, expected, "RE2 {pattern} on {subject}");
             let regex = ZeroRegex::yq(pattern).unwrap();
             let mut actual = None;
             regex.scan(subject.as_bytes(), true, |start, end, caps| {

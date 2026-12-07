@@ -18,6 +18,28 @@ impl ZeroRegex {
         Some(regex)
     }
 
+    /// RE2 syntax and capture priorities for Sheets formulas. Work exhaustion
+    /// and invalid patterns use the same result contract as Excel compilation.
+    pub fn re2(pattern: &str, work: &mut usize) -> Option<Option<Self>> {
+        let classes = pattern
+            .chars()
+            .filter(|c| matches!(c, '[' | '\\' | '<'))
+            .count();
+        *work = work.checked_sub(
+            pattern
+                .len()
+                .checked_add(1)?
+                .checked_mul(pattern.len().checked_add(1)?)?
+                .checked_mul(64)?
+                .checked_add(classes.checked_mul(65_536)?)?,
+        )?;
+        Some(
+            parse_rx_branches(pattern, false, RxDialect::Re2)
+                .ok()
+                .map(Self::from_re2_branches),
+        )
+    }
+
     fn compile_office(
         pattern: &str,
         ignore_case: bool,
@@ -103,9 +125,13 @@ impl ZeroRegex {
                         &hay,
                         start..=hay.len(),
                         false,
-                        RxSearch::Mdq {
-                            continuation: cursor,
-                            trailing_start,
+                        if self.search == RxSearch::Re2 {
+                            self.search
+                        } else {
+                            RxSearch::Mdq {
+                                continuation: cursor,
+                                trailing_start,
+                            }
                         },
                         true,
                         |cost| match work.checked_sub(cost) {
@@ -138,6 +164,19 @@ impl ZeroRegex {
                 }
                 break;
             };
+            // RE2 suppresses an empty match immediately following a prior match
+            // and advances by a Unicode scalar without retrying alternatives.
+            if self.search == RxSearch::Re2
+                && matched.start == matched.pos
+                && output
+                    .last()
+                    .is_some_and(|spans: &Vec<Option<(usize, usize)>>| {
+                        spans[0].is_some_and(|(_, end)| end == byte(matched.pos))
+                    })
+            {
+                cursor = matched.pos + 1;
+                continue;
+            }
             *work = work.checked_sub(
                 (matched.caps.len() + 1)
                     .checked_mul(std::mem::size_of::<Option<(usize, usize)>>())?
@@ -284,9 +323,13 @@ impl ZeroRegex {
     ) -> Option<bool> {
         *work = work.checked_sub(text.len().checked_add(1)?.checked_mul(16)?)?;
         let hay: Vec<_> = text.char_indices().collect();
-        let search = RxSearch::Mdq {
-            continuation: 0,
-            trailing_start: hay.len() - usize::from(text.ends_with('\n')),
+        let search = if self.search == RxSearch::Re2 {
+            self.search
+        } else {
+            RxSearch::Mdq {
+                continuation: 0,
+                trailing_start: hay.len() - usize::from(text.ends_with('\n')),
+            }
         };
         for start in 0..=if whole { 0 } else { hay.len() } {
             for program in &self.branches {

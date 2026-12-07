@@ -15,6 +15,8 @@ impl Calculation<'_> {
         pos: Coord,
         depth: usize,
     ) -> Option<Value> {
+        let sheets = name.ends_with(".SHEETS");
+        let name = name.strip_suffix(".SHEETS").unwrap_or(name);
         let (min, max) = match name {
             "REGEXMATCH" | "REGEXTEST" => (2, 3),
             "REGEXEXTRACT" => (2, 4),
@@ -59,7 +61,7 @@ impl Calculation<'_> {
                         .unwrap_or(&Value::Error("#N/A"));
                     self.charge_value(items[i])?;
                 }
-                let result = calculate(name, &items, &mut self.regex_cache, &mut self.work)?;
+                let result = calculate(name, sheets, &items, &mut self.regex_cache, &mut self.work)?;
                 if let Value::Matrix(mut rows, ..) = result {
                     if height == 1 && width == 1 {
                         self.result_format = None;
@@ -69,10 +71,9 @@ impl Calculation<'_> {
                     // horizontally for each input row. Move the capture vector
                     // instead of cloning the growing result or rerunning the
                     // pattern for every capture.
-                    if self.sheets_array
+                    if (sheets || self.sheets_array && items[2].numeric().is_some_and(|n| n.trunc() == 2.))
                         && name == "REGEXEXTRACT"
                         && width == 1
-                        && items[2].numeric().is_some_and(|n| n.trunc() == 2.)
                         && rows.len() == 1
                     {
                         row = rows.pop()?;
@@ -84,7 +85,7 @@ impl Calculation<'_> {
                     row.push(
                         if rows.len() == 1
                             && (rows[0].len() == 1
-                                || !self.sheets_array
+                                || !sheets && !self.sheets_array
                                     && name == "REGEXEXTRACT"
                                     && items[2].numeric().is_some_and(|n| n.trunc() == 2.))
                         {
@@ -122,14 +123,18 @@ impl Calculation<'_> {
 
 fn calculate(
     name: &str,
+    sheets: bool,
     args: &[&Value; 5],
-    compiled: &mut std::collections::BTreeMap<(String, bool), Option<ZeroRegex>>,
+    compiled: &mut std::collections::BTreeMap<(String, bool, bool), Option<ZeroRegex>>,
     work: &mut usize,
 ) -> Option<Value> {
     for value in args {
         if let Value::Error(e) | Value::LiteralError(e) = value {
             return Some(Value::Error(e));
         }
+    }
+    if sheets && matches!(args[0], Value::Number(_) | Value::Bool(_)) {
+        return Some(Value::Error("#VALUE!"));
     }
     let case = match name {
         "REGEXTEST" | "REGEXMATCH" => 2,
@@ -143,7 +148,7 @@ fn calculate(
     };
     let extract = name == "REGEXEXTRACT";
     let replace = name == "REGEXREPLACE";
-    let selector = if extract || replace {
+    let selector = if sheets { if extract { 2. } else { 0. } } else if extract || replace {
         match args[if extract { 2 } else { 3 }].numeric() {
             Some(n) if n.is_finite() => n.trunc(),
             _ => return Some(Value::Error("#VALUE!")),
@@ -157,12 +162,13 @@ fn calculate(
     let text = string(args[0]);
     let pattern = string(args[1]);
     *work = work.checked_sub(pattern.len())?;
-    let key = (pattern.into_owned(), insensitive);
+    let key = (pattern.into_owned(), insensitive, sheets);
     let regex = match compiled.entry(key) {
         std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
         std::collections::btree_map::Entry::Vacant(entry) => {
             *work = work.checked_sub(128)?;
-            let regex = ZeroRegex::excel(&entry.key().0, insensitive, work)?;
+            let regex = if sheets { ZeroRegex::re2(&entry.key().0, work)? }
+                else { ZeroRegex::excel(&entry.key().0, insensitive, work)? };
             entry.insert(regex)
         }
     };
@@ -172,12 +178,13 @@ fn calculate(
     if !extract && !replace {
         return Some(Value::Bool(regex.office_match(&text, false, false, work)?));
     }
-    let matches = regex.office_matches(&text, replace || selector == 1., true, work)?;
+    let matches = regex.office_matches(&text, replace || selector == 1., !sheets, work)?;
     if extract {
-        if matches.is_empty() || selector == 2. && matches[0].len() == 1 {
+        if matches.is_empty() || !sheets && selector == 2. && matches[0].len() == 1 {
             return Some(Value::Error("#N/A"));
         }
-        let count = if selector == 2. {
+        let captures = selector == 2. && matches[0].len() > 1;
+        let count = if captures {
             matches[0].len() - 1
         } else {
             matches.len()
@@ -185,7 +192,7 @@ fn calculate(
         *work = work.checked_sub(count.checked_mul(std::mem::size_of::<Value>())?)?;
         let mut output = Vec::with_capacity(count);
         for i in 0..count {
-            let span = if selector == 2. {
+            let span = if captures {
                 matches[0][i + 1]
             } else {
                 matches[i][0]
@@ -194,7 +201,7 @@ fn calculate(
             *work = work.checked_sub(s.len())?;
             output.push(Value::Text(s.into()));
         }
-        return Some(if selector == 0. {
+        return Some(if selector == 0. || sheets && !captures {
             output.pop()?
         } else {
             Value::Matrix(vec![output], Default::default())

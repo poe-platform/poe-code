@@ -1,4 +1,5 @@
 import { shellValueByteLength } from "safe-bash-contracts/value";
+import { encodeBase64 } from "safe-bash-byte-codec-engine";
 
 const encoder = new TextEncoder();
 
@@ -98,15 +99,8 @@ export function decodeBytes(bytes: Uint8Array, encoding = "utf8", start = 0, end
     let result = ""; for (let i = 0; i + 1 < bytes.length; i += 2) result += String.fromCharCode(bytes[i]! | bytes[i + 1]! << 8); return result;
   }
   if (encoding === "base64" || encoding === "base64url") {
-    const alphabet = encoding === "base64" ? "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/" : "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let result = "";
-    for (let i = 0; i < bytes.length; i += 3) {
-      const value = bytes[i]! << 16 | (bytes[i + 1] ?? 0) << 8 | (bytes[i + 2] ?? 0);
-      result += alphabet[(value >>> 18) & 63]! + alphabet[(value >>> 12) & 63]!;
-      if (i + 1 < bytes.length) result += alphabet[(value >>> 6) & 63]; else if (encoding === "base64") result += "=";
-      if (i + 2 < bytes.length) result += alphabet[value & 63]; else if (encoding === "base64") result += "=";
-    }
-    return result;
+    const result = encodeBase64(bytes);
+    return encoding === "base64url" ? result.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "") : result;
   }
   if (encoding !== "utf8" && encoding !== "utf-8") throw new TypeError(`Unknown byte encoding: ${encoding}`);
   return decoder.decode(bytes);

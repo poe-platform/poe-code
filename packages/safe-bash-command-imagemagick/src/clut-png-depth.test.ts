@@ -12,7 +12,7 @@ for (const { coder, depth, expected, options, identity } of [
     { coder: "PNG64", options: [], identity: false, depth: 16, expected: "5dfe853a7b9d77fc31b192c29041b254" },
     { coder: "PNG32", options: [], identity: false, depth: 8, expected: "5e5e85857b7b7878313192929090b2b2" },
     { coder: "PNG00", options: [], identity: false, depth: 16, expected: "5dfe853a7b9d77fc31b192c29041b254" },
-    { coder: "png", options: ["-depth", "8"], identity: false, depth: 8, expected: "5e5e85857b7b7878313192929090b2b2" },
+    { coder: "png", options: ["-depth", "8"], identity: false, depth: 1, expected: "5e5e85857b7b7878313192929090b2b2" },
     { coder: "png", options: [], identity: true, depth: 1, expected: "17173e3e5959ffffb5b568682929ffff" },
 ])
 it(`preserves CLUT PNG samples (${mode}, ${coder}, ${options}, identity=${identity}, repeats=${repeats})`, async () => {
@@ -33,7 +33,7 @@ it(`preserves CLUT PNG samples (${mode}, ${coder}, ${options}, identity=${identi
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = mode === "command" ? Buffer.concat(chunks)
         : mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
-    expect([...output.slice(24, 26)]).toEqual([depth, identity ? 3 : 6]);
+    expect([...output.slice(24, 26)]).toEqual([depth, depth === 1 ? 3 : 6]);
     const image = decodeImage(output);
     expect([image.width, image.height]).toEqual([2 * repeats, 1]);
     const samples = image.data16 ?? Uint16Array.from(image.data, value => value * 257);

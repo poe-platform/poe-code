@@ -1,4 +1,4 @@
-use super::{BUDGET, INVALID, MAX_METADATA, XMP_JPEG};
+use super::{BUDGET, INVALID, MAX_METADATA, XMP_JPEG, uri};
 use crate::xml::{self, Element, Node};
 use std::collections::{HashMap, HashSet};
 
@@ -161,6 +161,22 @@ fn descriptions(
     remaining: &mut usize,
     output: &mut Vec<Element>,
 ) -> Result<(), &'static str> {
+    if let Some((_, value)) = element
+        .attributes
+        .iter_mut()
+        .find(|(name, _)| name == "xml:base")
+    {
+        let parent = parent_context
+            .iter()
+            .rev()
+            .find(|(name, _)| *name == "xml:base")
+            .map_or("", |(_, value)| *value);
+        let resolved = uri::resolve(parent, value)?;
+        *remaining = remaining
+            .checked_sub(resolved.len().saturating_sub(value.len()))
+            .ok_or(BUDGET)?;
+        *value = resolved;
+    }
     let mut scope = parent.to_vec();
     let mut context = parent_context.to_vec();
     namespaces(&element.attributes, &mut scope)?;
@@ -260,16 +276,21 @@ fn descriptions(
     Ok(())
 }
 
-fn subject<'a>(element: &'a Element, scope: &[(&str, &str)]) -> Result<&'a str, &'static str> {
+fn subject(element: &Element, scope: &[(&str, &str)]) -> Result<String, &'static str> {
+    let base = element
+        .attributes
+        .iter()
+        .find(|(name, _)| name == "xml:base")
+        .map_or("", |(_, value)| value.as_str());
     for (name, text) in &element.attributes {
         if name != "xmlns"
             && !name.starts_with("xmlns:")
             && expanded(name, scope, true)? == (RDF, "about")
         {
-            return Ok(text);
+            return uri::resolve(base, text);
         }
     }
-    Ok("")
+    uri::resolve(base, "")
 }
 
 pub(super) fn from_jpeg(
@@ -358,7 +379,7 @@ pub(super) fn from_jpeg(
         &mut remaining,
         &mut extra,
     )?;
-    // Intern long namespace/subject strings once per declaration, then use small
+    // Intern long namespace strings once per declaration, then use small
     // IDs in property keys. Pointer keys are valid while both parsed trees live.
     let mut strings = HashMap::new();
     let mut pointers = HashMap::new();
@@ -371,10 +392,14 @@ pub(super) fn from_jpeg(
             })
     };
     let mut replaced = HashSet::new();
+    let mut subjects = HashMap::new();
     for description in &extra {
         let mut scope = root_scope.clone();
         namespaces(&description.attributes, &mut scope)?;
-        let about = id(subject(description, &scope)?);
+        let next = subjects.len();
+        let about = *subjects
+            .entry(subject(description, &scope)?)
+            .or_insert(next);
         for (name, _) in &description.attributes {
             if name == "xmlns" || name.starts_with("xmlns:") {
                 continue;
@@ -403,7 +428,7 @@ pub(super) fn from_jpeg(
             .collect();
         let mut scope = root_scope.clone();
         namespaces(&declarations, &mut scope)?;
-        let about = strings.get(subject(description, &scope)?).copied();
+        let about = subjects.get(&subject(description, &scope)?).copied();
         let mut namespace_ids = HashMap::new();
         let mut remove = |uri: &str, local: &str| {
             let namespace = *namespace_ids

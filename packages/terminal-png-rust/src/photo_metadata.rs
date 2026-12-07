@@ -3,6 +3,7 @@
 //! notes, image offsets, source profiles, or arbitrary private TIFF payloads.
 use crate::{image_header, png};
 mod iptc;
+mod uri;
 mod xmp;
 
 const MAX_METADATA: usize = 1024 * 1024;

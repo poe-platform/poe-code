@@ -44,17 +44,9 @@ async fn decode_pixels_async(
     let color = h[9];
     let decoder = safe_bash_byte_codec_engine::png::PixelDecoder::new(depth, color, palette, trns)?;
     let bits = decoder.bits_per_pixel();
-    let passes: &[(usize, usize, usize, usize)] = match &h[10..13] {
-        [0, 0, 0] => &[(0, 0, 1, 1)],
-        [0, 0, 1] => &[
-            (0, 0, 8, 8),
-            (4, 0, 8, 8),
-            (0, 4, 4, 8),
-            (2, 0, 4, 4),
-            (0, 2, 2, 4),
-            (1, 0, 2, 2),
-            (0, 1, 1, 2),
-        ],
+    let interlaced = match &h[10..13] {
+        [0, 0, 0] => false,
+        [0, 0, 1] => true,
         _ => return Err("Unsupported PNG encoding"),
     };
     let transfer = if display && header.color_profile && !header.srgb {
@@ -89,12 +81,8 @@ async fn decode_pixels_async(
     let stride = bits.div_ceil(8);
     let mut layout = Vec::new();
     let mut expected = 0usize;
-    for &(x, y, dx, dy) in passes {
-        let cols = width.saturating_sub(x).div_ceil(dx);
-        let rows = height.saturating_sub(y).div_ceil(dy);
-        if rows == 0 || cols == 0 {
-            continue;
-        }
+    for pass in safe_bash_byte_codec_engine::png::passes(width as u32, height as u32, interlaced) {
+        let [x, y, dx, dy, cols, rows] = [pass.x, pass.y, pass.dx, pass.dy, pass.width, pass.height].map(|n| n as usize);
         let bytes = cols
             .checked_mul(bits)
             .ok_or("image exceeds memory budget")?

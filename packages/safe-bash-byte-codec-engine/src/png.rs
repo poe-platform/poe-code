@@ -1,3 +1,28 @@
+#[derive(Clone, Copy, Debug)]
+pub struct Pass {
+    pub x: u32,
+    pub y: u32,
+    pub dx: u32,
+    pub dy: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Nonempty scanline passes in PNG stream order.
+pub fn passes(width: u32, height: u32, interlaced: bool) -> impl Iterator<Item = Pass> {
+    let layout: &[(u32, u32, u32, u32)] = if interlaced {
+        &[(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
+          (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)]
+    } else {
+        &[(0, 0, 1, 1)]
+    };
+    layout.iter().filter_map(move |&(x, y, dx, dy)| {
+        let width = width.saturating_sub(x).div_ceil(dx);
+        let height = height.saturating_sub(y).div_ceil(dy);
+        (width > 0 && height > 0).then_some(Pass { x, y, dx, dy, width, height })
+    })
+}
+
 /// Expand PNG samples to full-range RGBA16 without applying a color transfer function.
 pub struct PixelDecoder<'a> {
     depth: usize,

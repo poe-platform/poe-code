@@ -1,5 +1,19 @@
 import {byteCodecRuntime, type Exports} from "./runtime.js";
 
+/** Nonempty scanline passes in PNG stream order, using the shared Rust layout. */
+export function pngPasses(width: number, height: number, interlaced: boolean): {x: number; y: number; dx: number; dy: number; width: number; height: number}[] {
+  for (const value of [width, height]) {
+    if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) throw new RangeError("Invalid PNG dimensions");
+  }
+  const wasm = byteCodecRuntime(), count = wasm.codec_png_passes(width, height, interlaced);
+  const values = new DataView(wasm.memory.buffer, wasm.codec_decode_output(), count * 24);
+  return Array.from({length: count}, (_, i) => ({
+    x: values.getUint32(i * 24, true), y: values.getUint32(i * 24 + 4, true),
+    dx: values.getUint32(i * 24 + 8, true), dy: values.getUint32(i * 24 + 12, true),
+    width: values.getUint32(i * 24 + 16, true), height: values.getUint32(i * 24 + 20, true)
+  }));
+}
+
 /** Reconstruct a complete row with bounded transfers, including wide PDF pixels. */
 export function unfilterPngRow(row: Uint8Array, previous: Uint8Array, stride: number, filter: number): void {
   if (!Number.isSafeInteger(stride) || stride < 1) throw new RangeError("Invalid PNG pixel stride");

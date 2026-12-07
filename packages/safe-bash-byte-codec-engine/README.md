@@ -3,7 +3,7 @@
 Encode and decode TIFF/PSD PackBits, PDF RunLength and TIFF/PDF LZW; decode
 GIF LZW and PDF ASCIIHex/ASCII85; encode and decode GNU Base64, Base32,
 hexadecimal, binary and Z85 encodings, plus PEM decoding, shell escape decoding, diagnostic quoting, Unicode case conversion
-and streaming raw DEFLATE, zlib and gzip, plus PNG row filtering, pixel expansion and QOI encoding/decoding.
+and streaming raw DEFLATE, zlib and gzip, plus PNG pass layouts, row filtering, pixel expansion and QOI encoding/decoding.
 The shared Rust implementations run through WebAssembly in Node,
 browsers and Workers, or directly from Rust.
 
@@ -77,6 +77,10 @@ row chunk and the corresponding previous-row bytes to `push(row, previous)`;
 missing previous-row bytes are zero. Pixel strides are 1–8 bytes and filters are
 0–4. Predictor history survives chunk boundaries; use a new decoder for each row
 and call `close()` when finished. Rust callers use `png::unfilter` directly.
+`pngPasses(width, height, interlaced)` returns nonempty scanline passes in stream order,
+with pixel origins (`x`, `y`), steps (`dx`, `dy`), and pass dimensions (`width`, `height`).
+Rust callers use `png::passes`; both paths share the Adam7 layout and skip empty passes.
+
 `unfilterPngRow(row, previous, stride, filter)` reconstructs a complete row in place
 with bounded transfers and no retained state. It also accepts PDF component strides
 larger than eight bytes, without allocating a full row in Wasm. Missing previous-row

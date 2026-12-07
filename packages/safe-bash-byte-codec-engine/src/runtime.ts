@@ -11,6 +11,7 @@ export interface Exports {
   codec_qoi_decode_read(pointer: number): number;
   codec_qoi_decode_written(pointer: number): number;
   codec_qoi_decode_destroy(pointer: number): void;
+  codec_png_passes(width: number, height: number, interlaced: boolean): number;
   codec_png_pixels(length: number, depth: number, color: number, count: number, paletteLength: number, transparencyLength: number, wide: boolean): number;
   codec_png_score(length: number, stride: number, reset: boolean): number;
   codec_png_filter(length: number, stride: number, filter: number): void;

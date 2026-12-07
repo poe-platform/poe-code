@@ -1,10 +1,9 @@
-import { ADAM7_PASSES } from "./png-pixels.js";
 import { PngPalette } from "./png-palette.js";
 import { GifPalette } from "./gif-output-parts.js";
 import {pngMetadataSteps} from "./png-metadata.js";
 import {PNG_SIGNATURE, excludePngChunk, validPngTransparencyLength, pngCrc32, makeChunk, gammaChunk, chromaticityChunk, backgroundChunk, canvasChunk, iccChunk, xmpChunk, textChunks, rawProfileChunks} from "./png-chunks.js";
 import { createByteCodec, transformBytes, ByteCodecError } from "@poe-code/compression";
-import {filterPngRow, RustPngRowDecoder, writePngPixels} from "safe-bash-byte-codec-engine";
+import {pngPasses, filterPngRow, RustPngRowDecoder, writePngPixels} from "safe-bash-byte-codec-engine";
 
 function inflatePngIdat(compressed: Uint8Array, target: Uint8Array): Uint8Array {
   const codec = createByteCodec({ direction: "decode", format: "zlib-or-gzip" });
@@ -186,14 +185,8 @@ export function decodePngImage(bytes: Uint8Array): RgbaImage {
   };
 
   let consumed = 0;
-  if (meta.isProgressive) {
-    for (const [x0, y0, dx, dy] of ADAM7_PASSES) {
-      const pw = Math.ceil((width - x0) / dx);
-      const ph = Math.ceil((height - y0) / dy);
-      consumed = decodePass(pw, ph, consumed, x0, y0, dx, dy);
-    }
-  } else {
-    consumed = decodePass(width, height, 0, 0, 0, 1, 1);
+  for (const {x, y, dx, dy, width: w, height: h} of pngPasses(width, height, !!meta.isProgressive)) {
+    consumed = decodePass(w, h, consumed, x, y, dx, dy);
   }
   const decodeWarnings = inflated.length > consumed ? [...(meta.decodeWarnings ?? []), "IDAT: Too much image data"] : meta.decodeWarnings;
   if (rgba.buffer !== inflated.buffer && typeof (inflated.buffer as any).transfer === "function") {
@@ -352,13 +345,10 @@ export function encodePngImage(
     }
   }
   const bpp = palette ? 1 : channels.length * (data16 ? 2 : 1);
-  const passes = options?.pngInterlace ? ADAM7_PASSES : [[0, 0, 1, 1] as const];
+  const passes = pngPasses(width, height, !!options?.pngInterlace);
   const scanlineBytes = (w: number) => 1 + (exactPalette ? Math.ceil(w * exactPalette.depth / 8) : palette ? Math.ceil(w * paletteDepth / 8) : packedGray ? Math.ceil(w * grayDepth / 8) : w * bpp);
   let activeData = data;
-  const totalScanlineBytes = passes.reduce((sum, [x, y, dx, dy]) => {
-    const w = Math.max(0, Math.ceil((width - x) / dx));
-    return sum + (w ? Math.max(0, Math.ceil((height - y) / dy)) * scanlineBytes(w) : 0);
-  }, 0);
+  const totalScanlineBytes = passes.reduce((sum, pass) => sum + pass.height * scanlineBytes(pass.width), 0);
   if (
     !options?.pngInterlace && !data16 && options?.consumeInput &&
     bpp === 4 &&
@@ -384,10 +374,7 @@ export function encodePngImage(
   const reverseRows = canFilterInPlace && bpp === 4;
 
   let passOffset = 0;
-  for (const [x0, y0, dx, dy] of passes) {
-    const passWidth = Math.max(0, Math.ceil((width - x0) / dx));
-    const passHeight = Math.max(0, Math.ceil((height - y0) / dy));
-    if (!passWidth || !passHeight) continue;
+  for (const {x: x0, y: y0, dx, dy, width: passWidth, height: passHeight} of passes) {
     const rowSize = scanlineBytes(passWidth);
     for (let step = 0; step < passHeight; step++) {
       const row = reverseRows ? passHeight - 1 - step : step;

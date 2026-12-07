@@ -81,6 +81,20 @@ pub unsafe extern "C" fn codec_qoi_decode_destroy(session: *mut QoiDecodeSession
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn codec_png_passes(width: u32, height: u32, interlaced: bool) -> usize {
+    let output = unsafe { std::slice::from_raw_parts_mut(codec_decode_output(), 7 * 24) };
+    let mut count = 0;
+    for pass in crate::png::passes(width, height, interlaced) {
+        for (index, value) in [pass.x, pass.y, pass.dx, pass.dy, pass.width, pass.height].into_iter().enumerate() {
+            let offset = count * 24 + index * 4;
+            output[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        count += 1;
+    }
+    count
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn codec_png_pixels(length: usize, depth: usize, color: u8, count: usize, palette_length: usize, transparency_length: usize, wide: bool) -> u8 {
     assert!(length <= 32768 && count <= 4096 && palette_length <= 768 && transparency_length <= 256);
     let input = unsafe { std::slice::from_raw_parts(lzw_input(), 65536) };

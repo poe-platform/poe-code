@@ -1,4 +1,3 @@
-import { ADAM7_PASSES } from "./png-pixels.js";
 import { PngPalette } from "./png-palette.js";
 import { GifPalette } from "./gif-output-parts.js";
 import {pngMetadataSteps} from "./png-metadata.js";
@@ -8,7 +7,7 @@ import {createByteCodec, defaultRuntime} from "@poe-code/compression";
 import {checkLimitInputPixels} from "../limits.js";
 import type {RgbaImage, SharpInputOptions, ImageDelayReader} from "../ast.js";
 import {isPngBytes, type encodePngImage} from "./png.js";
-import {filterPngRow, RustPngRowDecoder, writePngPixels} from "safe-bash-byte-codec-engine";
+import {pngPasses, filterPngRow, RustPngRowDecoder, writePngPixels} from "safe-bash-byte-codec-engine";
 
 /** Borrowed range bytes remain valid until the next read. The source stays caller-owned. */
 export interface ImageByteSource {
@@ -148,7 +147,7 @@ export async function decodePngToStorage(source: ImageByteSource, storage: Image
   const position = storage.allocate(width * height * 4);
   const storedPngIndices = color === 3 ? { position: storage.allocate(width * height), width, height } : undefined;
   const storedData16 = depth === 16 ? { position: storage.allocate(width * height * 8), length: width * height * 4 } : undefined;
-  const passes = metadata.isProgressive ? [[0,0,8,8], [4,0,8,8], [0,4,4,8], [2,0,4,4], [0,2,2,4], [1,0,2,2], [0,1,1,2]] : [[0,0,1,1]];
+  const passes = pngPasses(width, height, !!metadata.isProgressive);
   const iterator = inflated(source, signal);
   let pending: Uint8Array = new Uint8Array();
   let used = 0;
@@ -167,10 +166,7 @@ export async function decodePngToStorage(source: ImageByteSource, storage: Image
     return output;
   };
   try {
-    for (const pass of passes) {
-      const [x0, y0, dx, dy] = pass as [number, number, number, number];
-      const w = Math.ceil((width - x0) / dx), h = Math.ceil((height - y0) / dy);
-      if (w <= 0 || h <= 0) continue;
+    for (const {x: x0, y: y0, dx, dy, width: w, height: h} of passes) {
       const rowBytes = Math.ceil(w * bits / 8), rawPosition = storage.allocate(rowBytes * h);
       for (let y = 0; y < h; y++) {
         const filter = (await take(1))[0]!;
@@ -395,10 +391,8 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   }
   const encoder = createByteCodec({direction:"encode",format:"zlib",chunkSize:4084,level:Math.max(0,Math.min(9,options.compressionLevel ?? 6))});
   try {
-    const passes = options.pngInterlace ? ADAM7_PASSES : [[0, 0, 1, 1] as const];
-    for (const [x0, y0, dx, dy] of passes) {
-      const passWidth = Math.max(0, Math.ceil((width - x0) / dx));
-      if (!passWidth) continue;
+    const passes = pngPasses(width, height, !!options.pngInterlace);
+    for (const {x: x0, y: y0, dx, dy, width: passWidth} of passes) {
       for (let y=y0;y<height;y+=dy) {
         signal.throwIfAborted();
         for (const bytes of encoder.push(Uint8Array.of(exactPalette || packedGray || paletteDepth < 8 ? 0 : 1))) {signal.throwIfAborted(); yield makeChunk("IDAT",bytes);}

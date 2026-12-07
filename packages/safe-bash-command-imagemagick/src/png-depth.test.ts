@@ -42,8 +42,8 @@ for (const retained of [false, true]) {
     const output = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
     const decoded = decodeImage(output);
     expect(Array.from(decoded.data16 ?? Uint16Array.from(decoded.data, value => value * 257))).toEqual(expected);
-    // Saturated black/white results can now use a lossless one-bit palette.
-    expect(output[24]).toBe(expected.every(value => value === 0 || value === 65535) ? 1 : 16);
+    // Native Q16-HDRI retains 16-bit storage before clipping out-of-range samples.
+    expect(output[24]).toBe(16);
   });
 }
 

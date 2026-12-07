@@ -41,6 +41,35 @@ fn native_qoi_encoding_matches_independent_color_index_and_run_vectors() {
 }
 
 #[test]
+fn native_magick_qoi_destinations_preserve_pixels_and_existing_files_on_error() {
+    let (mut shell, fs) = fixture(BackendMode::NativeOnly);
+    let pixels = [18, 52, 86, 0, 1, 2, 3, 255];
+    let png = terminal_png_rust::png::encode(2, 1, &pixels).unwrap();
+    fs.write_file("/work/input.png", &png).unwrap();
+    fs.write_file("/work/bad.png", b"\x89PNG\r\n\x1a\n").unwrap();
+    for (spec, path) in [("output.qoi", "output.qoi"), ("output.QOI", "output.QOI"), ("qoi:output.bin", "output.bin")] {
+        for alpha in [true, false] {
+            let setting = if alpha { "on" } else { "off" };
+            let result = shell.exec(&format!("magick input.png -alpha {setting} {spec}")).unwrap();
+            assert_eq!(result.exit_code, 0, "{spec}: {}", result.stderr);
+            assert!(!result.used_typescript_bridge);
+            let original = fs.read_file(&format!("/work/{path}")).unwrap();
+            assert_eq!(&original[..4], b"qoif", "{spec}");
+            assert_eq!(original[12], if alpha { 4 } else { 3 });
+            let result = shell.exec(&format!("magick {spec} rgba:recovered.bin")).unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            let mut expected = pixels;
+            if !alpha { expected[3] = 255; }
+            assert_eq!(fs.read_file("/work/recovered.bin").unwrap(), expected);
+            let result = shell.exec(&format!("magick bad.png {spec}")).unwrap();
+            assert_ne!(result.exit_code, 0);
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(fs.read_file(&format!("/work/{path}")).unwrap(), original);
+        }
+    }
+}
+
+#[test]
 fn hybrid_montage_retains_real_pixels_without_replaying_prior_commands() {
     let (mut shell, fs) = fixture(BackendMode::Hybrid);
     let result = shell.exec("printf once >> visits; montage red.ppm blue.ppm -tile 2x1 -geometry 2x1+0+0 -depth 8 'sheet with space.ppm'; printf after").unwrap();

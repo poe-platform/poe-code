@@ -37,6 +37,49 @@ pub unsafe extern "C" fn codec_qoi_destroy(session: *mut QoiSession) {
     drop(unsafe { Box::from_raw(session) });
 }
 
+pub struct QoiDecodeSession {
+    decoder: crate::qoi::Decoder,
+    read: usize,
+    written: usize,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn codec_qoi_decode_create(count: f64, alpha: bool) -> *mut QoiDecodeSession {
+    Box::into_raw(Box::new(QoiDecodeSession { decoder: crate::qoi::Decoder::new(count as u64, alpha), read: 0, written: 0 }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_qoi_decode_push(session: *mut QoiDecodeSession, length: usize) -> i32 {
+    assert!(length <= 4096);
+    let session = unsafe { &mut *session };
+    let input = unsafe { std::slice::from_raw_parts(lzw_input(), length) };
+    let output = unsafe { std::slice::from_raw_parts_mut(codec_decode_output(), 4096) };
+    match session.decoder.push(input, output.as_chunks_mut::<4>().0) {
+        Ok((read, written)) => {
+            session.read = read;
+            session.written = written * 4;
+            i32::from(session.decoder.done())
+        }
+        Err("Invalid QOI run") => -1,
+        Err(_) => -2,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_qoi_decode_read(session: *const QoiDecodeSession) -> usize {
+    unsafe { (*session).read }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_qoi_decode_written(session: *const QoiDecodeSession) -> usize {
+    unsafe { (*session).written }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_qoi_decode_destroy(session: *mut QoiDecodeSession) {
+    drop(unsafe { Box::from_raw(session) });
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn codec_png_pixels(length: usize, depth: usize, color: u8, count: usize, palette_length: usize, transparency_length: usize, wide: bool) -> u8 {
     assert!(length <= 32768 && count <= 4096 && palette_length <= 768 && transparency_length <= 256);

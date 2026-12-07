@@ -1,5 +1,4 @@
 use super::png_pixels::Raster;
-use safe_bash_byte_codec_engine::qoi::hash;
 
 pub(super) struct Image<'a> {
     pub data: &'a [u8],
@@ -53,50 +52,10 @@ impl<'a> Image<'a> {
     }
 
     pub fn decode(&self) -> Raster {
-        let mut pixels = Vec::with_capacity(self.width * self.height);
-        let mut index = [[0; 4]; 64];
-        let mut pixel = [0, 0, 0, 255];
-        let mut at = 14;
-        while pixels.len() < self.width * self.height {
-            let code = self.data[at];
-            at += 1;
-            let mut run = 1;
-            match code {
-                254 => {
-                    pixel[..3].copy_from_slice(&self.data[at..at + 3]);
-                    at += 3;
-                }
-                255 => {
-                    pixel.copy_from_slice(&self.data[at..at + 4]);
-                    at += 4;
-                }
-                0..=63 => pixel = index[code as usize],
-                64..=127 => {
-                    for (c, shift) in [4, 2, 0].into_iter().enumerate() {
-                        pixel[c] = pixel[c].wrapping_add((code >> shift & 3).wrapping_sub(2));
-                    }
-                }
-                128..=191 => {
-                    let green = (code & 63).wrapping_sub(32);
-                    let next = self.data[at];
-                    at += 1;
-                    pixel[0] = pixel[0]
-                        .wrapping_add(green)
-                        .wrapping_add((next >> 4).wrapping_sub(8));
-                    pixel[1] = pixel[1].wrapping_add(green);
-                    pixel[2] = pixel[2]
-                        .wrapping_add(green)
-                        .wrapping_add((next & 15).wrapping_sub(8));
-                }
-                _ => run = usize::from(code & 63) + 1,
-            }
-            index[hash(pixel)] = pixel;
-            let mut output = pixel;
-            if !self.alpha {
-                output[3] = 255;
-            }
-            pixels.resize(pixels.len() + run, output);
-        }
+        let mut pixels = vec![[0; 4]; self.width * self.height];
+        let mut decoder = safe_bash_byte_codec_engine::qoi::Decoder::new(pixels.len() as u64, self.alpha);
+        decoder.push(&self.data[14..], &mut pixels).expect("validated QOI pixels");
+        decoder.finish().expect("validated QOI end marker");
         Raster {
             quantum: None,
             resolution: Default::default(),

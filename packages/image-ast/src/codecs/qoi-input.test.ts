@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { RustQoiDecoder } from "safe-bash-byte-codec-engine";
 import { decodeQoiImage, decodeQoiToStorage, readQoiMetadata } from "./qoi-input.js";
 
 const fixture = (ops: string, width = 1) => {
@@ -105,4 +106,48 @@ it("does not skip an invalid end marker to find a valid marker later", () => {
   const input = Buffer.concat([fixture("fe804020"), fixture("feffffff")]);
   input[18] = 1;
   expect(() => decodeQoiImage(input)).toThrow("Invalid QOI end marker");
+});
+
+it("decodes split RGBA opcodes with bounded source reads and owned output blocks", async () => {
+  const count = 3001, input = fixture("ff12345678".repeat(count), count), chunks: Uint8Array[] = [];
+  await decodeQoiToStorage({
+    size: input.length,
+    async read(offset, length) {
+      expect(length).toBeLessThanOrEqual(4096);
+      return input.subarray(offset, offset + length);
+    },
+  }, {
+    allocate() { return 19; },
+    async read() { throw new Error("unexpected storage read"); },
+    async write(offset, bytes) {
+      expect(offset).toBe(19 + chunks.reduce((n, chunk) => n + chunk.length, 0));
+      expect(bytes.length).toBeLessThanOrEqual(4096);
+      chunks.push(bytes);
+    },
+  }, new AbortController().signal);
+  expect(Buffer.concat(chunks)).toEqual(Buffer.from(Array.from({length: count}, () => [18, 52, 86, 120]).flat()));
+});
+
+it.each(["read", "write", "abort", "short"])("closes retained QOI decoding after %s failure", async failure => {
+  const input = fixture("fd".repeat(33) + "c3", 2050), controller = new AbortController();
+  const close = vi.spyOn(RustQoiDecoder.prototype, "close");
+  try {
+    await expect(decodeQoiToStorage({
+      size: input.length,
+      async read(offset, length) {
+        if (offset && failure === "read") throw new Error("read failed");
+        return input.subarray(offset, offset + length - Number(offset > 0 && failure === "short"));
+      },
+    }, {
+      allocate() { return 0; },
+      async read() { throw new Error("unexpected storage read"); },
+      async write() {
+        if (failure === "write") throw new Error("write failed");
+        if (failure === "abort") controller.abort(new Error("aborted"));
+      },
+    }, controller.signal)).rejects.toThrow();
+    expect(close).toHaveBeenCalled();
+    const decoder = close.mock.contexts[0]!;
+    expect(() => [...decoder.push(new Uint8Array())]).toThrow("closed");
+  } finally { close.mockRestore(); }
 });

@@ -37,6 +37,12 @@ fn native_qoi_encoding_matches_independent_color_index_and_run_vectors() {
         let bytes = fs.read_file("/work/output.qoi").unwrap();
         assert_eq!(&bytes[..4], b"qoif");
         assert_eq!(&bytes[14..bytes.len() - 8], hex(fields[2]), "{line}");
+        let result = shell.exec("magick output.qoi rgba:decoded.bin").unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert!(!result.used_typescript_bridge);
+        let mut expected = pixels;
+        if fields[0] == "0" { for pixel in expected.chunks_exact_mut(4) { pixel[3] = 255; } }
+        assert_eq!(fs.read_file("/work/decoded.bin").unwrap(), expected, "{line}");
     }
 }
 

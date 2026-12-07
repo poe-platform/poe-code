@@ -7,6 +7,29 @@ static mut CASE_WRITTEN: usize = 0;
 static mut PNG_SCORES: [u64; 5] = [0; 5];
 
 #[unsafe(no_mangle)]
+pub extern "C" fn codec_png_pixels(length: usize, depth: usize, color: u8, count: usize, palette_length: usize, transparency_length: usize, wide: bool) -> u8 {
+    assert!(length <= 32768 && count <= 4096 && palette_length <= 768 && transparency_length <= 256);
+    let input = unsafe { std::slice::from_raw_parts(lzw_input(), 65536) };
+    let output = unsafe { std::slice::from_raw_parts_mut(codec_decode_output(), 65536) };
+    let Ok(decoder) = crate::png::PixelDecoder::new(depth, color, &input[64512..64512 + palette_length], &input[65280..65280 + transparency_length]) else { return 1; };
+    for x in 0..count {
+        let pixel = match decoder.pixel(&input[..length], x) {
+            Ok(pixel) => pixel,
+            Err("PNG invalid colormap index") => return 3,
+            Err(_) => return 2,
+        };
+        for (channel, sample) in pixel.into_iter().enumerate() {
+            output[x * 4 + channel] = (sample >> 8) as u8;
+            if wide {
+                let offset = 32768 + (x * 4 + channel) * 2;
+                output[offset..offset + 2].copy_from_slice(&sample.to_le_bytes());
+            }
+        }
+    }
+    0
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn codec_png_score(length: usize, stride: usize, reset: bool) -> u8 {
     assert!(length <= 65528 && (1..=8).contains(&stride));
     let row = unsafe { std::slice::from_raw_parts(lzw_input(), length + 8) };

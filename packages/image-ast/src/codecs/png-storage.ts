@@ -8,8 +8,7 @@ import {createByteCodec, defaultRuntime} from "@poe-code/compression";
 import {checkLimitInputPixels} from "../limits.js";
 import type {RgbaImage, SharpInputOptions, ImageDelayReader} from "../ast.js";
 import {isPngBytes, type encodePngImage} from "./png.js";
-import {writePngPixel} from "./png-pixels.js";
-import {RustPngRowDecoder} from "safe-bash-byte-codec-engine";
+import {RustPngRowDecoder, writePngPixels} from "safe-bash-byte-codec-engine";
 
 /** Borrowed range bytes remain valid until the next read. The source stays caller-owned. */
 export interface ImageByteSource {
@@ -194,7 +193,7 @@ export async function decodePngToStorage(source: ImageByteSource, storage: Image
           const target16 = storedData16 ? storedData16.position + (target - position) * 2 : 0;
           const bytes16 = storedData16 ? dx === 1 ? new Uint8Array(output.length * 2) : await readStorage(target16, output.length * 2) : undefined;
           const output16 = bytes16 ? new Uint16Array(bytes16.buffer, bytes16.byteOffset, bytes16.byteLength / 2) : undefined;
-          for (let index = 0; index < count; index++) writePngPixel(data, 0, index, index * dx * 4, output, depth, color, palette, transparency, output16);
+          writePngPixels(data, output, depth, color, palette, transparency, output16, dx);
           if (storedPngIndices) {
             const indexTarget = storedPngIndices.position + (target - position) / 4;
             const indices = dx === 1 ? new Uint8Array(count) : await readStorage(indexTarget, (count - 1) * dx + 1);

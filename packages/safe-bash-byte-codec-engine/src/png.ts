@@ -1,5 +1,37 @@
 import {byteCodecRuntime, type Exports} from "./runtime.js";
 
+/** Expand a row into RGBA views, preserving gaps between Adam7 pass pixels. */
+export function writePngPixels(row: Uint8Array, rgba: Uint8Array, depth: number, color: number,
+  palette?: Uint8Array, transparency?: Uint8Array, rgba16?: Uint16Array, stride = 1): void {
+  const channels = color === 0 || color === 3 ? 1 : color === 2 ? 3 : color === 4 ? 2 : color === 6 ? 4 : 0;
+  if (!channels || ![1, 2, 4, 8, 16].includes(depth) || color === 3 && depth === 16 || color !== 0 && color !== 3 && depth < 8) throw new RangeError("Unsupported PNG encoding");
+  if (!Number.isInteger(stride) || stride < 1 || stride > 8 || rgba.length % 4 || rgba.length && (rgba.length / 4 - 1) % stride
+    || rgba16 && rgba16.length < rgba.length) throw new RangeError("Invalid PNG pixel output");
+  const count = rgba.length ? (rgba.length / 4 - 1) / stride + 1 : 0;
+  const bits = channels * depth;
+  if (row.length < Math.ceil(count * bits / 8)) throw new Error("Truncated PNG image data");
+  const wasm = byteCodecRuntime();
+  const paletteLength = Math.min(palette?.length ?? 0, 768), transparencyLength = Math.min(transparency?.length ?? 0, 256);
+  if (paletteLength) new Uint8Array(wasm.memory.buffer, wasm.lzw_input() + 64512, paletteLength).set(palette!.subarray(0, paletteLength));
+  if (transparencyLength) new Uint8Array(wasm.memory.buffer, wasm.lzw_input() + 65280, transparencyLength).set(transparency!.subarray(0, transparencyLength));
+  for (let start = 0; start < count; start += 4096) {
+    const pixels = Math.min(4096, count - start), length = Math.ceil(pixels * bits / 8);
+    new Uint8Array(wasm.memory.buffer, wasm.lzw_input(), length).set(row.subarray(start * bits / 8, start * bits / 8 + length));
+    const status = wasm.codec_png_pixels(length, depth, color, pixels, paletteLength, transparencyLength, !!rgba16);
+    if (status) throw new Error(status === 3 ? "PNG invalid colormap index" : status === 2 ? "Truncated PNG image data" : "Unsupported PNG encoding");
+    const bytes = new Uint8Array(wasm.memory.buffer, wasm.codec_decode_output(), pixels * 4);
+    const wide = rgba16 ? new Uint16Array(wasm.memory.buffer, wasm.codec_decode_output() + 32768, pixels * 4) : undefined;
+    if (stride === 1) {
+      rgba.set(bytes, start * 4);
+      if (wide) rgba16!.set(wide, start * 4);
+    } else for (let pixel = 0; pixel < pixels; pixel++) {
+      const target = (start + pixel) * stride * 4;
+      rgba.set(bytes.subarray(pixel * 4, pixel * 4 + 4), target);
+      if (wide) rgba16!.set(wide.subarray(pixel * 4, pixel * 4 + 4), target);
+    }
+  }
+}
+
 /** Filter one row in place. Filter 5 chooses the smallest signed-residual score. */
 export function filterPngRow(row: Uint8Array, previous: Uint8Array, stride: number, filter: number): number {
   if (!Number.isInteger(stride) || stride < 1 || stride > 8) throw new RangeError("Invalid PNG pixel stride");

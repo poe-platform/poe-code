@@ -42,13 +42,8 @@ async fn decode_pixels_async(
         .ok_or("image exceeds memory budget")?;
     let depth = h[8] as usize;
     let color = h[9];
-    let channels = match (color, depth) {
-        (0, 1 | 2 | 4 | 8 | 16) | (3, 1 | 2 | 4 | 8) => 1,
-        (2, 8 | 16) => 3,
-        (4, 8 | 16) => 2,
-        (6, 8 | 16) => 4,
-        _ => return Err("Unsupported PNG encoding"),
-    };
+    let decoder = safe_bash_byte_codec_engine::png::PixelDecoder::new(depth, color, palette, trns)?;
+    let bits = decoder.bits_per_pixel();
     let passes: &[(usize, usize, usize, usize)] = match &h[10..13] {
         [0, 0, 0] => &[(0, 0, 1, 1)],
         [0, 0, 1] => &[
@@ -91,7 +86,7 @@ async fn decode_pixels_async(
     } else {
         None
     };
-    let stride = (channels * depth).div_ceil(8);
+    let stride = bits.div_ceil(8);
     let mut layout = Vec::new();
     let mut expected = 0usize;
     for &(x, y, dx, dy) in passes {
@@ -101,7 +96,7 @@ async fn decode_pixels_async(
             continue;
         }
         let bytes = cols
-            .checked_mul(channels * depth)
+            .checked_mul(bits)
             .ok_or("image exceeds memory budget")?
             .div_ceil(8);
         expected = (bytes + 1)
@@ -193,64 +188,15 @@ async fn decode_pixels_async(
                 if x % 4096 == 0 {
                     yield_now().await;
                 }
-                let sample = |c| -> u16 {
-                    let i: usize = x * channels + c;
-                    match depth {
-                        16 => u16::from_be_bytes([row[i * 2], row[i * 2 + 1]]),
-                        8 => row[i].into(),
-                        _ => {
-                            u16::from(row[i * depth / 8] >> (8 - depth - (i * depth % 8)))
-                                & ((1 << depth) - 1)
-                        }
+                let samples = decoder.pixel(row, x)?;
+                let mut pixel = samples.map(|sample| (sample >> 8) as u8);
+                if let Some(table) = &transfer {
+                    let max = if color == 3 { 255 } else { (1u32 << depth) - 1 };
+                    for channel in 0..3 {
+                        pixel[channel] = table[(u32::from(samples[channel]) * max / 65535) as usize];
                     }
-                };
-                let byte = |i| match depth {
-                    16 => (sample(i) >> 8) as u8,
-                    8 => sample(i) as u8,
-                    _ => (sample(i) * 255 / ((1 << depth) - 1)) as u8,
-                };
-                let color_byte = |i| {
-                    transfer
-                        .as_ref()
-                        .map_or_else(|| byte(i), |table| table[sample(i) as usize])
-                };
-                let palette_byte = |i| {
-                    let value = *palette.get(i).unwrap_or(&0);
-                    transfer
-                        .as_ref()
-                        .map_or(value, |table| table[value as usize])
-                };
-                let transparent = |n| {
-                    trns.len() >= n * 2
-                        && (0..n).all(|i| {
-                            sample(i) == u16::from_be_bytes([trns[2 * i], trns[2 * i + 1]])
-                        })
-                };
-                pixels[(y0 + y * dy) * width + x0 + x * dx] = match color {
-                    0 => [
-                        color_byte(0),
-                        color_byte(0),
-                        color_byte(0),
-                        if transparent(1) { 0 } else { 255 },
-                    ],
-                    2 => [
-                        color_byte(0),
-                        color_byte(1),
-                        color_byte(2),
-                        if transparent(3) { 0 } else { 255 },
-                    ],
-                    3 => {
-                        let i = sample(0) as usize;
-                        [
-                            palette_byte(i * 3),
-                            palette_byte(i * 3 + 1),
-                            palette_byte(i * 3 + 2),
-                            *trns.get(i).unwrap_or(&255),
-                        ]
-                    }
-                    4 => [color_byte(0), color_byte(0), color_byte(0), byte(1)],
-                    _ => [color_byte(0), color_byte(1), color_byte(2), byte(3)],
-                };
+                }
+                pixels[(y0 + y * dy) * width + x0 + x * dx] = pixel;
             }
             pos += bytes;
         }

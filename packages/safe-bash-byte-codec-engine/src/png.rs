@@ -1,3 +1,61 @@
+/// Expand PNG samples to full-range RGBA16 without applying a color transfer function.
+pub struct PixelDecoder<'a> {
+    depth: usize,
+    color: u8,
+    channels: usize,
+    palette: &'a [u8],
+    transparency: &'a [u8],
+}
+
+impl<'a> PixelDecoder<'a> {
+    pub fn new(depth: usize, color: u8, palette: &'a [u8], transparency: &'a [u8]) -> Result<Self, &'static str> {
+        let channels = match (color, depth) {
+            (0, 1 | 2 | 4 | 8 | 16) | (3, 1 | 2 | 4 | 8) => 1,
+            (2, 8 | 16) => 3,
+            (4, 8 | 16) => 2,
+            (6, 8 | 16) => 4,
+            _ => return Err("Unsupported PNG encoding"),
+        };
+        Ok(Self { depth, color, channels, palette, transparency })
+    }
+
+    pub fn bits_per_pixel(&self) -> usize {
+        self.channels * self.depth
+    }
+
+    pub fn pixel(&self, row: &[u8], x: usize) -> Result<[u16; 4], &'static str> {
+        let bit = x.checked_mul(self.bits_per_pixel()).ok_or("Truncated PNG image data")?;
+        let mut samples = [0; 4];
+        for (channel, sample) in samples[..self.channels].iter_mut().enumerate() {
+            let position = bit.checked_add(channel * self.depth).ok_or("Truncated PNG image data")?;
+            let byte = *row.get(position / 8).ok_or("Truncated PNG image data")?;
+            *sample = match self.depth {
+                16 => u16::from_be_bytes([byte, *row.get(position / 8 + 1).ok_or("Truncated PNG image data")?]),
+                8 => u16::from(byte),
+                _ => u16::from(byte >> (8 - self.depth - position % 8)) & ((1 << self.depth) - 1),
+            };
+        }
+        if self.color == 3 {
+            let index = usize::from(samples[0]);
+            let rgb = self.palette.get(index * 3..index * 3 + 3).ok_or("PNG invalid colormap index")?;
+            return Ok([u16::from(rgb[0]) * 257, u16::from(rgb[1]) * 257, u16::from(rgb[2]) * 257,
+                u16::from(*self.transparency.get(index).unwrap_or(&255)) * 257]);
+        }
+        let transparent = self.transparency.len() >= self.channels * 2
+            && samples[..self.channels].iter().zip(self.transparency.chunks_exact(2))
+                .all(|(&sample, key)| sample == u16::from_be_bytes([key[0], key[1]]));
+        let alpha = if transparent { 0 } else { u16::MAX };
+        let scale = u16::MAX / ((1u32 << self.depth) - 1) as u16;
+        let [r, g, b, a] = samples.map(|sample| sample * scale);
+        Ok(match self.color {
+            0 => [r, r, r, alpha],
+            2 => [r, g, b, alpha],
+            4 => [r, r, r, g],
+            _ => [r, g, b, a],
+        })
+    }
+}
+
 fn predictor(row: &[u8], previous: &[u8], stride: usize, index: usize, filter: u8) -> u8 {
     match filter {
         0 => 0,

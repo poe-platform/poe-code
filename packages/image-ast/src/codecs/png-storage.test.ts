@@ -1,4 +1,5 @@
 import {deflateSync} from "node:zlib";
+import {readFileSync} from "node:fs";
 import {expect, it, vi} from "vitest";
 import {MemoryFileSystem} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
@@ -83,6 +84,56 @@ it("preserves packed palette transparency without expanding whole scanlines", as
     const image = await decodePngToStorage(input, storage, new AbortController().signal);
     expect([...await storage.read(image.position, 16)]).toEqual([10,20,30,0,40,50,60,80,70,80,90,160,100,110,120,255]);
   } finally {await storage.close();}
+});
+
+it.each([0, 2])("compares the complete PNG transparency key for 8-bit color=%i", async color => {
+  const bytes = png(1, 1, Uint8Array.from(color === 0 ? [0, 17] : [0, 17, 34, 51]), 8, color,
+    [chunk("tRNS", Uint8Array.from(color === 0 ? [1, 17] : [1, 17, 0, 34, 0, 51]))]);
+  const expected = Uint8Array.from(color === 0 ? [17, 17, 17, 255] : [17, 34, 51, 255]);
+  expect(decodePngImage(bytes).data).toEqual(expected);
+  const {storage} = backing();
+  try {
+    const image = await decodePngToStorage(source(bytes), storage, new AbortController().signal);
+    expect(await storage.read(image.position, 4)).toEqual(expected);
+  } finally {await storage.close();}
+});
+
+it("matches independent pixel vectors in buffered and retained PNG decoders", async () => {
+  const vectors = readFileSync(new URL("../../../safe-bash-byte-codec-engine/tests/fixtures/png-pixels.txt", import.meta.url), "utf8");
+  for (const line of vectors.trim().split("\n").filter(line => !line.startsWith("#"))) {
+    const [depthText, colorText, widthText, raw, palette, transparency, expectedText] = line.split(" ");
+    const [depth, color, width] = [depthText, colorText, widthText].map(Number) as [number, number, number];
+    const hex = (text: string) => Uint8Array.from(Buffer.from(text === "-" ? "" : text, "hex"));
+    const extras = [palette === "-" ? undefined : chunk("PLTE", hex(palette!)), transparency === "-" ? undefined : chunk("tRNS", hex(transparency!))].filter((chunk): chunk is Uint8Array => !!chunk);
+    const bytes = png(width, 1, Buffer.concat([Uint8Array.of(0), hex(raw!)]), depth, color, extras);
+    const expected = Buffer.from(expectedText!, "hex");
+    const rgba = Uint8Array.from({length: width * 4}, (_, i) => expected[i * 2]!);
+    const rgba16 = Uint16Array.from({length: width * 4}, (_, i) => expected.readUInt16BE(i * 2));
+    const buffered = decodePngImage(bytes);
+    expect(buffered.data, line).toEqual(rgba);
+    if (depth === 16) expect(buffered.data16, line).toEqual(rgba16);
+    const {storage} = backing();
+    try {
+      const retained = await decodePngToStorage(source(bytes), storage, new AbortController().signal);
+      expect(await storage.read(retained.position, rgba.length), line).toEqual(rgba);
+      if (depth === 16) {
+        const wide = await storage.read(retained.storedData16!.position, rgba16.byteLength);
+        expect(new Uint16Array(wide.buffer, wide.byteOffset, rgba16.length), line).toEqual(rgba16);
+      }
+    } finally {await storage.close();}
+  }
+});
+
+it("expands RGB in place across overlapping Wasm windows and row boundaries", () => {
+  const width = 8195, height = 3, rowLength = width * 3 + 1;
+  const raw = new Uint8Array(rowLength * height);
+  const expected = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const pixel = [x & 255, (x * 73 + y) & 255, (x + y * 97) & 255];
+    raw.set(pixel, y * rowLength + 1 + x * 3);
+    expected.set([...pixel, 255], (y * width + x) * 4);
+  }
+  expect(decodePngImage(png(width, height, raw, 8, 2)).data).toEqual(expected);
 });
 
 it("preserves cancellation identity and does not acquire backing after pre-abort", async () => {

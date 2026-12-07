@@ -3,7 +3,7 @@
 Encode and decode TIFF/PSD PackBits, PDF RunLength and TIFF/PDF LZW; decode
 GIF LZW and PDF ASCIIHex/ASCII85; encode and decode GNU Base64, Base32,
 hexadecimal, binary and Z85 encodings, plus PEM decoding, shell escape decoding, diagnostic quoting, Unicode case conversion
-and streaming raw DEFLATE, zlib and gzip, plus PNG row reconstruction.
+and streaming raw DEFLATE, zlib and gzip, plus PNG row filtering and pixel expansion.
 The shared Rust implementations run through WebAssembly in Node,
 browsers and Workers, or directly from Rust.
 
@@ -81,6 +81,12 @@ and call `close()` when finished. Rust callers use `png::unfilter` directly.
 the filter used. Filters 0–4 are explicit; 5 selects the smallest sum of absolute
 signed residuals, choosing the lowest filter on ties. It uses bounded scratch
 buffers even for wide rows. Native Rust callers use `png::filter` and `png::scores`.
+
+`writePngPixels(row, rgba, depth, color, palette?, transparency?, rgba16?, stride?)`
+expands packed, indexed, grayscale, RGB and RGBA samples into caller-owned output.
+It preserves 16-bit samples in `rgba16` and gaps between Adam7 pixels when `stride`
+is greater than one. Transfers are bounded to 4096 pixels. Native Rust callers use
+`png::PixelDecoder` for the same palette lookup and full-precision transparency.
 
 `safe-bash-byte-codec-engine/escapes` exports `escapeBytes(input, zeroOctal?,
 bareOctal?, unicode?, literalFormat?)` for `echo` and `printf` escape rules.

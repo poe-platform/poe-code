@@ -3,9 +3,8 @@ import { PngPalette } from "./png-palette.js";
 import { GifPalette } from "./gif-output-parts.js";
 import {pngMetadataSteps} from "./png-metadata.js";
 import {PNG_SIGNATURE, excludePngChunk, validPngTransparencyLength, pngCrc32, makeChunk, gammaChunk, chromaticityChunk, backgroundChunk, canvasChunk, iccChunk, xmpChunk, textChunks, rawProfileChunks} from "./png-chunks.js";
-import {writePngPixel} from "./png-pixels.js";
 import { createByteCodec, transformBytes, ByteCodecError } from "@poe-code/compression";
-import {filterPngRow, RustPngRowDecoder} from "safe-bash-byte-codec-engine";
+import {filterPngRow, RustPngRowDecoder, writePngPixels} from "safe-bash-byte-codec-engine";
 
 function inflatePngIdat(compressed: Uint8Array, target: Uint8Array): Uint8Array {
   const codec = createByteCodec({ direction: "decode", format: "zlib-or-gzip" });
@@ -165,25 +164,22 @@ export function decodePngImage(bytes: Uint8Array): RgbaImage {
       if (inflated.buffer !== rgba.buffer) {
         rgba.set(rawData, 0);
       }
-      for (let i = width * height - 1; i >= 0; i--) {
-        const s = i * 3;
-        const d = i * 4;
-        const r = rgba[s]!, g = rgba[s + 1]!, b = rgba[s + 2]!;
-        rgba[d] = r;
-        rgba[d + 1] = g;
-        rgba[d + 2] = b;
-        rgba[d + 3] = 255;
+      for (let end = width * height; end > 0;) {
+        const start = Math.max(0, end - 4096);
+        writePngPixels(rgba.subarray(start * 3, end * 3), rgba.subarray(start * 4, end * 4), 8, 2);
+        end = start;
       }
       return curOffset;
     }
     for (let y = 0; y < subH; y++) {
       const rowStart = y * rowBytes;
       const dstY = y0 + y * dy;
-      for (let x = 0; x < subW; x++) {
-        const dstX = x0 + x * dx;
-        const outIdx = (dstY * width + dstX) * 4;
-        writePngPixel(rawData, rowStart, x, outIdx, rgba, bitDepth, colorType, palette, trns, data16);
-        if (pngIndices) pngIndices[outIdx / 4] = (rawData[rowStart + ((x * bitDepth) >>> 3)]! >>> (8 - bitDepth - x * bitDepth % 8)) & ((1 << bitDepth) - 1);
+      const outputStart = (dstY * width + x0) * 4;
+      const outputEnd = outputStart + ((subW - 1) * dx + 1) * 4;
+      writePngPixels(rawData.subarray(rowStart, rowStart + rowBytes), rgba.subarray(outputStart, outputEnd),
+        bitDepth, colorType, palette, trns, data16?.subarray(outputStart, outputEnd), dx);
+      if (pngIndices) for (let x = 0; x < subW; x++) {
+        pngIndices[outputStart / 4 + x * dx] = (rawData[rowStart + ((x * bitDepth) >>> 3)]! >>> (8 - bitDepth - x * bitDepth % 8)) & ((1 << bitDepth) - 1);
       }
     }
     return curOffset;
@@ -191,19 +187,10 @@ export function decodePngImage(bytes: Uint8Array): RgbaImage {
 
   let consumed = 0;
   if (meta.isProgressive) {
-    const passes = [
-      { x0: 0, y0: 0, dx: 8, dy: 8 },
-      { x0: 4, y0: 0, dx: 8, dy: 8 },
-      { x0: 0, y0: 4, dx: 4, dy: 8 },
-      { x0: 2, y0: 0, dx: 4, dy: 4 },
-      { x0: 0, y0: 2, dx: 2, dy: 4 },
-      { x0: 1, y0: 0, dx: 2, dy: 2 },
-      { x0: 0, y0: 1, dx: 1, dy: 2 }
-    ];
-    for (const p of passes) {
-      const pw = Math.ceil((width - p.x0) / p.dx);
-      const ph = Math.ceil((height - p.y0) / p.dy);
-      consumed = decodePass(pw, ph, consumed, p.x0, p.y0, p.dx, p.dy);
+    for (const [x0, y0, dx, dy] of ADAM7_PASSES) {
+      const pw = Math.ceil((width - x0) / dx);
+      const ph = Math.ceil((height - y0) / dy);
+      consumed = decodePass(pw, ph, consumed, x0, y0, dx, dy);
     }
   } else {
     consumed = decodePass(width, height, 0, 0, 0, 1, 1);

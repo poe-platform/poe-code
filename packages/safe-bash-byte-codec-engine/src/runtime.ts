@@ -2,6 +2,7 @@ import {loadWasm} from "#byte-codec-wasm";
 
 export interface Exports {
   memory: WebAssembly.Memory;
+  codec_png_pixels(length: number, depth: number, color: number, count: number, paletteLength: number, transparencyLength: number, wide: boolean): number;
   codec_png_score(length: number, stride: number, reset: boolean): number;
   codec_png_filter(length: number, stride: number, filter: number): void;
   codec_png_create(stride: number, filter: number): number;

@@ -603,8 +603,9 @@
     },
     "safe-bash-command-truncate#test:unit": {
       "dependsOn": [
-        "^build"
-      ]
+        "build"
+      ],
+      "cache": false
     },
     "safe-bash-command-timeout#test:unit": {
       "dependsOn": [
@@ -1034,6 +1035,12 @@
       ]
     },
     "safe-bash-command-printf#build": {
+      "cache": false,
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "safe-bash-command-truncate#build": {
       "cache": false,
       "dependsOn": [
         "^build"

@@ -56,7 +56,7 @@ it("exposes the complete default shell under browser conditions without Node bui
   expect(manifest.exports["."].types.browser).toBe("./dist/core.d.ts");
   const result = portableBuild;
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
-  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#awk-wasm", "#byte-codec-wasm", "#checksum-wasm", "#document-converter-wasm", "#ffmpeg-morphology-wasm", "#gpg-wasm", "#numfmt-wasm", "#openssl-wasm", "#printf-wasm", "poe-code/safe-fs/core"]);
+  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#awk-wasm", "#byte-codec-wasm", "#checksum-wasm", "#document-converter-wasm", "#ffmpeg-morphology-wasm", "#gpg-wasm", "#numfmt-wasm", "#openssl-wasm", "#printf-wasm", "#truncate-wasm", "poe-code/safe-fs/core"]);
   expect(result.outputFiles!.some(output => output.path.endsWith("/core.browser.js"))).toBe(true);
 });
 
@@ -406,7 +406,7 @@ it("builds the portable shell without Node workers, adapters, or duplicate files
   expect(inputs.some(input => input.includes("fs/real/") || input.includes("transport/owner.ts"))).toBe(false);
   expect(inputs.some(input => input.includes("safe-fs/src"))).toBe(false);
   const imports = [...reachable].flatMap(filename => outputs[filename]!.imports);
-  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#awk-wasm", "#byte-codec-wasm", "#checksum-wasm", "#document-converter-wasm", "#ffmpeg-morphology-wasm", "#gpg-wasm", "#numfmt-wasm", "#openssl-wasm", "#printf-wasm", "poe-code/safe-fs/core"]);
+  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#awk-wasm", "#byte-codec-wasm", "#checksum-wasm", "#document-converter-wasm", "#ffmpeg-morphology-wasm", "#gpg-wasm", "#numfmt-wasm", "#openssl-wasm", "#printf-wasm", "#truncate-wasm", "poe-code/safe-fs/core"]);
   expect(result.outputFiles!.some(output => output.path.endsWith("core.browser.js"))).toBe(true);
 });
 
@@ -453,6 +453,8 @@ it("bundles the complete portable preset with one owned-argument identity", asyn
     "numfmt/module.workerd": path.join(root, "packages/safe-bash-command-numfmt/dist/module.workerd.js"),
     "printf/module": path.join(root, "packages/safe-bash-command-printf/dist/module.js"),
     "printf/module.workerd": path.join(root, "packages/safe-bash-command-printf/dist/module.workerd.js"),
+    "truncate/module": path.join(root, "packages/safe-bash-command-truncate/dist/module.js"),
+    "truncate/module.workerd": path.join(root, "packages/safe-bash-command-truncate/dist/module.workerd.js"),
     "openssl/module.workerd": path.join(root, "packages/safe-bash-command-openssl/dist/module.workerd.js"),
     "gpg/module.workerd": path.join(root, "packages/safe-bash-command-gpg/dist/module.workerd.js"),
     "document-converter/module": path.join(root, "packages/document-converter-rust/dist/module.js"),
@@ -514,7 +516,7 @@ it("bundles the complete portable preset with one owned-argument identity", asyn
   });
   const result = portableBuild;
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
-  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#awk-wasm", "#byte-codec-wasm", "#checksum-wasm", "#document-converter-wasm", "#ffmpeg-morphology-wasm", "#gpg-wasm", "#numfmt-wasm", "#openssl-wasm", "#printf-wasm", "poe-code/safe-fs/core"]);
+  expect([...new Set(imports.filter(item => item.external).map(item => item.path))].sort()).toEqual(["#awk-wasm", "#byte-codec-wasm", "#checksum-wasm", "#document-converter-wasm", "#ffmpeg-morphology-wasm", "#gpg-wasm", "#numfmt-wasm", "#openssl-wasm", "#printf-wasm", "#truncate-wasm", "poe-code/safe-fs/core"]);
   expect(browser.posixPath).toBe(filesystem.posixPath);
   expect(browser.posixPath.join("/a", "..", "b")).toBe("/b");
   const names = browser.createAgentCommands().map(command => command.name).sort();

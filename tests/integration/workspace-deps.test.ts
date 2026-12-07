@@ -59,9 +59,15 @@ describe("workspace dependency completeness", () => {
   });
 
   it("builds truncate's canonical runtime prerequisites before its standalone unit task", () => {
-    const config = readJson(path.join(ROOT, "turbo.json")) as { tasks: Record<string, { dependsOn?: string[] }> };
-    expect(config.tasks["safe-bash-command-truncate#test:unit"]?.dependsOn).toContain("^build");
-    expect(plan.testStages.filter(stage => stage.name === "safe-bash-command-truncate")).toEqual([
+    const selected = createWorkspaceTestPlan(ROOT, { workspaces: ["safe-bash-command-truncate"] });
+    const builds = selected.buildStages.map(stage => stage.name);
+    const truncate = builds.indexOf("safe-bash-command-truncate");
+    expect(truncate).toBeGreaterThanOrEqual(0);
+    for (const name of ["safe-bash-contracts", "@poe-code/safe-fs", "safe-bash-io-engine", "safe-bash-byte-codec-engine"]) {
+      expect(builds.indexOf(name), name).toBeGreaterThanOrEqual(0);
+      expect(builds.indexOf(name), name).toBeLessThan(truncate);
+    }
+    expect(selected.testStages).toEqual([
       { id: "safe-bash-command-truncate#test:unit", name: "safe-bash-command-truncate", path: "packages/safe-bash-command-truncate", event: "test:unit" }
     ]);
   });

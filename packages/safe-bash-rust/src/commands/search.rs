@@ -560,6 +560,7 @@ enum RxSearch {
     Expr,
     BytewiseLongest,
     First,
+    Re2,
     Mdq {
         continuation: usize,
         trailing_start: usize,
@@ -653,10 +654,37 @@ impl ZeroRegex {
     }
 
     pub(super) fn yq(pattern: &str) -> Result<Self, String> {
-        let branches =
+        let mut parsed =
             parse_rx_branches(pattern, false, RxDialect::Yq).map_err(|err| err.message)?;
-        let mut rx = Self::from_branches([branches], false, false, false);
-        rx.search = RxSearch::First;
+        // Like Go regexp/syntax (issue 46123), compile a nullable star as an
+        // optional plus, so the initial empty path and loop continuation
+        // keep distinct priorities.
+        let count = parsed.groups.len();
+        for index in 0..=count {
+            let mut branches = std::mem::take(if index == count {
+                &mut parsed.root
+            } else {
+                &mut parsed.groups[index]
+            });
+            for token in branches.iter_mut().flatten() {
+                if token.min == 0
+                    && token.max.is_none()
+                    && matches!(token.atom, RxAtom::Group { nullable: true, .. })
+                {
+                    let mut plus = token.clone();
+                    plus.min = 1;
+                    token.atom = parsed.close_group(vec![vec![plus]], RxGroup::Plain);
+                    token.max = Some(1);
+                }
+            }
+            if index == count {
+                parsed.root = branches;
+            } else {
+                parsed.groups[index] = branches;
+            }
+        }
+        let mut rx = Self::from_branches([parsed], false, false, false);
+        rx.search = RxSearch::Re2;
         Ok(rx)
     }
 
@@ -3064,6 +3092,8 @@ struct RxMatch {
     start: usize,
     pos: usize,
     caps: Vec<Option<(usize, usize)>>,
+    // Repeat count and progress position; RE2 stores the repeat instruction
+    // instead of a progress position, because its seen states stop empty cycles.
     repeats: Vec<(usize, usize)>,
 }
 
@@ -3323,11 +3353,24 @@ impl RxProgram {
                             .len()
                             .saturating_mul(std::mem::size_of::<(usize, usize)>()),
                     );
-                charge(
+                // Required empty RE2 copies still execute each instruction, but
+                // counter and capture-offset updates do not allocate new states.
+                let forced_repeat = search == RxSearch::Re2
+                    && matches!(self.ops.get(state.pc), Some(RxOp::Repeat { min, max, .. })
+                        if state.repeats.last().unwrap().0 < *min
+                            || Some(state.repeats.last().unwrap().0) == *max);
+                let in_place = search == RxSearch::Re2
+                    && matches!(
+                        self.ops.get(state.pc),
+                        Some(RxOp::Jump(_) | RxOp::Open { .. } | RxOp::Close(_) | RxOp::Again(_))
+                    );
+                charge(if in_place || forced_repeat {
+                    1
+                } else {
                     state_bytes
                         .saturating_mul(4)
-                        .saturating_add(std::mem::size_of::<AssertionFrame>()),
-                )?;
+                        .saturating_add(std::mem::size_of::<AssertionFrame>())
+                })?;
                 let Some(op) = self.ops.get(state.pc) else {
                     if (!self.nonempty || state.pos > start)
                         && accept(state.pos)
@@ -3413,9 +3456,9 @@ impl RxProgram {
                     }
                     RxOp::Jump(dest) => state.pc = *dest,
                     RxOp::Open { slot, until } if !state.caps.is_empty() => {
-                        // PCRE keeps a nested group's last successful capture when
+                        // PCRE and RE2 keep a nested group's last successful capture when
                         // a later iteration skips it. Cell search/JS clears it.
-                        if search != RxSearch::Expr && !self.excel {
+                        if !matches!(search, RxSearch::Expr | RxSearch::Re2) && !self.excel {
                             state.caps[*slot..*until].fill(None);
                         }
                         // mdq distinguishes an open group from a closed empty capture.
@@ -3432,7 +3475,14 @@ impl RxProgram {
                         state.caps[*slot].as_mut().unwrap().1 = state.pos;
                     }
                     RxOp::Open { .. } | RxOp::Close(_) => {}
-                    RxOp::Enter => state.repeats.push((0, state.pos)),
+                    RxOp::Enter => state.repeats.push((
+                        0,
+                        if search == RxSearch::Re2 {
+                            state.pc
+                        } else {
+                            state.pos
+                        },
+                    )),
                     RxOp::Again(head) => {
                         let RxOp::Repeat {
                             min,
@@ -3444,7 +3494,14 @@ impl RxProgram {
                             unreachable!()
                         };
                         let (count, from) = state.repeats.last_mut().unwrap();
-                        if state.pos == *from {
+                        if search == RxSearch::Re2 {
+                            // Finite copies have distinct instructions. The final
+                            // required copy of an unbounded repeat shares its body
+                            // with every later iteration, including empty paths.
+                            if max.is_some() || *count < min {
+                                *count += 1;
+                            }
+                        } else if state.pos == *from {
                             if self.excel && (max.is_some() || *count == 0 || *count < min) {
                                 // Finite repeats try every remaining copy, including
                                 // empty captures and alternatives needed by a suffix.
@@ -3477,23 +3534,48 @@ impl RxProgram {
                             state.repeats.pop();
                             state.pc = after;
                         } else {
-                            *from = state.pos;
+                            if search != RxSearch::Re2 {
+                                *from = state.pos;
+                            }
                             state.pc = *head;
                         }
                     }
                     RxOp::Split(_) | RxOp::Repeat { .. } => {
                         // At the same instruction only backreferences can distinguish paths
                         // by their captures. Keep the first path for equal-length ties.
-                        if !seen.insert((
-                            state.pc,
-                            state.pos,
-                            state.repeats.clone(),
-                            if self.backrefs {
-                                state.caps.clone()
-                            } else {
-                                Vec::new()
-                            },
-                        )) {
+                        if !forced_repeat
+                            && !seen.insert((
+                                state.pc,
+                                state.pos,
+                                if search == RxSearch::Re2 {
+                                    state
+                                        .repeats
+                                        .iter()
+                                        .map(|&(count, head)| {
+                                            let RxOp::Repeat { min, max, .. } = self.ops[head]
+                                            else {
+                                                unreachable!()
+                                            };
+                                            (
+                                                if max.is_none() {
+                                                    count.min(min.saturating_sub(1))
+                                                } else {
+                                                    count
+                                                },
+                                                0,
+                                            )
+                                        })
+                                        .collect()
+                                } else {
+                                    state.repeats.clone()
+                                },
+                                if self.backrefs {
+                                    state.caps.clone()
+                                } else {
+                                    Vec::new()
+                                },
+                            ))
+                        {
                             break;
                         }
                         match op {
@@ -11031,6 +11113,59 @@ mod tests {
                 "{pattern} on {subject}"
             );
         }
+    }
+
+    #[test]
+    fn re2_nested_repetitions_preserve_path_priority() {
+        for (pattern, subject, expected) in [
+            ("(a*?)*?b+", "aaabbb", vec![Some("aaabbb"), Some("aaa")]),
+            ("(?U:(a*)*)b+", "aaabbb", vec![Some("aaabbb"), Some("aaa")]),
+            ("((a)?b)+", "abb", vec![Some("abb"), Some("b"), Some("a")]),
+        ] {
+            let regex = ZeroRegex::yq(pattern).unwrap();
+            let mut actual = None;
+            regex.scan(subject.as_bytes(), true, |start, end, caps| {
+                actual = Some(
+                    std::iter::once(Some((start, end)))
+                        .chain(caps.iter().copied())
+                        .map(|span| span.map(|(a, b)| &subject[a..b]))
+                        .collect::<Vec<_>>(),
+                );
+                false
+            });
+            assert_eq!(actual, Some(expected), "{pattern} on {subject}");
+        }
+    }
+
+    #[test]
+    fn re2_reference_captures() {
+        let cases = include_str!("../../tests/fixtures/re2-repeat-captures.tsv");
+        let mut failures = 0;
+        for line in cases.lines().filter(|line| !line.starts_with('#')) {
+            let mut parts = line.split('\t');
+            let pattern = parts.next().unwrap();
+            let subject = parts.next().unwrap();
+            let expected: Vec<_> = parts.map(|v| (v != "NONE").then_some(v)).collect();
+            let expected = (expected != vec![Some("NO_MATCH")]).then_some(expected);
+            let regex = ZeroRegex::yq(pattern).unwrap();
+            let mut actual = None;
+            regex.scan(subject.as_bytes(), true, |start, end, caps| {
+                actual = Some(
+                    std::iter::once(Some((start, end)))
+                        .chain(caps.iter().copied())
+                        .map(|span| span.map(|(a, b)| &subject[a..b]))
+                        .collect::<Vec<_>>(),
+                );
+                false
+            });
+            if actual != expected {
+                if failures < 30 {
+                    eprintln!("{pattern:?} {subject:?}: {actual:?} expected {expected:?}");
+                }
+                failures += 1;
+            }
+        }
+        assert_eq!(failures, 0);
     }
 
     fn args(list: &[&str]) -> Vec<String> {

@@ -38,6 +38,7 @@ impl<'a> Png<'a> {
             color_profile: false,
         };
         let mut ended = false;
+        let mut image_data = false;
         while chunks.len() >= 8 {
             yield_now().await;
             let len = u32::from_be_bytes(chunks[..4].try_into().unwrap()) as usize;
@@ -103,11 +104,22 @@ impl<'a> Png<'a> {
                     }
                     result.palette = data;
                 }
-                b"tRNS" => result.transparency = Some(data),
+                b"tRNS" if !image_data && result.transparency.is_none() => {
+                    let valid = match result.ihdr.unwrap()[9] {
+                        0 => len == 2,
+                        2 => len == 6,
+                        3 => len > 0 && len <= result.palette.len() / 3,
+                        _ => false,
+                    };
+                    if valid {
+                        result.transparency = Some(data);
+                    }
+                }
                 b"IDAT" => {
                     if result.ihdr.unwrap()[9] == 3 && result.palette.is_empty() {
                         return Err("Missing PNG palette");
                     }
+                    image_data = true;
                     for chunk in data.chunks(64 * 1024) {
                         idat(chunk)?;
                         yield_now().await;

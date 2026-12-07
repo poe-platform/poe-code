@@ -91,9 +91,23 @@ impl<'a> Png<'a> {
                 }
                 b"sRGB" if len == 1 && data[0] <= 3 => result.srgb = true,
                 b"iCCP" => result.color_profile = true,
-                b"PLTE" => result.palette = data,
+                b"PLTE" => {
+                    let h = result.ihdr.unwrap();
+                    if h[9] == 3
+                        && (len == 0
+                            || len > 768
+                            || !len.is_multiple_of(3)
+                            || !result.palette.is_empty())
+                    {
+                        return Err("Invalid PNG palette");
+                    }
+                    result.palette = data;
+                }
                 b"tRNS" => result.transparency = Some(data),
                 b"IDAT" => {
+                    if result.ihdr.unwrap()[9] == 3 && result.palette.is_empty() {
+                        return Err("Missing PNG palette");
+                    }
                     for chunk in data.chunks(64 * 1024) {
                         idat(chunk)?;
                         yield_now().await;

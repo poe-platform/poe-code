@@ -637,7 +637,7 @@ it("ships the ExifTool implementation and declarations without an unpublished de
   const name = "safe-bash-command-exiftool";
   const manifest = structuredClone(bashManifest);
   manifest.poeCode.integration.privateWorkspaces = {
-    [name]: { version: "0.0.1", portable: true, dependencies: {}, devDependencies: { "safe-bash-contracts": "*", "@poe-code/safe-fs": "*", "@poe-code/pdf-ast": "*", "safe-bash-checksum-engine": "*" }, assets: ["./dist/profile.bin"] },
+    [name]: { ...manifest.poeCode.integration.privateWorkspaces[name], assets: ["./dist/profile.bin"] },
   };
   volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
   const commandManifest = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-exiftool/package.json", import.meta.url), "utf8"));
@@ -674,7 +674,7 @@ it("ships the ExifTool implementation and declarations without an unpublished de
   const name = "safe-bash-command-exiftool";
   const manifest = structuredClone(bashManifest);
   manifest.poeCode.integration.privateWorkspaces = {
-    [name]: { version: "0.0.1", portable: true, dependencies: {}, devDependencies: { "safe-bash-contracts": "*", "@poe-code/safe-fs": "*", "@poe-code/pdf-ast": "*", "safe-bash-checksum-engine": "*" } },
+    [name]: manifest.poeCode.integration.privateWorkspaces[name],
   };
   volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
   volume.mkdirSync(`/repo/packages/${name}/dist`, { recursive: true });
@@ -888,7 +888,7 @@ describe("isolated private command consumers", () => {
       }
     }
     const portable = resolveBrowserShellBuild(repository, { external: ["safe-bash-contracts", "safe-bash-command-find", "safe-bash-command-xq", "safe-bash-command-expr", "@poe-platform/safe-fs"] });
-    const [privateBuild, shell, fs, csvgrepRegex, timezone, pdf] = await Promise.all([
+    const [privateBuild, shell, fs, csvgrepRegex, timezone, pdf, compression] = await Promise.all([
       build({ entryPoints: privateEntries, outdir: "/repo/packages",
         bundle: false, write: false, format: "esm", target: "es2022" }),
       build({ ...portable, splitting: false, sourcemap: false, minify: true,
@@ -905,12 +905,16 @@ describe("isolated private command consumers", () => {
       build({entryPoints: [path.join(repository, "packages/pdf-ast/src/index.ts")],
         bundle: true, write: false, platform: "browser", format: "esm", target: "es2022",
         external: ["@poe-code/safe-fs", "@poe-code/safe-fs/*"]}),
+      build({ entryPoints: [path.join(repository, "packages/compression/src/index.ts")],
+        bundle: true, write: false, platform: "browser", format: "esm", target: "es2022",
+        external: ["safe-bash-byte-codec-engine"] }),
     ]);
     for (const output of privateBuild.outputFiles!) if (!volume.existsSync(output.path)) volume.writeFileSync(output.path, output.contents);
     // Stage the real portable helper used by the focused csvgrep consumer.
     volume.writeFileSync("/repo/packages/safe-bash-command-csvgrep/dist/csvkit-python-regex.js", csvgrepRegex.outputFiles[0]!.contents);
     volume.writeFileSync("/repo/packages/safe-bash-calendar-engine/dist/moment-timezone.js", timezone.outputFiles[0]!.contents);
     volume.writeFileSync("/repo/packages/safe-bash-command-exiftool/dist/pdf-ast.js", pdf.outputFiles[0]!.contents);
+    volume.writeFileSync("/repo/packages/safe-bash-command-exiftool/dist/compression.js", compression.outputFiles[0]!.contents);
     volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
     volume.mkdirSync("/repo/packages/safe-bash/browser", { recursive: true });
     for (const output of shell.outputFiles) {
@@ -977,6 +981,8 @@ describe("isolated private command consumers", () => {
           filename = "/repo/packages/safe-bash-calendar-engine/dist/moment-timezone.js";
         } else if (specifier === "@poe-code/pdf-ast") {
           filename = "/repo/packages/safe-bash-command-exiftool/dist/pdf-ast.js";
+        } else if (specifier === "@poe-code/compression") {
+          filename = "/repo/packages/safe-bash-command-exiftool/dist/compression.js";
         } else if (specifier.startsWith("#")) {
           const pkg = JSON.parse(volume.readFileSync("/output/safe-bash/package.json", "utf8").toString());
           filename = path.resolve("/output/safe-bash", pkg.imports[specifier].default);
@@ -1643,7 +1649,7 @@ describe("scoped safe package artifacts", () => {
       expected["/output/safe-bash/dist/safe-bash-compression-engine/native/" + asset] = data["/repo/packages/safe-bash-compression-engine/dist/native/" + asset]!;
     }
     for (const [name, entries] of [
-      ["safe-bash-byte-codec-engine", ["index", "ssh", "escapes", "case"]],
+      ["safe-bash-byte-codec-engine", ["index", "ssh", "escapes", "case", "quote"]],
       ["safe-bash-checksum-engine", ["adler32", "aes", "blowfish", "crc32-be", "crc32", "crypt", "ed25519", "hash", "index", "md5", "rc4", "sha1", "sha256", "sm3", "zip-crypto"]],
       ["safe-bash-command-git", ["index"]],
       ["safe-bash-command-fold", ["index", "family"]],

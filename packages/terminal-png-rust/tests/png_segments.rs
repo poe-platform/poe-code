@@ -65,3 +65,29 @@ fn streamed_input_and_output_cross_the_decoder_workspace_boundary() {
         assert_eq!(decoded.pixels.as_flattened(), rgba, "piece size {size}");
     }
 }
+
+#[test]
+fn unknown_critical_chunks_cannot_be_silently_discarded() {
+    let rgba = [10, 20, 30, 255, 40, 50, 60, 255];
+    let encoded = png::encode(2, 1, &rgba).unwrap();
+    for offset in [33, encoded.len() - 12] {
+        for name in [b"ABCD", b"aBCD"] {
+            let mut bytes = encoded[..offset].to_vec();
+            chunk(&mut bytes, name, b"extension");
+            bytes.extend_from_slice(&encoded[offset..]);
+            if name[0].is_ascii_uppercase() {
+                assert_eq!(
+                    png::decode(&bytes, 1024).err(),
+                    Some("Unsupported PNG critical chunk"),
+                    "chunk at {offset}",
+                );
+                assert!(terminal_png_rust::image_header::Png::read(&bytes, |_| Ok(())).is_err());
+            } else {
+                assert_eq!(
+                    png::decode(&bytes, 1024).unwrap().pixels.as_flattened(),
+                    rgba
+                );
+            }
+        }
+    }
+}

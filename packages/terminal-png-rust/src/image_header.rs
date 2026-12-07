@@ -106,6 +106,7 @@ impl<'a> Png<'a> {
                     ended = true;
                     break;
                 }
+                _ if chunks[4] & 32 == 0 => return Err("Unsupported PNG critical chunk"),
                 _ => {}
             }
             chunks = rest;

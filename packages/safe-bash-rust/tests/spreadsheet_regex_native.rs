@@ -1,3 +1,5 @@
+#[path = "support/spreadsheet_formula.rs"]
+mod spreadsheet_formula;
 use safe_bash_rust::commands::{
     codecs::{parse_zip_archive, serialize_zip_archive},
     spreadsheet::Spreadsheet,
@@ -94,13 +96,10 @@ fn generated_helpers_keep_excel_calls_and_authored_lambda_bodies_distinct() {
     }
     book.edit(&[(0, 0, 0, r#"=REGEXEXTRACT(1,"(.)")"#)], LIMIT)
         .unwrap();
+    let formula = spreadsheet_formula::exported_formula(&book, LIMIT);
     let cell = book.sheets[0].cells.get_mut(&(0, 0)).unwrap();
     // An authored change to this helper's type check must execute as written.
-    let formula = cell
-        .formula
-        .as_ref()
-        .unwrap()
-        .replace("ISNUMBER(_xlpm._a)", "ISLOGICAL(_xlpm._a)");
+    let formula = formula.replace("ISNUMBER(_xlpm._a)", "ISLOGICAL(_xlpm._a)");
     cell.formula = Some(formula.clone());
     cell.openformula = Some(format!("msoxl:={formula}"));
     cell.formula_display = None;

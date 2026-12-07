@@ -35,7 +35,8 @@ impl<'a, S: Iterator<Item = &'a str> + Clone> Parser<'a, S> {
         let frame = self.locals.len();
         if !self.odf && self.local_tokens.is_none() && self.name_tokens.is_none()
             && self.export_names.is_none() && self.flatten_edits.is_none()
-            && let Some((name, length)) = super::super::formula_arguments::regex_helper(self.source)
+            && let Some((name, length, compact)) = super::super::formula_arguments::regex_helper(self.source)
+            && (!compact || !self.locals.iter().any(|local| same_name(local, name)))
         {
             let count = if name == "REGEXREPLACE.SHEETS" { 3 } else { 2 };
             self.nodes = self.nodes.checked_sub(count + 2).or_else(|| {

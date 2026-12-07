@@ -77,10 +77,20 @@ const SHEETS_REGEX: [[&str; 13]; 3] = [
     ],
 ];
 
+// Live documents keep native calls compact. Excel receives the standard helper
+// bodies above only after reference and local-name normalization is complete.
+const NATIVE_SHEETS_REGEX: [&str; 3] = [
+    "_xlfn.LAMBDA(_xlpm._a,_xlpm._b,REGEXMATCH.SHEETS(_xlpm._a,_xlpm._b))",
+    "_xlfn.LAMBDA(_xlpm._a,_xlpm._b,_xlpm._c,REGEXREPLACE.SHEETS(_xlpm._a,_xlpm._b,_xlpm._c))",
+    "_xlfn.LAMBDA(_xlpm._a,_xlpm._b,REGEXEXTRACT.SHEETS(_xlpm._a,_xlpm._b))",
+];
+
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::commands) enum Syntax {
     Editor,
     EditorDisplay,
+    XlsxRegex,
+    NativeRegex,
     Csv,
     Ods,
     OdsRecompiledMicrosoft,
@@ -214,6 +224,18 @@ pub(in crate::commands) fn rewrite<'a>(
     verbatim: &[std::ops::Range<usize>],
     work: &mut usize,
 ) -> Option<Cow<'a, str>> {
+    let native_regex = syntax == Syntax::Editor;
+    let regex_export = syntax == Syntax::XlsxRegex;
+    let regex_conversion = regex_export || syntax == Syntax::NativeRegex;
+    // Exact helper bodies always contain these tokens. Ordinary formulas need
+    // no extra syntax walk; the full scanner still checks quoting and bindings.
+    if regex_conversion {
+        *work = work.checked_sub(source.len())?;
+        let token: &[u8] = if regex_export { b".SHEETS(" } else { b"REGEX" };
+        if !source.as_bytes().windows(token.len()).any(|part| part.eq_ignore_ascii_case(token)) {
+            return Some(Cow::Borrowed(source));
+        }
+    }
     let regex_version = match syntax {
         Syntax::EditorLegacyRegex => 0,
         Syntax::EditorPreviousRegex => 1,
@@ -352,8 +374,33 @@ pub(in crate::commands) fn rewrite<'a>(
                 break;
             }
             let name = super::collation::uppercase(&source[range.0..range.1], work)?;
-            if syntax == Syntax::EditorDisplay && matches!(name.as_str(), "LAMBDA" | "_XLFN.LAMBDA")
-                && let Some((function, length)) = regex_helper(&source[i + 1..])
+            let helper = if (regex_conversion || syntax == Syntax::EditorDisplay)
+                && matches!(name.as_str(), "LAMBDA" | "_XLFN.LAMBDA")
+            {
+                regex_helper(&source[i + 1..]).filter(|(_, length, _)| {
+                    // A matching body can still call an authored local function.
+                    // Such a call must retain its binding rather than become a builtin.
+                    !locals.iter().any(|&(start, size, _)| start > i && start < i + 1 + length
+                        && source[start + size..].trim_start().starts_with('('))
+                })
+            } else { None };
+            if regex_conversion && let Some((function, length, compact)) = helper
+                && compact == regex_export
+            {
+                let index = match function {
+                    "REGEXMATCH.SHEETS" => 0,
+                    "REGEXREPLACE.SHEETS" => 1,
+                    _ => 2,
+                };
+                let helper = if regex_export { SHEETS_REGEX[index][12] } else { NATIVE_SHEETS_REGEX[index] };
+                *work = work.checked_sub(helper.len() + std::mem::size_of::<(usize, usize, Cow<'_, str>)>())?;
+                external_end = i + 1 + length;
+                edits.push((range.0, external_end, Cow::Borrowed(helper)));
+                word = None;
+                continue;
+            }
+            if syntax == Syntax::EditorDisplay
+                && let Some((function, length, _)) = helper
             {
                 let function = function.strip_suffix(".SHEETS")?;
                 let end = i + 1 + length;
@@ -397,6 +444,7 @@ pub(in crate::commands) fn rewrite<'a>(
                 _ => &name,
             };
             let rule = match canonical {
+                _ if regex_conversion => Rule::None,
                 "HYPGEOMDIST" if syntax == Syntax::Editor => Rule::Hypergeometric,
                 // Unqualified editor calls accept Sheets' key/direction pairs.
                 // Imported Excel and four-argument calls retain Excel's
@@ -425,7 +473,9 @@ pub(in crate::commands) fn rewrite<'a>(
                 "ACCRINTM" => Rule::Accrintm,
                 _ => Rule::None,
             };
-            let export_name = if syntax == Syntax::Editor {
+            let export_name = if regex_conversion {
+                None
+            } else if syntax == Syntax::Editor {
                 match name.as_str() {
                     // Sheets joins ranges in row order. Excel's modern CONCAT
                     // has that contract; imported legacy CONCATENATE stays intact.
@@ -444,17 +494,17 @@ pub(in crate::commands) fn rewrite<'a>(
                     // retain their meaning. Bind once and check each array item.
                     // Explicit Excel calls/modes keep their numeric coercion.
                     "REGEXMATCH" if argument_count(&source[i..], in_array, work)? == 2 => {
-                        Some(SHEETS_REGEX[0][regex_version])
+                        Some(if native_regex { NATIVE_SHEETS_REGEX[0] } else { SHEETS_REGEX[0][regex_version] })
                     }
                     "REGEXREPLACE" if argument_count(&source[i..], in_array, work)? == 3 => {
-                        Some(SHEETS_REGEX[1][regex_version])
+                        Some(if native_regex { NATIVE_SHEETS_REGEX[1] } else { SHEETS_REGEX[1][regex_version] })
                     }
                     // Sheets returns all captures by default, or the whole match
                     // when there are no groups. Explicit Excel calls/modes retain
                     // Excel semantics. Bind arguments once, outside private scope;
                     // IFNA preserves invalid patterns and unsupported nested arrays.
                     "REGEXEXTRACT" if argument_count(&source[i..], in_array, work)? == 2 => {
-                        Some(SHEETS_REGEX[2][regex_version])
+                        Some(if native_regex { NATIVE_SHEETS_REGEX[2] } else { SHEETS_REGEX[2][regex_version] })
                     }
                     "FLOOR" => Some("FLOOR"),
                     "CEILING" | "ECMA.CEILING" => Some("CEILING"),
@@ -520,7 +570,7 @@ pub(in crate::commands) fn rewrite<'a>(
                     })
             };
             let first_edit = edits.len();
-            if !matches!(syntax, Syntax::Csv | Syntax::Editor | Syntax::EditorDisplay)
+            if !regex_conversion && !matches!(syntax, Syntax::Csv | Syntax::Editor | Syntax::EditorDisplay)
                 && export_name.is_none()
                 && !known
                 && range.0 != range.1
@@ -863,13 +913,13 @@ fn sort_direction<'a>(
 
 // Match the complete generated body, including its closing parenthesis. A
 // similar user-authored Excel LAMBDA must retain its ordinary Excel meaning.
-pub(super) fn regex_helper(source: &str) -> Option<(&'static str, usize)> {
-    for (versions, name) in SHEETS_REGEX.iter().zip([
+pub(super) fn regex_helper(source: &str) -> Option<(&'static str, usize, bool)> {
+    for ((versions, native), name) in SHEETS_REGEX.iter().zip(&NATIVE_SHEETS_REGEX).zip([
         "REGEXMATCH.SHEETS", "REGEXREPLACE.SHEETS", "REGEXEXTRACT.SHEETS",
     ]) {
-        for helper in versions.iter().rev() {
+        for (helper, compact) in std::iter::once((native, true)).chain(versions.iter().rev().map(|helper| (helper, false))) {
             let body = helper.strip_prefix("_xlfn.LAMBDA(")?;
-            if source.starts_with(body) { return Some((name, body.len())); }
+            if source.starts_with(body) { return Some((name, body.len(), compact)); }
             // XLSX import removes the reserved local-parameter prefix. Match
             // that spelling too, without changing quoted pattern/replacement text.
             let mut expected = body.as_bytes();
@@ -883,12 +933,16 @@ pub(super) fn regex_helper(source: &str) -> Option<(&'static str, usize)> {
                     expected = &expected[6..];
                     continue;
                 }
-                if actual.get(offset) != expected.first() { break; }
+                // Native bodies contain only case-insensitive identifiers.
+                // Excel normalization may lowercase these internal functions.
+                if !actual.get(offset).is_some_and(|byte| {
+                    *byte == expected[0] || compact && byte.eq_ignore_ascii_case(&expected[0])
+                }) { break; }
                 quoted ^= expected[0] == b'"';
                 expected = &expected[1..];
                 offset += 1;
             }
-            if expected.is_empty() { return Some((name, offset)); }
+            if expected.is_empty() { return Some((name, offset, compact)); }
         }
     }
     None

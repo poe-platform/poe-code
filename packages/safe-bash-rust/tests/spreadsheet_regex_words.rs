@@ -1,3 +1,5 @@
+#[path = "support/spreadsheet_formula.rs"]
+mod spreadsheet_formula;
 use mcp_protocol_rust::json;
 use safe_bash_rust::commands::spreadsheet::Spreadsheet;
 
@@ -200,7 +202,7 @@ fn word_class_exports_preserve_class_structure_and_quoted_escapes() {
             LIMIT,
         )
         .unwrap();
-        let formula = book.sheets[0].cells[&(0, 0)].formula.as_ref().unwrap();
+        let formula = spreadsheet_formula::exported_formula(&book, LIMIT);
         assert_eq!(formula.matches(terminal).count(), 1);
         let inspect = formula.replace(terminal, "_xlpm._b");
         book.edit(&[(0, 0, 1, &format!("={inspect}"))], LIMIT)

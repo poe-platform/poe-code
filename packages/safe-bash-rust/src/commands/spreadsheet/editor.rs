@@ -759,6 +759,11 @@ impl Spreadsheet {
             let source = original
                 .and_then(|source| source.strip_prefix("msoxl:="))
                 .unwrap_or(expression);
+            // Helpers contain no worksheet references. Collapse their known
+            // bodies before repeatedly visiting the surrounding formula syntax.
+            let source = super::formula_arguments::rewrite(
+                source, super::formula_arguments::Syntax::NativeRegex, &[], &mut remaining,
+            ).ok_or("Imported formula exceeds its limit")?;
             let (_, or, oc) = self
                 .options
                 .formula_origins
@@ -766,7 +771,7 @@ impl Spreadsheet {
                 .copied()
                 .unwrap_or(position);
             let formula = super::xlsx_import::formula_tokens(
-                source,
+                &source,
                 &self.options.names,
                 &sources,
                 (Some(s), Some(s)),

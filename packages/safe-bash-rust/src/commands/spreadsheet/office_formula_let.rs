@@ -234,34 +234,43 @@ pub(in crate::commands::spreadsheet) fn xlsx_variables<'a>(
         edits.push((start, 1, "_xlfn.SINGLE("));
         edits.push((start + length, 0, ")"));
     }
-    if edits.is_empty() {
+    let output = if edits.is_empty() {
         // Lowering must not turn a short authored formula into an Excel formula
         // exceeding its 8,192-character limit. Keep the document editable.
         if translated && source.encode_utf16().count() > 8192 {
             return None;
         }
-        return Some(flattened);
+        flattened
+    } else {
+        // Zero-width closing events must precede the next token's replacement.
+        edits.sort_unstable_by_key(|&(start, length, _)| (start, length));
+        let size = edits
+            .iter()
+            .try_fold(source.len(), |size, &(_, length, text)| {
+                size.checked_sub(length)?.checked_add(text.len())
+            })?;
+        *work = work.checked_sub(size)?;
+        let mut output = String::with_capacity(size);
+        let mut copied = 0;
+        for (start, length, text) in edits {
+            output.push_str(&source[copied..start]);
+            output.push_str(text);
+            copied = start + length;
+        }
+        output.push_str(&source[copied..]);
+        if translated && output.encode_utf16().count() > 8192 {
+            return None;
+        }
+        std::borrow::Cow::Owned(output)
+    };
+    let expanded = super::super::formula_arguments::rewrite(
+        &output, super::super::formula_arguments::Syntax::XlsxRegex, &[], work,
+    )?;
+    if let std::borrow::Cow::Owned(expanded) = expanded {
+        Some(std::borrow::Cow::Owned(expanded))
+    } else {
+        Some(output)
     }
-    // Zero-width closing events must precede the next token's replacement.
-    edits.sort_unstable_by_key(|&(start, length, _)| (start, length));
-    let size = edits
-        .iter()
-        .try_fold(source.len(), |size, &(_, length, text)| {
-            size.checked_sub(length)?.checked_add(text.len())
-        })?;
-    *work = work.checked_sub(size)?;
-    let mut output = String::with_capacity(size);
-    let mut copied = 0;
-    for (start, length, text) in edits {
-        output.push_str(&source[copied..start]);
-        output.push_str(text);
-        copied = start + length;
-    }
-    output.push_str(&source[copied..]);
-    if translated && output.encode_utf16().count() > 8192 {
-        return None;
-    }
-    Some(std::borrow::Cow::Owned(output))
 }
 
 pub(in crate::commands::spreadsheet) fn lexical_tokens(

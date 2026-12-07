@@ -326,8 +326,7 @@ pub(in crate::commands) fn imported(name: &str) -> Option<(&str, &str)> {
 // ODS namespace spellings differ from the UI and from SpreadsheetML. The
 // canonical names and programmatic add-in names were checked against native
 // imports in soffice-ods-function-names-native.json.
-#[path = "office_ods_function_names.rs"]
-mod ods;
+use crate::commands::office_ods_function_names as ods;
 
 pub(in crate::commands) fn imported_ods(name: &str, legacy: bool, microsoft: bool) -> Option<&str> {
     if microsoft

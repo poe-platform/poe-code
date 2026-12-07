@@ -8,6 +8,7 @@ pub mod fs;
 mod gh_config;
 mod office_collation;
 mod office_csv_encoding;
+mod office_ods_function_names;
 pub mod integrations;
 pub mod search;
 mod stdbuf;

@@ -101,12 +101,21 @@ fn namespace_storage_scales_with_packet_size() {
         "<r:RDF xmlns:r=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xml:base=\"https://photos.example/{}\"><r:Description r:about=\"photo\"/></r:RDF>",
         "/".repeat(200_000)
     );
+    let label = "n".repeat(32768);
+    let node_standard = format!(
+        "<r:RDF xmlns:r=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:n=\"http://ns.adobe.com/xmp/note/\" xmlns:p=\"urn:custom\"><r:Description r:nodeID=\"{label}\" n:HasExtendedXMP=\"GUID\" p:title=\"original\"/></r:RDF>"
+    );
+    let references = format!("<p:link r:nodeID=\"{label}\"/>").repeat(24);
+    let node_extended = format!(
+        "<r:RDF xmlns:r=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:p=\"urn:custom\"><r:Description r:nodeID=\"{label}\" p:title=\"extended\">{references}</r:Description></r:RDF>"
+    );
     let cases = [
         jpeg(&ordinary, None),
         jpeg(stub, Some(&extended)),
         jpeg(stub, Some(&repeated)),
         jpeg(&full_standard, Some(&full_extended)),
         jpeg(stub, Some(&long_base)),
+        jpeg(&node_standard, Some(&node_extended)),
     ];
     let mut measurements = Vec::new();
     for (i, source) in cases.iter().enumerate() {

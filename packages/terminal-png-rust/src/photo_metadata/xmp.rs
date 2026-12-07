@@ -1,6 +1,6 @@
 use super::{BUDGET, INVALID, MAX_METADATA, XMP_JPEG, uri};
 use crate::xml::{self, Element, Node};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 const TIFF: &str = "http://ns.adobe.com/tiff/1.0/";
 const EXIF: &str = "http://ns.adobe.com/exif/1.0/";
@@ -234,6 +234,36 @@ fn descriptions(
             })
         });
         element.attributes.extend(added);
+        // RDF IDs are document-local XML identifiers. Emit their resolved
+        // resource URI so independent packets cannot create duplicate IDs.
+        let identifier = {
+            let mut local = shared.to_vec();
+            namespaces(&element.attributes, &mut local)?;
+            let mut identifier = None;
+            for (index, (name, _)) in element.attributes.iter().enumerate() {
+                if name != "xmlns"
+                    && !name.starts_with("xmlns:")
+                    && expanded(name, &local, true)? == (RDF, "ID")
+                {
+                    identifier = Some(index);
+                    break;
+                }
+            }
+            identifier
+        };
+        if let Some(index) = identifier {
+            let value = uri::resolve(
+                element.attribute("xml:base").unwrap_or(""),
+                &format!("#{}", element.attributes[index].1),
+            )?;
+            let (name, original) = &mut element.attributes[index];
+            *remaining = remaining
+                .checked_sub(3 + value.len().saturating_sub(original.len()))
+                .ok_or(BUDGET)?;
+            name.truncate(name.len() - 2);
+            name.push_str("about");
+            *original = value;
+        }
         // Adding a local namespace can exceed a full description's attribute
         // budget. RDF literal properties have an equivalent element form.
         while element.attributes.len() > 256 {
@@ -276,21 +306,79 @@ fn descriptions(
     Ok(())
 }
 
-fn subject(element: &Element, scope: &[(&str, &str)]) -> Result<String, &'static str> {
+fn subject(
+    element: &Element,
+    scope: &[(&str, &str)],
+) -> Result<(&'static str, String), &'static str> {
     let base = element
         .attributes
         .iter()
         .find(|(name, _)| name == "xml:base")
         .map_or("", |(_, value)| value.as_str());
     for (name, text) in &element.attributes {
-        if name != "xmlns"
-            && !name.starts_with("xmlns:")
-            && expanded(name, scope, true)? == (RDF, "about")
-        {
-            return uri::resolve(base, text);
+        if name != "xmlns" && !name.starts_with("xmlns:") {
+            match expanded(name, scope, true)? {
+                (RDF, "about") => return Ok(("about", uri::resolve(base, text)?)),
+                (RDF, "nodeID") => return Ok(("nodeID", text.clone())),
+                _ => {}
+            }
         }
     }
-    uri::resolve(base, "")
+    Ok(("about", uri::resolve(base, "")?))
+}
+
+fn collect_node_ids<'a>(
+    element: &'a Element,
+    scope: &mut Vec<(&'a str, &'a str)>,
+    ids: &mut BTreeSet<&'a str>,
+) -> Result<(), &'static str> {
+    let saved = scope.len();
+    namespaces(&element.attributes, scope)?;
+    for (name, value) in &element.attributes {
+        if name != "xmlns"
+            && !name.starts_with("xmlns:")
+            && expanded(name, scope, true)? == (RDF, "nodeID")
+        {
+            ids.insert(value);
+        }
+    }
+    for child in &element.children {
+        if let Node::Element(child) = child {
+            collect_node_ids(child, scope, ids)?;
+        }
+    }
+    scope.truncate(saved);
+    Ok(())
+}
+
+fn rename_node_ids(
+    element: &mut Element,
+    parent: &[(&str, &str)],
+    renames: &HashMap<String, String>,
+) -> Result<(), &'static str> {
+    let declarations: Vec<_> = element
+        .attributes
+        .iter()
+        .filter(|(name, _)| name == "xmlns" || name.starts_with("xmlns:"))
+        .cloned()
+        .collect();
+    let mut scope = parent.to_vec();
+    namespaces(&declarations, &mut scope)?;
+    for (name, value) in &mut element.attributes {
+        if name != "xmlns"
+            && !name.starts_with("xmlns:")
+            && expanded(name, &scope, true)? == (RDF, "nodeID")
+            && let Some(replacement) = renames.get(value)
+        {
+            *value = replacement.clone();
+        }
+    }
+    for child in &mut element.children {
+        if let Node::Element(child) = child {
+            rename_node_ids(child, &scope, renames)?;
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn from_jpeg(
@@ -356,6 +444,30 @@ pub(super) fn from_jpeg(
     extension_guid(&extended, &mut Vec::new(), &mut nested)?;
     if nested.is_some() {
         return Err(INVALID);
+    }
+    // Blank-node labels belong to their source RDF packet. Rename collisions
+    // throughout the extension so definitions and references stay connected.
+    let renames = {
+        let mut original = BTreeSet::new();
+        let mut extra = BTreeSet::new();
+        collect_node_ids(&root, &mut Vec::new(), &mut original)?;
+        collect_node_ids(&extended, &mut Vec::new(), &mut extra)?;
+        let mut renames = HashMap::new();
+        let mut next = 0;
+        for id in original.intersection(&extra) {
+            let replacement = loop {
+                let candidate = format!("xmp_{next}");
+                next += 1;
+                if !original.contains(candidate.as_str()) && !extra.contains(candidate.as_str()) {
+                    break candidate;
+                }
+            };
+            renames.insert((*id).to_owned(), replacement);
+        }
+        renames
+    };
+    if !renames.is_empty() {
+        rename_node_ids(&mut extended, &[], &renames)?;
     }
     let mut combined = common_namespaces(&root, &extended)?;
     let mut root_scope = Vec::new();

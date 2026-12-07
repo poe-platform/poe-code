@@ -15,7 +15,7 @@ use crate::commands::structured::{
 use std::collections::BTreeMap;
 
 #[cfg(test)]
-#[path = "office_xlsx_groups.rs"]
+#[path = "spreadsheet/office_xlsx_groups.rs"]
 mod groups;
 
 #[path = "office_xlsx_text.rs"]

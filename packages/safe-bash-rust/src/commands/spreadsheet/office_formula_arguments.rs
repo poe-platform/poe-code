@@ -352,6 +352,33 @@ pub(in crate::commands) fn rewrite<'a>(
                 break;
             }
             let name = super::collation::uppercase(&source[range.0..range.1], work)?;
+            if syntax == Syntax::EditorDisplay && matches!(name.as_str(), "LAMBDA" | "_XLFN.LAMBDA")
+                && let Some((function, length)) = regex_helper(&source[i + 1..])
+            {
+                let function = function.strip_suffix(".SHEETS")?;
+                let end = i + 1 + length;
+                let count = if function == "REGEXREPLACE" { 3 } else { 2 };
+                *work = work.checked_sub(locals.len().checked_mul(32)?)?;
+                // Only direct calls with the original arity can use the short
+                // spelling. A local binding must not capture the restored name.
+                if source[end..].starts_with('(')
+                    && argument_count(&source[end..], in_array, work)? == count
+                    && !locals.iter().any(|&(start, length, _)| {
+                        let raw = &source[start..start + length];
+                        let token = raw.strip_prefix('[').and_then(|s| s.strip_suffix(']')).unwrap_or(raw);
+                        let prefix = usize::from(token.get(..6).is_some_and(|prefix| {
+                            prefix.eq_ignore_ascii_case("_xlpm.") || prefix.eq_ignore_ascii_case("_xlop.")
+                        })) * 6;
+                        token[prefix..].eq_ignore_ascii_case(function)
+                    })
+                {
+                    *work = work.checked_sub(std::mem::size_of::<(usize, usize, Cow<'_, str>)>() + function.len())?;
+                    edits.push((range.0, end, Cow::Borrowed(function)));
+                    external_end = end;
+                    word = None;
+                    continue;
+                }
+            }
             let imported = matches!(
                 syntax,
                 Syntax::Xlsx | Syntax::XlsxImport | Syntax::XlsxCode | Syntax::EditorDisplay
@@ -441,6 +468,15 @@ pub(in crate::commands) fn rewrite<'a>(
                         .map(|(_, excel)| excel)
                         .or_else(|| super::function_names::name(&name, true)),
                 }
+            } else if syntax == Syntax::EditorDisplay
+                && (matches!(name.as_str(), "REGEXEXTRACT" | "_XLFN.REGEXEXTRACT")
+                    && argument_count(&source[i..], in_array, work)? == 2
+                    || matches!(name.as_str(), "REGEXREPLACE" | "_XLFN.REGEXREPLACE")
+                        && argument_count(&source[i..], in_array, work)? == 3)
+            {
+                // These arities select Sheets in editor input. Keep the Excel
+                // namespace so editing an imported/custom formula keeps its dialect.
+                imported.map(|(_, excel)| excel)
             } else if syntax == Syntax::EditorDisplay {
                 imported.map(|(_, excel)| {
                     let name = excel.strip_prefix("_xlfn.").unwrap_or(excel);

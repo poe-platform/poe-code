@@ -88,7 +88,8 @@ fn generated_helpers_keep_excel_calls_and_authored_lambda_bodies_distinct() {
             "aaa",
         ),
     ] {
-        book.edit(&[(0, 0, 0, formula)], LIMIT).unwrap();
+        book.edit(&[(0, 0, 0, formula)], LIMIT)
+            .unwrap_or_else(|error| panic!("{formula}: {error}"));
         assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), expected, "{formula}");
     }
     book.edit(&[(0, 0, 0, r#"=REGEXEXTRACT(1,"(.)")"#)], LIMIT)
@@ -105,4 +106,64 @@ fn generated_helpers_keep_excel_calls_and_authored_lambda_bodies_distinct() {
     cell.formula_display = None;
     let book = Spreadsheet::from_json(&book.to_json(), LIMIT).unwrap();
     assert_eq!(book.display(0, 0, 0, LIMIT).unwrap(), "1");
+    let mut imported = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+    let input = imported.input(0, 0, 0);
+    assert!(input.contains("LAMBDA("));
+    imported.edit(&[(0, 0, 0, &input)], LIMIT).unwrap();
+    assert_eq!(imported.display(0, 0, 0, LIMIT).unwrap(), "1");
+}
+
+#[test]
+fn excel_reopening_keeps_generated_regex_calls_editable() {
+    for formula in [
+        r#"=REGEXMATCH("aaabbb","(a*?)*?b+")"#,
+        r#"=REGEXEXTRACT("aaabbb","(a*?)*?b+")"#,
+        r#"=REGEXREPLACE("aaabbb","(a*?)*?b+","[$1]")"#,
+        r#"="["&REGEXEXTRACT("aaabbb","(a*?)*?b+")&"]""#,
+        r#"=LET(subject,"aaabbb",REGEXEXTRACT(subject,"(a*?)*?b+"))"#,
+        r#"=REGEXEXTRACT("aaabbb","(a*?)*?b+",2)"#,
+        r#"=_xlfn.REGEXEXTRACT("aaabbb","(a*?)*?b+")"#,
+        r#"=_xlfn.REGEXREPLACE("a","(?=a)a","x")"#,
+    ] {
+        let mut book = Spreadsheet::new();
+        book.edit(&[(0, 0, 0, formula)], LIMIT)
+            .unwrap_or_else(|error| panic!("{formula}: {error}"));
+        let expected = book.display(0, 0, 0, LIMIT).unwrap();
+        for stage in 0..3 {
+            book = Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+            let input = book.input(0, 0, 0);
+            assert!(
+                input == formula,
+                "stage {stage}: {formula} became {input:.200}"
+            );
+            book.edit(&[(0, 0, 0, &input)], LIMIT).unwrap();
+            assert_eq!(
+                book.display(0, 0, 0, LIMIT).unwrap(),
+                expected,
+                "stage {stage}: {formula}"
+            );
+        }
+    }
+}
+
+#[test]
+fn restored_regex_names_cannot_change_bindings_or_lambda_arity() {
+    let mut book = Spreadsheet::new();
+    book.edit(&[(0, 0, 0, r#"=REGEXEXTRACT("a","(a)")"#)], LIMIT)
+        .unwrap();
+    let helper = book.sheets[0].cells[&(0, 0)].formula.clone().unwrap();
+    let invocation = helper.rfind(")(").unwrap() + 1;
+    for formula in [
+        format!(r#"=LET(REGEXEXTRACT,LAMBDA(a,b,"bound"),{helper})"#),
+        format!(r#"={}("a","(a)",0)"#, &helper[..invocation]),
+        format!(r#"="REGEXEXTRACT("&{helper}"#),
+    ] {
+        book.edit(&[(0, 0, 0, &formula)], LIMIT).unwrap();
+        let expected = book.display(0, 0, 0, LIMIT).unwrap();
+        let mut imported =
+            Spreadsheet::import_xlsx(&book.export_xlsx(LIMIT).unwrap(), LIMIT).unwrap();
+        let input = imported.input(0, 0, 0);
+        imported.edit(&[(0, 0, 0, &input)], LIMIT).unwrap();
+        assert_eq!(imported.display(0, 0, 0, LIMIT).unwrap(), expected);
+    }
 }

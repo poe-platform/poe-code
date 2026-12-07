@@ -5,6 +5,38 @@ static mut OUTPUT: [u8; 65536] = [0; 65536];
 static mut PACKBITS_WRITTEN: usize = 0;
 static mut CASE_WRITTEN: usize = 0;
 
+pub struct PngRow {
+    stride: usize,
+    filter: u8,
+    left: [u8; 8],
+    above_left: [u8; 8],
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn codec_png_create(stride: usize, filter: u8) -> *mut PngRow {
+    assert!((1..=8).contains(&stride) && filter <= 4);
+    Box::into_raw(Box::new(PngRow { stride, filter, left: [0; 8], above_left: [0; 8] }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_png_push(session: *mut PngRow, length: usize, previous_length: usize) {
+    assert!(length <= 65528 && previous_length <= length);
+    let session = unsafe { &mut *session };
+    let row = unsafe { std::slice::from_raw_parts_mut(lzw_input(), length + 8) };
+    let previous = unsafe { std::slice::from_raw_parts_mut(codec_decode_output(), length + 8) };
+    row[..8].copy_from_slice(&session.left);
+    previous[..8].copy_from_slice(&session.above_left);
+    previous[8 + previous_length..].fill(0);
+    crate::png::unfilter(row, previous, session.stride, session.filter, 8).unwrap();
+    session.left.copy_from_slice(&row[length..]);
+    session.above_left.copy_from_slice(&previous[length..]);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_png_destroy(session: *mut PngRow) {
+    drop(unsafe { Box::from_raw(session) });
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn codec_case_point(point: u32, uppercase: bool, unicode: bool) -> u32 {
     char::from_u32(point).map_or(point, |c| crate::case::map(c, uppercase, unicode) as u32)

@@ -2,7 +2,7 @@ use terminal_png_rust::png::{crc32, unfilter_row};
 
 #[test]
 fn filters_match_independent_vectors_across_rows_and_chunks() {
-    for line in include_str!("fixtures/unfilter.txt")
+    for line in include_str!("../../safe-bash-byte-codec-engine/tests/fixtures/png-unfilter.txt")
         .lines()
         .filter(|line| !line.starts_with('#'))
     {

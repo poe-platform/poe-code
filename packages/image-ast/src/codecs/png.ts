@@ -5,6 +5,7 @@ import {pngMetadataSteps} from "./png-metadata.js";
 import {PNG_SIGNATURE, excludePngChunk, validPngTransparencyLength, pngCrc32, makeChunk, gammaChunk, chromaticityChunk, backgroundChunk, canvasChunk, iccChunk, xmpChunk, textChunks, rawProfileChunks} from "./png-chunks.js";
 import {paethPredictor, writePngPixel} from "./png-pixels.js";
 import { createByteCodec, transformBytes, ByteCodecError } from "@poe-code/compression";
+import {RustPngRowDecoder} from "safe-bash-byte-codec-engine";
 
 function inflatePngIdat(compressed: Uint8Array, target: Uint8Array): Uint8Array {
   const codec = createByteCodec({ direction: "decode", format: "zlib-or-gzip" });
@@ -147,19 +148,13 @@ export function decodePngImage(bytes: Uint8Array): RgbaImage {
       const filterType = inflated[curOffset++] ?? 0;
       if (filterType > 4) throw new Error(`Invalid PNG row filter: ${filterType}`);
       const dstRowOffset = y * rowBytes;
-      const prevRowOffset = (y - 1) * rowBytes;
-      for (let x = 0; x < rowBytes; x++) {
-        const raw = inflated[curOffset++] ?? 0;
-        const a = x >= bytesPerPixel ? rawData[dstRowOffset + x - bytesPerPixel]! : 0;
-        const b = y > 0 ? rawData[prevRowOffset + x]! : 0;
-        const c = y > 0 && x >= bytesPerPixel ? rawData[prevRowOffset + x - bytesPerPixel]! : 0;
-        let recon = raw;
-        if (filterType === 1) recon = (raw + a) & 0xff;
-        else if (filterType === 2) recon = (raw + b) & 0xff;
-        else if (filterType === 3) recon = (raw + ((a + b) >>> 1)) & 0xff;
-        else if (filterType === 4) recon = (raw + paethPredictor(a, b, c)) & 0xff;
-        rawData[dstRowOffset + x] = recon;
-      }
+      inflated.copyWithin(inOffset + dstRowOffset, curOffset, curOffset + rowBytes);
+      curOffset += rowBytes;
+      const decoder = new RustPngRowDecoder(bytesPerPixel, filterType);
+      try {
+        decoder.push(rawData.subarray(dstRowOffset, dstRowOffset + rowBytes),
+          rawData.subarray(Math.max(0, dstRowOffset - rowBytes), dstRowOffset));
+      } finally { decoder.close(); }
     }
 
     if (directRgbaInPlace) {
@@ -667,18 +662,9 @@ export function decodePngToCanvas(
       if (rowFill === rowStride) {
         const filterType = curRow[0]!;
         if (filterType > 4) throw new Error(`Invalid PNG row filter: ${filterType}`);
-        for (let x = 0; x < rowPixelBytes; x++) {
-          const raw = curRow[1 + x]!;
-          const a = x >= bpp ? curRow[1 + x - bpp]! : 0;
-          const b = y > 0 ? prevRow[x]! : 0;
-          const c = y > 0 && x >= bpp ? prevRow[x - bpp]! : 0;
-          let recon = raw;
-          if (filterType === 1) recon = (raw + a) & 0xff;
-          else if (filterType === 2) recon = (raw + b) & 0xff;
-          else if (filterType === 3) recon = (raw + ((a + b) >>> 1)) & 0xff;
-          else if (filterType === 4) recon = (raw + paethPredictor(a, b, c)) & 0xff;
-          curRow[1 + x] = recon;
-        }
+        const decoder = new RustPngRowDecoder(bpp, filterType);
+        try { decoder.push(curRow.subarray(1), prevRow); }
+        finally { decoder.close(); }
         prevRow.set(curRow.subarray(1));
         const cy = dstY + y;
         if (cy >= 0 && cy < canvas.height) {

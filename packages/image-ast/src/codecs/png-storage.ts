@@ -8,7 +8,8 @@ import {createByteCodec, defaultRuntime} from "@poe-code/compression";
 import {checkLimitInputPixels} from "../limits.js";
 import type {RgbaImage, SharpInputOptions, ImageDelayReader} from "../ast.js";
 import {isPngBytes, type encodePngImage} from "./png.js";
-import {paethPredictor, writePngPixel} from "./png-pixels.js";
+import {writePngPixel} from "./png-pixels.js";
+import {RustPngRowDecoder} from "safe-bash-byte-codec-engine";
 
 /** Borrowed range bytes remain valid until the next read. The source stays caller-owned. */
 export interface ImageByteSource {
@@ -175,17 +176,15 @@ export async function decodePngToStorage(source: ImageByteSource, storage: Image
       for (let y = 0; y < h; y++) {
         const filter = (await take(1))[0]!;
         if (filter > 4) throw new Error(`Invalid PNG row filter: ${filter}`);
-        const left = new Uint8Array(pixelBytes), aboveLeft = new Uint8Array(pixelBytes);
-        for (let offset = 0; offset < rowBytes; offset += 4096) {
-          const count = Math.min(4096, rowBytes - offset), data = await take(count);
-          const previous = y ? await readStorage(rawPosition + (y - 1) * rowBytes + offset, count) : new Uint8Array(count);
-          for (let index = 0; index < count; index++) {
-            const slot = (offset + index) % pixelBytes, a = left[slot]!, b = previous[index]!, c = aboveLeft[slot]!;
-            const predictor = filter === 1 ? a : filter === 2 ? b : filter === 3 ? (a + b) >>> 1 : filter === 4 ? paethPredictor(a, b, c) : 0;
-            data[index] = (data[index]! + predictor) & 255; left[slot] = data[index]!; aboveLeft[slot] = b;
+        const decoder = new RustPngRowDecoder(pixelBytes, filter);
+        try {
+          for (let offset = 0; offset < rowBytes; offset += 4096) {
+            const count = Math.min(4096, rowBytes - offset), data = await take(count);
+            const previous = y ? await readStorage(rawPosition + (y - 1) * rowBytes + offset, count) : new Uint8Array(count);
+            decoder.push(data, previous);
+            await cooperate(); await storage.write(rawPosition + y * rowBytes + offset, data, {signal});
           }
-          await cooperate(); await storage.write(rawPosition + y * rowBytes + offset, data, {signal});
-        }
+        } finally { decoder.close(); }
         const pixelWindow = storedData16 ? 64 : 128;
         for (let x = 0; x < w; x += pixelWindow) {
           const count = Math.min(pixelWindow, w - x);

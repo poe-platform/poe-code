@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {crc32} from "node:zlib";
+import test from "node:test";
+import {RustPngRowDecoder} from "./png.js";
+
+test("PNG reconstruction matches independent vectors across Wasm and row chunks", () => {
+  const vectors = readFileSync(new URL("../tests/fixtures/png-unfilter.txt", import.meta.url), "utf8");
+  for (const line of vectors.trim().split("\n")) {
+    if (line.startsWith("#")) continue;
+    const [length, previousLength, stride, filter, checksum] = line.split(" ").map(Number) as [number, number, number, number, number];
+    if (stride < 1 || stride > 8) continue;
+    const previous = Uint8Array.from({length: previousLength}, (_, i) => i * 73 + 91);
+    for (const window of length < 40 ? [1, 7] : [4096, 65537]) {
+      const row = Uint8Array.from({length}, (_, i) => i * 197 + 11);
+      const decoder = new RustPngRowDecoder(stride, filter);
+      try {
+        for (let offset = 0; offset < length; offset += window) {
+          decoder.push(row.subarray(offset, offset + window), previous.subarray(offset, offset + window));
+        }
+        assert.equal(crc32(row), checksum, `${line}, window=${window}`);
+      } finally { decoder.close(); }
+    }
+  }
+});
+
+test("PNG row decoder rejects invalid metadata and closed use", () => {
+  for (const stride of [0, -1, 9, 1.5, NaN]) assert.throws(() => new RustPngRowDecoder(stride, 0), RangeError);
+  for (const filter of [-1, 5, 1.5, NaN]) assert.throws(() => new RustPngRowDecoder(4, filter), RangeError);
+  const decoder = new RustPngRowDecoder(4, 0);
+  decoder.close(); decoder.close();
+  assert.throws(() => decoder.push(new Uint8Array(), new Uint8Array()), /closed/);
+});

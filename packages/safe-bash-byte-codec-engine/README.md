@@ -3,7 +3,7 @@
 Encode and decode TIFF/PSD PackBits, PDF RunLength and TIFF/PDF LZW; decode
 GIF LZW and PDF ASCIIHex/ASCII85; encode and decode GNU Base64, Base32,
 hexadecimal, binary and Z85 encodings, plus PEM decoding, shell escape decoding, diagnostic quoting, Unicode case conversion
-and streaming raw DEFLATE, zlib and gzip.
+and streaming raw DEFLATE, zlib and gzip, plus PNG row reconstruction.
 The shared Rust implementations run through WebAssembly in Node,
 browsers and Workers, or directly from Rust.
 
@@ -71,6 +71,12 @@ backpressure and releases the encoder when the stream ends or is cancelled.
 `decodePem(input)` validates a single PEM envelope and returns owned decoded bytes.
 BEGIN/END labels must match; whitespace and arbitrary Base64 line wrapping are accepted.
 Rust callers use `pem::decode(input)` to retain the label alongside the decoded bytes.
+
+`RustPngRowDecoder(stride, filter)` reconstructs one PNG row in place. Pass each
+row chunk and the corresponding previous-row bytes to `push(row, previous)`;
+missing previous-row bytes are zero. Pixel strides are 1–8 bytes and filters are
+0–4. Predictor history survives chunk boundaries; use a new decoder for each row
+and call `close()` when finished. Rust callers use `png::unfilter` directly.
 
 `safe-bash-byte-codec-engine/escapes` exports `escapeBytes(input, zeroOctal?,
 bareOctal?, unicode?, literalFormat?)` for `echo` and `printf` escape rules.

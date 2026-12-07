@@ -8,7 +8,7 @@ import {createByteCodec, defaultRuntime} from "@poe-code/compression";
 import {checkLimitInputPixels} from "../limits.js";
 import type {RgbaImage, SharpInputOptions, ImageDelayReader} from "../ast.js";
 import {isPngBytes, type encodePngImage} from "./png.js";
-import {RustPngRowDecoder, writePngPixels} from "safe-bash-byte-codec-engine";
+import {filterPngRow, RustPngRowDecoder, writePngPixels} from "safe-bash-byte-codec-engine";
 
 /** Borrowed range bytes remain valid until the next read. The source stays caller-owned. */
 export interface ImageByteSource {
@@ -402,7 +402,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
       for (let y=y0;y<height;y+=dy) {
         signal.throwIfAborted();
         for (const bytes of encoder.push(Uint8Array.of(exactPalette || packedGray || paletteDepth < 8 ? 0 : 1))) {signal.throwIfAborted(); yield makeChunk("IDAT",bytes);}
-        const previous = new Uint8Array(channels.length * sampleBytes);
+        const previous = new Uint8Array(palette ? 1 : channels.length * sampleBytes);
         const chunkPixels = 1024 / sourceBytes / dx;
         for (let x=0;x<passWidth;x+=chunkPixels) {
           const count = Math.min(chunkPixels,passWidth-x);
@@ -436,12 +436,12 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
             continue;
           }
           const samples16 = source16 && !palette ? new Uint16Array(pixels.buffer, pixels.byteOffset, pixels.length / 2) : undefined;
-          const raw = new Uint8Array(palette ? count : count * channels.length * sampleBytes);
+          const raw = new Uint8Array((count + 1) * previous.length);
+          raw.set(previous);
           if (palette) {
             for (let index = 0; index < count; index++) {
               const value = pngPalette!.indices[palette.index(pixels[index * 4]!, pixels[index * 4 + 1]!, pixels[index * 4 + 2]!, pixels[index * 4 + 3]!)]!;
-              raw[index] = (value - previous[0]!) & 255;
-              previous[0] = value;
+              raw[index + 1] = value;
             }
           } else
           for(let index=0;index<count;index++) for(let channel=0;channel<channels.length;channel++) {
@@ -450,11 +450,12 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
             for (let byte=0;byte<sampleBytes;byte++) {
               const offset = channel * sampleBytes + byte;
               const part = (value >>> ((sampleBytes - byte - 1) * 8)) & 255;
-              raw[index*channels.length*sampleBytes+offset]=(part-previous[offset]!)&255;
-              previous[offset]=part;
+              raw[(index + 1) * previous.length + offset] = part;
             }
           }
-          for (const bytes of encoder.push(raw)) {signal.throwIfAborted(); yield makeChunk("IDAT",bytes);}
+          previous.set(raw.subarray(raw.length - previous.length));
+          filterPngRow(raw, new Uint8Array(), previous.length, 1);
+          for (const bytes of encoder.push(raw.subarray(previous.length))) {signal.throwIfAborted(); yield makeChunk("IDAT",bytes);}
         }
       }
     }

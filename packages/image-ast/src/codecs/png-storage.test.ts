@@ -1,4 +1,4 @@
-import {deflateSync} from "node:zlib";
+import {deflateSync, inflateSync} from "node:zlib";
 import {readFileSync} from "node:fs";
 import {expect, it, vi} from "vitest";
 import {MemoryFileSystem} from "@poe-code/safe-fs/core";
@@ -134,6 +134,63 @@ it("expands RGB in place across overlapping Wasm windows and row boundaries", ()
     expected.set([...pixel, 255], (y * width + x) * 4);
   }
   expect(decodePngImage(png(width, height, raw, 8, 2)).data).toEqual(expected);
+});
+
+it.each([false, true])("retains indexed Sub history across storage chunks, interlace=%s", async interlace => {
+  const width = 2051, height = 3, raw = new Uint8Array((width + 1) * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) raw[y * (width + 1) + x + 1] = (x * 197 + y * 73) & 255;
+  const palette = Uint8Array.from({length: 768}, (_, i) => Math.floor(i / 3));
+  const bytes = png(width, height, raw, 8, 3, [chunk("PLTE", palette)]);
+  const {storage} = backing(), signal = new AbortController().signal;
+  try {
+    const image = await decodePngToStorage(source(bytes), storage, signal);
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of encodePngFromStorage(image, storage, signal, {pngColorType: 3, pngBitDepth: 8, pngInterlace: interlace})) chunks.push(chunk);
+    const encoded = Buffer.concat(chunks);
+    expect([encoded[24], encoded[25]]).toEqual([8, 3]);
+    expect(decodePngImage(encoded).data).toEqual(decodePngImage(bytes).data);
+  } finally {await storage.close();}
+});
+
+for (const depth of [8, 16]) for (const color of [0, 2, 4, 6])
+it.each([false, true])(`preserves exact Sub residuals across retained chunks, depth=${depth}, color=${color}, interlace=%s`, async interlace => {
+  const width = 1031, height = 3, channels = color === 0 ? 1 : color === 2 ? 3 : color === 4 ? 2 : 4;
+  const stride = channels * depth / 8, rowLength = width * stride + 1;
+  const raw = new Uint8Array(rowLength * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let channel = 0; channel < channels; channel++) {
+    const sample = (x * 197 + y * 311 + channel * 73 + 11) & ((1 << depth) - 1);
+    const offset = y * rowLength + 1 + (x * channels + channel) * depth / 8;
+    if (depth === 16) raw[offset] = sample >>> 8;
+    raw[offset + depth / 8 - 1] = sample & 255;
+  }
+  const {storage} = backing(), signal = new AbortController().signal;
+  const read = vi.spyOn(storage, "read");
+  try {
+    const image = await decodePngToStorage(source(png(width, height, raw, depth, color)), storage, signal);
+    const chunks: Uint8Array[] = [];
+    for await (const bytes of encodePngFromStorage(image, storage, signal, {pngColorType: color, pngBitDepth: depth, pngInterlace: interlace})) chunks.push(bytes);
+    const encoded = Buffer.concat(chunks), idat: Uint8Array[] = [];
+    expect([encoded[24], encoded[25], encoded[28]]).toEqual([depth, color, Number(interlace)]);
+    for (let offset = 8; offset < encoded.length;) {
+      const length = encoded.readUInt32BE(offset);
+      if (encoded.toString("ascii", offset + 4, offset + 8) === "IDAT") idat.push(encoded.subarray(offset + 8, offset + 8 + length));
+      offset += length + 12;
+    }
+    const expected: number[] = [];
+    const passes = interlace ? [[0,0,8,8], [4,0,8,8], [0,4,4,8], [2,0,4,4], [0,2,2,4], [1,0,2,2], [0,1,1,2]] : [[0,0,1,1]];
+    for (const [x0, y0, dx, dy] of passes as [number, number, number, number][]) {
+      for (let y = y0; y < height; y += dy) {
+        expected.push(1);
+        for (let x = x0; x < width; x += dx) for (let byte = 0; byte < stride; byte++) {
+          const value = raw[y * rowLength + 1 + x * stride + byte]!;
+          const previous = x === x0 ? 0 : raw[y * rowLength + 1 + (x - dx) * stride + byte]!;
+          expected.push((value - previous) & 255);
+        }
+      }
+    }
+    expect(inflateSync(Buffer.concat(idat))).toEqual(Buffer.from(expected));
+    expect(read.mock.calls.every(([, length]) => length <= 4096)).toBe(true);
+  } finally {await storage.close();}
 });
 
 it("preserves cancellation identity and does not acquire backing after pre-abort", async () => {

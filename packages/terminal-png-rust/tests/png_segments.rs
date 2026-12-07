@@ -91,3 +91,66 @@ fn unknown_critical_chunks_cannot_be_silently_discarded() {
         }
     }
 }
+
+#[test]
+fn ancillary_chunks_end_the_consecutive_image_data_stream() {
+    let rgba = [10, 20, 30, 255, 40, 50, 60, 255];
+    let encoded = png::encode(2, 1, &rgba).unwrap();
+    let compressed = &encoded[41..encoded.len() - 16];
+    for name in [b"tEXt", b"aBCD", b"tRNS"] {
+        for bad_crc in [false, true] {
+            for cut in 0..compressed.len() {
+                let mut bytes = encoded[..33].to_vec();
+                chunk(&mut bytes, b"IDAT", &compressed[..cut]);
+                chunk(&mut bytes, name, b"Comment\0split");
+                if bad_crc {
+                    *bytes.last_mut().unwrap() ^= 1;
+                }
+                chunk(&mut bytes, b"IDAT", &compressed[cut..]);
+                chunk(&mut bytes, b"IEND", &[]);
+                assert!(
+                    png::decode(&bytes, 4096).is_err(),
+                    "{name:?}, bad CRC {bad_crc}, split {cut}"
+                );
+                let mut observed = Vec::new();
+                terminal_png_rust::image_header::Png::read(&bytes, |piece| {
+                    observed.extend_from_slice(piece);
+                    Ok(())
+                })
+                .unwrap();
+                assert_eq!(observed, compressed[..cut]);
+            }
+        }
+    }
+}
+
+#[test]
+fn completed_images_ignore_late_data_but_keep_following_metadata() {
+    let rgba = [10, 20, 30, 255, 40, 50, 60, 255];
+    let encoded = png::encode(2, 1, &rgba).unwrap();
+    let compressed = &encoded[41..encoded.len() - 16];
+    for tail in [vec![], vec![0; 8192], compressed.to_vec()] {
+        let mut bytes = encoded[..encoded.len() - 12].to_vec();
+        chunk(&mut bytes, b"tEXt", b"Comment\0trailing");
+        chunk(&mut bytes, b"IDAT", &tail);
+        chunk(
+            &mut bytes,
+            b"eXIf",
+            &[
+                73, 73, 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0,
+                0,
+            ],
+        );
+        chunk(&mut bytes, b"IEND", &[]);
+        let image = png::decode(&bytes, 4096).unwrap();
+        assert_eq!(image.pixels.as_flattened(), rgba);
+        assert_eq!(image.orientation, Some(6));
+        let mut observed = Vec::new();
+        terminal_png_rust::image_header::Png::read(&bytes, |piece| {
+            observed.extend_from_slice(piece);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(observed, compressed);
+    }
+}

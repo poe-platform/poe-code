@@ -39,6 +39,7 @@ impl<'a> Png<'a> {
         };
         let mut ended = false;
         let mut image_data = false;
+        let mut image_data_ended = false;
         while chunks.len() >= 8 {
             yield_now().await;
             let len = u32::from_be_bytes(chunks[..4].try_into().unwrap()) as usize;
@@ -54,6 +55,8 @@ impl<'a> Png<'a> {
                 break;
             };
             let checksum = u32::from_be_bytes(chunks[8 + len..12 + len].try_into().unwrap());
+            // A discarded ancillary chunk still ends the consecutive IDAT run.
+            image_data_ended |= image_data && &chunks[4..8] != b"IDAT";
             if crate::png::crc32_async(&chunks[4..8 + len]).await != checksum {
                 if chunks[4] & 32 == 0 {
                     return Err("PNG critical chunk CRC mismatch");
@@ -120,9 +123,11 @@ impl<'a> Png<'a> {
                         return Err("Missing PNG palette");
                     }
                     image_data = true;
-                    for chunk in data.chunks(64 * 1024) {
-                        idat(chunk)?;
-                        yield_now().await;
+                    if !image_data_ended {
+                        for chunk in data.chunks(64 * 1024) {
+                            idat(chunk)?;
+                            yield_now().await;
+                        }
                     }
                 }
                 b"IEND" => {

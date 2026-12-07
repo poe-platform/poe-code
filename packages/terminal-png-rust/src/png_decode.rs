@@ -100,7 +100,12 @@ async fn decode_pixels_async(
     // The header pass validated chunk bounds and CRCs. Walk its input again
     // without joining compressed IDATs into another image-sized allocation.
     let mut chunks = &bytes[8..];
+    let mut remaining = idat_len;
     let idat = std::iter::from_fn(move || {
+        // Only the first consecutive IDAT run belongs to this image stream.
+        if remaining == 0 {
+            return None;
+        }
         let head = chunks.get(..8)?;
         let len = u32::from_be_bytes(head[..4].try_into().unwrap()) as usize;
         if &head[4..] == b"IEND" {
@@ -108,7 +113,12 @@ async fn decode_pixels_async(
         }
         let data = chunks.get(8..8 + len)?;
         chunks = chunks.get(12 + len..)?;
-        Some(if &head[4..] == b"IDAT" { data } else { &[] })
+        Some(if &head[4..] == b"IDAT" {
+            remaining -= data.len();
+            data
+        } else {
+            &[]
+        })
     });
     let mut zlib = [0; 2];
     for (byte, &value) in zlib.iter_mut().zip(idat.clone().flatten()) {

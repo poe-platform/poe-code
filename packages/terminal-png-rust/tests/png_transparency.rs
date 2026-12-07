@@ -70,11 +70,16 @@ fn transparency_must_precede_image_data_and_cannot_replace_an_earlier_table() {
                     if first {
                         expected[3] = 0;
                     }
-                    assert_eq!(
-                        png::decode(&bytes, 4096).unwrap().pixels,
-                        [expected],
-                        "color {color}, first {first}, late {late}, empty {empty_idat}"
-                    );
+                    let decoded = png::decode(&bytes, 4096);
+                    if late && empty_idat {
+                        assert!(decoded.is_err());
+                    } else {
+                        assert_eq!(
+                            decoded.unwrap().pixels,
+                            [expected],
+                            "color {color}, first {first}, late {late}, empty {empty_idat}"
+                        );
+                    }
                     assert_eq!(
                         Png::read(&bytes, |_| Ok(())).unwrap().transparency,
                         first.then_some(transparency.as_slice())

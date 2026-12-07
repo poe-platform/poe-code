@@ -75,11 +75,11 @@ export function decodePem(input: Uint8Array): Uint8Array<ArrayBuffer> {
   } finally { wasm.ssh_key_destroy(pointer); }
 }
 
-/** Permissive Base64 text decoding for existing key and signature readers. */
-export function decodeBase64(input: string): Uint8Array {
-  if (typeof input !== "string") throw new TypeError("Expected string");
-  const bytes = new TextEncoder().encode(input);
-  const output = new Uint8Array(Math.floor(input.length * 3 / 4));
+/** Permissive Base64 decoding for existing key, signature and byte readers. */
+export function decodeBase64(input: string | Uint8Array): Uint8Array {
+  const bytes = typeof input === "string" ? new TextEncoder().encode(input) : input;
+  if (!ArrayBuffer.isView(bytes) || Object.prototype.toString.call(bytes) !== "[object Uint8Array]") throw new TypeError("Expected string or Uint8Array");
+  const output = new Uint8Array(Math.floor(bytes.length * 3 / 4));
   const decoder = new RustByteCodec(CodecFormat.Base64Permissive);
   let offset = 0, written = 0;
   try {

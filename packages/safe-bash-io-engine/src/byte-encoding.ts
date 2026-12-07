@@ -1,5 +1,5 @@
 import { shellValueByteLength } from "safe-bash-contracts/value";
-import { encodeBase64 } from "safe-bash-byte-codec-engine";
+import { decodeBase64, encodeBase64 } from "safe-bash-byte-codec-engine";
 
 const encoder = new TextEncoder();
 
@@ -72,18 +72,8 @@ export function encodeBytes(value: string | ArrayLike<number> | ArrayBufferLike,
     return Uint8Array.from(bytes);
   }
   if (encoding === "base64" || encoding === "base64url") {
-    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    const bytes: number[] = [];
-    let accumulator = 0, bits = 0;
-    for (let i = 0; i < value.length; i++) {
-      const character = String.fromCharCode(value.charCodeAt(i) & 255);
-      if (character === "=") break;
-      const digit = alphabet.indexOf(character === "-" ? "+" : character === "_" ? "/" : character);
-      if (digit < 0) continue;
-      accumulator = (accumulator << 6) | digit; bits += 6;
-      if (bits >= 8) { bits -= 8; bytes.push((accumulator >>> bits) & 255); }
-    }
-    return Uint8Array.from(bytes);
+    const bytes = latin1Bytes(value), padding = bytes.indexOf(61);
+    return decodeBase64(padding < 0 ? bytes : bytes.subarray(0, padding));
   }
   if (encoding !== "utf8" && encoding !== "utf-8") throw new TypeError(`Unknown byte encoding: ${encoding}`);
   return encoder.encode(value);

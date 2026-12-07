@@ -22,3 +22,13 @@ test("Rust Base64 text decoding preserves permissive key and signature input han
   assert.throws(() => decodeBase64(null as unknown as string), TypeError);
   assert.throws(() => new RustByteCodec(CodecFormat.Base64Permissive, 0, true), /encoding parameters/);
 });
+
+test("Rust Base64 decoding accepts encoded byte views without changing padding rules", () => {
+  for (const input of ["", "A", "Zg", "Zg==Zm8=", "-_8=", "\xffZg\0", "A".repeat(131077)]) {
+    const backing = Buffer.from(`!${input}?`, "latin1");
+    const before = Buffer.from(backing);
+    const bytes = backing.subarray(1, -1);
+    assert.deepEqual(decodeBase64(bytes), decodeBase64(input));
+    assert.deepEqual(backing, before);
+  }
+});

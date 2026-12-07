@@ -133,7 +133,7 @@ after all chunks.
 Workers use a statically imported Wasm module. Other environments compile the
 embedded module on first use. Neither path reads host files or accesses the network.
 
-`decodeBase64(text)` returns bytes using the existing key and signature input rules: standard and URL symbols are accepted, unrelated characters are ignored, missing padding and noncanonical trailing bits are tolerated, and padded groups can be concatenated. Padding in either of the first two positions of a group ends decoding. GNU command decoding keeps its stricter validation.
+`decodeBase64(input)` accepts text or encoded byte views and returns bytes using the existing key and signature input rules: standard and URL symbols are accepted, unrelated characters are ignored, missing padding and noncanonical trailing bits are tolerated, and padded groups can be concatenated. Padding in either of the first two positions of a group ends decoding. GNU command decoding keeps its stricter validation.
 
 `safe-bash-byte-codec-engine/ssh` formats and parses unencrypted OpenSSH Ed25519
 keys with the same Rust binary codec as the native shell.

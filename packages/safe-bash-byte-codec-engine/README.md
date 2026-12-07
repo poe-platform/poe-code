@@ -77,6 +77,10 @@ row chunk and the corresponding previous-row bytes to `push(row, previous)`;
 missing previous-row bytes are zero. Pixel strides are 1–8 bytes and filters are
 0–4. Predictor history survives chunk boundaries; use a new decoder for each row
 and call `close()` when finished. Rust callers use `png::unfilter` directly.
+`filterPngRow(row, previous, stride, filter)` filters a row in place and returns
+the filter used. Filters 0–4 are explicit; 5 selects the smallest sum of absolute
+signed residuals, choosing the lowest filter on ties. It uses bounded scratch
+buffers even for wide rows. Native Rust callers use `png::filter` and `png::scores`.
 
 `safe-bash-byte-codec-engine/escapes` exports `escapeBytes(input, zeroOctal?,
 bareOctal?, unicode?, literalFormat?)` for `echo` and `printf` escape rules.

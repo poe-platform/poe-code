@@ -2,7 +2,8 @@ use terminal_png_rust::png::{crc32, unfilter_row};
 
 #[test]
 fn filters_match_independent_vectors_across_rows_and_chunks() {
-    for line in include_str!("../../safe-bash-byte-codec-engine/tests/fixtures/png-unfilter.txt")
+    let mut expected_scores = [0; 5];
+    for line in include_str!("../../safe-bash-byte-codec-engine/tests/fixtures/png-filters.txt")
         .lines()
         .filter(|line| !line.starts_with('#'))
     {
@@ -10,6 +11,11 @@ fn filters_match_independent_vectors_across_rows_and_chunks() {
             .split_whitespace()
             .map(|n| n.parse().unwrap())
             .collect();
+        // Larger cases cover Wasm transfer boundaries in the codec's TypeScript tests.
+        if fields[0] > 8193 {
+            continue;
+        }
+        expected_scores[fields[3]] = fields[6] as u64;
         let previous: Vec<u8> = (0..fields[1]).map(|i| (i * 73 + 91) as u8).collect();
         for offset in [0, 1] {
             let mut row = vec![0; offset];
@@ -19,6 +25,34 @@ fn filters_match_independent_vectors_across_rows_and_chunks() {
                 crc32(&row[offset..]),
                 fields[4] as u32,
                 "{line}, offset={offset}"
+            );
+            for (i, byte) in row[offset..].iter_mut().enumerate() {
+                *byte = (i * 197 + 11) as u8;
+            }
+            if fields[3] == 4 && offset == 0 {
+                assert_eq!(
+                    safe_bash_byte_codec_engine::png::scores(
+                        &row[offset..],
+                        &previous,
+                        fields[2],
+                        0
+                    ),
+                    expected_scores,
+                    "{line}, scores"
+                );
+            }
+            safe_bash_byte_codec_engine::png::filter(
+                &mut row[offset..],
+                &previous,
+                fields[2],
+                fields[3] as u8,
+                0,
+            )
+            .unwrap();
+            assert_eq!(
+                crc32(&row[offset..]),
+                fields[5] as u32,
+                "{line}, encoding, offset={offset}"
             );
         }
         if fields[2] == 9999 {

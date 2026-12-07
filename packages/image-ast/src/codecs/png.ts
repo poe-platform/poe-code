@@ -3,9 +3,9 @@ import { PngPalette } from "./png-palette.js";
 import { GifPalette } from "./gif-output-parts.js";
 import {pngMetadataSteps} from "./png-metadata.js";
 import {PNG_SIGNATURE, excludePngChunk, validPngTransparencyLength, pngCrc32, makeChunk, gammaChunk, chromaticityChunk, backgroundChunk, canvasChunk, iccChunk, xmpChunk, textChunks, rawProfileChunks} from "./png-chunks.js";
-import {paethPredictor, writePngPixel} from "./png-pixels.js";
+import {writePngPixel} from "./png-pixels.js";
 import { createByteCodec, transformBytes, ByteCodecError } from "@poe-code/compression";
-import {RustPngRowDecoder} from "safe-bash-byte-codec-engine";
+import {filterPngRow, RustPngRowDecoder} from "safe-bash-byte-codec-engine";
 
 function inflatePngIdat(compressed: Uint8Array, target: Uint8Array): Uint8Array {
   const codec = createByteCodec({ direction: "decode", format: "zlib-or-gzip" });
@@ -460,28 +460,10 @@ export function encodePngImage(
     for (let row = passHeight - 1; row >= 0; row--) {
       const offset = passOffset + row * rowSize;
       const scanline = raw.subarray(offset + 1, offset + rowSize);
-      const previous = row > 0 ? raw.subarray(offset - rowSize + 1, offset) : undefined;
+      const previous = raw.subarray(row > 0 ? offset - rowSize + 1 : offset, offset);
       const pixelBytes = exactPalette || packedGray || palette ? 1 : bpp;
-      const residual = (index: number, filter: number) => {
-        const a = index >= pixelBytes ? scanline[index - pixelBytes]! : 0;
-        const b = previous?.[index] ?? 0;
-        const c = index >= pixelBytes ? previous?.[index - pixelBytes] ?? 0 : 0;
-        return (scanline[index]! - (filter === 1 ? a : filter === 2 ? b : filter === 3 ? (a + b) >>> 1 : filter === 4 ? paethPredictor(a, b, c) : 0)) & 255;
-      };
-      let filter = row === 0 && prediction > 0 && options?.pngPrediction !== undefined ? 1 : prediction;
-      if (filter === 5) {
-        let best = Infinity;
-        for (let candidate = 0; candidate <= 4; candidate++) {
-          let score = 0;
-          for (let i = 0; i < scanline.length; i++) {
-            const value = residual(i, candidate);
-            score += Math.min(value, 256 - value);
-          }
-          if (score < best) { best = score; filter = candidate; }
-        }
-      }
-      raw[offset] = filter;
-      for (let i = scanline.length - 1; i >= 0; i--) scanline[i] = residual(i, filter);
+      const filter = row === 0 && prediction > 0 && options?.pngPrediction !== undefined ? 1 : prediction;
+      raw[offset] = filterPngRow(scanline, previous, pixelBytes, filter);
     }
     passOffset += passHeight * rowSize;
   }

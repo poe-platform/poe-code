@@ -4,6 +4,26 @@ static mut INPUT: [u8; 65536] = [0; 65536];
 static mut OUTPUT: [u8; 65536] = [0; 65536];
 static mut PACKBITS_WRITTEN: usize = 0;
 static mut CASE_WRITTEN: usize = 0;
+static mut PNG_SCORES: [u64; 5] = [0; 5];
+
+#[unsafe(no_mangle)]
+pub extern "C" fn codec_png_score(length: usize, stride: usize, reset: bool) -> u8 {
+    assert!(length <= 65528 && (1..=8).contains(&stride));
+    let row = unsafe { std::slice::from_raw_parts(lzw_input(), length + 8) };
+    let previous = unsafe { std::slice::from_raw_parts(codec_decode_output(), length + 8) };
+    for (index, score) in crate::png::scores(row, previous, stride, 8).into_iter().enumerate() {
+        unsafe { PNG_SCORES[index] = if reset { score } else { PNG_SCORES[index] + score }; }
+    }
+    (0..5).min_by_key(|&index| unsafe { PNG_SCORES[index] }).unwrap() as u8
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn codec_png_filter(length: usize, stride: usize, filter: u8) {
+    assert!(length <= 65528 && (1..=8).contains(&stride) && filter <= 4);
+    let row = unsafe { std::slice::from_raw_parts_mut(lzw_input(), length + 8) };
+    let previous = unsafe { std::slice::from_raw_parts(codec_decode_output(), length + 8) };
+    crate::png::filter(row, previous, stride, filter, 8).unwrap();
+}
 
 pub struct PngRow {
     stride: usize,

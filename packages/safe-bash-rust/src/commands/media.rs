@@ -4103,14 +4103,11 @@ pub(super) fn pixel_png<const N: usize>(
             }
         } else {
             raw.push(1); // Sub filter: store the channel difference from the pixel to the left.
-            let mut prev = [0; N];
+            let start = raw.len();
             for x in 0..width {
-                let rgba = pixel(x, y);
-                for i in 0..N {
-                    raw.push(rgba[i].wrapping_sub(prev[i]));
-                }
-                prev = rgba;
+                raw.extend_from_slice(&pixel(x, y));
             }
+            safe_bash_byte_codec_engine::png::filter(&mut raw[start..], &[], N, 1, 0).unwrap();
         }
     }
     drop(pixel);

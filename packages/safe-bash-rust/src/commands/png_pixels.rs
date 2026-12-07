@@ -256,9 +256,7 @@ impl Raster {
         for y in (0..height).rev() {
             let start = y * (row + 1);
             raw.copy_within(y * row..y * row + row, start + 1);
-            for x in (channels..row).rev() {
-                raw[start + 1 + x] = raw[start + 1 + x].wrapping_sub(raw[start + 1 + x - channels]);
-            }
+            safe_bash_byte_codec_engine::png::filter(&mut raw[start + 1..start + 1 + row], &[], channels, 1, 0).unwrap();
             raw[start] = 1;
         }
         let mut output = super::pixel_png_scanlines(width, height, channels, encoding, raw);

@@ -1,15 +1,5 @@
 export const ADAM7_PASSES = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]] as const;
 
-export function paethPredictor(a: number, b: number, c: number): number {
-  const p = a + b - c;
-  const pa = Math.abs(p - a);
-  const pb = Math.abs(p - b);
-  const pc = Math.abs(p - c);
-  if (pa <= pb && pa <= pc) return a;
-  if (pb <= pc) return b;
-  return c;
-}
-
 export function writePngPixel(rawData: Uint8Array, rowStart: number, x: number, outIdx: number, rgba: Uint8Array, bitDepth: number, colorType: number, palette?: Uint8Array, trns?: Uint8Array, rgba16?: Uint16Array): void {
   if (bitDepth === 8) {
     if (colorType === 6) {

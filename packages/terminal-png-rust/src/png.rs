@@ -134,8 +134,10 @@ pub fn encode(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, &'static 
             data.extend(bytes);
         } else {
             data.push(2);
+            let start = data.len();
+            data.extend(bytes);
             let previous = &rgba[(y - 1) * row..y * row];
-            data.extend(bytes.iter().zip(previous).map(|(a, b)| a.wrapping_sub(*b)));
+            safe_bash_byte_codec_engine::png::filter(&mut data[start..], previous, 4, 2, 0)?;
         }
     }
     Ok(encode_scanlines(width, height, data))
@@ -152,9 +154,7 @@ pub fn encode_owned(width: u32, height: u32, mut rgba: Vec<u8>) -> Result<Vec<u8
         let start = y * row;
         rgba.copy_within(start..start + row, start + y + 1);
         let (previous, current) = rgba.split_at_mut(start + y + 1);
-        for (byte, above) in current[..row].iter_mut().zip(&previous[start - row..start]) {
-            *byte = byte.wrapping_sub(*above);
-        }
+        safe_bash_byte_codec_engine::png::filter(&mut current[..row], &previous[start - row..start], 4, 2, 0)?;
         rgba[start + y] = 2;
     }
     rgba.copy_within(0..row, 1);

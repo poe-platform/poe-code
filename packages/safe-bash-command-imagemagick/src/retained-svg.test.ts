@@ -13,7 +13,14 @@ function retained(fs: MemoryFileSystem) {
 it.each([[], ["-verbose"], ["-format", "%m %wx%h %[mean] %[standard-deviation] %[fx:p{12,12}.r] %[pixel:p{3,3}]"]].map(options => ({ options })))("identifies retained SVG with $options", async ({ options }) => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/a.svg", bytes);
-    expect(await runIdentifyCli([...options, "a.svg"], { filesystem: retained(fs), cwd: "/" })).toEqual(await runIdentifyCli([...options, "a.svg"], new Map([["a.svg", bytes]])));
+    let expected = await runIdentifyCli([...options, "a.svg"], new Map([["a.svg", bytes]]));
+    if (options.includes("-verbose")) {
+        const stat = await fs.stat("/a.svg");
+        expected = { ...expected, stdout: expected.stdout.replace("  Properties:\n", ["  Properties:",
+            `    date:create: ${new Date(stat.ctimeMs).toISOString().slice(0, 19)}+00:00`,
+            `    date:modify: ${new Date(stat.mtimeMs).toISOString().slice(0, 19)}+00:00`, ""].join("\n")) };
+    }
+    expect(await runIdentifyCli([...options, "a.svg"], { filesystem: retained(fs), cwd: "/" })).toEqual(expected);
     expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["a.svg"]);
 });
 it("compares SVG retained transforms with buffered pixel parity", async () => {

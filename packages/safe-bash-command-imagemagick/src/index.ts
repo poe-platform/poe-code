@@ -8811,10 +8811,9 @@ function expandFilenameProperties(spec: string, properties: ImageMetadata["prope
     return output;
 }
 
-function pngOutputBitDepth(state: Pick<MagickState, "pngBitDepth" | "inputDepth">, analysis: { warnings: string; pngDefinitionWarning?: boolean }) {
-    // Let the encoder choose representable storage after sub-byte sample reduction.
-    const pngBitDepth = state.pngBitDepth ?? (state.inputDepth === 8 ? 8 : undefined);
-    return { pngBitDepth, onPngBitDepthFallback() {
+function pngOutputBitDepth(state: Pick<MagickState, "pngBitDepth">, analysis: { warnings: string; pngDefinitionWarning?: boolean }) {
+    // Only png:bit-depth fixes storage; -depth still permits lossless reduction.
+    return { pngBitDepth: state.pngBitDepth, onPngBitDepthFallback() {
         analysis.warnings += "magick: Cannot write image with defined png:bit-depth or png:color-type\n";
         analysis.pngDefinitionWarning = true;
     } };

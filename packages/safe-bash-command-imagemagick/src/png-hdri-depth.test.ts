@@ -10,6 +10,9 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     [["-brightness-contrast", "100"], 16, 6],
     [["-brightness-contrast", "20:0", "-clamp"], 1, 0],
     [["-brightness-contrast", "100", "-clamp"], 1, 0],
+    [["-brightness-contrast", "20:0", "-depth", "8"], 1, 0],
+    [["-brightness-contrast", "20:0", "-depth", "8", "-define", "png:bit-depth=8"], 8, 0],
+    [["-brightness-contrast", "20:0", "-depth", "16"], 16, 4],
   ] as const)(`${mode}: preserves native PNG layout for %j`, async (operation, depth, color) => {
     const samples = Uint16Array.of(16385, 24001, 40961, 32769);
     const input = encodeImage({width: 1, height: 1, data: Uint8Array.from(samples, v => Math.round(v / 257)),

@@ -7,8 +7,7 @@ use std::fmt::Write;
 
 pub(super) const SOURCE_LOAD_ERROR: &str = "Error: source file could not be loaded\n";
 
-#[path = "office_ods_case_fold.rs"]
-pub(in crate::commands) mod case_fold;
+pub(in crate::commands) use crate::commands::office_ods_case_fold as case_fold;
 pub(super) use crate::commands::office_collation as collation;
 #[path = "office_csv.rs"]
 pub(in crate::commands) mod csv;

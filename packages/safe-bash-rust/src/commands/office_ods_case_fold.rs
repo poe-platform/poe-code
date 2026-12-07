@@ -383,7 +383,7 @@ pub(in crate::commands) fn fold(name: &str) -> String {
 }
 
 // Calc compares sheet and defined names using simple uppercase, without ß → SS.
-pub(in crate::commands) fn sheet_key(name: &str) -> String {
+pub fn sheet_key(name: &str) -> String {
     name.chars().map(uppercase).collect()
 }
 

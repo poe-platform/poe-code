@@ -55,8 +55,7 @@ pub use drawings::{
 #[path = "spreadsheet/delimited.rs"]
 mod delimited;
 pub use delimited::delimited as parse_delimited;
-#[path = "spreadsheet/office_ods_case_fold.rs"]
-mod case_fold;
+use crate::commands::office_ods_case_fold as case_fold;
 pub use case_fold::sheet_key as sheet_name_key;
 use crate::commands::office_collation as collation;
 #[path = "spreadsheet/office_csv.rs"]

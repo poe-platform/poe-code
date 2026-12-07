@@ -18,7 +18,7 @@ export function readQoiMetadata(bytes: Uint8Array): ImageMetadata & { magickColo
 }
 
 // Share opcode handling across buffered and retained sources, emitting bounded pixel blocks.
-function* qoiPixels(count: number, size: number): Generator<number | Uint8Array, void, number | undefined> {
+function* qoiPixels(count: number, size: number, alpha: boolean): Generator<number | Uint8Array, void, number | undefined> {
   let offset = 14, r = 0, g = 0, b = 0, a = 255, run = 0;
   const index = new Uint8Array(64 * 4);
   function* byte(): Generator<number, number, number | undefined> {
@@ -55,7 +55,7 @@ function* qoiPixels(count: number, size: number): Generator<number | Uint8Array,
         const slot = ((r * 3 + g * 5 + b * 7 + a * 11) % 64) * 4;
         index.set([r, g, b, a], slot);
       }
-      pixels.set([r, g, b, a], i);
+      pixels.set([r, g, b, alpha ? a : 255], i);
     }
     yield pixels;
   }
@@ -65,7 +65,7 @@ function* qoiPixels(count: number, size: number): Generator<number | Uint8Array,
 export function decodeQoiImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
   const metadata = readQoiMetadata(bytes);
   checkLimitInputPixels(metadata.width, metadata.height, options);
-  const data = new Uint8Array(metadata.width * metadata.height * 4), steps = qoiPixels(metadata.width * metadata.height, bytes.length);
+  const data = new Uint8Array(metadata.width * metadata.height * 4), steps = qoiPixels(metadata.width * metadata.height, bytes.length, metadata.channels === 4);
   let step = steps.next(), offset = 0;
   while (!step.done) {
     if (typeof step.value === "number") step = steps.next(bytes[step.value]);
@@ -79,7 +79,7 @@ export async function decodeQoiToStorage(source: ImageByteSource, storage: Image
   const metadata = readQoiMetadata(await source.read(0, Math.min(14, source.size), { signal }));
   checkLimitInputPixels(metadata.width, metadata.height, options);
   const position = storage.allocate(metadata.width * metadata.height * 4), reader = new SourceBytes(source, signal, "QOI");
-  const steps = qoiPixels(metadata.width * metadata.height, source.size);
+  const steps = qoiPixels(metadata.width * metadata.height, source.size, metadata.channels === 4);
   let step = steps.next(), offset = 0;
   while (!step.done) {
     if (typeof step.value === "number") step = steps.next(await reader.at(step.value));

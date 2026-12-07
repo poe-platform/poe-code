@@ -14,6 +14,27 @@ it("wraps DIFF and LUMA components modulo 256", () => {
 it("initializes the index with transparent black", () => {
   expect(Array.from(decodeQoiImage(fixture("00")).data)).toEqual([0, 0, 0, 0]);
 });
+
+for (const channels of [3, 4]) it.each([false, true])(`honors QOI channels=${channels} without changing index state, retained=%s`, async retained => {
+  for (const [ops, pixels] of [
+    ["00", [0, 0, 0, 0]],
+    ["ff12345600fe01020314", [18, 52, 86, 0, 1, 2, 3, 0, 18, 52, 86, 0]],
+  ] as const) {
+    const input = fixture(ops, pixels.length / 4);
+    input[12] = channels;
+    const expected = Uint8Array.from(pixels, (value, i) => channels === 3 && i % 4 === 3 ? 255 : value);
+    if (!retained) expect(decodeQoiImage(input).data).toEqual(expected);
+    else {
+      const data = new Uint8Array(expected.length);
+      await decodeQoiToStorage({size: input.length, async read(offset, length) {return input.subarray(offset, offset + length);}}, {
+        allocate() {return 0;},
+        async read(offset, length) {return data.subarray(offset, offset + length);},
+        async write(offset, bytes) {data.set(bytes, offset);},
+      }, new AbortController().signal);
+      expect(data).toEqual(expected);
+    }
+  }
+});
 for (const ops of ["fe12", "ff123456", "a0", "c1", "fe123456c0"]) {
   it(`rejects truncated or oversized pixels: ${ops}`, () => {
     expect(() => decodeQoiImage(fixture(ops))).toThrow(/QOI/);

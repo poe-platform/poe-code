@@ -97,11 +97,16 @@ fn namespace_storage_scales_with_packet_size() {
     let full_extended = format!(
         "<r:RDF xmlns:r=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:p=\"urn:extension\"><r:Description r:about=\"\"{full_attributes}/></r:RDF>"
     );
+    let long_base = format!(
+        "<r:RDF xmlns:r=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xml:base=\"https://photos.example/{}\"><r:Description r:about=\"photo\"/></r:RDF>",
+        "/".repeat(200_000)
+    );
     let cases = [
         jpeg(&ordinary, None),
         jpeg(stub, Some(&extended)),
         jpeg(stub, Some(&repeated)),
         jpeg(&full_standard, Some(&full_extended)),
+        jpeg(stub, Some(&long_base)),
     ];
     let mut measurements = Vec::new();
     for (i, source) in cases.iter().enumerate() {

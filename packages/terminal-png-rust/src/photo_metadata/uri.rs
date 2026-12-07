@@ -72,38 +72,48 @@ pub(super) fn resolve(base: &str, reference: &str) -> Result<String, &'static st
     };
     let rooted = path.starts_with('/');
     let relative = scheme.is_none() && authority.is_none() && !rooted;
-    let mut segments = Vec::new();
+    let mut normalized = String::with_capacity(path.len());
+    let mut count = 0usize;
     let mut parts = path
         .strip_prefix('/')
         .unwrap_or(&path)
         .split('/')
         .peekable();
     while let Some(part) = parts.next() {
-        match part {
+        let part = match part {
             "." => {
-                if parts.peek().is_none() {
-                    segments.push("");
+                if parts.peek().is_some() {
+                    continue;
                 }
+                ""
             }
             ".." => {
-                if segments.last().is_some_and(|&last| last != "..") {
-                    segments.pop();
+                if count > 0 && normalized.rsplit('/').next() != Some("..") {
+                    count -= 1;
+                    normalized.truncate(normalized.rfind('/').unwrap_or(0));
                 } else if relative {
-                    segments.push("..");
+                    if count > 0 {
+                        normalized.push('/');
+                    }
+                    normalized.push_str("..");
+                    count += 1;
                 }
-                if parts.peek().is_none() {
-                    segments.push("");
+                if parts.peek().is_some() {
+                    continue;
                 }
+                ""
             }
-            _ => segments.push(part),
+            part => part,
+        };
+        if count > 0 {
+            normalized.push('/');
         }
+        normalized.push_str(part);
+        count += 1;
     }
-    let mut normalized = if rooted {
-        "/".to_owned()
-    } else {
-        String::new()
-    };
-    normalized.push_str(&segments.join("/"));
+    if rooted {
+        normalized.insert(0, '/');
+    }
     if relative && !path.is_empty() && normalized.is_empty() {
         normalized.push_str("./");
     }

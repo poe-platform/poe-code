@@ -78,7 +78,7 @@ test("descriptor streams report their acquired handle semantics independently of
   } finally { await core.destroy(); await memory.fuse!.destroy(); }
 });
 
-test("descriptor observation leaves missing provider semantics unknown", async () => {
+test("descriptor observation preserves missing provider support", async () => {
   const memory = new MemoryFileSystem();
   const source = { identity: {}, async getattr() { return { type: "file" as const, size: 0n }; },
     async access() {}, async open() { return { async read() { throw new Error("must not consume"); }, async release() {} }; },
@@ -89,11 +89,29 @@ test("descriptor observation leaves missing provider semantics unknown", async (
     const fh = await core.open(entry.ino);
     await assert.rejects(core.fileInfo!(entry.ino, fh), { code: "ENOTSUP" });
     await assert.rejects(core.seekEnd!(entry.ino, fh), { code: "ENOTSUP" });
-    assert.equal(await core.probeRead!(entry.ino, fh), "unknown");
+    await assert.rejects(core.probeRead!(entry.ino, fh), { code: "ENOTSUP" });
   } finally { await core.destroy(); await memory.fuse!.destroy(); }
 });
 
 for (const wrapper of ["scope", "mount", "devices"] as const) {
+  test(`${wrapper} preserves missing backing readiness support`, async () => {
+    const memory = new MemoryFileSystem();
+    await memory.writeFile("/file", bytes("x"));
+    const backing = memory.fuse!;
+    const source = { ...backing };
+    delete source.probeRead;
+    const core = wrapper === "scope" ? scopeFuseFileSystem(source, () => {}, new AbortController().signal)
+      : wrapper === "mount" ? createMountFuseFileSystem([{ path: "/", core: source, readOnly: false }])
+      : createDeviceFuseFileSystem(source);
+    try {
+      const entry = await core.lookup(core.root, bytes("file"));
+      const fh = await core.open(entry.ino);
+      if (wrapper === "scope") assert.equal(core.probeRead, undefined);
+      else await assert.rejects(core.probeRead!(entry.ino, fh), { code: "ENOTSUP" });
+      assert.deepEqual(await core.read(entry.ino, fh, 0n, 1), bytes("x"));
+    } finally { await core.destroy(); await backing.destroy(); }
+  });
+
   test(`${wrapper} rejects malformed handle information and readiness`, async () => {
     const memory = new MemoryFileSystem();
     await memory.writeFile("/file", bytes("x"));

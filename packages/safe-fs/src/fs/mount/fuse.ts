@@ -785,8 +785,8 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const held = file(ino, fh), node = held.node;
         return invoke(async () => {
           options.signal?.throwIfAborted();
-          const readiness = node.mount.core.probeRead
-            ? await dispatch(node.mount.core, node.mount.core.probeRead!, options, node.backing!, held.backing, options) : "unknown";
+          if (!node.mount.core.probeRead) fail("ENOTSUP");
+          const readiness = await dispatch(node.mount.core, node.mount.core.probeRead!, options, node.backing!, held.backing, options);
           options.signal?.throwIfAborted();
           if (readiness !== "ready" && readiness !== "blocked" && readiness !== "unknown") fail("EIO");
           return readiness;

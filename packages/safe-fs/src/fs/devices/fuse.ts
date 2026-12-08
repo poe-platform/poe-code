@@ -698,8 +698,8 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       options.signal?.throwIfAborted();
       const held = handle(ino, fh);
       const readiness = held.backing !== undefined
-        ? backing!.probeRead ? await dispatch(backing!.probeRead!, options, held.node.backing!, held.backing, options) : "unknown"
-        : held.descriptor ? held.descriptor.probeRead ? await held.descriptor.probeRead(options) : "unknown" : "ready";
+        ? backing!.probeRead ? await dispatch(backing!.probeRead!, options, held.node.backing!, held.backing, options) : fail("ENOTSUP")
+        : held.descriptor ? held.descriptor.probeRead ? await held.descriptor.probeRead(options) : fail("ENOTSUP") : "ready";
       options.signal?.throwIfAborted();
       if (readiness !== "ready" && readiness !== "blocked" && readiness !== "unknown") fail("EIO");
       return readiness;

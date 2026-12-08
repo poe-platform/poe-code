@@ -8,7 +8,7 @@ export interface CommandFileDescriptor {
   readonly attr: FuseStat;
   getattr(options?: FsOptions): Promise<FuseStat>;
   fileInfo(options?: FsOptions): Promise<FuseFileInfo | undefined>;
-  probeRead(options?: FsOptions): Promise<FuseReadiness>;
+  probeRead?(options?: FsOptions): Promise<FuseReadiness>;
   seekEnd(options?: FsOptions): Promise<bigint>;
   read(offset: bigint, size: number, options?: FsOptions): Promise<Uint8Array>;
   write(offset: bigint, bytes: Uint8Array, options?: FsOptions): Promise<number>;
@@ -122,8 +122,14 @@ export async function openCommandFile(
       ino: file.ino,
       attr: file.attr,
       getattr: (forwarded = {}) => run(forwarded, (held, controls) => fs.getattr(held.ino, held.fh, controls)),
-      fileInfo: (forwarded = {}) => run(forwarded, async (held, controls) => fs.fileInfo?.(held.ino, held.fh, controls)),
-      probeRead: (forwarded = {}) => run(forwarded, async (held, controls) => await fs.probeRead?.(held.ino, held.fh, controls) ?? "unknown"),
+      fileInfo: (forwarded = {}) => run(forwarded, async (held, controls) => {
+        try { return await fs.fileInfo?.(held.ino, held.fh, controls); }
+        catch (error) {
+          if (error instanceof FsError && error.code === "ENOTSUP") return undefined;
+          throw error;
+        }
+      }),
+      ...(fs.probeRead ? { probeRead: (forwarded: FsOptions = {}) => run(forwarded, (held, controls) => fs.probeRead!(held.ino, held.fh, controls)) } : {}),
       seekEnd: (forwarded = {}) => run(forwarded, (held, controls) => {
         if (!fs.seekEnd) throw new FsError("ENOTSUP", { syscall: "seekEnd", path });
         return fs.seekEnd(held.ino, held.fh, controls);

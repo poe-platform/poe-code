@@ -2555,11 +2555,12 @@ export class Runtime {
     }
     return created;
   }
-  private getRedirectFs(umask: number): FuseFileSystem {
+  private getRedirectFs(umask: number, scope: InvocationScope): FuseFileSystem {
     if (this._redirectFs && this._redirectFsMask === umask) return this._redirectFs;
     const created = scopeFuseFileSystem(this.sourceFs, this.budget.chargeFs, this.commandSignal,
       { creationMask: umask, maxPathComponents: this.budget.limits.maxPathnameComponents });
-    this.budget.executionCleanup.register(() => created.destroy(), true);
+    while (scope.parent) scope = scope.parent;
+    scope.registerFinalizer(() => created.destroy());
     this._redirectFsMask = umask;
     return this._redirectFs = created;
   }
@@ -4087,14 +4088,20 @@ export class Runtime {
       const readable = input !== undefined && input !== closedSource;
       if (entry?.pipe) return observeDescriptor(pipeObservation(entry.pipe.endpoint, input instanceof ShellInput ? () => input.probeRead() : undefined), scope, this.budget, this.signal);
       const file = (input instanceof ShellInput ? input.descriptor : undefined) ?? entry?.file;
-      const probe = file?.probeRead.bind(file);
+      const probe = file?.probeRead?.bind(file);
       return observeDescriptor({ readable, async probeRead(signal) {
         signal.throwIfAborted();
         const local = input instanceof ShellInput ? input.probeRead() : undefined;
         if (!file && local) return local;
         const timeout = local?.timeout ?? (file && (await file.fileInfo({ signal }))?.seekable && (await file.getattr({ signal })).type === "file" ? "ignore" : "unknown");
         if (input instanceof ShellInput && input.bufferedBytes > 0) return { readiness: "ready", timeout };
-        if (probe) return { readiness: await probe({ signal }), timeout };
+        if (probe) {
+          try { return { readiness: await probe({ signal }), timeout }; }
+          catch (error) {
+            signal.throwIfAborted();
+            if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+          }
+        }
         if (local) return local;
         return { readiness: timeout === "ignore" ? "ready" : "unknown", timeout };
       } }, scope, this.budget, this.signal);
@@ -5600,7 +5607,7 @@ export class Runtime {
         return io;
       }
     }
-    const resourceFs = this.getRedirectFs(state.umask ?? 0o022);
+    const resourceFs = this.getRedirectFs(state.umask ?? 0o022, io[invocationScope]);
     const inputDescriptor = io.descriptors.get(0);
     const outputDescriptor = io.descriptors.get(1);
     const errorDescriptor = io.descriptors.get(2);

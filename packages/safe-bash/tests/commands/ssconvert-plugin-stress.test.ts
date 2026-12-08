@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Volume } from "memfs";
+import { createFixture, snapshotFiles } from "./ssconvert/filesystem.js";
 import { type Codec } from "safe-bash-command-ssconvert";
 import { createCommandArguments, type CommandContext } from "../../src/contracts/index.js";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
@@ -30,7 +30,7 @@ const options = { codecs: [fixture],
 
 function invocation(args: readonly string[], overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const context: CommandContext = { command: "ssconvert", args, fs: new MemoryFileSystem(), cwd: "/",
+  const context: CommandContext = { command: "ssconvert", args, fs: new MemoryFileSystem().fuse!, cwd: "/",
     env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdinIsDefault: true,
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } }, ...overrides };
@@ -53,7 +53,7 @@ test("ssconvert XLSX shortcuts preserve sparse positions and dense conversions",
   });
   const fs = new MemoryFileSystem(); await fs.writeFile("/book.xlsx", bytes);
   const command = createSsconvertCommand(), args = ["-T", "Gnumeric_stf:stf_csv", "/book.xlsx", "fd://1"];
-  const call = invocation(args, { fs });
+  const call = invocation(args, { fs: fs.fuse! });
   assert.equal((await command.execute(call.context)).exitCode, 0);
   assert.equal(new TextDecoder().decode(Buffer.concat(call.stdout)), expected);
   const shortcut = evalSyncSsconvert(command.execute, args, undefined, () => bytes);
@@ -435,19 +435,14 @@ test("ssconvert cancellation drains cooperative codec ownership before rejection
 });
 
 test("ssconvert registers cleanup synchronously before VFS acquisition and drains codec resources", async () => {
-  const volume = Volume.fromJSON({ "/work/input.independent": "original", "/keep": "unchanged" });
+  const volume = await createFixture({ "/work/input.independent": "original", "/keep": "unchanged" });
   const events: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
-  const fs = new Proxy(new MemoryFileSystem(), { get(target, key) {
-      // This memfs/mock host supplies buffered I/O, not the backing MemoryFileSystem streams.
-      if (key === "readStream" || key === "writeStream" || key === "open" || key === "openReadFile") return undefined;
-      if (key === "capabilities") return { ...target.capabilities, streamingRead: false, streamingWrite: false, open: false, retainedRead: false };
-    if (key === "readFile") return async (path: string, supplied?: { signal?: AbortSignal }) => {
-      assert.ok(cleanups.length > 0); events.push("read"); supplied?.signal?.throwIfAborted();
-      return new Uint8Array(volume.readFileSync(path) as Uint8Array);
-    };
-    const value: unknown = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const fs = volume.fuse!;
+  const read = fs.read.bind(fs);
+  fs.read = async (...args) => {
+    assert.ok(cleanups.length > 0); events.push("read");
+    return read(...args);
+  };
   const codec: Codec = { ...fixture, async read(bytes, context) {
     events.push("acquire"); context.own(async () => { events.push("cleanup"); });
     return fixture.read!(bytes, context);
@@ -460,5 +455,5 @@ test("ssconvert registers cleanup synchronously before VFS acquisition and drain
   assert.equal(events.filter(event => event === "cleanup").length, 1);
   await Promise.all(cleanups.map(cleanup => cleanup()));
   assert.equal(events.filter(event => event === "cleanup").length, 1);
-  assert.deepEqual(volume.toJSON(), { "/work/input.independent": "original", "/keep": "unchanged" });
+  assert.deepEqual(await snapshotFiles(volume), { "/work/input.independent": "original", "/keep": "unchanged" });
 });

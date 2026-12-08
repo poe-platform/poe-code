@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, type InvocationCleanup } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { openFileOutput, type FileOutputOpenOptions } from "../../src/contracts/filesystem-output.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 
@@ -11,17 +10,13 @@ function deferred() {
   return { promise, resolve };
 }
 
-test("review: delayed capability lookup cannot turn snapshotted wx into a collision overwrite", async () => {
-  const fs: FileSystem = createMemoryFileSystem();
-  await fs.writeFile("/target", Uint8Array.of(7), { mode: 0o400 });
+test("review: delayed lookup cannot turn snapshotted wx into a collision overwrite", async () => {
+  const backing = createMemoryFileSystem();
+  await backing.writeFile("/target", Uint8Array.of(7), { mode: 0o400 });
+  const fs = backing.fuse!;
   const entered = deferred(), release = deferred();
-  fs.capabilitiesFor = async () => { entered.resolve(); await release.promise; return fs.capabilities; };
-  const writeStream = fs.writeStream!.bind(fs);
-  fs.writeStream = async (path, source, options) => {
-    assert.equal(options?.flag, "wx");
-    assert.equal(options.mode, 0);
-    await writeStream(path, source, options);
-  };
+  const lookup = fs.lookup.bind(fs);
+  fs.lookup = async (...args) => { entered.resolve(); await release.promise; return lookup(...args); };
   const options: FileOutputOpenOptions = { flag: "wx", mode: 0 };
   const opening = openFileOutput({ fs, signal: new AbortController().signal }, "/target", options);
   const checked = assert.rejects(opening, { code: "EEXIST" });
@@ -29,65 +24,68 @@ test("review: delayed capability lookup cannot turn snapshotted wx into a collis
   Object.assign(options, { flag: "w", mode: 0o777 });
   release.resolve();
   await checked;
-  assert.deepEqual(await fs.readFile("/target"), Uint8Array.of(7));
-  assert.equal((await fs.stat("/target")).mode & 0o7777, 0o400);
+  assert.deepEqual(await backing.readFile("/target"), Uint8Array.of(7));
+  assert.equal((await backing.stat("/target")).mode & 0o7777, 0o400);
 });
 
-test("review: exclusive acquisition cancellation drains capability work and never starts a writer", async () => {
-  const fs: FileSystem = createMemoryFileSystem();
+test("review: exclusive cancellation drains lookup and never creates a file", async () => {
+  const backing = createMemoryFileSystem();
+  const fs = backing.fuse!;
   const controller = new AbortController();
   const entered = deferred(), release = deferred();
   const cleanups: InvocationCleanup[] = [];
   let writers = 0, settled = false;
-  fs.capabilitiesFor = async () => {
+  const lookup = fs.lookup.bind(fs);
+  fs.lookup = async (...args) => {
     assert.equal(cleanups.length, 1);
     entered.resolve();
     await release.promise;
-    return fs.capabilities;
+    return lookup(...args);
   };
-  fs.writeStream = async () => { writers++; throw new Error("late acquisition must not start writing"); };
+  fs.create = async () => { writers++; throw new Error("late acquisition must not create"); };
   const opening = openFileOutput({ fs, signal: controller.signal, registerCleanup: cleanup => { cleanups.push(cleanup); } }, "/target", { flag: "wx", mode: 0o600 });
   const checked = assert.rejects(opening, error => error === false);
   void opening.then(() => { settled = true; }, () => { settled = true; });
-  try {
-    await entered.promise;
-    controller.abort(false);
-    await new Promise<void>(resolve => setImmediate(resolve));
-    assert.equal(settled, false);
-  } finally {
-    release.resolve();
-    await checked;
-    await Promise.all(cleanups.map(cleanup => cleanup()));
-  }
+  await entered.promise;
+  controller.abort(false);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(settled, false);
+  release.resolve();
+  await checked;
+  await Promise.all(cleanups.map(cleanup => cleanup()));
   assert.equal(writers, 0);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await backing.readdir("/"), []);
 });
 
-test("review: exclusive ENOTSUP after provider creation is never retried through pathname appends", async () => {
-  const fs = createMemoryFileSystem();
-  const writeFile = fs.writeFile.bind(fs);
-  let writes = 0, appends = 0;
-  fs.writeStream = async (path, _source, options) => {
-    await writeFile(path, new Uint8Array(), options);
+test("review: exclusive ENOTSUP after provider creation is never retried", async () => {
+  const backing = createMemoryFileSystem();
+  const fs = backing.fuse!;
+  const create = fs.create!.bind(fs);
+  let creates = 0, writes = 0;
+  fs.create = async (...args) => {
+    creates++;
+    const receipt = await create(...args);
+    await fs.release(receipt.ino, receipt.fh);
+    await fs.forget(receipt.ino, 1);
     throw new FsError("ENOTSUP");
   };
-  fs.writeFile = async () => { writes++; throw new Error("must not retry exclusive creation"); };
-  fs.appendFile = async () => { appends++; throw new Error("must not append through an unretained pathname"); };
+  fs.write = async () => { writes++; throw new Error("must not write through an unretained path"); };
+  fs.append = async () => { writes++; throw new Error("must not append through an unretained path"); };
   await assert.rejects(openFileOutput({ fs, signal: new AbortController().signal }, "/target", { flag: "wx", mode: 0o600 }), { code: "ENOTSUP" });
+  assert.equal(creates, 1);
   assert.equal(writes, 0);
-  assert.equal(appends, 0);
-  assert.deepEqual(await fs.readFile("/target"), new Uint8Array());
-  assert.equal((await fs.stat("/target")).mode & 0o7777, 0o600);
+  assert.deepEqual(await backing.readFile("/target"), new Uint8Array());
+  assert.equal((await backing.stat("/target")).mode & 0o7777, 0o600);
 });
 
-test("review: mode-zero exclusive creation writes through the admitted stream without chmod", async () => {
-  const fs = createMemoryFileSystem();
-  const chmod = fs.chmod.bind(fs);
-  fs.chmod = async () => { throw new Error("initial mode must not be emulated by chmod"); };
+test("review: mode-zero creation writes through its admitted handle without chmod", async () => {
+  const backing = createMemoryFileSystem();
+  const fs = backing.fuse!;
+  fs.setattr = async () => { throw new Error("initial mode must not be emulated by setattr"); };
   const target = await openFileOutput({ fs, signal: new AbortController().signal }, "/target", { flag: "wx", mode: 0 });
   await target.sink.write(Uint8Array.of(255, 0, 128));
   await target.finish();
-  assert.equal((await fs.stat("/target")).mode & 0o7777, 0);
-  await chmod("/target", 0o400);
-  assert.deepEqual(await fs.readFile("/target"), Uint8Array.of(255, 0, 128));
+  assert.equal((await backing.stat("/target")).mode & 0o7777, 0);
+  await backing.chmod("/target", 0o400);
+  assert.deepEqual(await backing.readFile("/target"), Uint8Array.of(255, 0, 128));
 });

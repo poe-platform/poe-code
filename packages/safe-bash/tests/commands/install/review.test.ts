@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { createReadStream, lstatSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { createCommandArguments, FsError, type ByteSource, type InvocationCleanup } from "../../../src/contracts/index.js";
+import { createCommandArguments, FsError, type InvocationCleanup } from "../../../src/contracts/index.js";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
 import { run, seed, wrapped } from "./helpers.js";
 import { installCommands } from "../../../src/commands/install/index.js";
@@ -13,7 +13,7 @@ const nativeOptions = {
   skip: process.env.SAFE_BASH_INSTALL_GNU_ORACLE === undefined ? "Set SAFE_BASH_INSTALL_GNU_ORACLE to the reviewed GNU 9.7 ginstall" : false,
 };
 
-test("review: buffered install cancellation drains its admitted filesystem write", async () => {
+test("review: install cancellation drains its admitted native creation", async () => {
   const fs = await seed();
   const original = await fs.readFile("/source");
   const controller = new AbortController();
@@ -23,15 +23,12 @@ test("review: buffered install cancellation drains its admitted filesystem write
   const writerFinished = new Promise<void>(resolve => { finished = resolve; });
   let active = false, settled = false;
   const host = wrapped(fs, {
-    capabilities: { ...fs.capabilities, streamingWrite: false },
-    writeStream: undefined,
-    async open(path, options) {
-      if (options?.access !== "write") return fs.open!(path, options);
-      assert.equal(path, "/target");
-      assert.equal(options?.creation, "exclusive");
+    async create(parent, name, options) {
+      assert.equal(new TextDecoder().decode(name), "target");
+      assert.equal(options.flag, "wx");
       active = true;
       entered();
-      try { await gate; return await fs.open!(path, options); }
+      try { await gate; return await fs.fuse!.create!(parent, name, options); }
       finally { active = false; finished(); }
     },
   });
@@ -44,7 +41,7 @@ test("review: buffered install cancellation drains its admitted filesystem write
     controller.abort(false);
     await new Promise<void>(resolve => setImmediate(resolve));
     assert.equal(active, true);
-    assert.equal(settled, false, "Shell must await its admitted buffered writer before returning cancellation");
+    assert.equal(settled, false, "Shell must await its admitted native creation before returning cancellation");
   } finally {
     release();
     await writerFinished;
@@ -104,112 +101,72 @@ test("review: native getopt diagnostics remain exact without pathname effects", 
   }
 });
 
-test("review: cancellation reaches a pending cooperative source iterator", async () => {
-  const fs = await seed();
-  const controller = new AbortController();
-  const reason = false;
-  const cleanups: InvocationCleanup[] = [];
+test("review: cancellation reaches a pending cooperative native read", async () => {
+  const fs = await seed(), controller = new AbortController();
+  const reason = false, cleanups: InvocationCleanup[] = [];
   let entered!: () => void;
   const ready = new Promise<void>(resolve => { entered = resolve; });
-  let release!: (value: IteratorResult<Uint8Array>) => void;
-  const pending = new Promise<IteratorResult<Uint8Array>>(resolve => { release = resolve; });
-  let returns = 0;
-  const source: ByteSource = {
-    [Symbol.asyncIterator]() {
-      return {
-        next() { entered(); return pending; },
-        async return() {
-          returns++;
-          release({ done: true, value: undefined });
-          await new Promise<void>(resolve => setImmediate(resolve));
-          return { done: true, value: undefined };
-        },
-      };
+  let active = false, releases = 0;
+  const host = wrapped(fs, {
+    async read(_ino, _handle, _offset, _size, options) {
+      active = true;
+      try { return await new Promise<Uint8Array>((_resolve, reject) => {
+        options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason), { once: true });
+        entered();
+      }); } finally { active = false; }
     },
-  };
-  const host = wrapped(fs, { open: undefined, readStream: () => source });
+    async release(...args) { assert.equal(active, false); releases++; await fs.fuse!.release(...args); },
+  });
   const operation = run(["source", "target"], host, {}, {
     signal: controller.signal, registerCleanup(callback) { cleanups.push(callback); },
   });
   const checked = assert.rejects(operation, error => error === reason);
-  let closing: Promise<unknown> | undefined;
-  try {
-    await ready;
-    controller.abort(reason);
-    closing = Promise.all(cleanups.map(close => close()));
-    await new Promise<void>(resolve => setImmediate(resolve));
-    assert.equal(returns, 1, "cleanup must reach return() without externally resolving pending next()");
-    await checked;
-    await closing;
-  } finally {
-    release({ done: true, value: undefined });
-    await Promise.allSettled([checked, closing]);
-  }
+  await ready;
+  controller.abort(reason);
+  const closing = Promise.allSettled(cleanups.map(close => close()));
+  await checked;
+  await closing;
+  assert.equal(releases, 1);
 });
 
-test("review: empty source chunks yield to timer cancellation", async () => {
-  const fs = await seed();
-  const controller = new AbortController();
+test("review: short native reads yield to timer cancellation", async () => {
+  const fs = await seed(), controller = new AbortController();
   const reason = new FsError("EIO");
-  let reads = 0;
-  let timer: ReturnType<typeof setImmediate> | undefined;
-  const host = wrapped(fs, {
-    open: undefined,
-    readStream: () => ({
-      [Symbol.asyncIterator]() {
-        return {
-          async next() {
-            if (++reads === 1) timer = setImmediate(() => controller.abort(reason));
-            return reads <= 4096 ? { done: false, value: new Uint8Array() } : { done: true, value: undefined };
-          },
-        };
-      },
-    }),
-  });
+  let reads = 0, timer: ReturnType<typeof setImmediate> | undefined;
+  const host = wrapped(fs, { async read() {
+    if (++reads === 1) timer = setImmediate(() => controller.abort(reason));
+    return reads <= 4096 ? Uint8Array.of(1) : new Uint8Array();
+  } });
   try {
     await assert.rejects(run(["source", "target"], host, {}, { signal: controller.signal }), error => error === reason);
     assert.ok(reads < 4096);
   } finally { if (timer !== undefined) clearImmediate(timer); }
 });
 
-test("review: source cleanup cannot replace the primary write diagnostic", async () => {
+test("review: source handle cleanup cannot replace the primary write diagnostic", async () => {
   const fs = await seed();
-  let returns = 0;
+  let opened = 0, released = 0;
   const host = wrapped(fs, {
-    open: undefined,
-    readStream: () => ({
-      [Symbol.asyncIterator]() {
-        return {
-          async next() { return { done: false, value: Uint8Array.of(1) }; },
-          async return() { returns++; throw new FsError("EIO"); },
-        };
-      },
-    }),
-    async writeStream() { throw new FsError("ENOSPC"); },
-  });
-  const actual = await run(["source", "target"], host);
-  assert.deepEqual(actual, { exitCode: 1, stdout: "", stderr: "install: error writing 'target': No space left on device\n" });
-  assert.equal(returns, 1);
-});
-
-test("review: descriptor cleanup cannot replace the primary write diagnostic", async () => {
-  const fs = await seed();
-  let opened = 0, closed = 0;
-  const host = wrapped(fs, {
-    async open(path, options) {
-      opened++;
-      const descriptor = await fs.open!(path, options);
-      const close = descriptor.close.bind(descriptor);
-      descriptor.close = async () => { closed++; await close(); throw new FsError("EIO"); };
-      return descriptor;
-    },
-    readStream() { throw new Error("descriptor fixture must not use the streaming fallback"); },
-    async writeStream() { throw new FsError("ENOSPC"); },
+    async open(...args) { opened++; return fs.fuse!.open(...args); },
+    async release(...args) { released++; await fs.fuse!.release(...args); throw new FsError("EIO"); },
+    async create() { throw new FsError("ENOSPC"); },
   });
   const actual = await run(["source", "target"], host);
   assert.deepEqual(actual, { exitCode: 1, stdout: "", stderr: "install: error writing 'target': No space left on device\n" });
   assert.equal(opened, 1);
-  assert.equal(closed, 1);
+  assert.equal(released, 1);
+});
+
+test("review: source and destination cleanup cannot replace the primary write diagnostic", async () => {
+  const fs = await seed();
+  let released = 0;
+  const host = wrapped(fs, {
+    async release(...args) { released++; await fs.fuse!.release(...args); throw new FsError("EIO"); },
+    async write() { throw new FsError("ENOSPC"); },
+  });
+  const actual = await run(["source", "target"], host);
+  assert.deepEqual(actual, { exitCode: 1, stdout: "", stderr: "install: error writing 'target': No space left on device\n" });
+  assert.equal(released, 2);
 });
 
 for (const existing of [false, true]) {
@@ -217,8 +174,8 @@ for (const existing of [false, true]) {
     const fs = await seed();
     if (existing) await fs.mkdir("/directory", { mode: 0o575 });
     const host = wrapped(fs, {
-      async mkdir(path, options) { await fs.mkdir(path, { ...options, mode: (options?.mode ?? 0o777) & ~0o200 }); },
-      async chmod(path, mode, options) { await fs.chmod!(path, mode & ~0o200, options); },
+      async mkdir(parent, name, mode, options) { return fs.fuse!.mkdir!(parent, name, mode & ~0o200, options); },
+      async setattr(ino, attributes, handle, options) { return fs.fuse!.setattr!(ino, { ...attributes, ...(attributes.mode === undefined ? {} : { mode: attributes.mode & ~0o200 }) }, handle, options); },
     });
     const actual = await run(["-d", "-m775", "directory"], host);
     assert.equal(actual.exitCode, 1);
@@ -239,8 +196,8 @@ for (const profile of [
     const fs = await seed();
     if (profile.existing) await fs.mkdir("/target", { mode: 0o755 });
     const host = wrapped(fs, {
-      async mkdir(path, options) { await fs.mkdir(path, { ...options, mode: (options?.mode ?? 0o777) & ~0o2000 }); },
-      async chmod(path, mode, options) { await fs.chmod!(path, mode & ~0o2000, options); },
+      async mkdir(parent, name, mode, options) { return fs.fuse!.mkdir!(parent, name, mode & ~0o2000, options); },
+      async setattr(ino, attributes, handle, options) { return fs.fuse!.setattr!(ino, { ...attributes, ...(attributes.mode === undefined ? {} : { mode: attributes.mode & ~0o2000 }) }, handle, options); },
     });
     const actual = await run(["-d", "-m", profile.mode, "target"], host);
     assert.deepEqual(actual, { exitCode: 0, stdout: "", stderr: "" });
@@ -259,8 +216,8 @@ for (const profile of [
   test(`review: strict backend permission failure preserves captured GNU partial mode: ${JSON.stringify(profile)}`, async () => {
     const fs = await seed();
     const host = wrapped(fs, {
-      async mkdir(path, options) { await fs.mkdir(path, { ...options, mode: (options?.mode ?? 0o777) & ~0o6000 }); },
-      async chmod() { throw new FsError("EPERM"); },
+      async mkdir(parent, name, mode, options) { return fs.fuse!.mkdir!(parent, name, mode & ~0o6000, options); },
+      async setattr() { throw new FsError("EPERM"); },
     });
     const args = profile.directory ? ["-d", "-m", profile.mode, "target"] : ["-m", profile.mode, "source", "target"];
     assert.deepEqual(await run(args, host), {
@@ -303,8 +260,7 @@ test("review: symlink backup, symbolic mode, explicit ownership and bytes compos
   const events: string[] = [];
   let ownership = { uid: 0, gid: 0 };
   const host = wrapped(fs, {
-    async stat(path, options) { return { ...await fs.stat(path, options), ...(path === "/output-link" ? ownership : {}) }; },
-    async chmod(path, mode, options) { events.push("chmod"); await fs.chmod!(path, mode, options); },
+    async setattr(ino, attributes, handle, options) { if (attributes.mode !== undefined) events.push("chmod"); return fs.fuse!.setattr!(ino, attributes, handle, options); },
   });
   const actual = await run(["-bp", "-m", "u=rw,g=u,o-rwx", "-o0x2a", "-g010", "input-link", "output-link"], host, {
     async chown(path, uid, gid) {

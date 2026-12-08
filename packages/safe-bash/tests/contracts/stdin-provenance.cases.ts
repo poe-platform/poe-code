@@ -10,7 +10,7 @@ function context(stdinIsDefault: boolean | undefined, stdin: ByteSource): Comman
     command: "child", args: [], stdin,
     ...(stdinIsDefault === undefined ? {} : { stdinIsDefault }),
     stdout: { async write() {} }, stderr: { async write() {} },
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
   };
 }
 

@@ -1,18 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, type CommandContext } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { renameFusePath, scopeFuseFileSystem, statFusePath, writeFuseFile, type FuseInode } from "@poe-code/safe-fs/runtime-core";
 import { run, seed, wrapped } from "./helpers.js";
-import { scopeFileSystem } from "@poe-code/safe-fs/core";
 import { createInstallCommand } from "../../../src/commands/install/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../src/shell/types.js";
 
-type FileDescriptor = Awaited<ReturnType<NonNullable<FileSystem["open"]>>>;
-
-for (const maxFileBytes of [undefined, Infinity, 5]) test(`buffered input and compare preserve install behavior with limit ${String(maxFileBytes)}`, async () => {
+for (const maxFileBytes of [undefined, Infinity, 5]) test(`native input and compare preserve install behavior with limit ${String(maxFileBytes)}`, async () => {
   const fs = await seed();
-  const host = wrapped(fs, { open: undefined, readStream: undefined });
+  const host = fs.fuse!;
   const options = maxFileBytes === undefined ? {} : { maxFileBytes };
   const installed = await run(["source", "target"], host, options);
   assert.equal(installed.exitCode, 0, installed.stderr);
@@ -24,8 +21,8 @@ for (const maxFileBytes of [undefined, Infinity, 5]) test(`buffered input and co
   assert.equal((await fs.stat("/target")).ino, before.ino);
 });
 
-for (const buffered of [false, true]) for (const action of ["scoped-abort", "shell-abort", "return-abort", "budget", "success"] as const) {
-  test(`strip failure retains bounded removal authority: buffered=${buffered}, ${action}`, async () => {
+for (const action of ["scoped-abort", "shell-abort", "return-abort", "budget", "success"] as const) {
+  test(`strip failure retains bounded removal authority: ${action}`, async () => {
     const fs = await seed();
     const before = await fs.stat("/source");
     const bytes = await fs.readFile("/source");
@@ -33,9 +30,14 @@ for (const buffered of [false, true]) for (const action of ["scoped-abort", "she
     const removals: string[] = [];
     const cleanups: (() => void | Promise<void>)[] = [];
     const host = wrapped(fs, {
-      capabilities: { ...fs.capabilities, streamingWrite: !buffered },
-      ...(buffered ? { writeStream: undefined } : {}),
-      async rm(path, options) { await fs.rm(path, options); removals.push(path); },
+      async create(parent, name, options) {
+        const entry = await fs.fuse!.create!(parent, name, options);
+        assert.ok(entry.cleanup);
+        return { ...entry, cleanup: {
+          async remove(options) { await entry.cleanup!.remove(options); removals.push(`/${new TextDecoder().decode(name)}`); },
+          close: () => entry.cleanup!.close(),
+        } };
+      },
     });
     let strips = 0;
     const settings = { identity: { uid: 0, gid: 0 }, securityContext: { enabled: false },
@@ -55,7 +57,7 @@ for (const buffered of [false, true]) for (const action of ["scoped-abort", "she
     shell?.register(createInstallCommand(settings));
     try {
       const execution = shell ? shell.exec("install -s /source /target", { signal: controller.signal })
-        : run(["-s", "/source", "/target"], scopeFileSystem(host, () => {}, controller.signal), settings, { signal: controller.signal, registerCleanup: cleanup => { cleanups.push(cleanup); } });
+        : run(["-s", "/source", "/target"], scopeFuseFileSystem(host, () => {}, controller.signal), settings, { signal: controller.signal, registerCleanup: cleanup => { cleanups.push(cleanup); } });
       if (action === "success") assert.equal((await execution).exitCode, 0);
       else await assert.rejects(execution, error => action === "budget" ? error instanceof ShellLimitError && error.limit === "maxOutputBytes" : Object.is(error, false));
       assert.equal(strips, 1);
@@ -109,7 +111,7 @@ test("stripping may transform bytes; timestamp and mode application follow it", 
   const fs = await seed();
   const result = await run(["-spm700", "--strip-program=program with spaces", "source", "target"], fs, { async strip(path, program, context) {
     assert.equal(program, "program with spaces");
-    await context.fs.writeFile(path, Uint8Array.of(42), { signal: context.signal });
+    await writeFuseFile(context.fs, path, Uint8Array.of(42), { signal: context.signal });
     return 0;
   } });
   assert.equal(result.exitCode, 0);
@@ -125,6 +127,59 @@ test("a throwing strip provider removes the installation instead of reporting su
   const result = await run(["-s", "source", "target"], fs, { strip() { throw new FsError("ENOENT"); } });
   assert.equal(result.exitCode, 1);
   await assert.rejects(fs.stat("/target"), { code: "ENOENT" });
+});
+
+test("strip cancellation preserves a replacement outside its acquired cleanup authority", async () => {
+  const fs = await seed(), controller = new AbortController();
+  const operation = run(["-s", "source", "target"], fs, { async strip() {
+    await fs.rename("/target", "/original");
+    await fs.writeFile("/target", Uint8Array.of(77));
+    controller.abort(false);
+    throw new Error("strip failed");
+  } }, { signal: controller.signal });
+  await assert.rejects(operation, error => error === false);
+  assert.deepEqual(await fs.readFile("/target"), Uint8Array.of(77));
+  assert.deepEqual(await fs.readFile("/original"), await fs.readFile("/source"));
+});
+
+test("unsupported strip cleanup is refused before replacing an existing target", async () => {
+  const fs = await seed();
+  await fs.writeFile("/target", Uint8Array.of(77));
+  let strips = 0;
+  const host = wrapped(fs, { async getattr(...args) {
+    return { ...await fs.fuse!.getattr(...args), treeCleanup: false };
+  } });
+  const result = await run(["-s", "source", "target"], host, { strip() { strips++; return 0; } });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /ENOTSUP/u);
+  assert.equal(strips, 0);
+  assert.deepEqual(await fs.readFile("/target"), Uint8Array.of(77));
+});
+
+test("strip failure preserves a foreign write to the acquired target inode", async () => {
+  const fs = await seed();
+  const result = await run(["-s", "source", "target"], fs, { async strip() {
+    await fs.writeFile("/target", Uint8Array.of(77));
+    throw new Error("strip failed");
+  } });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /strip failed/u);
+  assert.deepEqual(await fs.readFile("/target"), Uint8Array.of(77));
+});
+
+test("cancelled exclusive strip creation removes its unreturned owned target", async () => {
+  const fs = await seed(), controller = new AbortController();
+  let strips = 0;
+  const host = wrapped(fs, { async create(...args) {
+    assert.equal(args[2].ownCleanup, true);
+    const entry = await fs.fuse!.create!(...args);
+    controller.abort(false);
+    return entry;
+  } });
+  await assert.rejects(run(["-s", "source", "target"], host, { strip() { strips++; return 0; } }, { signal: controller.signal }), error => error === false);
+  assert.equal(strips, 0);
+  await assert.rejects(fs.stat("/target"), { code: "ENOENT" });
+  assert.deepEqual(await fs.readFile("/source"), Uint8Array.of(255, 0, 128, 65, 10));
 });
 
 test("ownership failure retains copied bytes but never pretends requested mode was applied", async () => {
@@ -159,13 +214,13 @@ test("bounded copy refusal preserves an existing target", async () => {
   assert.deepEqual(await fs.readFile("/target"), Uint8Array.of(9));
 });
 
-test("reused producer buffers are owned before advancing, including non-streaming output", async () => {
-  const fs = await seed();
-  const host = wrapped(fs, {
-    writeStream: undefined,
-    async capabilitiesFor(path) { return path === "/source" ? { ...fs.capabilities, open: false } : fs.capabilities; },
-    async *readStream() { const buffer = Uint8Array.of(1, 2); yield buffer; buffer.set([3, 4]); yield buffer; buffer.fill(99); },
-  });
+test("reused native read buffers are owned before advancing", async () => {
+  const fs = await seed(), buffer = Uint8Array.of(1, 2);
+  const host = wrapped(fs, { async read(_ino, _handle, offset) {
+    if (offset === 0n) return buffer;
+    if (offset === 2n) { buffer.set([3, 4]); return buffer; }
+    buffer.fill(99); return new Uint8Array();
+  } });
   assert.equal((await run(["source", "target"], host)).exitCode, 0);
   assert.deepEqual(await fs.readFile("/target"), Uint8Array.of(1, 2, 3, 4));
 });
@@ -173,20 +228,20 @@ test("reused producer buffers are owned before advancing, including non-streamin
 test("input cleanup is registered before acquisition and finalized after output refusal", async () => {
   const fs = await seed(); let registered = false, closed = 0;
   const host = wrapped(fs, {
-    open: undefined,
-    async *readStream() { assert.ok(registered); try { yield Uint8Array.of(1); yield Uint8Array.of(2); } finally { closed++; } },
-    async writeStream() { throw new FsError("ENOSPC"); },
+    async open(...args) { assert.ok(registered); return fs.fuse!.open(...args); },
+    async release(...args) { closed++; await fs.fuse!.release(...args); },
+    async create() { throw new FsError("ENOSPC"); },
   });
   assert.equal((await run(["source", "target"], host, {}, { registerCleanup() { registered = true; } })).exitCode, 1);
   assert.equal(closed, 1);
 });
 
-test("numbered backup does not remove a replacement inserted after exclusive link creation", async () => {
+test("numbered backup does not remove a replacement inserted after exclusive rename", async () => {
   const fs = await seed(); await fs.writeFile("/target", Uint8Array.of(8));
-  const host = wrapped(fs, { async link(source, destination, options) {
-    await fs.link!(source, destination, options);
-    await fs.rm(source);
-    await fs.writeFile(source, Uint8Array.of(77));
+  const host = wrapped(fs, { async rename(...args) {
+    assert.equal(args[4]?.noReplace, true);
+    await fs.fuse!.rename!(...args);
+    await fs.writeFile("/target", Uint8Array.of(77));
   } });
   assert.equal((await run(["--backup=numbered", "source", "target"], host)).exitCode, 1);
   assert.deepEqual(await fs.readFile("/target"), Uint8Array.of(77));
@@ -196,8 +251,8 @@ test("numbered backup does not remove a replacement inserted after exclusive lin
 test("new directories use requested creation permissions and skip redundant chmod", async () => {
   const fs = await seed(), creations: number[] = [];
   const host = wrapped(fs, {
-    async mkdir(path, options) { creations.push(options?.mode ?? -1); await fs.mkdir(path, options); },
-    async chmod() { throw new FsError("EPERM"); },
+    async mkdir(parent, name, mode, options) { creations.push(mode); return fs.fuse!.mkdir!(parent, name, mode, options); },
+    async setattr() { throw new FsError("EPERM"); },
   });
   assert.equal((await run(["-dm700", "new"], host)).exitCode, 0);
   assert.deepEqual(creations, [0o700]);
@@ -206,7 +261,7 @@ test("new directories use requested creation permissions and skip redundant chmo
 
 test("directory ownership uses restrictive creation and avoids redundant ownership calls", async () => {
   const fs = await seed(); let createdMode = 0;
-  const host = wrapped(fs, { async mkdir(path, options) { createdMode = options?.mode ?? -1; await fs.mkdir(path, options); } });
+  const host = wrapped(fs, { async mkdir(parent, name, mode, options) { createdMode = mode; return fs.fuse!.mkdir!(parent, name, mode, options); } });
   assert.equal((await run(["-dm777", "-o0", "new"], host, { chown() { throw new Error("unchanged owner must not be reassigned"); } })).exitCode, 0);
   assert.equal(createdMode, 0o700);
   assert.equal((await fs.stat("/new")).mode & 0o7777, 0o777);
@@ -221,7 +276,7 @@ test("compare includes caller group rather than accepting identical bytes alone"
 
 test("cleanup closure before stream admission cannot publish an empty successful copy", async () => {
   const fs = await seed(); let opened = 0;
-  const host = wrapped(fs, { open: undefined, async *readStream() { opened++; yield Uint8Array.of(8); } });
+  const host = wrapped(fs, { async open(...args) { opened++; return fs.fuse!.open(...args); } });
   const result = await run(["source", "target"], host, {}, { registerCleanup(close) { void close(); } });
   assert.equal(result.exitCode, 1);
   assert.equal(opened, 0);
@@ -230,7 +285,7 @@ test("cleanup closure before stream admission cannot publish an empty successful
 
 test("a backend silently dropping requested regular-file mode bits cannot report success", async () => {
   const fs = await seed();
-  const host = wrapped(fs, { async chmod(path, mode, options) { await fs.chmod!(path, mode & ~0o2000, options); } });
+  const host = wrapped(fs, { async setattr(ino, attributes, handle, options) { return fs.fuse!.setattr!(ino, { ...attributes, ...(attributes.mode === undefined ? {} : { mode: attributes.mode & ~0o2000 }) }, handle, options); } });
   const result = await run(["-m2700", "source", "target"], host);
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /Operation not supported.*did not retain requested mode/u);
@@ -241,8 +296,8 @@ test("explicit exclusive-rename capability preserves numbered symlink backup ide
   const fs = await seed(); await fs.symlink!("source", "/target");
   const original = await fs.lstat("/target");
   const result = await run(["--backup=numbered", "source", "target"], fs, { async renameExclusive(source, destination, context) {
-    await assert.rejects(context.fs.lstat(destination), { code: "ENOENT" });
-    await context.fs.rename(source, destination, { signal: context.signal });
+    await assert.rejects(statFusePath(context.fs, destination, { followFinal: false }), { code: "ENOENT" });
+    await renameFusePath(context.fs, source, destination, { signal: context.signal, noReplace: true });
   } });
   assert.equal(result.exitCode, 0);
   assert.equal((await fs.lstat("/target.~1~")).ino, original.ino);
@@ -252,7 +307,8 @@ test("explicit exclusive-rename capability preserves numbered symlink backup ide
 
 test("numbered symlink backup without exclusive movement fails without consuming the link", async () => {
   const fs = await seed(); await fs.symlink!("source", "/target");
-  const result = await run(["--backup=numbered", "source", "target"], fs);
+  const host = wrapped(fs, { async rename() { throw new FsError("ENOTSUP"); } });
+  const result = await run(["--backup=numbered", "source", "target"], host);
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /Operation not supported/u);
   assert.equal(await fs.readlink!("/target"), "source");
@@ -286,11 +342,11 @@ test("a distinct hardlink backup name may be replaced without destroying the sou
 });
 
 test("cleanup-only failure is reported before final metadata is applied", async () => {
-  const fs = await seed(); let reads = 0;
-  const host = wrapped(fs, { open: undefined, readStream: () => ({ [Symbol.asyncIterator]: () => ({
-    async next() { return reads++ === 0 ? { done: false, value: Uint8Array.of(1) } : { done: true, value: undefined }; },
-    async return() { throw new Error("source cleanup failed"); },
-  }) }) });
+  const fs = await seed(); let source: FuseInode | undefined;
+  const host = wrapped(fs, {
+    async open(ino, options) { source = ino; return fs.fuse!.open(ino, options); },
+    async release(ino, handle) { await fs.fuse!.release(ino, handle); if (ino === source) throw new Error("source cleanup failed"); },
+  });
   const result = await run(["source", "target"], host);
   assert.equal(result.exitCode, 1);
   assert.equal(result.stderr, "install: source cleanup failed\n");
@@ -298,28 +354,30 @@ test("cleanup-only failure is reported before final metadata is applied", async 
 });
 
 test("cancellation during cleanup outranks a simultaneous cleanup failure", async () => {
-  const fs = await seed(), controller = new AbortController(); let reads = 0;
-  const host = wrapped(fs, { open: undefined, readStream: () => ({ [Symbol.asyncIterator]: () => ({
-    async next() { return reads++ === 0 ? { done: false, value: Uint8Array.of(1) } : { done: true, value: undefined }; },
-    async return() { controller.abort(false); throw new Error("secondary cleanup error"); },
-  }) }) });
+  const fs = await seed(), controller = new AbortController();
+  const host = wrapped(fs, { async release(...args) {
+    await fs.fuse!.release(...args);
+    controller.abort(false); throw new Error("secondary cleanup error");
+  } });
   await assert.rejects(run(["source", "target"], host, {}, { signal: controller.signal }), error => error === false);
 });
 
 for (const strip of [false, true]) {
   test(`preserved timestamps use the opened source snapshot unless stripping; strip=${strip}`, async () => {
-    const fs = await seed(); let opened = 0, closed = 0, position = 0;
+    const fs = await seed(); let opened = 0, closed = 0, source: FuseInode | undefined;
     const bytes = await fs.readFile("/source");
     await fs.utimes!("/source", 1000, 2000);
-    const snapshot = await fs.stat("/source");
-    const descriptor: FileDescriptor = {
-      capabilities: { positionedRead: true, positionedWrite: false, truncate: false, synchronization: "none" },
-      async stat() { return { ...snapshot, atimeMs: 9000, mtimeMs: 8000 }; },
-      async read(buffer) { const length = Math.min(bytes.length - position, buffer.length); buffer.set(bytes.subarray(position, position + length)); position += length; return length; },
-      async write() { throw new FsError("ENOTSUP"); }, async truncate() { throw new FsError("ENOTSUP"); }, async sync() { throw new FsError("ENOTSUP"); },
-      async close() { closed++; },
-    };
-    const host = wrapped(fs, { async open(path, options) { assert.equal(path, "/source"); assert.equal(options.access, "read"); opened++; return descriptor; } });
+    const host = wrapped(fs, {
+      async open(ino, options) {
+        if (options?.access === "read") { source = ino; opened++; }
+        return fs.fuse!.open(ino, options);
+      },
+      async getattr(ino, handle, options) {
+        const attr = await fs.fuse!.getattr(ino, handle, options);
+        return ino === source && handle ? { ...attr, atimeNs: 9000000000n, mtimeNs: 8000000000n } : attr;
+      },
+      async release(ino, handle) { if (ino === source) closed++; await fs.fuse!.release(ino, handle); },
+    });
     const result = await run([strip ? "-sp" : "-p", "source", "target"], host, { strip: () => 0 });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(opened, 1);
@@ -334,21 +392,18 @@ for (const strip of [false, true]) {
 test("source access during copying does not replace the pre-read preserved timestamp snapshot", async () => {
   const fs = await seed(), snapshot = await fs.stat("/source"), bytes = Uint8Array.of(255, 0, 128, 65, 10);
   const events: string[] = [];
-  let consumed = false;
-  const host = wrapped(fs, { async open() { return {
-    capabilities: { positionedRead: true, positionedWrite: false, truncate: false, synchronization: "none" },
-    async stat() { events.push("fstat"); return await fs.stat("/source"); },
-    async read(buffer) {
+  let source: FuseInode | undefined;
+  const host = wrapped(fs, {
+    async open(ino, options) { source = ino; return fs.fuse!.open(ino, options); },
+    async getattr(ino, handle, options) { if (ino === source && handle) events.push("fstat"); return fs.fuse!.getattr(ino, handle, options); },
+    async read(ino, handle, offset, size, options) {
       events.push("read");
-      if (consumed) return 0;
-      consumed = true;
+      const result = await fs.fuse!.read(ino, handle, offset, size, options);
       await fs.utimes!("/source", 9000, snapshot.mtimeMs);
-      buffer.set(bytes);
-      return bytes.length;
+      return result;
     },
-    async write() { throw new FsError("ENOTSUP"); }, async truncate() { throw new FsError("ENOTSUP"); }, async sync() { throw new FsError("ENOTSUP"); },
-    async close() { events.push("close"); },
-  }; } });
+    async release(ino, handle) { if (ino === source) events.push("close"); await fs.fuse!.release(ino, handle); },
+  });
   assert.deepEqual(await run(["-p", "source", "target"], host), { exitCode: 0, stdout: "", stderr: "" });
   const sourceAfter = await fs.stat("/source"), targetBeforeRead = await fs.stat("/target");
   assert.equal(sourceAfter.atimeMs, 9000);
@@ -359,31 +414,36 @@ test("source access during copying does not replace the pre-read preserved times
   assert.deepEqual(await fs.readFile("/target"), bytes);
 });
 
-test("opened source identity replacement is refused and its descriptor is closed", async () => {
-  const fs = await seed(), original = await fs.stat("/source"); let closed = 0;
-  const host = wrapped(fs, { async open() { return {
-    capabilities: { positionedRead: true, positionedWrite: false, truncate: false, synchronization: "none" },
-    async stat() { return { ...original, ino: original.ino! + 100 }; },
-    async read() { throw new Error("replaced source must not be read"); },
-    async write() { throw new FsError("ENOTSUP"); }, async truncate() { throw new FsError("ENOTSUP"); }, async sync() { throw new FsError("ENOTSUP"); },
-    async close() { closed++; },
-  }; } });
-  assert.equal((await run(["source", "target"], host)).stderr, "install: skipping file 'source', as it was replaced while being copied\n");
-  assert.equal(closed, 1);
-  await assert.rejects(fs.stat("/target"), { code: "ENOENT" });
+test("retained source authority survives pathname substitution before open", async () => {
+  const fs = await seed(), bytes = await fs.readFile("/source"); let closed = 0;
+  const host = wrapped(fs, {
+    async open(ino, options) {
+      await fs.rename("/source", "/original");
+      await fs.writeFile("/source", Uint8Array.of(99));
+      return fs.fuse!.open(ino, options);
+    },
+    async release(...args) { closed++; await fs.fuse!.release(...args); },
+  });
+  assert.equal((await run(["source", "target"], host)).exitCode, 0);
+  assert.equal(closed, 2);
+  assert.deepEqual(await fs.readFile("/target"), bytes);
+  assert.deepEqual(await fs.readFile("/source"), Uint8Array.of(99));
 });
 
-test("descriptor cleanup closes a pending cooperative read before iterator retirement", async () => {
-  const fs = await seed(), snapshot = await fs.stat("/source"), controller = new AbortController();
-  let entered!: () => void, release!: (count: number) => void, closed = 0;
-  const ready = new Promise<void>(resolve => { entered = resolve; }), pending = new Promise<number>(resolve => { release = resolve; });
-  const host = wrapped(fs, { async open() { return {
-    capabilities: { positionedRead: true, positionedWrite: false, truncate: false, synchronization: "none" },
-    async stat() { return snapshot; },
-    async read() { entered(); return pending; },
-    async write() { throw new FsError("ENOTSUP"); }, async truncate() { throw new FsError("ENOTSUP"); }, async sync() { throw new FsError("ENOTSUP"); },
-    async close() { closed++; release(0); },
-  }; } });
+test("native cancellation settles a cooperative read before releasing its handle", async () => {
+  const fs = await seed(), controller = new AbortController();
+  let entered!: () => void, closed = 0, active = false;
+  const ready = new Promise<void>(resolve => { entered = resolve; });
+  const host = wrapped(fs, {
+    async read(_ino, _handle, _offset, _size, options) {
+      active = true;
+      try { return await new Promise<Uint8Array>((_resolve, reject) => {
+        options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason), { once: true });
+        entered();
+      }); } finally { active = false; }
+    },
+    async release(...args) { assert.equal(active, false); closed++; await fs.fuse!.release(...args); },
+  });
   const command = run(["source", "target"], host, {}, { signal: controller.signal });
   const checked = assert.rejects(command, error => error === false);
   await ready;
@@ -395,8 +455,8 @@ test("descriptor cleanup closes a pending cooperative read before iterator retir
 test("trusted mode setter receives file versus new/existing directory operation kinds", async () => {
   const fs = await seed(); await fs.mkdir("/existing", { mode: 0o755 });
   const calls: { path: string; mode: number; kind: string }[] = [];
-  const host = wrapped(fs, { chmod: undefined, async mkdir(path, options) {
-    await fs.mkdir(path, path === "/new" ? { ...options, mode: (options?.mode ?? 0o777) & ~0o200 } : options);
+  const host = wrapped(fs, { async setattr() { throw new Error("trusted setMode must own mode changes"); }, async mkdir(parent, name, mode, options) {
+    return fs.fuse!.mkdir!(parent, name, new TextDecoder().decode(name) === "new" ? mode & ~0o200 : mode, options);
   } });
   const options = { async setMode(request: { path: string; mode: number; kind: string }) {
     calls.push(request); await fs.chmod!(request.path, request.mode);
@@ -415,7 +475,7 @@ test("trusted mode setter receives file versus new/existing directory operation 
 test("strict trusted setter preserves native failure bytes and pre-chmod modes", async () => {
   for (const directory of [false, true]) {
     const fs = await seed();
-    const host = wrapped(fs, { async mkdir(path, options) { await fs.mkdir(path, { ...options, mode: (options?.mode ?? 0o777) & ~0o6000 }); } });
+    const host = wrapped(fs, { async mkdir(parent, name, mode, options) { return fs.fuse!.mkdir!(parent, name, mode & ~0o6000, options); } });
     const result = await run(directory ? ["-dm", "a+s", "target"] : ["-m2700", "source", "target"], host, {
       setMode(request) { assert.equal(request.kind, directory ? "new-directory" : "file"); throw new FsError("EPERM"); },
     });

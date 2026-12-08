@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError, type FileDescriptor, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFileSystem, FsError } from "@poe-code/safe-fs";
 import type { InvocationCleanup } from "../../src/contracts/command.js";
 import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget, writeFileOutputCounted, type CountedFileWrite } from "../../src/contracts/filesystem-output.js";
@@ -16,8 +16,8 @@ function deferred<Value = void>() {
 function owner() {
   const controller = new AbortController();
   const cleanups: InvocationCleanup[] = [];
-  const fs: FileSystem = createMemoryFileSystem();
-  return { fs, controller, signal: controller.signal, cleanups,
+  const memory = createMemoryFileSystem(), fs = { ...memory.fuse! };
+  return { fs, memory, controller, signal: controller.signal, cleanups,
     registerCleanup(cleanup: InvocationCleanup) { cleanups.push(cleanup); } };
 }
 
@@ -73,177 +73,85 @@ test("review: a counted binding cannot invoke a saved writer after helper settle
   assert.equal(calls, 0);
 });
 
-test("review: registration may close admission synchronously before capability lookup or open", async () => {
+
+test("registered cleanup can seal native acquisition before any filesystem call", async () => {
   const context = owner();
-  let acquired = 0, inspected = 0;
-  let closing: Promise<void> | undefined;
-  context.fs.capabilitiesFor = async () => { inspected++; return context.fs.capabilities; };
-  const open = context.fs.open!.bind(context.fs);
-  context.fs.open = async (...args) => { acquired++; return open(...args); };
+  let acquired = 0, inspected = 0, closing: Promise<void> | undefined;
+  context.fs.getattr = async () => { inspected++; throw new Error("unexpected inspection"); };
+  context.fs.create = async () => { acquired++; throw new Error("unexpected creation"); };
   await assert.rejects(openCommandFile({ ...context, registerCleanup(cleanup) {
-    context.cleanups.push(cleanup);
-    closing = Promise.resolve(cleanup());
-  } }, "/file", { access: "write", creation: "exclusive" }), { code: "EBADF" });
+    context.cleanups.push(cleanup); closing = Promise.resolve(cleanup());
+  } }, "/file", { access: "write", flag: "wx" }), { code: "EBADF" });
   await closing;
-  assert.equal(inspected, 0);
-  assert.equal(acquired, 0);
-  assert.deepEqual(await context.fs.readdir("/"), []);
+  assert.equal(acquired, 0); assert.equal(inspected, 0);
+  assert.deepEqual(await context.memory.readdir("/"), []);
 });
-
-test("review: late owned acquisition drains close without requiring root cancellation", async () => {
-  const context = owner();
-  const retained = await context.fs.open!("/file", { access: "readwrite", creation: "exclusive" });
-  const started = deferred(), entered = deferred(), release = deferred();
-  const delivered = deferred<FileDescriptor>();
-  const close = retained.close.bind(retained);
-  let closes = 0, settled = false;
-  retained.close = async () => { closes++; entered.resolve(); await release.promise; await close(); };
-  context.fs.open = async () => { assert.equal(context.cleanups.length, 1); started.resolve(); return delivered.promise; };
-  const opening = openCommandFile(context, "/file", { access: "readwrite" });
+test("late native acquisition drains release when cleanup seals admission", async () => {
+  const context = owner(), create = context.fs.create!, release = context.fs.release;
+  const started = deferred(), delivered = deferred(), entered = deferred(), retired = deferred();
+  let releases = 0, settled = false;
+  context.fs.create = async (...args) => { const result = await create(...args); started.resolve(); await delivered.promise; return result; };
+  context.fs.release = async (...args) => { releases++; entered.resolve(); await retired.promise; await release(...args); };
+  const opening = openCommandFile(context, "/file", { access: "readwrite", flag: "wx" });
   const checked = assert.rejects(opening, { code: "EBADF" });
-  void opening.then(() => { settled = true; }, () => { settled = true; });
+  void checked.then(() => { settled = true; });
   await started.promise;
-  const closing = Promise.resolve(context.cleanups[0]!());
-  delivered.resolve(retained);
-  try {
-    await entered.promise;
-    assert.equal(settled, false);
-  } finally {
-    release.resolve();
-    await Promise.all([closing, checked]);
-  }
-  assert.equal(closes, 1);
+  const cleanup = Promise.resolve(context.cleanups[0]!());
+  delivered.resolve(); await entered.promise;
+  assert.equal(settled, false);
+  retired.resolve(); await Promise.all([cleanup, checked]);
+  assert.equal(releases, 1);
 });
-
-test("review: falsey capability failure remains primary over acquisition cleanup failure", async () => {
-  const context = owner();
-  const retained = await context.fs.open!("/file", { access: "read", creation: "exclusive" });
-  const close = retained.close.bind(retained);
-  let closes = 0;
-  Object.defineProperty(retained, "capabilities", { get() { throw false; } });
-  retained.close = async () => { closes++; await close(); throw 0; };
-  context.fs.open = async () => retained;
-  await assert.rejects(openCommandFile(context, "/file", { access: "read" }), error => error === false);
-  assert.equal(closes, 1);
-  await assert.rejects(retained.stat(), { code: "EBADF" });
-});
-
-test("review: root cancellation during late cleanup overrides falsey acquisition failure", async () => {
-  const context = owner();
-  const retained = await context.fs.open!("/file", { access: "read", creation: "exclusive" });
-  const close = retained.close.bind(retained);
-  Object.defineProperty(retained, "capabilities", { get() { throw false; } });
-  retained.close = async () => { context.controller.abort(0); await close(); throw null; };
-  context.fs.open = async () => retained;
-  await assert.rejects(openCommandFile(context, "/file", { access: "read" }), error => error === 0);
-  await assert.rejects(retained.stat(), { code: "EBADF" });
-});
-
-test("review: two descriptors share an enrolled partial-count budget without filling short writes", async () => {
-  const context = owner();
-  const budget = ledger(3);
+test("two native descriptors share a partial-count budget without filling writes", async () => {
+  const context = owner(), budget = ledger(3), write = context.fs.write!;
   bindFileOutputBudget(context, sink => sink, budget.counted);
-  const open = context.fs.open!.bind(context.fs);
+  context.fs.write = (ino, fh, offset, bytes, options) => write(ino, fh, offset, bytes.subarray(0, 1), options);
+  const first = await openCommandFile(context, "/first", { access: "write", flag: "wx" });
+  const second = await openCommandFile(context, "/second", { access: "write", flag: "wx" });
+  assert.equal(await first.write(0n, Uint8Array.of(1, 2, 3)), 1);
+  assert.equal(await second.write(0n, Uint8Array.of(4, 5)), 1);
+  assert.equal(await first.write(1n, Uint8Array.of(6)), 1);
+  await assert.rejects(second.write(1n, Uint8Array.of(7)), { code: "EFBIG" });
+  await Promise.all([first.release(), second.release()]);
+  assert.equal(budget.used(), 3);
+  assert.deepEqual(await context.memory.readFile("/first"), Uint8Array.of(1, 6));
+  assert.deepEqual(await context.memory.readFile("/second"), Uint8Array.of(4));
+});
+for (const outcome of ["invalid", "unknown"] as const) test(`native ${outcome} write does not refund its reservation`, async () => {
+  const context = owner(), budget = ledger(2);
+  bindFileOutputBudget(context, sink => sink, budget.counted);
+  context.fs.write = async () => { if (outcome === "unknown") throw false; return 3; };
+  const descriptor = await openCommandFile(context, "/out", { access: "write", flag: "wx" });
+  await assert.rejects(descriptor.write(0n, Uint8Array.of(1, 2)), error => outcome === "unknown" ? error === false : error instanceof FsError && error.code === "EIO");
+  assert.equal(budget.used(), 2);
+  await descriptor.release();
+});
+test("queued native writes drain on release and skip cancelled dispatch", async () => {
+  const context = owner(), entered = deferred(), complete = deferred(), local = new AbortController(), write = context.fs.write!;
   let calls = 0;
-  context.fs.open = async (...args) => {
-    const retained = await open(...args);
-    const write = retained.write.bind(retained);
-    retained.write = (chunk, position, options) => { calls++; return write(chunk.subarray(0, 1), position, options); };
-    return retained;
-  };
-  const first = await openCommandFile(context, "/first", { access: "write", creation: "exclusive" });
-  const second = await openCommandFile({ ...context }, "/second", { access: "write", creation: "exclusive" });
-  try {
-    assert.equal(await first.write(Uint8Array.of(1, 2), null), 1);
-    assert.equal(await second.write(Uint8Array.of(3, 4), null), 1);
-    assert.equal(budget.used(), 2);
-    await assert.rejects(first.write(Uint8Array.of(5, 6), null), { code: "EFBIG" });
-    assert.equal(calls, 2);
-    assert.deepEqual(await context.fs.readFile("/first"), Uint8Array.of(1));
-    assert.deepEqual(await context.fs.readFile("/second"), Uint8Array.of(3));
-  } finally { await Promise.all([first.close(), second.close()]); }
-});
-
-for (const outcome of ["invalid", "unknown"] as const) {
-  test(`review: ${outcome} descriptor write outcome never refunds the offered bytes`, async () => {
-    const context = owner();
-    const budget = ledger(3);
-    bindFileOutputBudget(context, sink => sink, budget.counted);
-    const open = context.fs.open!.bind(context.fs);
-    context.fs.open = async (...args) => {
-      const retained = await open(...args);
-      retained.write = async () => { if (outcome === "unknown") throw undefined; return 4; };
-      return retained;
-    };
-    const descriptor = await openCommandFile(context, "/file", { access: "write", creation: "exclusive" });
-    try {
-      await assert.rejects(descriptor.write(new Uint8Array(3), null), error => outcome === "unknown" ? error === undefined : error instanceof FsError && error.code === "EIO");
-      assert.equal(budget.used(), 3);
-    } finally { await descriptor.close(); }
-  });
-}
-
-test("review: enrolled sink-only owners refuse writes but standalone owners remain usable", async () => {
-  const context = owner();
-  await context.fs.writeFile("/file", Uint8Array.of(7));
-  bindFileOutputBudget(context, sink => sink);
-  await assert.rejects(openCommandFile(context, "/file", { access: "write", truncate: true }), { code: "ENOTSUP" });
-  const reader = await openCommandFile(context, "/file", { access: "read" });
-  try {
-    const buffer = new Uint8Array(1);
-    assert.equal(await reader.read(buffer, null), 1);
-    assert.equal(buffer[0], 7);
-    await assert.rejects(reader.write(Uint8Array.of(8), null), { code: "EBADF" });
-  } finally { await reader.close(); }
-  const standalone = await openCommandFile({ fs: context.fs, signal: context.signal }, "/file", { access: "write" });
-  try { assert.equal(await standalone.write(Uint8Array.of(9), 0), 1); }
-  finally { await standalone.close(); }
-  assert.deepEqual(await context.fs.readFile("/file"), Uint8Array.of(9));
-});
-
-test("review: admitted queued work drains on close while cancellation suppresses dispatch", async () => {
-  const context = owner();
-  const entered = deferred(), release = deferred();
-  const open = context.fs.open!.bind(context.fs);
-  const canceled = new AbortController();
-  let writes = 0, closes = 0;
-  context.fs.open = async (...args) => {
-    const retained = await open(...args);
-    const write = retained.write.bind(retained), close = retained.close.bind(retained);
-    retained.write = async (...request) => { writes++; entered.resolve(); await release.promise; return write(...request); };
-    retained.close = async () => { closes++; await close(); };
-    return retained;
-  };
-  const descriptor = await openCommandFile(context, "/file", { access: "readwrite", creation: "exclusive" });
-  const active = descriptor.write(Uint8Array.of(1), null);
-  const pending = descriptor.write(Uint8Array.of(2), null, { signal: canceled.signal });
-  const checked = assert.rejects(pending, error => error === false);
+  context.fs.write = async (...args) => { calls++; if (calls === 1) { entered.resolve(); await complete.promise; } return write(...args); };
+  const descriptor = await openCommandFile(context, "/out", { access: "write", flag: "wx" });
+  const first = descriptor.write(0n, Uint8Array.of(1));
   await entered.promise;
-  canceled.abort(false);
-  const closing = descriptor.close();
-  try {
-    assert.equal(descriptor.close(), closing);
-    for (const operation of [() => descriptor.stat(), () => descriptor.read(new Uint8Array(1), null), () => descriptor.truncate(0), () => descriptor.sync(false)]) {
-      await assert.rejects(operation, { code: "EBADF" });
-    }
-    assert.equal(closes, 0);
-  } finally {
-    release.resolve();
-    await Promise.all([active, checked, closing]);
-  }
-  assert.equal(writes, 1);
-  assert.equal(closes, 1);
-  assert.deepEqual(await context.fs.readFile("/file"), Uint8Array.of(1));
+  const second = descriptor.write(1n, Uint8Array.of(2), { signal: local.signal });
+  const checked = assert.rejects(second, reason => reason === false);
+  const third = descriptor.write(1n, Uint8Array.of(3));
+  local.abort(false);
+  const closing = descriptor.release();
+  await assert.rejects(descriptor.getattr(), { code: "EBADF" });
+  complete.resolve();
+  await Promise.all([first, third, checked, closing]);
+  assert.equal(calls, 2);
+  assert.deepEqual(await context.memory.readFile("/out"), Uint8Array.of(1, 3));
 });
-
 for (const limit of [5, 6]) {
   test(`review: nested Shell invocations share counted files, stdout, and stderr at limit ${limit}`, async context => {
     const fs = createMemoryFileSystem();
     const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: limit } });
     context.after(() => shell.dispose());
     shell.register({ name: "review-leaf", async execute(command) {
-      const descriptor = await openCommandFile(command, command.args[0]!, { access: "write", creation: "exclusive" });
-      assert.equal(await descriptor.write(Uint8Array.of(255), null), 1);
+      const descriptor = await openCommandFile(command, command.args[0]!, { access: "write", flag: "wx" });
+      assert.equal(await descriptor.write(0n, Uint8Array.of(255)), 1);
       await command.stdout.write(Uint8Array.of(65));
       await command.stderr.write(Uint8Array.of(66));
       return { exitCode: 0 };
@@ -263,31 +171,22 @@ for (const limit of [5, 6]) {
   });
 }
 
-test("review: actual Shell root cancellation wins over falsey writer and close failures after partial effects", async () => {
-  const fs = createMemoryFileSystem();
-  const controller = new AbortController();
-  const open = fs.open.bind(fs);
-  let closes = 0;
-  fs.open = async (...args) => {
-    const descriptor = await open(...args);
-    const write = descriptor.write.bind(descriptor), close = descriptor.close.bind(descriptor);
-    descriptor.write = async (chunk, position, options) => {
-      await write(chunk.subarray(0, 1), position, options);
-      controller.abort(false);
-      throw 0;
-    };
-    descriptor.close = async () => { closes++; await close(); throw undefined; };
-    return descriptor;
+test("root cancellation wins over native writer and release failures after partial effects", async () => {
+  const context = owner(), write = context.fs.write!, release = context.fs.release;
+  let releases = 0;
+  context.fs.write = async (ino, fh, offset, bytes, options) => {
+    await write(ino, fh, offset, bytes.subarray(0, 1), options);
+    context.controller.abort(false); throw 0;
   };
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 3 } });
-  shell.register({ name: "review-cancel", async execute(command) {
-    const descriptor = await openCommandFile(command, "/out", { access: "write", creation: "exclusive" });
-    await descriptor.write(Uint8Array.of(255, 0, 128), null);
-    return { exitCode: 0 };
+  context.fs.release = async (...args) => { releases++; await release(...args); throw undefined; };
+  const shell = new Shell({ fs: context.fs, limits: { maxOutputBytes: 3 } });
+  shell.register({ name: "write", async execute(command) {
+    const descriptor = await openCommandFile(command, "/out", { access: "write", flag: "wx" });
+    await descriptor.write(0n, Uint8Array.of(255, 0, 128)); return { exitCode: 0 };
   } });
   try {
-    await assert.rejects(shell.exec("review-cancel", { signal: controller.signal }), error => error === false);
-    assert.equal(closes, 1);
-    assert.deepEqual(await fs.readFile("/out"), Uint8Array.of(255));
+    await assert.rejects(shell.exec("write", { signal: context.signal }), error => error === false);
+    assert.equal(releases, 1);
+    assert.deepEqual(await context.memory.readFile("/out"), Uint8Array.of(255));
   } finally { await shell.dispose(); }
 });

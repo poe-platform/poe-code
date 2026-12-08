@@ -1,5 +1,5 @@
 import { scopeFuseFileSystem, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
-import type { FuseEntry } from "@poe-code/safe-fs";
+import type { FsOptions, FuseEntry } from "@poe-code/safe-fs";
 import { FsError } from "./errors.js";
 import { yieldTurn } from "./yield.js";
 import { outputFailure, type ByteSink } from "./io.js";
@@ -21,10 +21,11 @@ export interface FileOutput {
 export interface FileOutputOpenOptions {
   readonly flag: "w" | "a" | "wx";
   readonly mode?: number;
+  readonly ownCleanup?: boolean;
 }
 
 export async function openFileOutput(context: FileOutputContext, path: string, options: FileOutputOpenOptions): Promise<FileOutput> {
-  const { flag, mode } = options;
+  const { flag, mode, ownCleanup } = options;
   const { cleanupFailurePrioritySignal, registerCleanup } = context;
   if (flag !== "w" && flag !== "a" && flag !== "wx") throw new TypeError("Invalid descriptor output flag");
   const controller = new AbortController();
@@ -96,13 +97,35 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
     check();
     descriptor = await openCommandFile({ fs: context.fs, ...(registerCleanup === undefined || context.outputBudget === "independent" ? {} : { registerCleanup }), signal, descriptorCleanup: "caller", preserveWriteReceipt: true,
       cleanupFailurePrioritySignal: cleanupFailurePrioritySignal ?? context.signal }, path,
-      { access: "write", flag, ...(mode === undefined ? {} : { mode }) });
+      { access: "write", flag, ...(mode === undefined ? {} : { mode }), ...(ownCleanup ? { ownCleanup: true } : {}) });
     settleAcquisition();
     check();
     if (!accepting) throw new FsError("EBADF", { path, syscall: "open" });
     const retained = descriptor;
+    const forward = <Result>(options: FsOptions, action: (options: FsOptions) => Promise<Result>): Promise<Result> => {
+      const caller = options.signal;
+      try {
+        context.signal.throwIfAborted();
+        signal.throwIfAborted();
+        caller?.throwIfAborted();
+        if (!accepting) throw new FsError("EBADF", { path });
+      } catch (reason) { return Promise.reject(reason); }
+      return action(caller === undefined ? {} : { signal: caller });
+    };
     const exposed: CommandFileDescriptor = {
-      ...retained,
+      ino: retained.ino,
+      attr: retained.attr,
+      ...(retained.cleanup ? { cleanup: retained.cleanup } : {}),
+      getattr: (options = {}) => forward(options, retained.getattr),
+      fileInfo: (options = {}) => forward(options, retained.fileInfo),
+      ...(retained.probeRead ? { probeRead: (options: FsOptions = {}) => forward(options, retained.probeRead!) } : {}),
+      seekEnd: (options = {}) => forward(options, retained.seekEnd),
+      read: (offset, size, options = {}) => forward(options, controls => retained.read(offset, size, controls)),
+      write: (offset, bytes, options = {}) => forward(options, controls => retained.write(offset, bytes, controls)),
+      append: (bytes, options = {}) => forward(options, controls => retained.append(bytes, controls)),
+      setattr: (changes, options = {}) => forward(options, controls => retained.setattr(changes, controls)),
+      flush: (options = {}) => forward(options, retained.flush),
+      fsync: (dataOnly, options = {}) => forward(options, controls => retained.fsync(dataOnly, controls)),
       release: retire,
       acknowledgeReleaseFailure(reason) {
         const acknowledged = retained.acknowledgeReleaseFailure(reason);
@@ -156,7 +179,7 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
           try {
             await writes;
             check();
-            await descriptor!.flush();
+            if (!closing) await descriptor!.flush();
           } catch (reason) { finishFailure = { reason }; }
           try { await retire(); }
           catch (reason) { finishFailure ??= { reason }; }
@@ -171,6 +194,7 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
   } catch (reason) {
     failure ??= { reason, cancellation: context.signal.aborted };
     settleAcquisition();
+    await descriptor?.cleanup?.remove().catch(() => {});
     await cleanup().catch(() => {});
     context.signal.throwIfAborted();
     throw failure.reason;

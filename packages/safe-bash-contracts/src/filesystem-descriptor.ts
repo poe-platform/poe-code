@@ -1,11 +1,13 @@
 import { FsError, openFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseInode, FuseAppendResult, FuseAttributes, FuseStat, FuseFileInfo, FuseReadiness, FsOptions, OpenFuseFileOptions } from "@poe-code/safe-fs/runtime-core";
+import type { FuseInode, FuseAppendResult, FuseAttributes, FuseStat, FuseFileInfo, FuseReadiness, FuseTreeCleanup, FsOptions, OpenFuseFileOptions } from "@poe-code/safe-fs/runtime-core";
 import { assertCountedFileOutput, budgetedFileOutput, writeFileOutputCounted, type FileOutputContext } from "./filesystem-output-budget.js";
 import { addAbortSignalWaiter, isManagedAbortSignal, removeAbortSignalWaiter } from "./runtime-control.js";
 
 export interface CommandFileDescriptor {
   readonly ino: FuseInode;
   readonly attr: FuseStat;
+  /** Caller-owned authority, independent of release; close or remove it explicitly. */
+  readonly cleanup?: FuseTreeCleanup;
   getattr(options?: FsOptions): Promise<FuseStat>;
   fileInfo(options?: FsOptions): Promise<FuseFileInfo | undefined>;
   probeRead?(options?: FsOptions): Promise<FuseReadiness>;
@@ -29,8 +31,10 @@ export async function openCommandFile(
   const { fs, cleanupFailurePrioritySignal, registerCleanup } = context;
   let alreadyBudgeted = false;
   let file: Awaited<ReturnType<typeof openFuseFile>> | undefined;
+  let cleanup: FuseTreeCleanup | undefined;
   let accepting = true;
   let acquiring = true;
+  const acquisitionController = new AbortController();
   let closing: Promise<void> | undefined;
   let closeFailure: { reason: unknown; acknowledged: boolean; drained: boolean } | undefined;
   let work: Promise<void> = Promise.resolve();
@@ -41,6 +45,7 @@ export async function openCommandFile(
   const callerSignals = new WeakMap<AbortSignal, AbortSignal>();
   const release = (): Promise<void> => {
     accepting = false;
+    if (acquiring) acquisitionController.abort(new FsError("EBADF", { syscall: "open", path, message: "file descriptor is closed" }));
     closing ??= (async () => {
       if (acquiring) {
         acquired ??= new Promise<void>(resolve => { acquisitionSettled = resolve; });
@@ -110,17 +115,21 @@ export async function openCommandFile(
     if (!accepting) throw new FsError("EBADF", { syscall: "open", path });
     const access = request.access ?? (request.flag === "r" ? "read" : "write");
     if (access !== "read") assertCountedFileOutput(context);
-    file = await openFuseFile(fs, path, { ...request, signal: scope });
+    file = await openFuseFile(fs, path, { ...request, signal: AbortSignal.any([scope, acquisitionController.signal]) });
+    cleanup = file.cleanup;
     const budgeted = (fs as typeof fs & { [budgetedFileOutput]?: (path: string) => boolean })[budgetedFileOutput];
     // This only recognizes ASCII shell descriptor paths; replacement characters
     // cannot alias one, and the retained native handle keeps byte-path authority.
     alreadyBudgeted = budgeted?.(new TextDecoder("utf-8", { ignoreBOM: true }).decode(file.canonicalPath.bytes())) ?? false;
+    const probeRead = fs.probeRead;
+    if (probeRead !== undefined && typeof probeRead !== "function") throw new FsError("ENOTSUP", { syscall: "probeRead", path });
     settleAcquisition();
     check();
     if (!accepting) throw new FsError("EBADF", { syscall: "open", path });
     return {
       ino: file.ino,
       attr: file.attr,
+      ...(cleanup ? { cleanup } : {}),
       getattr: (forwarded = {}) => run(forwarded, (held, controls) => fs.getattr(held.ino, held.fh, controls)),
       fileInfo: (forwarded = {}) => run(forwarded, async (held, controls) => {
         try { return await fs.fileInfo?.(held.ino, held.fh, controls); }
@@ -129,18 +138,29 @@ export async function openCommandFile(
           throw error;
         }
       }),
-      ...(fs.probeRead ? { probeRead: (forwarded: FsOptions = {}) => run(forwarded, (held, controls) => fs.probeRead!(held.ino, held.fh, controls)) } : {}),
+      ...(probeRead ? { probeRead: (forwarded: FsOptions = {}) => run(forwarded, async (held, controls) => {
+        const readiness = await probeRead.call(fs, held.ino, held.fh, controls);
+        if (readiness !== "ready" && readiness !== "blocked" && readiness !== "unknown") throw new FsError("EIO", { syscall: "probeRead", path });
+        return readiness;
+      }) } : {}),
       seekEnd: (forwarded = {}) => run(forwarded, (held, controls) => {
-        if (!fs.seekEnd) throw new FsError("ENOTSUP", { syscall: "seekEnd", path });
-        return fs.seekEnd(held.ino, held.fh, controls);
+        const seekEnd = fs.seekEnd;
+        check(controls.signal);
+        if (!seekEnd) throw new FsError("ENOTSUP", { syscall: "seekEnd", path });
+        return seekEnd.call(fs, held.ino, held.fh, controls);
       }),
-      read: (offset, size, forwarded = {}) => run(forwarded, (held, controls) => fs.read(held.ino, held.fh, offset, size, controls)),
+      read: (offset, size, forwarded = {}) => run(forwarded, (held, controls) => {
+        if (access === "write") throw new FsError("EBADF", { syscall: "read", path });
+        return fs.read(held.ino, held.fh, offset, size, controls);
+      }),
       write: (offset, bytes, forwarded = {}) => run(forwarded, (held, controls) => {
+        if (access === "read") throw new FsError("EBADF", { syscall: "write", path });
         if (!fs.write) throw new FsError("ENOTSUP", { syscall: "write", path });
         return writeFileOutputCounted(alreadyBudgeted ? { signal: controls.signal!, preserveWriteReceipt: context.preserveWriteReceipt === true } : { ...(registerCleanup === undefined ? {} : { registerCleanup }), signal: controls.signal!, preserveWriteReceipt: context.preserveWriteReceipt === true }, bytes,
           () => fs.write!(held.ino, held.fh, offset, bytes, controls));
       }, true),
       append: (bytes, forwarded = {}) => run(forwarded, async (held, controls) => {
+        if (access === "read") throw new FsError("EBADF", { syscall: "append", path });
         if (!fs.append) throw new FsError("ENOTSUP", { syscall: "append", path });
         let receipt!: FuseAppendResult;
         await writeFileOutputCounted(alreadyBudgeted ? { signal: controls.signal!, preserveWriteReceipt: context.preserveWriteReceipt === true } : { ...(registerCleanup === undefined ? {} : { registerCleanup }), signal: controls.signal!, preserveWriteReceipt: context.preserveWriteReceipt === true }, bytes, async () => {
@@ -169,6 +189,7 @@ export async function openCommandFile(
     };
   } catch (error) {
     settleAcquisition();
+    await cleanup?.remove().catch(() => {});
     try { await release(); } catch { /* Preserve acquisition failure after cleanup. */ }
     check();
     throw error;

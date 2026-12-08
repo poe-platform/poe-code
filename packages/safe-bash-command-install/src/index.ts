@@ -252,6 +252,7 @@ async function installFile(operation: Operation, sourceDisplay: string, destinat
     }
     if (args.compare && target && await sameContent(operation, source, sourceStat, destination, target)) return;
     if (!context.fs.create || !context.fs.write || !context.fs.setattr || target && !context.fs.unlink) throw new FsError("ENOTSUP");
+    if (args.strip && (await statFusePath(context.fs, dirname(destination), fsOptions)).treeCleanup !== true) throw new FsError("ENOTSUP");
   } catch (error) {
     if (error instanceof InstallError || codeOf(error) === "ENOTSUP" || codeOf(error) === "EROFS") throw error;
     throw failure(`cannot create regular file ${quote(destinationDisplay)}`, error);
@@ -333,22 +334,31 @@ async function installFile(operation: Operation, sourceDisplay: string, destinat
       if (!first.done) yield first.value;
       yield* sourceBytes;
     })();
-    const targetOutput = await openFileOutput(context, destination, { flag: "wx", mode: 0o600 });
+    const targetOutput = await openFileOutput(context, destination, { flag: "wx", mode: 0o600, ...(args.strip ? { ownCleanup: true } : {}) });
     createdOutput = true;
+    const targetCleanup = targetOutput.descriptor.cleanup;
+    let outputFailed = false;
     let strippedOutput: CommandFileDescriptor | undefined;
     try {
+      if (args.strip && !targetCleanup) throw new FsError("ENOTSUP");
       for await (const bytes of contentStream) await targetOutput.sink.write(bytes);
+      try { await close(); }
+      catch (reason) { cleanupFailure = { reason }; throw reason; }
       if (args.debug) await output(context, "copy offload: unsupported, reflink: unsupported, sparse detection: no\n");
       if (args.strip) {
         await targetOutput.finish();
-        let status: number;
-        try { status = await settings.strip!(destination, args.stripProgram, context); context.signal.throwIfAborted(); }
-        catch (error) {
-          await removeFusePath(context.fs, destination);
-          throw failure(`cannot run ${quote(args.stripProgram)}`, error);
+        try {
+          let status: number;
+          try { status = await settings.strip!(destination, args.stripProgram, context); context.signal.throwIfAborted(); }
+          catch (error) { throw failure(`cannot run ${quote(args.stripProgram)}`, error); }
+          context.signal.throwIfAborted();
+          if (status !== 0) throw new InstallError("strip process terminated abnormally");
         }
-        context.signal.throwIfAborted();
-        if (status !== 0) { await removeFusePath(context.fs, destination); throw new InstallError("strip process terminated abnormally"); }
+        catch (error) {
+          await targetCleanup!.remove().catch(() => {});
+          throw error;
+        }
+        await targetCleanup!.close();
         strippedOutput = await openCommandFile(context, destination, { flag: "r", access: "write", noFollow: true });
       }
       const descriptor = strippedOutput ?? targetOutput.descriptor;
@@ -361,13 +371,17 @@ async function installFile(operation: Operation, sourceDisplay: string, destinat
       await targetOutput.finish();
       await strippedOutput?.release();
     } catch (error) {
+      outputFailed = true;
       try { await strippedOutput?.release(); } catch { /* Preserve the primary failure. */ }
       try { await targetOutput.abort(error); } catch { /* Preserve the primary failure. */ }
       throw error;
+    } finally {
+      await targetCleanup?.close().catch(error => { if (!outputFailed) throw error; });
     }
     context.signal.throwIfAborted();
   } catch (error) {
     context.signal.throwIfAborted();
+    if (cleanupFailure) throw cleanupFailure.reason;
     if (!createdOutput && backupDisplay !== undefined && !await maybeStat(context, destination)) {
       const backupPath = pathOf(context, backupDisplay);
       if (settings.renameExclusive) await settings.renameExclusive(backupPath, destination, context);

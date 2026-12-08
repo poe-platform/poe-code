@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { Volume } from "memfs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createDocumentArchive, readDocumentArchive, writeDocumentArchive, createDocxCommandEngine, DocxUsageError } from "../../../safe-bash-command-docx/src/sdk.js";
 import { createDocxCommand, docxCommands, type DocxCommandEngine } from "../../src/commands/docx/index.js";
 import { collectBytes, writeBytes } from "../../src/contracts/index.js";
@@ -9,7 +9,6 @@ import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { agentCommands, createAgentCommands } from "../../src/plugins/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { FsError } from "../../src/contracts/errors.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -19,7 +18,9 @@ async function packFixture() {
   const { createDocxInspectionCommandEngine } = await import("../../../safe-bash-command-docx/src/inspection-command.js");
   const archive = await createDocumentArchive({ kind: "dotx", dialect: "strict", content: { version: 1, blocks: [{ kind: "paragraph", text: "  Coast café 日本語  " }] } }, { limits, signal: new AbortController().signal });
   const directory = "/work/coast café 日本語";
-  const volume = Volume.fromJSON({ "/work/existing.dotx": "Preserve destination", [directory]: null });
+  const volume = new MemoryFileSystem();
+  await volume.mkdir(directory, { recursive: true });
+  await volume.writeFile("/work/existing.dotx", encoder.encode("Preserve destination"));
   const entries = archive.members.filter(member => !member.directory).map(member => ({
     part: member.name === "[Content_Types].xml" ? member.name : `/${member.name}`,
     path: member.name,
@@ -29,30 +30,17 @@ async function packFixture() {
   })).sort((left, right) => left.part < right.part ? -1 : left.part > right.part ? 1 : 0);
   for (const member of archive.members.filter(member => !member.directory)) {
     const path = `${directory}/${member.name}`;
-    volume.mkdirSync(path.slice(0, path.lastIndexOf("/")), { recursive: true });
-    volume.writeFileSync(path, member.bytes);
+    await volume.mkdir(path.slice(0, path.lastIndexOf("/")), { recursive: true });
+    await volume.writeFile(path, Buffer.from(member.bytes));
   }
   const inventory = { version: 1, kind: archive.kind, dialect: archive.dialect, entries };
-  volume.writeFileSync(`${directory}/inventory.json`, JSON.stringify(inventory));
-  volume.writeFileSync(`${directory}/unknown.bin`, "Do not import this file");
-  const fs: FileSystem = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  const identityScope = {};
-  fs.lstat = fs.stat = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    if (!volume.existsSync(path)) throw new FsError("ENOENT", { path });
-    const stat = volume.lstatSync(path);
-    return { type: stat.isSymbolicLink() ? "symlink" : stat.isDirectory() ? "directory" : "file", size: stat.size, mode: stat.mode, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, atimeMs: stat.atimeMs, ino: stat.ino, dev: stat.dev, identityScope, revision: Math.floor(stat.mtimeMs) };
-  };
-  fs.realpath = async (path, options) => { options?.signal?.throwIfAborted(); return String(volume.realpathSync(path)); };
-  fs.readFile = async (path, options) => { options?.signal?.throwIfAborted(); return new Uint8Array(volume.readFileSync(path) as Buffer); };
-  fs.readStream = (path, options) => ({ async *[Symbol.asyncIterator]() { yield await fs.readFile(path, options); } });
+  await volume.writeFile(`${directory}/inventory.json`, Buffer.from(JSON.stringify(inventory)));
+  await volume.writeFile(`${directory}/unknown.bin`, Buffer.from("Do not import this file"));
+  const fs = { ...volume.fuse! };
   fs.readdir = async () => { assert.fail("Pack scanned unlisted files"); };
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, atomicFileStaging: true });
-  fs.createStagedFile = async () => { assert.fail("Rejected output acquired staging"); };
-  fs.publishStagedFile = async () => { assert.fail("Rejected output reached publication"); };
-  fs.removeStagedFile = async () => { assert.fail("Rejected output acquired cleanup resources"); };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
+  fs.create = async () => { assert.fail("Rejected output acquired staging"); };
+  fs.publish = async () => { assert.fail("Rejected output reached publication"); };
+  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
   return { archive, directory, volume, fs, shell, inventory };
 }
 
@@ -73,7 +61,7 @@ test("docx pack reads a quoted Unicode VFS inventory and preserves every admitte
 test("docx pack consumes stdin inventory with explicit VFS records through a shell pipe", async () => {
   const { archive, directory, shell, inventory, volume } = await packFixture();
   const explicit = { ...inventory, entries: inventory.entries.map(entry => ({ ...entry, path: `${directory}/${entry.path}` })) };
-  volume.writeFileSync("/work/explicit.json", JSON.stringify(explicit));
+  await volume.writeFile("/work/explicit.json", Buffer.from(JSON.stringify(explicit)));
   try {
     const result = await shell.exec("cat explicit.json | docx pack - --output -");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -87,7 +75,7 @@ test("docx pack consumes stdin inventory with explicit VFS records through a she
 
 test("docx pack rejects a missing relationship payload before binary publication", async () => {
   const { directory, inventory, volume, shell } = await packFixture();
-  volume.writeFileSync(`${directory}/inventory.json`, JSON.stringify({ ...inventory, entries: inventory.entries.filter(entry => entry.part !== "/word/styles.xml") }));
+  await volume.writeFile(`${directory}/inventory.json`, Buffer.from(JSON.stringify({ ...inventory, entries: inventory.entries.filter(entry => entry.part !== "/word/styles.xml") })));
   try {
     const result = await shell.exec(`docx pack '${directory}/inventory.json' --output -`);
     assert.equal(result.exitCode, 1, result.stderr);
@@ -108,16 +96,16 @@ test("docx pack output conflicts preserve existing files and reject input-tree d
       assert.equal(envelope.data, null);
       assert.equal(envelope.errors[0].code, "conflict");
     }
-    assert.equal(String(volume.readFileSync("/work/existing.dotx")), "Preserve destination");
-    assert.equal(volume.existsSync(`${directory}/new.dotx`), false);
+    assert.equal(String(Buffer.from(await volume.readFile("/work/existing.dotx"))), "Preserve destination");
+    await assert.rejects(volume.stat(`${directory}/new.dotx`), (error: unknown) => error instanceof FsError && error.code === "ENOENT");
   } finally { await shell.dispose(); }
 });
 
 test("docx pack refuses VFS payload symlinks even when their target is admitted", async () => {
   const { directory, volume, shell } = await packFixture();
   const payload = `${directory}/word/document.xml`;
-  volume.renameSync(payload, `${directory}/word/original.xml`);
-  volume.symlinkSync("original.xml", payload);
+  await volume.rename(payload, `${directory}/word/original.xml`);
+  await volume.symlink("original.xml", payload);
   try {
     const result = await shell.exec(`docx pack '${directory}/inventory.json' --dry-run --json`);
     assert.equal(result.exitCode, 1, result.stderr);
@@ -130,9 +118,9 @@ test("docx pack refuses VFS payload symlinks even when their target is admitted"
 test("docx pack cancellation during VFS admission leaves stdout unpublished", async () => {
   const { directory, fs, shell } = await packFixture();
   const controller = new AbortController();
-  const read = fs.readFile.bind(fs);
+  const lookup = fs.lookup;
   const reason = new Error("Caller stopped package admission");
-  fs.readFile = async (path, options) => { if (path.endsWith("word/document.xml")) controller.abort(reason); return read(path, options); };
+  fs.lookup = async (parent, name, options) => { if (decoder.decode(name) === "document.xml") controller.abort(reason); return lookup(parent, name, options); };
   try {
     await assert.rejects(shell.exec(`docx pack '${directory}/inventory.json' --output -`, { signal: controller.signal }), error => error === reason);
   } finally { await shell.dispose(); }
@@ -167,16 +155,14 @@ test("docx registers only by opt-in and refuses collisions before deliberate rep
 });
 
 test("docx dispatch preserves literal byte arguments streams and SDK archive behavior", async () => {
-  const volume = Volume.fromJSON({ "/work": null });
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  fs.readFile = async (path, options) => { options?.signal?.throwIfAborted(); return new Uint8Array(volume.readFileSync(path) as Buffer); };
-  fs.writeFile = async (path, bytes, options) => { options?.signal?.throwIfAborted(); volume.writeFileSync(path, bytes); };
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  const fs = volume.fuse!;
   const seen: Uint8Array[][] = [];
   let cleaned = false;
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
   shell.register(createDocxCommand({ engine: { async execute(request) {
-    assert.equal(typeof request.filesystem.readFile, "function");
+    assert.equal(typeof request.filesystem.read, "function");
     assert.equal(request.cwd, "/work");
     assert.equal(request.stdinIsDefault, false);
     request.registerCleanup?.(async () => { cleaned = true; });
@@ -189,8 +175,8 @@ test("docx dispatch preserves literal byte arguments streams and SDK archive beh
     const output = new Uint8Array(size);
     let offset = 0;
     for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.length; }
-    await request.filesystem.writeFile("/work/original.docx", output, { signal: request.signal });
-    const admitted = await readDocumentArchive(await request.filesystem.readFile("/work/original.docx", { signal: request.signal }), context);
+    await writeFuseFile(request.filesystem, "/work/original.docx", output, { signal: request.signal });
+    const admitted = await readDocumentArchive(await readFuseFile(request.filesystem, "/work/original.docx", { signal: request.signal }), context);
     assert.equal(admitted.members.some(member => member.name === "word/document.xml"), true);
     const input = await collectBytes(request.stdin, { maxBytes: 100, signal: request.signal });
     await writeBytes(request.stdout, input, request.signal);
@@ -382,10 +368,11 @@ test("docx read-only engine inspects stdin through Shell without filesystem muta
   const chunks: Uint8Array[] = [];
   await writeDocumentArchive(archive, { async write(bytes) { chunks.push(new Uint8Array(bytes)); } }, { order: "name", compression: "store" }, context);
   const bytes = new Uint8Array(Buffer.concat(chunks));
-  const fs = new MemoryFileSystem();
-  fs.readFile = async () => { assert.fail("unexpected filesystem read"); };
-  fs.writeFile = async () => { assert.fail("unexpected filesystem mutation"); };
-  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
+  const fs = { ...new MemoryFileSystem().fuse! };
+  fs.read = async () => { assert.fail("unexpected filesystem read"); };
+  fs.create = async () => { assert.fail("unexpected filesystem mutation"); };
+  fs.publish = async () => { assert.fail("unexpected filesystem publication"); };
+  const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
   try {
     const result = await shell.exec("docx inspect - --json", { stdin: bytes });
     assert.equal(result.exitCode, 0, result.stderr);

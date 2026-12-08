@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Volume } from "memfs";
+import { snapshotFiles } from "./docx/filesystem.js";
 import { createDocumentArchive, writeDocumentArchive, createDocxInspectionCommandEngine } from "../../../safe-bash-command-docx/src/sdk.js";
 import { docxCommands } from "../../src/commands/docx/index.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
@@ -12,14 +12,13 @@ test("docx Shell applies trusted profiles and cannot raise them with command fla
   const archive = await createDocumentArchive({ content: { version: 1, blocks: [{ kind: "paragraph", text: "Coastal observation" }] } }, { limits, signal });
   const chunks: Uint8Array[] = [];
   await writeDocumentArchive(archive, { async write(bytes) { chunks.push(bytes); } }, { order: "name", compression: "store" }, { limits, signal });
-  const volume = Volume.fromJSON({ "/input.docx": Buffer.concat(chunks), "/sentinel": "Keep original" });
-  const before = volume.toJSON();
   for (const nodes of [1, 10000]) {
     const fs = new MemoryFileSystem();
-    fs.readFile = async path => new Uint8Array(volume.readFileSync(path) as Buffer);
-    fs.readStream = path => ({ async *[Symbol.asyncIterator]() { yield await fs.readFile(path); } });
+    await fs.writeFile("/input.docx", Buffer.concat(chunks));
+    await fs.writeFile("/sentinel", Buffer.from("Keep original"));
+    const before = await snapshotFiles(fs, "/");
     const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits, documentLimits: { xmlNodes: nodes } }) }));
-    const input = { stdin: new Uint8Array(volume.readFileSync("/input.docx") as Buffer) };
+    const input = { stdin: await fs.readFile("/input.docx") };
     try {
       const result = await shell.exec("docx text replace - --find Coastal --with Harbor --first --dry-run --json", input);
       assert.equal(result.exitCode, nodes === 1 ? 4 : 0, result.stderr);
@@ -28,7 +27,7 @@ test("docx Shell applies trusted profiles and cannot raise them with command fla
       assert.equal(lowered.exitCode, 4, lowered.stderr);
       const raised = await shell.exec(`docx text - --limit xmlNodes=${nodes + 1} --json`, input);
       assert.equal(raised.exitCode, nodes === 1 ? 4 : 0, raised.stderr);
+      assert.deepEqual(await snapshotFiles(fs, "/"), before);
     } finally { await shell.dispose(); }
   }
-  assert.deepEqual(volume.toJSON(), before);
 });

@@ -1,6 +1,6 @@
+import { snapshotFiles } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Volume } from "memfs";
 import { encodeLocation, openDocumentLocations, parseDocumentXml, readDocumentArchive, type XmlElement } from "../../../../safe-bash-docx-engine/src/index.js";
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { textFixture, run, textContext, w } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -12,32 +12,21 @@ const metadata = '--author "Mira & Co" --timestamp 2026-04-03T02:01:00.123Z';
 
 async function fixture(body = `<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>A😀</w:t></w:r>${run(" coast")}</w:p>`) {
   const bytes = await textFixture(body);
-  const volume = Volume.fromJSON({ "/work/input.docx": Buffer.from(bytes), "/work/existing.docx": "untouched destination" });
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  fs.access = async (path, mode) => { volume.accessSync(path, mode); };
-  fs.stat = fs.lstat = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    const value = volume.lstatSync(path);
-    return { type: value.isDirectory() ? "directory" : "file", size: value.size, mode: value.mode,
-      mtimeMs: value.mtimeMs, ctimeMs: value.ctimeMs, atimeMs: value.atimeMs, ino: value.ino,
-      dev: value.dev, nlink: value.nlink };
-  };
-  fs.realpath = async path => String(volume.realpathSync(path));
-  fs.readFile = async (path, options) => {
-    options?.signal?.throwIfAborted();
-    return new Uint8Array(volume.readFileSync(path) as Uint8Array);
-  };
-  fs.readStream = (path, options) => ({ async *[Symbol.asyncIterator]() { yield await fs.readFile(path, options); } });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  for (const [path, content] of Object.entries({ "/work/input.docx": Buffer.from(bytes), "/work/existing.docx": "untouched destination" })) {
+    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
+  const fs = volume.fuse!;
+  const shell = new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   return { shell, volume, bytes };
 }
 
 test("docx tracked replacement preserves exact views through a VFS script and binary stdin pipes", async () => {
   const { shell, volume, bytes } = await fixture();
   const command = `docx text replace input.docx --find '😀 co' --with '🌊 bay' --first --track-changes ${metadata} --output -`;
-  volume.writeFileSync("/work/review.sh", `${command} | docx text - --view original\n`);
-  const before = volume.toJSON();
+  await volume.writeFile("/work/review.sh", Buffer.from(`${command} | docx text - --view original\n`));
+  const before = (await snapshotFiles(volume));
   try {
     const original = await shell.exec("sh ./review.sh");
     assert.equal(original.exitCode, 0, original.stderr);
@@ -63,14 +52,14 @@ test("docx tracked replacement preserves exact views through a VFS script and bi
       assert.equal(node.attributes.find(attribute => attribute.namespace === w && attribute.localName === "date")?.value, "2026-04-03T02:01:00Z");
     }
     assert.ok(elements.some(node => node.namespace === w && node.localName === "delText"));
-    assert.deepEqual(volume.toJSON(), before);
-    assert.deepEqual(volume.readFileSync("/work/input.docx"), Buffer.from(bytes));
+    assert.deepEqual((await snapshotFiles(volume)), before);
+    assert.deepEqual(Buffer.from(await volume.readFile("/work/input.docx")), Buffer.from(bytes));
   } finally { await shell.dispose(); }
 });
 
 test("docx revisions add exposes caret insertion and whole paragraph deletion through Shell", async () => {
   const { shell, volume, bytes } = await fixture();
-  const before = volume.toJSON();
+  const before = (await snapshotFiles(volume));
   try {
     const document = await openDocumentLocations(bytes, textContext);
     const paragraph = document.list("paragraph")[0];
@@ -91,13 +80,13 @@ test("docx revisions add exposes caret insertion and whole paragraph deletion th
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, expected);
     }
-    assert.deepEqual(volume.toJSON(), before);
+    assert.deepEqual((await snapshotFiles(volume)), before);
   } finally { await shell.dispose(); }
 });
 
 test("docx tracked dry-run and invalid metadata have no publication effects", async () => {
   const { shell, volume } = await fixture();
-  const before = volume.toJSON();
+  const before = (await snapshotFiles(volume));
   const replace = "docx text replace input.docx --find coast --with bay --first";
   try {
     const dry = await shell.exec(`${replace} --track-changes ${metadata} --dry-run --output - --json`);
@@ -108,15 +97,15 @@ test("docx tracked dry-run and invalid metadata have no publication effects", as
       const result = await shell.exec(`${replace} ${options} --output existing.docx --force --json`);
       assert.equal(result.exitCode, 2, result.stderr);
       assert.equal(JSON.parse(result.stdout).affected, 0);
-      assert.deepEqual(volume.toJSON(), before);
+      assert.deepEqual((await snapshotFiles(volume)), before);
     }
-    assert.deepEqual(volume.toJSON(), before);
+    assert.deepEqual((await snapshotFiles(volume)), before);
   } finally { await shell.dispose(); }
 });
 
 test("docx tracked commands reject editing inside existing review content before publication", async () => {
   const { shell, volume } = await fixture(`<w:p><w:ins w:id="7" w:author="Reader" w:date="2026-01-01T00:00:00Z">${run("coast")}</w:ins></w:p>`);
-  const before = volume.toJSON();
+  const before = (await snapshotFiles(volume));
   try {
     for (const operation of ["text replace input.docx --find coast --with bay --first --track-changes", "revisions add input.docx --kind delete --paragraph 1"]) {
       const result = await shell.exec(`docx ${operation} ${metadata} --dry-run --json`);
@@ -126,7 +115,7 @@ test("docx tracked commands reject editing inside existing review content before
       assert.equal(envelope.affected, 0);
       assert.equal(envelope.data, null);
       assert.equal(envelope.errors[0].code, "unsupported-edit");
-      assert.deepEqual(volume.toJSON(), before);
+      assert.deepEqual((await snapshotFiles(volume)), before);
     }
   } finally { await shell.dispose(); }
 });

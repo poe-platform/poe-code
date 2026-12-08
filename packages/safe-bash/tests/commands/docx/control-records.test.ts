@@ -1,6 +1,6 @@
+import { snapshotFiles } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Volume } from "memfs";
 import { writeArchive } from "../../../../safe-bash-docx-engine/src/index.js";
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { textFixture, run, textContext, w, r } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -10,14 +10,13 @@ import { Shell } from "../../../src/shell/index.js";
 
 const scalar = (tag: string, declaration = "<w:text/>") => `<w:sdt><w:sdtPr><w:tag w:val="${tag}"/>${declaration}</w:sdtPr><w:sdtContent>${run("Old")}</w:sdtContent></w:sdt>`;
 async function setup(input: Uint8Array, script: string) {
-  const volume = Volume.fromJSON({ "/work/form.docx": Buffer.from(input), "/work/run.sh": script, "/work/data.json": '[{"values":[{"binding":"bay","value":"One"}]},{"values":[{"binding":"bay","value":"Two"}]}]', "/work/existing.docx": "retain" });
-  const fs = new MemoryFileSystem(); await fs.mkdir("/work");
-  fs.access = async (path, mode) => { volume.accessSync(path, mode); };
-  fs.stat = fs.lstat = async (path, options) => { options?.signal?.throwIfAborted(); const value = volume.lstatSync(path); return { type: value.isDirectory() ? "directory" : "file", size: value.size, mode: value.mode, mtimeMs: value.mtimeMs, ctimeMs: value.ctimeMs, atimeMs: value.atimeMs, ino: value.ino, dev: value.dev, nlink: value.nlink }; };
-  fs.realpath = async path => String(volume.realpathSync(path));
-  fs.readFile = async (path, options) => { options?.signal?.throwIfAborted(); return new Uint8Array(volume.readFileSync(path) as Buffer); };
-  fs.readStream = (path, options) => ({ async *[Symbol.asyncIterator]() { yield await fs.readFile(path, options); } });
-  return { volume, shell: new Shell({ fs: fs.fuse!, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })) };
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  for (const [path, content] of Object.entries({ "/work/form.docx": Buffer.from(input), "/work/run.sh": script, "/work/data.json": '[{"values":[{"binding":"bay","value":"One"}]},{"values":[{"binding":"bay","value":"Two"}]}]', "/work/existing.docx": "retain" })) {
+    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
+  const fs = volume.fuse!;
+  return { volume, shell: new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })) };
 }
 test("docx repeats native block controls through a VFS script and explicit JSON file", async () => {
   const region = '<w:sdt><w:sdtPr><v:repeatingSection xmlns:v="http://schemas.microsoft.com/office/word/2012/wordml"/></w:sdtPr><w:sdtContent><w:sdt><w:sdtPr><v:repeatingSectionItem xmlns:v="http://schemas.microsoft.com/office/word/2012/wordml"/></w:sdtPr><w:sdtContent><w:p>' + scalar("bay") + '</w:p></w:sdtContent></w:sdt></w:sdtContent></w:sdt>';
@@ -41,9 +40,12 @@ async function bound() {
     "customXml/_rels/item.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="properties" Type="${r}/customXmlProps" Target="props.xml"/></Relationships>`,
     "customXml/props.xml": `<ds:datastoreItem xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml" ds:itemID="${store}"/>`
   };
-  const volume = Volume.fromJSON({ "/archive": "" });
-  await writeArchive({ comment: new Uint8Array(), members: Object.entries(xml).map(([name, text]) => ({ name, bytes: new TextEncoder().encode(text), directory: false, modified: new Date("2025-01-02T03:04:06Z") })) }, { async write(bytes) { volume.appendFileSync("/archive", bytes); } }, { order: "input", compression: "store" }, textContext);
-  return new Uint8Array(volume.readFileSync("/archive") as Buffer);
+  const volume = new MemoryFileSystem();
+  for (const [path, content] of Object.entries({ "/archive": "" })) {
+    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+  }
+  await writeArchive({ comment: new Uint8Array(), members: Object.entries(xml).map(([name, text]) => ({ name, bytes: new TextEncoder().encode(text), directory: false, modified: new Date("2025-01-02T03:04:06Z") })) }, { async write(bytes) { await volume.appendFile("/archive", Buffer.from(bytes)); } }, { order: "input", compression: "store" }, textContext);
+  return await volume.readFile("/archive");
 }
 test("docx synchronizes declared binding aliases through real VFS scripts and binary stdin", async () => {
   const { shell } = await setup(await bound(), `docx controls bind form.docx --all --binding bay --value-json '"New"' --output - | docx controls list - --json\n`);
@@ -58,7 +60,7 @@ test("docx incomplete binding selection refuses atomically beside its implemente
   try {
     const result = await shell.exec(`docx controls bind form.docx --control 1 --binding bay --value-json '"New"' --force --output existing.docx --json`);
     assert.notEqual(result.exitCode, 0); const report = JSON.parse(result.stdout); assert.equal(report.affected, 0); assert.equal(report.data, null); assert.equal(report.errors[0].code, "unsupported-edit");
-    assert.deepEqual(volume.readFileSync("/work/form.docx"), Buffer.from(input)); assert.equal(volume.readFileSync("/work/existing.docx", "utf8"), "retain");
+    assert.deepEqual(Buffer.from(await volume.readFile("/work/form.docx")), Buffer.from(input)); assert.equal(Buffer.from(await volume.readFile("/work/existing.docx")).toString("utf8"), "retain");
   } finally { await shell.dispose(); }
 });
 test("docx binding rejects a bounded serialized report before source or destination publication", async () => {
@@ -66,14 +68,14 @@ test("docx binding rejects a bounded serialized report before source or destinat
   try {
     const result = await shell.exec(`docx controls bind form.docx --all --binding bay --value-json '"New"' --force --output existing.docx --limit serializedOutput=1 --json`);
     assert.notEqual(result.exitCode, 0); const report = JSON.parse(result.stdout); assert.equal(report.affected, 0); assert.equal(report.data, null); assert.equal(report.errors[0].code, "limit-exceeded");
-    assert.deepEqual(volume.readFileSync("/work/form.docx"), Buffer.from(input)); assert.equal(volume.readFileSync("/work/existing.docx", "utf8"), "retain");
+    assert.deepEqual(Buffer.from(await volume.readFile("/work/form.docx")), Buffer.from(input)); assert.equal(Buffer.from(await volume.readFile("/work/existing.docx")).toString("utf8"), "retain");
   } finally { await shell.dispose(); }
 });
 test("docx applies tagged templates through an explicit VFS script and binary pipeline", async () => {
   const region = '<w:sdt xmlns:v="http://schemas.microsoft.com/office/word/2012/wordml"><w:sdtPr><w:id w:val="1"/><w:tag w:val="records"/><v:repeatingSection/></w:sdtPr><w:sdtContent><w:sdt><w:sdtPr><w:id w:val="2"/><v:repeatingSectionItem/></w:sdtPr><w:sdtContent><w:p>' + scalar("bay") + '</w:p></w:sdtContent></w:sdt></w:sdtContent></w:sdt>';
   const { shell, volume } = await setup(await textFixture(region), "docx template apply form.docx --data-file data.json --output - | docx text -\n");
-  const before = volume.readFileSync('/work/form.docx');
-  try { const result = await shell.exec("sh run.sh"); assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "One\nTwo"); assert.deepEqual(volume.readFileSync('/work/form.docx'), before); } finally { await shell.dispose(); }
+  const before = Buffer.from(await volume.readFile('/work/form.docx'));
+  try { const result = await shell.exec("sh run.sh"); assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "One\nTwo"); assert.deepEqual(Buffer.from(await volume.readFile('/work/form.docx')), before); } finally { await shell.dispose(); }
 });
 test("docx applies literal tagged controls with multilingual JSON quoting and pure package stdout", async () => {
   const { shell } = await setup(await textFixture(`<w:p>${scalar("bay")}</w:p>`), "");
@@ -84,12 +86,12 @@ test("docx applies literal tagged controls with multilingual JSON quoting and pu
 });
 test("docx template schema and prepublication failures retain input and existing destinations", async () => {
   const { shell, volume } = await setup(await textFixture(`<w:p>${scalar("bay")}</w:p>`), "");
-  const before = volume.toJSON();
+  const before = (await snapshotFiles(volume));
   try {
     const invalid = await shell.exec(`docx template apply form.docx --data-json '{"values":[]}' --output existing.docx --force --json`);
     assert.equal(invalid.exitCode, 2); assert.equal(JSON.parse(invalid.stdout).affected, 0);
     const dry = await shell.exec(`docx template apply form.docx --data-json '{"values":[{"binding":"bay","value":"Coast"}]}' --dry-run --json`);
     assert.equal(dry.exitCode, 0, dry.stderr); assert.equal(JSON.parse(dry.stdout).data.output, null);
-    assert.deepEqual(volume.toJSON(), before);
+    assert.deepEqual((await snapshotFiles(volume)), before);
   } finally { await shell.dispose(); }
 });

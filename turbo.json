@@ -1045,6 +1045,14 @@
       "dependsOn": [
         "^build"
       ]
+    },
+    "@poe-code/safe-fs#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "env": [
+        "SAFE_FS_FUSE_HEADERS"
+      ]
     }
   }
 }

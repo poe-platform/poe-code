@@ -427,6 +427,11 @@ static void execute_real(napi_env env, void* data) {
       break;
     }
     case REAL_CREATE:
+#if defined(__APPLE__)
+      /* A duplicated write-only fd cannot later supply readable inode handles;
+       * Darwin has no O_PATH/procfs reopening equivalent. Refuse before create. */
+      if (request->mask != O_RDONLY) { result = -1; errno = ENOTSUP; break; }
+#endif
       request->opened = openat(request->descriptor, (char*)request->bytes,
         O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC | request->mask, request->mode);
       result = request->opened;
@@ -474,10 +479,18 @@ static void execute_real(napi_env env, void* data) {
         result = request->opened;
       }
       break;
-    case REAL_RETAIN:
+    case REAL_RETAIN: {
+#if defined(__linux__)
+      char path[64];
+      const int length = snprintf(path, sizeof(path), "/proc/self/fd/%d", request->descriptor);
+      if (length < 0 || (size_t)length >= sizeof(path)) { result = -1; errno = EINVAL; break; }
+      request->opened = open(path, O_PATH | O_CLOEXEC);
+#else
       request->opened = fcntl(request->descriptor, F_DUPFD_CLOEXEC, 0);
+#endif
       result = request->opened;
       break;
+    }
     case REAL_WRITE:
     case REAL_APPEND: {
       ssize_t count;
@@ -496,10 +509,27 @@ static void execute_real(napi_env env, void* data) {
       break;
     }
     case REAL_SETATTR: {
+#if defined(__linux__)
+      struct stat pinned;
+      if (retained_stat(request->descriptor, &pinned) < 0) { result = -1; break; }
+      /* chmod follows a procfs fd link. Never let it follow a held symlink's
+       * target; Linux has no symlink mode mutation. Check before any changes. */
+      if ((request->attributes & 2) && S_ISLNK(pinned.st_mode)) { result = -1; errno = ENOTSUP; break; }
+      char path[64];
+      const int length = snprintf(path, sizeof(path), "/proc/self/fd/%d", request->descriptor);
+      if (length < 0 || (size_t)length >= sizeof(path)) { result = -1; errno = EINVAL; break; }
+#endif
       if (request->attributes & 1) result = ftruncate(request->descriptor, (off_t)request->size);
+#if defined(__linux__)
+      if (result == 0 && (request->attributes & 2)) result = chmod(path, request->mode);
+      if (result == 0 && (request->attributes & 12)) result = fchownat(request->descriptor, "",
+        request->attributes & 4 ? request->uid : (uid_t)-1, request->attributes & 8 ? request->gid : (gid_t)-1,
+        AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW);
+#else
       if (result == 0 && (request->attributes & 2)) result = fchmod(request->descriptor, request->mode);
       if (result == 0 && (request->attributes & 12)) result = fchown(request->descriptor,
         request->attributes & 4 ? request->uid : (uid_t)-1, request->attributes & 8 ? request->gid : (gid_t)-1);
+#endif
       if (result == 0 && (request->attributes & 48)) {
         const int64_t times[] = { request->atime, request->mtime };
         struct timespec stamps[2];
@@ -509,7 +539,11 @@ static void execute_real(napi_env env, void* data) {
           if (stamps[index].tv_nsec < 0) { stamps[index].tv_sec--; stamps[index].tv_nsec += 1000000000; }
           if (!(request->attributes & (16u << index))) stamps[index].tv_nsec = UTIME_OMIT;
         }
+#if defined(__linux__)
+        result = utimensat(request->descriptor, "", stamps, AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW);
+#else
         result = futimens(request->descriptor, stamps);
+#endif
       }
       if (result == 0) result = retained_stat(request->descriptor, &request->metadata);
       break;

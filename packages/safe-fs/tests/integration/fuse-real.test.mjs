@@ -535,3 +535,49 @@ test("native release and destroy drain admitted writes and preserve settled prog
     await assert.rejects(core.write(entry.ino, fh, 0n, bytes("bad")), { code: "EBADF" });
   } finally { resume(); binding.realWrite = original; }
 });
+
+test("native metadata uses retained inodes without requiring read access or following symlinks", { skip: process.platform !== "linux" }, async context => {
+  const f = await fixture(context);
+  const core = await f.open();
+  const dir = await core.mkdir(core.root, bytes("dir"), 0o755);
+  await rename(join(f.root, "dir"), join(f.root, "moved"));
+  assert.equal((await core.setattr(dir.ino, { mode: 0o700 })).mode & 0o777, 0o700);
+  const file = await core.create(core.root, bytes("file"), { flag: "wx" });
+  await core.release(file.ino, file.fh);
+  await core.setattr(file.ino, { mode: 0 });
+  assert.equal((await core.setattr(file.ino, { mode: 0o644 })).mode & 0o777, 0o644);
+  assert.equal((await core.setattr(dir.ino, {})).type, "directory");
+  const target = await core.getattr(file.ino);
+  const link = await core.symlink(core.root, bytes("link"), bytes("file"));
+  await assert.rejects(core.setattr(link.ino, { mode: 0 }), { code: "ENOTSUP" });
+  const changed = await core.setattr(link.ino, { mtimeNs: 1234567890123456789n });
+  assert.equal(changed.mtimeNs, 1234567890123456789n);
+  assert.equal((await core.getattr(file.ino)).mtimeNs, target.mtimeNs);
+  assert.equal((await core.getattr(file.ino)).mode, target.mode);
+  await core.unlink(core.root, bytes("file"));
+  assert.equal((await core.setattr(file.ino, { mode: 0o600 })).mode & 0o777, 0o600);
+});
+
+test("a created native inode does not retain write access after handle release", { skip: process.platform !== "linux" }, async context => {
+  const f = await fixture(context);
+  const core = await f.open();
+  const file = await core.create(core.root, bytes("run.sh"), { flag: "wx", mode: 0o755 });
+  await core.write(file.ino, file.fh, 0n, bytes("#!/bin/sh\nexit 0\n"));
+  await core.release(file.ino, file.fh);
+  execFileSync(join(f.root, "run.sh"));
+  const reader = await core.open(file.ino);
+  assert.deepEqual(await core.read(file.ino, reader, 0n, 2), bytes("#!"));
+  await core.release(file.ino, reader);
+});
+
+test("Darwin refuses writable creation before exposing an unreadable retained inode", { skip: process.platform !== "darwin" }, async context => {
+  const f = await fixture(context);
+  const core = await f.open();
+  await assert.rejects(core.create(core.root, bytes("file"), { flag: "wx" }), { code: "ENOTSUP" });
+  await assert.rejects(core.lookup(core.root, bytes("file")), { code: "ENOENT" });
+  const file = await core.create(core.root, bytes("file"), { flag: "wx", access: "read" });
+  await core.release(file.ino, file.fh);
+  const reader = await core.open(file.ino);
+  assert.deepEqual(await core.read(file.ino, reader, 0n, 1), new Uint8Array());
+  await core.release(file.ino, reader);
+});

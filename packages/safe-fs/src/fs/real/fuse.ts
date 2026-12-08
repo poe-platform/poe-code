@@ -444,11 +444,12 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
         } else throw new FsError("ENOTSUP");
       }
       return run(node, controls, async () => {
-        const fd = held?.fd ?? descriptor(success(await binding.realOpen(node.fd, copied.size === undefined ? 0 : 1)));
+        const opened = !held && copied.size !== undefined;
+        const fd = held?.fd ?? (opened ? descriptor(success(await binding.realOpen(node.fd, 1))) : node.fd);
         let failed = false;
         try { return snapshot(success(await binding.realSetattr(fd, copied)).stat); }
         catch (error) { failed = true; throw error; }
-        finally { if (!held) await settleCleanup(() => closeFd(fd), failed); }
+        finally { if (opened) await settleCleanup(() => closeFd(fd), failed); }
       }, undefined, held, true);
     },
     async flush(ino, fh, controls = {}) {

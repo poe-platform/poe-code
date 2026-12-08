@@ -401,7 +401,7 @@ test("failed late-acquisition cleanup is reported once by memoized destruction",
 test("repeated mounts leave no FUSE descriptor or mount behind", { timeout: 10000 }, async () => {
   const before = await Promise.all((await readdir("/proc/self/fd")).map(fd => readlink("/proc/self/fd/" + fd).catch(() => "")));
   for (let i = 0; i < 12; i++) {
-    const directory = await mkdtemp(resolve(testRoot, "mount-"));
+    const directory: string = await mkdtemp(resolve(testRoot, "mount-"));
     const fs = new MemoryFileSystem();
     await fs.writeFile("/file", new Uint8Array([i]));
     const mount = await mountFuseFileSystem(fs.fuse!, directory);

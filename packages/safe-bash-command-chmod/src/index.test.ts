@@ -60,3 +60,25 @@ test("chmod root controls obey the last option and canonical root aliases", asyn
     }
   }
 });
+
+for (const files of [12, 180]) test(`chmod releases recursive lookup references while traversing ${files} files`, async () => {
+  const owner = createMemoryFileSystem();
+  await owner.mkdir("/tree");
+  for (let index = 0; index < files; index++) await owner.writeFile(`/tree/file-${index}`, Uint8Array.of(index), { mode: 0o600 });
+  const native = owner.fuse!;
+  let outstanding = 0, highWater = 0;
+  const fs = new Proxy(native, { get(target, key) {
+    if (key === "lookup") return async (...args: Parameters<typeof native.lookup>) => {
+      const entry = await native.lookup(...args); outstanding++; highWater = Math.max(highWater, outstanding); return entry;
+    };
+    if (key === "forget") return async (...args: Parameters<typeof native.forget>) => { outstanding -= args[1]; return native.forget(...args); };
+    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+  } });
+  const values = createCommandArguments(["-R", "755", "/tree"]);
+  const result = await createChmodCommand().execute({ command: "chmod", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+    stdin: toByteSource(""), signal: new AbortController().signal, stdout: { async write() {} }, stderr: { async write() {} } });
+  assert.equal(result.exitCode, 0);
+  assert.equal(outstanding, 0);
+  assert.ok(highWater < 8, `retained ${highWater} lookup references for a shallow tree`);
+  assert.equal((await owner.stat(`/tree/file-${files - 1}`)).mode & 0o777, 0o755);
+});

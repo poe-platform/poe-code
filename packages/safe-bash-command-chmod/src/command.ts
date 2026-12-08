@@ -50,9 +50,12 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
     let exitCode = 0;
     const visit = async (path: string, display: string, depth: number, top: boolean, retained?: FuseEntry): Promise<void> => {
       await budget.step(depth);
-      const link = retained ?? await resolveFusePath(fs, path, { followFinal: false, signal: context.signal });
+      const resolved = retained ? undefined : await resolveFusePath(fs, path, { followFinal: false, signal: context.signal });
+      const link = retained ?? resolved!;
+      let followed: Awaited<ReturnType<typeof resolveFusePath>> | undefined, failed = false;
+      try {
       if (link.attr.type === "symlink" && !top) return;
-      const entry = link.attr.type === "symlink" ? await resolveFusePath(fs, path, { signal: context.signal }) : link;
+      const entry = link.attr.type === "symlink" ? followed = await resolveFusePath(fs, path, { signal: context.signal }) : link;
       const stat = entry.attr;
       if (stat.mode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", path, message: "file mode unavailable" });
       const oldMode = stat.mode;
@@ -77,7 +80,10 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
               const name = new TextDecoder("utf-8", { fatal: true }).decode(child.name);
               try {
                 const retained = await fs.lookup(entry.ino, child.name, { signal: context.signal });
-                await visit(`${path.endsWith("/") ? path.slice(0, -1) : path}/${name}`, `${display.endsWith("/") ? display.slice(0, -1) : display}/${name}`, depth + 1, false, retained);
+                let failed = false;
+                try { await visit(`${path.endsWith("/") ? path.slice(0, -1) : path}/${name}`, `${display.endsWith("/") ? display.slice(0, -1) : display}/${name}`, depth + 1, false, retained); }
+                catch (error) { failed = true; throw error; }
+                finally { await fs.forget(retained.ino, 1).catch(error => { if (!failed) throw error; }); }
               } catch (error) { context.signal.throwIfAborted(); if (codeOf(error) === "EFBIG") throw error; exitCode = 1; if (!parsed.flags.has("f")) await diagnostic(context, error); }
               offset = child.nextOffset;
             }
@@ -86,6 +92,12 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
         } finally { await fs.releasedir(entry.ino, handle); }
       }
       if (deferred) await apply();
+      } catch (error) { failed = true; throw error; }
+      finally {
+        const retired = await Promise.allSettled([...(followed ? [followed.forget()] : []), ...(resolved ? [resolved.forget()] : [])]);
+        const failure = retired.find(result => result.status === "rejected");
+        if (!failed && failure?.status === "rejected") await Promise.reject(failure.reason);
+      }
     };
     for (const operand of paths) {
       try { await visit(pathOf(context, operand), operand, 0, true); }

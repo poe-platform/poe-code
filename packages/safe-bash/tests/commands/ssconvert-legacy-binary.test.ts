@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Volume } from "memfs";
+import { createFixture, snapshotFiles } from "./ssconvert/filesystem.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
-import { FsError, isErrnoCode } from "../../src/contracts/index.js";
 import { ssconvertCommands } from "../../src/commands/ssconvert/index.js";
 import { createEngine } from "safe-bash-command-ssconvert";
 import { psionFixture } from "../../../safe-bash-command-ssconvert/src/codecs/psion-fixture.test-support.js";
@@ -47,68 +45,43 @@ test("legacy binary import shares virtual command, SDK, namespace and replay", a
     { id: "Gnumeric_plan_perfect:pln", bytes: [255, 87, 80, 67, 16, 0, 0, 0, 9, 10, 5, 0, 0, 0, 0, 0, ...record(25),
       0, 0, 0, 0, 65, 16, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 255, 255, ...Array<number>(18).fill(0)], expected: "1\n" }
   ];
-  const volume = Volume.fromJSON({ "/keep": "original" });
-  const fs = new Proxy(new MemoryFileSystem(), { get(target, key) {
-      // This memfs/mock host supplies buffered I/O, not the backing MemoryFileSystem streams.
-      if (key === "readStream" || key === "writeStream" || key === "open" || key === "openReadFile") return undefined;
-      if (key === "capabilities") return { ...target.capabilities, streamingRead: false, streamingWrite: false, open: false, retainedRead: false };
-    if (key === "stat" || key === "lstat") return async (path: string) => {
-      try { const stat = key === "lstat" ? volume.lstatSync(path) : volume.statSync(path);
-        return { type: stat.isSymbolicLink() ? "symlink" : stat.isDirectory() ? "directory" : "file", size: Number(stat.size),
-          mode: Number(stat.mode), mtimeMs: stat.mtimeMs, atimeMs: stat.atimeMs, ctimeMs: stat.ctimeMs };
-      } catch (error) { if (error && typeof error === "object" && "code" in error && isErrnoCode(error.code)) throw new FsError(error.code, { path }); throw error; }
-    };
-    if (key === "readFile") return async (path: string, options?: { signal?: AbortSignal }) => {
-      options?.signal?.throwIfAborted(); return new Uint8Array(volume.readFileSync(path) as Uint8Array);
-    };
-    if (key === "writeFile") return async (path: string, bytes: Uint8Array, options?: { signal?: AbortSignal; flag?: "w" | "wx"; mode?: number }) => {
-      options?.signal?.throwIfAborted(); volume.writeFileSync(path, bytes, options);
-    };
-    if (key === "appendFile") return async (path: string, bytes: Uint8Array, options?: { signal?: AbortSignal; mode?: number }) => {
-      options?.signal?.throwIfAborted(); volume.appendFileSync(path, bytes, options);
-    };
-    if (key === "rename") return async (source: string, destination: string) => { volume.renameSync(source, destination); };
-    if (key === "unlink") return async (path: string) => { volume.unlinkSync(path); };
-    if (key === "readlink") return async (path: string) => String(volume.readlinkSync(path));
-    if (key === "chmod") return async (path: string, mode: number) => { volume.chmodSync(path, mode); };
-    if (key === "access") return async (path: string, mode?: number) => { volume.accessSync(path, mode); };
-    const value: unknown = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const volume = await createFixture({ "/keep": "original" });
+  const fs = volume.fuse!;
   const config = { codecs: [], environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 100000, outputBytes: 100000, cells: 1000, sheets: 8, operations: 1000 } };
   const shell = new Shell({ fs }).use(ssconvertCommands(config)), engine = createEngine(config);
   try {
     for (const fixture of fixtures) {
-      const source = Uint8Array.from(fixture.bytes); volume.writeFileSync("/input.binary", source);
+      const source = Uint8Array.from(fixture.bytes); await volume.writeFile("/input.binary", Buffer.from(source));
       for (let replay = 0; replay < 2; replay++) {
         const command = await shell.exec(`ssconvert -I ${fixture.id} -T Gnumeric_stf:stf_csv /input.binary /output.csv`);
         assert.equal(command.exitCode, 0, command.stderr); assert.equal(command.stdout, ""); assert.equal(command.stderr, fixture.diagnosticBytes ?? fixture.diagnostics?.join("") ?? "");
-        assert.equal(volume.readFileSync("/output.csv", "utf8"), fixture.expected);
+        assert.equal(new TextDecoder().decode(await volume.readFile("/output.csv")), fixture.expected);
         let sdkBytes = new Uint8Array();
         const sdk = await engine.convert({ input: { kind: "stream", source: [source] }, importType: fixture.id,
           exportType: "Gnumeric_stf:stf_csv", destination: { kind: "stream", sink: { async write(bytes) { sdkBytes = new Uint8Array(bytes); } } } },
         { signal: new AbortController().signal });
         assert.equal(sdk.exitCode, 0); assert.deepEqual(sdk.diagnostics.map(d => d.message), fixture.diagnostics ?? []);
-        assert.deepEqual(new Uint8Array(volume.readFileSync("/output.csv") as Uint8Array), sdkBytes);
+        assert.deepEqual(await volume.readFile("/output.csv"), sdkBytes);
       }
     }
     const unavailable = new Uint8Array(colorSheet);
     new DataView(unavailable.buffer).setUint32(1290, 48, true);
-    volume.writeFileSync("/input.binary", unavailable);
-    const preserved = new Uint8Array(volume.readFileSync("/output.csv") as Uint8Array);
+    await volume.writeFile("/input.binary", Buffer.from(unavailable));
+    const preserved = await volume.readFile("/output.csv");
     for (let replay = 0; replay < 2; replay++) {
       const rejected = await shell.exec("ssconvert -I Gnumeric_psiconv:psiconv -T Gnumeric_stf:stf_csv /input.binary /output.csv");
       assert.equal(rejected.exitCode, 1);
       assert.equal(rejected.stdout, "");
       assert.equal(rejected.stderr, "ssconvert Psion Sketch bit depth is not qualified\n");
-      assert.deepEqual(new Uint8Array(volume.readFileSync("/output.csv") as Uint8Array), preserved);
+      assert.deepEqual(await volume.readFile("/output.csv"), preserved);
       let writes = 0;
       await assert.rejects(engine.convert({ input: { kind: "stream", source: [unavailable] }, importType: "Gnumeric_psiconv:psiconv",
         exportType: "Gnumeric_stf:stf_csv", destination: { kind: "stream", sink: { async write() { writes++; } } } },
       { signal: new AbortController().signal }), { code: "unsupported-feature", exitCode: 1 });
       assert.equal(writes, 0);
     }
-    assert.equal(volume.readFileSync("/keep", "utf8"), "original");
-    assert.deepEqual(Object.keys(volume.toJSON()).sort(), ["/input.binary", "/keep", "/output.csv"]);
+    assert.equal(new TextDecoder().decode(await volume.readFile("/keep")), "original");
+    assert.deepEqual(Object.keys(await snapshotFiles(volume)).sort(), ["/input.binary", "/keep", "/output.csv"]);
   } finally { await engine.dispose(); }
 });

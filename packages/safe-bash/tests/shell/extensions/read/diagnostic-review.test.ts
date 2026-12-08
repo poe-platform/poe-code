@@ -101,13 +101,11 @@ for (const cancel of [false, true]) for (const reason of [false, 0, "", null]) t
   let reads = 0; let closes = 0;
   let observed: { failure: unknown } | undefined;
   const writes: Uint8Array[] = [];
-  const fs = intercept(memory, { async open(path, options) {
-    const descriptor = await memory.open(path, options);
-    return intercept(descriptor, {
-      async read(...args) { reads++; return descriptor.read(...args); },
-      async close() { closes++; closing.resolve(); await release.promise; await descriptor.close(); },
-    });
-  } });
+  const native = memory.fuse!;
+  const fs = intercept(native, {
+    async read(...args) { reads++; return native.read(...args); },
+    async release(...args) { closes++; closing.resolve(); await release.promise; await native.release(...args); },
+  });
   const definition = readExtension();
   const shell = new Shell({ fs, limits: { maxWallClockMs: 1500 }, extensions: [{ ...definition, create() {
     const instance = definition.create();

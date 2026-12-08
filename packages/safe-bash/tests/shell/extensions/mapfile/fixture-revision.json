@@ -50,189 +50,196 @@
     {
       "fixture": "arguments.test.ts",
       "previousSHA256": "cb3b83e68db9772004a2cb28e014e06c5d04d365fdddca4030fd8776b5975086",
-      "currentSHA256": "59510e5ac45fa01249e73aa124cc07a98cadc6497ae76ccb1c0ee13158b8d873",
+      "currentSHA256": "5948bb4201f83fbd24d2536ae6df464c3575d6c6c0413ebce10f9a40fcb086a1",
       "replacements": [
         {
           "beforeSHA256": "cb3b83e68db9772004a2cb28e014e06c5d04d365fdddca4030fd8776b5975086",
-          "afterSHA256": "59510e5ac45fa01249e73aa124cc07a98cadc6497ae76ccb1c0ee13158b8d873",
+          "afterSHA256": "5948bb4201f83fbd24d2536ae6df464c3575d6c6c0413ebce10f9a40fcb086a1",
           "offset": 6691,
           "removed": "  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [mapfileExtension()] });\n",
-          "insertion": "  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [mapfileExtension({ replace: true })] });\n"
+          "insertion": "  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });\n"
         }
       ]
     },
     {
       "fixture": "behavior.test.ts",
       "previousSHA256": "e14b4e3ffd03c90afd59bb175a1e537714bdd520f13bd7e2a934b26cc6ac8fce",
-      "currentSHA256": "318523b8a15408beed768be811c3ea2a11e7fbd5c861187e40cfabff80433927",
+      "currentSHA256": "431d9320e319546032f3a379e2d6bcd29835c2e374adf3ef80e05297a483a616",
       "replacements": [
         {
           "beforeSHA256": "e14b4e3ffd03c90afd59bb175a1e537714bdd520f13bd7e2a934b26cc6ac8fce",
-          "afterSHA256": "318523b8a15408beed768be811c3ea2a11e7fbd5c861187e40cfabff80433927",
+          "afterSHA256": "431d9320e319546032f3a379e2d6bcd29835c2e374adf3ef80e05297a483a616",
           "offset": 512,
           "removed": "  const shell = new Shell({ fs, extensions: [mapfileExtension()] });\n",
-          "insertion": "  const shell = new Shell({ fs, extensions: [mapfileExtension({ replace: true })] });\n"
+          "insertion": "  const shell = new Shell({ fs: fs.fuse!, extensions: [mapfileExtension({ replace: true })] });\n"
         }
       ]
     },
     {
       "fixture": "review.test.ts",
       "previousSHA256": "b47a4a59aedacda091505ea02db99853f2b8a76ca467e8013ad392d52de8d8ee",
-      "currentSHA256": "169a49ff3ad2cf9fe746083da0d3236140411bff94f8b1d30a118dd5e4cbeb0a",
+      "currentSHA256": "b81d91931f9af21506a734a3e982b64523d1b81123758634c1b7c1e3348a446e",
       "replacements": [
         {
           "beforeSHA256": "b47a4a59aedacda091505ea02db99853f2b8a76ca467e8013ad392d52de8d8ee",
-          "afterSHA256": "935d89d020c4138c5fcada9e47d32276bfadbfe7e20fda04a741d789ca236b8f",
+          "afterSHA256": "d83d20d4f9fbf96e112277b6ef9b9e18a38e2bb066e773fe50a351a7c37fa6a8",
           "offset": 4199,
           "removed": "  const shell = new Shell({ fs, extensions: [mapfileExtension()] });\n",
-          "insertion": "  const shell = new Shell({ fs, extensions: [mapfileExtension({ replace: true })] });\n"
+          "insertion": "  const shell = new Shell({ fs: fs.fuse!, extensions: [mapfileExtension({ replace: true })] });\n"
         },
         {
-          "beforeSHA256": "935d89d020c4138c5fcada9e47d32276bfadbfe7e20fda04a741d789ca236b8f",
-          "afterSHA256": "c35521089041876d8a5079c5977539db9418eda5465a594ee5449b7cda48b51f",
-          "offset": 7713,
+          "beforeSHA256": "d83d20d4f9fbf96e112277b6ef9b9e18a38e2bb066e773fe50a351a7c37fa6a8",
+          "afterSHA256": "16e66cc66641da1641399ec7b076993e660a1d1d52957919cb35d7d61daa02c4",
+          "offset": 7723,
           "removed": "    execute: () => Promise.resolve(mapfileExtension().create().builtins[0]!.execute(context)),\n",
           "insertion": "    execute: () => Promise.resolve(mapfileExtension({ replace: true }).create().builtins[0]!.execute(context)),\n"
         },
         {
-          "beforeSHA256": "c35521089041876d8a5079c5977539db9418eda5465a594ee5449b7cda48b51f",
-          "afterSHA256": "003c221bd99ac1419f912412b70827c298c995add4ccb500c213d37c08013091",
-          "offset": 12926,
+          "beforeSHA256": "16e66cc66641da1641399ec7b076993e660a1d1d52957919cb35d7d61daa02c4",
+          "afterSHA256": "02f92e229f7f352735059c7c808aae5de0e6f089a9de0d2729aacb758624ab4c",
+          "offset": 12936,
           "removed": "  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [mapfileExtension()] });\n",
-          "insertion": "  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [mapfileExtension({ replace: true })] });\n"
+          "insertion": "  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });\n"
         },
         {
-          "beforeSHA256": "003c221bd99ac1419f912412b70827c298c995add4ccb500c213d37c08013091",
-          "afterSHA256": "559395f920843b780f553583e39d528ec4a85f22109b06fdeb0fa8418824fbca",
-          "offset": 14107,
+          "beforeSHA256": "02f92e229f7f352735059c7c808aae5de0e6f089a9de0d2729aacb758624ab4c",
+          "afterSHA256": "d69c692b8ad1bcf49ab40644f3298f6add8e7eda1df34cc01c024a3a192cee3d",
+          "offset": 14125,
           "removed": "  const shell = new Shell({ fs, extensions: [mapfileExtension()] });\n",
-          "insertion": "  const shell = new Shell({ fs, extensions: [mapfileExtension({ replace: true })] });\n"
+          "insertion": "  const shell = new Shell({ fs: fs.fuse!, extensions: [mapfileExtension({ replace: true })] });\n"
         },
         {
-          "beforeSHA256": "559395f920843b780f553583e39d528ec4a85f22109b06fdeb0fa8418824fbca",
-          "afterSHA256": "4421f82a55fdb4a957809b5af9a76415d9ace8dc4f4058aeec54047c804d122c",
-          "offset": 14918,
+          "beforeSHA256": "d69c692b8ad1bcf49ab40644f3298f6add8e7eda1df34cc01c024a3a192cee3d",
+          "afterSHA256": "0c900e478700a99423c22f39d73de618086a0090e3be651080b017772e1be525",
+          "offset": 14946,
           "removed": "  const extension = mapfileExtension(), create = extension.create;\n",
           "insertion": "  const extension = mapfileExtension({ replace: true }), create = extension.create;\n"
         },
         {
-          "beforeSHA256": "4421f82a55fdb4a957809b5af9a76415d9ace8dc4f4058aeec54047c804d122c",
-          "afterSHA256": "b46abb407c268705814f6b2701e3bb8118be71c2bea54ca1e6f5284f5c5d39fb",
-          "offset": 16489,
-          "removed": "  const extension = mapfileExtension(), create = extension.create;\n",
-          "insertion": "  const extension = mapfileExtension({ replace: true }), create = extension.create;\n"
+          "beforeSHA256": "0c900e478700a99423c22f39d73de618086a0090e3be651080b017772e1be525",
+          "afterSHA256": "36c5013400c579e98fddee7a4a3f2a2a850c69134fa8012539e6975c30135180",
+          "offset": 15717,
+          "removed": "  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [extension], limits: {\n    maxSourceBytes: Buffer.byteLength(script) + Buffer.byteLength(entry.callback) + delta,\n  } });\n  context.after(() => shell.dispose());\n  const execution = shell.exec(script, { stdin: \"\u00e9'\ud83d\ude00\\n\" });\n  if (delta === 0) { assert.equal((await execution).exitCode, 0); assert.equal(publications, 1); }\n  else { await assert.rejects(execution, error => error instanceof ShellLimitError && error.limit === \"maxSourceBytes\"); assert.equal(publications, 0); }\n  assert.deepEqual(sources.map(bytes => Buffer.from(bytes)), [Buffer.from(entry.callback)]);\n});\n\nfor (const origin of [0, 2147483648]) test(`mapfile callback diagnostic output budget aborts before publication at origin ${origin}`, async context => {\n  const extension = mapfileExtension(), create = extension.create;\n  let publications = 0, writes = 0;\n  extension.create = () => {\n    const instance = create();\n    const builtin = instance.builtins[0]!, execute = builtin.execute;\n    builtin.execute = command => execute({ ...command, bindings: { ...command.bindings, async openIndexed(name, options) {\n      const writer = await command.bindings.openIndexed(name, options);\n      return { async set(index, value) { publications++; await writer.set(index, value); }, close: () => writer.close() };\n    } } });\n    return instance;\n  };\n  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [extension], limits: { maxOutputBytes: 1 } });\n",
+          "insertion": "  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension], limits: {\n    maxSourceBytes: Buffer.byteLength(script) + Buffer.byteLength(entry.callback) + delta,\n  } });\n  context.after(() => shell.dispose());\n  const execution = shell.exec(script, { stdin: \"\u00e9'\ud83d\ude00\\n\" });\n  if (delta === 0) { assert.equal((await execution).exitCode, 0); assert.equal(publications, 1); }\n  else { await assert.rejects(execution, error => error instanceof ShellLimitError && error.limit === \"maxSourceBytes\"); assert.equal(publications, 0); }\n  assert.deepEqual(sources.map(bytes => Buffer.from(bytes)), [Buffer.from(entry.callback)]);\n});\n\nfor (const origin of [0, 2147483648]) test(`mapfile callback diagnostic output budget aborts before publication at origin ${origin}`, async context => {\n  const extension = mapfileExtension({ replace: true }), create = extension.create;\n  let publications = 0, writes = 0;\n  extension.create = () => {\n    const instance = create();\n    const builtin = instance.builtins[0]!, execute = builtin.execute;\n    builtin.execute = command => execute({ ...command, bindings: { ...command.bindings, async openIndexed(name, options) {\n      const writer = await command.bindings.openIndexed(name, options);\n      return { async set(index, value) { publications++; await writer.set(index, value); }, close: () => writer.close() };\n    } } });\n    return instance;\n  };\n  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension], limits: { maxOutputBytes: 1 } });\n"
         },
         {
-          "beforeSHA256": "b46abb407c268705814f6b2701e3bb8118be71c2bea54ca1e6f5284f5c5d39fb",
-          "afterSHA256": "3ee01d158df1fb44d4d5ccaa1992f5d59d01b6a7e8a17fd59b3fed65508f9d5d",
-          "offset": 17845,
+          "beforeSHA256": "36c5013400c579e98fddee7a4a3f2a2a850c69134fa8012539e6975c30135180",
+          "afterSHA256": "40603d21e3b6c8f45c7f9fe3f6c991675809fd738ff0aefcb89e91ec4f2b81c5",
+          "offset": 17889,
           "removed": "  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [mapfileExtension()] });\n",
-          "insertion": "  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [mapfileExtension({ replace: true })] });\n"
+          "insertion": "  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });\n"
         },
         {
-          "beforeSHA256": "3ee01d158df1fb44d4d5ccaa1992f5d59d01b6a7e8a17fd59b3fed65508f9d5d",
-          "afterSHA256": "169a49ff3ad2cf9fe746083da0d3236140411bff94f8b1d30a118dd5e4cbeb0a",
-          "offset": 18838,
+          "beforeSHA256": "40603d21e3b6c8f45c7f9fe3f6c991675809fd738ff0aefcb89e91ec4f2b81c5",
+          "afterSHA256": "b81d91931f9af21506a734a3e982b64523d1b81123758634c1b7c1e3348a446e",
+          "offset": 18890,
           "removed": "  const shell = new Shell({ fs, extensions: [mapfileExtension()] });\n",
-          "insertion": "  const shell = new Shell({ fs, extensions: [mapfileExtension({ replace: true })] });\n"
+          "insertion": "  const shell = new Shell({ fs: fs.fuse!, extensions: [mapfileExtension({ replace: true })] });\n"
         }
       ]
     },
     {
       "fixture": "evaluation-exit-review.test.ts",
       "previousSHA256": "d1a04e104a1d77857d394a2123444bcae1d6a23856c51536a326f48453acf2b7",
-      "currentSHA256": "b5c58e6730acf697cbed5f05c43de22beb75883939470f147b0f0fa66b10a4d1",
+      "currentSHA256": "47626e371916c640296d3a4d16875d11aa358d363d91ebf339067a06eba2b97d",
       "replacements": [
         {
           "beforeSHA256": "d1a04e104a1d77857d394a2123444bcae1d6a23856c51536a326f48453acf2b7",
-          "afterSHA256": "b5c58e6730acf697cbed5f05c43de22beb75883939470f147b0f0fa66b10a4d1",
+          "afterSHA256": "47626e371916c640296d3a4d16875d11aa358d363d91ebf339067a06eba2b97d",
           "offset": 1502,
-          "removed": "  const extension = mapfileExtension();\n",
-          "insertion": "  const extension = mapfileExtension({ replace: true });\n"
+          "removed": "  const extension = mapfileExtension();\n  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [trapExtension(), {\n",
+          "insertion": "  const extension = mapfileExtension({ replace: true });\n  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [trapExtension(), {\n"
         }
       ]
     },
     {
       "fixture": "callback-boundary.test.ts",
       "previousSHA256": "1b1827955b7a409e27e306cf3d9e35fa35cdae930e8ff25263c35ff8a115dee5",
-      "currentSHA256": "4c93979df068b6ab65e53d6c33e7c5c2893cf70a406f89c33e3067e07bdefd59",
+      "currentSHA256": "65b0259813da32ef8ba1d2382a7d10ef7a71dab0323781d1eb3015a9b5739a21",
       "replacements": [
         {
           "beforeSHA256": "1b1827955b7a409e27e306cf3d9e35fa35cdae930e8ff25263c35ff8a115dee5",
-          "afterSHA256": "32daf5dc916d321403116140845680857b924e8e44daad538f8c32912bbc08a7",
+          "afterSHA256": "2b3366ea1e1affecee67a93166f348b09e9d02d0a93484fa0f6d93949b77c2fa",
           "offset": 1404,
           "removed": "    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [mapfileExtension()] });\n",
-          "insertion": "    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [mapfileExtension({ replace: true })] });\n"
+          "insertion": "    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });\n"
         },
         {
-          "beforeSHA256": "32daf5dc916d321403116140845680857b924e8e44daad538f8c32912bbc08a7",
-          "afterSHA256": "4c93979df068b6ab65e53d6c33e7c5c2893cf70a406f89c33e3067e07bdefd59",
-          "offset": 2004,
+          "beforeSHA256": "2b3366ea1e1affecee67a93166f348b09e9d02d0a93484fa0f6d93949b77c2fa",
+          "afterSHA256": "fe60bd58827d10fb987340bf6842be258f8141ae92d82e239f45ab48b9d3c013",
+          "offset": 2012,
           "removed": "    const extension = mapfileExtension();\n",
           "insertion": "    const extension = mapfileExtension({ replace: true });\n"
+        },
+        {
+          "beforeSHA256": "fe60bd58827d10fb987340bf6842be258f8141ae92d82e239f45ab48b9d3c013",
+          "afterSHA256": "65b0259813da32ef8ba1d2382a7d10ef7a71dab0323781d1eb3015a9b5739a21",
+          "offset": 2493,
+          "removed": "    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [extension] });\n",
+          "insertion": "    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension] });\n"
         }
       ]
     },
     {
       "fixture": "syntax.test.ts",
       "previousSHA256": "4513f0afea52aa8fbe5b593bf7fc6af1a70dcdb8190cdab09b2c4a6fe7fd1205",
-      "currentSHA256": "a84bcab0a7aa6bfca00054fa494d2897327a41a96a7df597f73b51b4c656a22d",
+      "currentSHA256": "ccd4ac3d709884febbfa7dffdc26f328a41255ebf497240082154d09253f29f7",
       "replacements": [
         {
           "beforeSHA256": "4513f0afea52aa8fbe5b593bf7fc6af1a70dcdb8190cdab09b2c4a6fe7fd1205",
-          "afterSHA256": "29378589653cb61948ad98c3cccc10967575fe048ea089ac88850dc0dcf286ab",
+          "afterSHA256": "225e8ba7052dbf373cfedd584d109a8b45a9f715bb1e99de7678ebb9f638ea02",
           "offset": 501,
-          "removed": "",
-          "insertion": "test(\"mapfile variant requires explicit replacement of current core builtins\", async context => {\n  const ordinary = new Shell({ fs: createMemoryFileSystem(), extensions: [mapfileExtension()] });\n  context.after(() => ordinary.dispose());\n  await assert.rejects(ordinary.exec(\":\"), /Extension builtin conflicts with existing builtin: mapfile/);\n  const replacement = new Shell({ fs: createMemoryFileSystem(), extensions: [mapfileExtension({ replace: true })] });\n  context.after(() => replacement.dispose());\n  const result = await replacement.exec(\"mapfile -t values\", { stdin: \"one\\n\" });\n  assert.equal(result.exitCode, 0, result.stderr);\n  assert.deepEqual(mapfileExtension({ replace: true }).create().builtins.map(builtin => builtin.replace), [true, true]);\n});\n\n"
+          "removed": "test(\"mapfile declares the generic array-key syntax directly\", () => {\n  assert.deepEqual(mapfileExtension().syntax, { arrayKeys: true });\n  assert.deepEqual(mapfileExtension().syntax?.arrayKeys, arraysExtension().syntax?.arrayKeys);\n  assert.deepEqual(mapfileExtension().create().builtins.map(builtin => builtin.name), [\"mapfile\", \"readarray\"]);\n",
+          "insertion": "test(\"mapfile variant allows explicit rejection of core builtin replacement\", async context => {\n  const ordinary = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: false })] });\n  context.after(() => ordinary.dispose());\n  await assert.rejects(ordinary.exec(\":\"), /Extension builtin conflicts with existing builtin: mapfile/);\n  const replacement = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });\n  context.after(() => replacement.dispose());\n  const result = await replacement.exec(\"mapfile -t values\", { stdin: \"one\\n\" });\n  assert.equal(result.exitCode, 0, result.stderr);\n  assert.deepEqual(mapfileExtension({ replace: true }).create().builtins.map(builtin => builtin.replace), [true, true]);\n});\n\ntest(\"mapfile declares the generic array-key syntax directly\", () => {\n  assert.deepEqual(mapfileExtension({ replace: true }).syntax, { arrayKeys: true });\n  assert.deepEqual(mapfileExtension({ replace: true }).syntax?.arrayKeys, arraysExtension().syntax?.arrayKeys);\n  assert.deepEqual(mapfileExtension({ replace: true }).create().builtins.map(builtin => builtin.name), [\"mapfile\", \"readarray\"]);\n"
         },
         {
-          "beforeSHA256": "29378589653cb61948ad98c3cccc10967575fe048ea089ac88850dc0dcf286ab",
-          "afterSHA256": "ac6a35c9e525ca5d45ea5ec7850b153b44292fad94b32bd69b0f5af217431cb7",
-          "offset": 1340,
-          "removed": "  assert.deepEqual(mapfileExtension().syntax, { arrayKeys: true });\n  assert.deepEqual(mapfileExtension().syntax?.arrayKeys, arraysExtension().syntax?.arrayKeys);\n  assert.deepEqual(mapfileExtension().create().builtins.map(builtin => builtin.name), [\"mapfile\", \"readarray\"]);\n",
-          "insertion": "  assert.deepEqual(mapfileExtension({ replace: true }).syntax, { arrayKeys: true });\n  assert.deepEqual(mapfileExtension({ replace: true }).syntax?.arrayKeys, arraysExtension().syntax?.arrayKeys);\n  assert.deepEqual(mapfileExtension({ replace: true }).create().builtins.map(builtin => builtin.name), [\"mapfile\", \"readarray\"]);\n"
-        },
-        {
-          "beforeSHA256": "ac6a35c9e525ca5d45ea5ec7850b153b44292fad94b32bd69b0f5af217431cb7",
-          "afterSHA256": "affb2f36bb1d2980395b391e54a3113b5305081d083b5be6d97cdf78355c2f47",
-          "offset": 1797,
+          "beforeSHA256": "225e8ba7052dbf373cfedd584d109a8b45a9f715bb1e99de7678ebb9f638ea02",
+          "afterSHA256": "e1c38301b1aac82921a3d7c76ba6df0870c27cce8187f8980136a28f79c0ba71",
+          "offset": 1830,
           "removed": "    extensions: () => [mapfileExtension()],\n",
           "insertion": "    extensions: () => [mapfileExtension({ replace: true })],\n"
         },
         {
-          "beforeSHA256": "affb2f36bb1d2980395b391e54a3113b5305081d083b5be6d97cdf78355c2f47",
-          "afterSHA256": "56e87adcb9ab8dc07959575ad07384d766175feedce37069f9b28f2abd14de63",
-          "offset": 2122,
+          "beforeSHA256": "e1c38301b1aac82921a3d7c76ba6df0870c27cce8187f8980136a28f79c0ba71",
+          "afterSHA256": "0941d24b7161bdacb0f020ff0d3a9d9bf90f7763dcfe25f139b1913df5a24055",
+          "offset": 2155,
           "removed": "    extensions: () => arraysFirst ? [arraysExtension(), mapfileExtension()] : [mapfileExtension(), arraysExtension()],\n",
           "insertion": "    extensions: () => arraysFirst ? [arraysExtension(), mapfileExtension({ replace: true })] : [mapfileExtension({ replace: true }), arraysExtension()],\n"
         },
         {
-          "beforeSHA256": "56e87adcb9ab8dc07959575ad07384d766175feedce37069f9b28f2abd14de63",
-          "afterSHA256": "7d675bf51943428949848f58adee9c894f61fb649bfdf58a29780f65ff9c5dca",
-          "offset": 2469,
+          "beforeSHA256": "0941d24b7161bdacb0f020ff0d3a9d9bf90f7763dcfe25f139b1913df5a24055",
+          "afterSHA256": "30064a289699e7e12b8789d9743c8a2207acf36a3eadb9f34d6a97d0d0004e44",
+          "offset": 2502,
           "removed": "    extensions: () => [mapfileExtension()],\n",
           "insertion": "    extensions: () => [mapfileExtension({ replace: true })],\n"
         },
         {
-          "beforeSHA256": "7d675bf51943428949848f58adee9c894f61fb649bfdf58a29780f65ff9c5dca",
-          "afterSHA256": "3e2159303ac4b70c92f67573fa40fe916c211e980f51dba094becc3c37c8cbaa",
-          "offset": 3326,
+          "beforeSHA256": "30064a289699e7e12b8789d9743c8a2207acf36a3eadb9f34d6a97d0d0004e44",
+          "afterSHA256": "d991611c6d2d2115e5a337a2864efeedb91c2051cf677c388143716d0608d324",
+          "offset": 2885,
+          "removed": "  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: entry.extensions() });\n",
+          "insertion": "  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: entry.extensions() });\n"
+        },
+        {
+          "beforeSHA256": "d991611c6d2d2115e5a337a2864efeedb91c2051cf677c388143716d0608d324",
+          "afterSHA256": "3ffdf3cdf644d43fe2fa9840ac1fe54634b077945e8425890abab48b82df850b",
+          "offset": 3367,
           "removed": "test(\"constructing opt-in factories does not enable keys in a default Shell\", async context => {\n  mapfileExtension();\n",
           "insertion": "test(\"constructing optional factories preserves current default array-key support\", async context => {\n  mapfileExtension({ replace: true });\n"
         },
         {
-          "beforeSHA256": "3e2159303ac4b70c92f67573fa40fe916c211e980f51dba094becc3c37c8cbaa",
-          "afterSHA256": "33274084b7efd97bd5cb49b8e1781e2ddf9c4b75798bd8b1f18d4f3d954979d7",
-          "offset": 3733,
-          "removed": "  assert.equal(actual.exitCode, 2);\n  assert.deepEqual(Buffer.from(actual.stdoutBytes), Buffer.alloc(0));\n  assert.equal(actual.stderr, \"shell: Unsupported parameter expansion at offset 30\\n\");\n",
-          "insertion": "  assert.equal(actual.exitCode, 0);\n  assert.equal(actual.stdout, \"<0><1>\");\n  assert.equal(actual.stderr, \"\");\n"
+          "beforeSHA256": "3ffdf3cdf644d43fe2fa9840ac1fe54634b077945e8425890abab48b82df850b",
+          "afterSHA256": "426c9b4c8cfc7318c7e31e68321a7f6007aeac97eee55014a72abf410c87f4cb",
+          "offset": 3530,
+          "removed": "  const shell = new Shell({ fs: createMemoryFileSystem() });\n",
+          "insertion": "  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });\n"
         },
         {
-          "beforeSHA256": "33274084b7efd97bd5cb49b8e1781e2ddf9c4b75798bd8b1f18d4f3d954979d7",
-          "afterSHA256": "a84bcab0a7aa6bfca00054fa494d2897327a41a96a7df597f73b51b4c656a22d",
-          "offset": 523,
-          "removed": "requires explicit replacement of current core builtins\", async context => {\n  const ordinary = new Shell({ fs: createMemoryFileSystem(), extensions: [mapfileExtension(",
-          "insertion": "allows explicit rejection of core builtin replacement\", async context => {\n  const ordinary = new Shell({ fs: createMemoryFileSystem(), extensions: [mapfileExtension({ replace: false }"
+          "beforeSHA256": "426c9b4c8cfc7318c7e31e68321a7f6007aeac97eee55014a72abf410c87f4cb",
+          "afterSHA256": "ccd4ac3d709884febbfa7dffdc26f328a41255ebf497240082154d09253f29f7",
+          "offset": 3782,
+          "removed": "  assert.equal(actual.exitCode, 2);\n  assert.deepEqual(Buffer.from(actual.stdoutBytes), Buffer.alloc(0));\n  assert.equal(actual.stderr, \"shell: Unsupported parameter expansion at offset 30\\n\");\n",
+          "insertion": "  assert.equal(actual.exitCode, 0);\n  assert.equal(actual.stdout, \"<0><1>\");\n  assert.equal(actual.stderr, \"\");\n"
         }
       ]
     }

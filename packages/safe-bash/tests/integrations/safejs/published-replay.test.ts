@@ -10,19 +10,28 @@ for (const [operation, expectedOperation] of [["appendFile", "appendFile"], ["wr
   for (const [route, recipient] of [["index", sdk.run], ["core", core.run]] as const) {
     test(`published ${route} retains ${operation} policy across shell adapter recovery`, { timeout: 5000 }, async () => {
       const adapter = new MemoryFileSystem();
-      const original = adapter.writeFile.bind(adapter);
+      const fs = adapter.fuse!;
+      const originalWrite = fs.write!, originalAppend = fs.append!;
       let effects = 0;
       let release!: () => void;
       let announce!: () => void;
       const wait = new Promise<void>(resolve => { release = resolve; });
       const started = new Promise<void>(resolve => { announce = resolve; });
-      adapter.writeFile = async (...args) => {
+      fs.write = async (...args) => {
         effects++;
-        await original(...args);
+        const result = await originalWrite(...args);
         announce();
         await wait;
+        return result;
       };
-      const module = makeSafeJsFsModule(sdk.makeFsModule, adapter);
+      fs.append = async (...args) => {
+        effects++;
+        const result = await originalAppend(...args);
+        announce();
+        await wait;
+        return result;
+      };
+      const module = makeSafeJsFsModule(sdk.makeFsModule, fs);
       const source = `import { ${operation} } from "fs"; await ${operation}("/effect", "once"); return "done";`;
       const first = sdk.run(source, { modules: { fs: module } });
       const settled = Promise.allSettled([first]);

@@ -32,7 +32,7 @@ test("an explicitly enrolled direct curl sink does not return its borrowed stdin
     }
     return response();
   } });
-  const result = await command.execute({ command: "curl", args: ["-T", "-", url], cwd: "/", env: {}, fs,
+  const result = await command.execute({ command: "curl", args: ["-T", "-", url], cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: source, stderr: discard,
     stdout: { ...discard, ownedOutput: { ...discard, consumerClosed: consumer.signal } },
   });

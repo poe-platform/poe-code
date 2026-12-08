@@ -74,7 +74,7 @@ for (const failure of [new FsError("EACCES"), new FsError("EROFS"), new FsError(
       const result = await shell.exec("curl https://example.invalid/file -o /out");
       assert.equal(result.exitCode, 23);
       assert.equal(result.stderr, failure instanceof FsError
-        ? `curl: (23) Failed writing virtual output file: ${failure.message}\n`
+        ? `curl: (23) Failed writing virtual output file: ${failure.message}${failure.path === undefined ? " '/out'" : ""}\n`
         : "curl: (23) Failed writing virtual output file\n");
       assert.doesNotMatch(result.stderr, /private backend detail/u);
       assert.equal(writes, 0);

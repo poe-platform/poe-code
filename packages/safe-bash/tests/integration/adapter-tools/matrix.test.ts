@@ -12,34 +12,34 @@ import { withRmdirFixture } from "./profiles/rmdir-fixtures.js";
 const digest = createHash("sha256").update(payload).digest("hex");
 const options = { timeout: 20_000 };
 const todoPipeline = "find src -type f -name '*.txt' | xargs rg --no-heading --no-filename '^TODO' | sed 's/^TODO //' | awk '{ print $1 \":\" $2 }' | jq -R '.' | jq -s '.'";
-const sedConditionalWriteError = "sed: ENOTSUP: in-place editing requires retained reads and atomic conditional writes '/work/old.txt'\n";
-const sedRetainedReadError = "sed: ENOTSUP: Replace edited files while preserving their hard links (-i) requires unavailable filesystem capabilities: retainedRead, sed\n";
-const sedAtomicMutationError = "sed: ENOTSUP: Replace edited files while preserving their hard links (-i) requires unavailable filesystem capabilities: atomicFileMutation, atomicFileStaging, retainedStagingCleanup, sed\n";
+const sedConditionalWriteError = "sed: ENOTSUP: Replace edited files while preserving their hard links (-i) requires unavailable filesystem operations: publish, sed\n";
+const sedMutationError = "sed: ENOTSUP: operation not supported\n";
 // These are independently declared provider guarantees, not runtime capability
 // probes that could silently turn a regression into a passing unsupported case.
 const profiles = {
-  memory: { retainedReads: true, patchPublication: true, sedInPlaceError: null },
-  real: { retainedReads: true, patchPublication: true, sedInPlaceError: sedConditionalWriteError },
-  s3: { retainedReads: false, patchPublication: false, sedInPlaceError: sedRetainedReadError },
-  webdav: { retainedReads: false, patchPublication: false, sedInPlaceError: sedRetainedReadError },
-  // This fixture mounts the real adapter at /work. It cannot validate staging
-  // ancestry, unlike the memory-backed mounts covered by standalone sed and CLI tests.
-  mount: { retainedReads: true, patchPublication: true, sedInPlaceError: "sed: ENOTSUP: Replace edited files while preserving their hard links (-i) requires unavailable filesystem capabilities: atomicStagingAncestry, sed\n" },
-  overlay: { retainedReads: true, patchPublication: true, sedInPlaceError: null },
+  memory: { patchPublication: true, sedInPlaceError: null },
+  real: { patchPublication: false, sedInPlaceError: sedConditionalWriteError },
+  s3: { patchPublication: false, sedInPlaceError: sedMutationError },
+  webdav: { patchPublication: false, sedInPlaceError: sedMutationError },
+  mount: { patchPublication: false, sedInPlaceError: sedMutationError },
+  overlay: { patchPublication: true, sedInPlaceError: null },
 };
-const patchPublicationError = "patch: filesystem does not support race-safe patch publication\n";
-const diffReadError = "diff: diff input requires identity-checked retained reads\n";
-const patchReadError = "patch: diff input requires identity-checked retained reads\n";
+const patchPublicationError = "patch: filesystem does not support conditional patch publication\n";
 
-function refusal(result: ShellResult, stderr: string, exitCode = 2): void {
+function refusal(result: ShellResult, stderr: string, exitCode = 2, stdout = ""): void {
   assert.equal(result.exitCode, exitCode, result.stderr);
-  assert.equal(result.stdout, "");
-  assert.deepEqual(result.stdoutBytes, new Uint8Array());
+  assert.equal(result.stdout, stdout);
+  assert.deepEqual(result.stdoutBytes, new TextEncoder().encode(stdout));
   assert.equal(result.stderr, stderr);
 }
 
 for (const backend of writableAdapters) {
   const profile = profiles[backend];
+  const patchStatus = backend === "s3" ? "patching file target.txt\n" : "";
+  const reverseStatus = backend === "s3" ? `${patchStatus}Reversed (or previously applied) patch detected!  Assuming -R.\n` : "";
+  const patchError = backend === "s3"
+    ? "patch: commit stopped; 0/1 files committed; failing operation may have side effects; path /work/target.txt: ENOTSUP: operation not supported\n"
+    : patchPublicationError;
   test(`${backend}: independent six-family named-file probes enforce provider guarantees`, options, async context => {
     await withFixture(backend, async ({ exec, fs, dispatched }) => {
       const before = await snapshotTree(fs);
@@ -52,24 +52,15 @@ for (const backend of writableAdapters) {
         ["awk '{ print $1 }' old.txt", original],
         ["jq -c '.names' config.json", '["alpha","beta"]\n'],
         ["sha256sum payload.bin", `${digest}  payload.bin\n`],
-        ["set -o pipefail; gzip -c payload.bin | gzip -dc", profile.retainedReads ? payload : "", profile.retainedReads ? 0 : 1,
-          profile.retainedReads ? "" : "gzip: ENOTSUP: named input requires retained VFS reads with stable scoped identities '/work/payload.bin'\ngzip: stdin: unexpected end of file\n"],
-        ["diff -q old.txt target.txt", "", profile.retainedReads ? 0 : 2,
-          profile.retainedReads ? "" : diffReadError],
-        ["patch --dry-run -i change.diff", undefined, profile.retainedReads ? 0 : 2,
-          profile.retainedReads ? "" : patchReadError],
+        ["set -o pipefail; gzip -c payload.bin | gzip -dc", payload],
+        ["diff -q old.txt target.txt", ""],
+        ["patch --dry-run -i change.diff", "checking file target.txt\n"],
       ] as const;
-      for (const [source, expected, status = 0, stderr = ""] of probes) {
+      for (const [source, expected] of probes) {
         try {
-          const before = status === 0 ? undefined : await snapshotTree(fs);
           const result = await exec(source);
-          if (status === 0) {
-            success(result, typeof expected === "string" ? expected : undefined);
-            if (expected instanceof Uint8Array) assert.deepEqual(result.stdoutBytes, expected);
-          } else {
-            refusal(result, stderr, status);
-            assert.deepEqual(await snapshotTree(fs), before);
-          }
+          success(result, typeof expected === "string" ? expected : undefined);
+          if (expected instanceof Uint8Array) assert.deepEqual(result.stdoutBytes, expected);
         } catch (error) {
           const message = `${source}: ${String(error)}`;
           context.diagnostic(message);
@@ -77,11 +68,6 @@ for (const backend of writableAdapters) {
         }
       }
       assert.deepEqual(await snapshotTree(fs), before, "all inspection and refusal probes preserve namespace and bytes");
-      if (!profile.retainedReads) {
-        const streamed = await exec("set -o pipefail; gzip -c < payload.bin | gzip -dc");
-        success(streamed);
-        assert.deepEqual(streamed.stdoutBytes, payload, "explicit stdin compression remains supported");
-      }
       allFamiliesDispatched(dispatched);
       assert.deepEqual(failures, [], "every named-file probe must meet its declared success or refusal contract");
     });
@@ -95,28 +81,20 @@ for (const backend of writableAdapters) {
       success(await exec("jq -r '.[]' < report.json"), "alpha:2\nbeta:3\n");
       success(await exec("set -o pipefail; cat < payload.bin | gzip -c > payload.gz"), "");
       success(await exec("set -o pipefail; gzip -dc < payload.gz | sha256sum"), `${digest}  -\n`);
-      const beforeDiff = await snapshotTree(fs);
       const diff = await exec("diff -u --label target.txt --label target.txt old.txt new.txt > generated.diff");
-      if (profile.retainedReads) {
-        assert.equal(diff.exitCode, 1, diff.stderr);
-        assert.equal(diff.stderr, "");
-      } else {
-        refusal(diff, diffReadError);
-        assert.deepEqual(await snapshotTree(fs), { ...beforeDiff, "/work/generated.diff": new Uint8Array() }, "only the explicit shell redirection creates an empty file");
-        success(await exec("cat change.diff > generated.diff"), "");
-      }
+      assert.equal(diff.exitCode, 1, diff.stderr);
+      assert.equal(diff.stderr, "");
       assert.equal(Buffer.from(await fs.readFile("/work/generated.diff")).toString(), change);
       const beforeDryRun = await snapshotTree(fs);
       const dryRun = await exec("patch --dry-run -i generated.diff");
-      if (profile.retainedReads) success(dryRun, "checking file target.txt\n");
-      else refusal(dryRun, patchReadError);
+      success(dryRun, "checking file target.txt\n");
       assert.deepEqual(await snapshotTree(fs), beforeDryRun);
       const beforePatch = await snapshotTree(fs);
       const patched = await exec("patch -i generated.diff > patch.log && diff -q target.txt new.txt && cat target.txt");
       if (profile.patchPublication) success(patched, revised);
       else {
-        refusal(patched, patchPublicationError);
-        assert.deepEqual(await snapshotTree(fs), { ...beforePatch, "/work/patch.log": new Uint8Array() }, "unsupported patch publication leaves targets and namespace unchanged apart from shell redirection");
+        refusal(patched, patchError);
+        assert.deepEqual(await snapshotTree(fs), { ...beforePatch, "/work/patch.log": new TextEncoder().encode(patchStatus) }, "unsupported patch publication leaves targets and namespace unchanged apart from shell redirection");
         success(await exec("cat target.txt"), original);
       }
       allFamiliesDispatched(dispatched);
@@ -161,15 +139,7 @@ for (const backend of writableAdapters) {
 
   test(`${backend === "webdav" ? "webdav configured atomic-empty" : backend}: create, transfer, append, inspect and remove files with explicit copy admission`, options, async () => {
     await withRmdirFixture(backend, async ({ exec, fs }) => {
-      const before = await snapshotTree(fs);
-      const copied = await exec("mkdir -p scratch/nested && cp old.txt scratch/nested/copy.txt && printf 'gamma\\n' >> scratch/nested/copy.txt && cat scratch/nested/copy.txt");
-      if (profile.retainedReads) success(copied, `${original}gamma\n`);
-      else {
-        refusal(copied, "cp: ENOTSUP: copy requires retained reads '/work/old.txt'\n", 1);
-        assert.deepEqual(await snapshotTree(fs), { ...before, "/work/scratch": null, "/work/scratch/nested": null }, "refused copy publishes no file");
-        success(await exec("cat old.txt > scratch/nested/copy.txt"), "");
-        success(await exec("printf 'gamma\\n' >> scratch/nested/copy.txt && cat scratch/nested/copy.txt"), `${original}gamma\n`);
-      }
+      success(await exec("mkdir -p scratch/nested && cp old.txt scratch/nested/copy.txt && printf 'gamma\\n' >> scratch/nested/copy.txt && cat scratch/nested/copy.txt"), `${original}gamma\n`);
       assert.equal(Buffer.from(await fs.readFile("/work/old.txt")).toString(), original);
       success(await exec("find scratch -type f | sort"), "scratch/nested/copy.txt\n");
       success(await exec("rm scratch/nested/copy.txt && rmdir scratch/nested && rmdir scratch && test ! -e scratch"), "");
@@ -179,13 +149,7 @@ for (const backend of writableAdapters) {
   test(`${backend}: copy admission and same-view move preserve bytes`, options, async () => {
     await withFixture(backend, async ({ exec, fs }) => {
       const before = await snapshotTree(fs);
-      const copied = await exec("cp payload.bin move-source.bin");
-      if (profile.retainedReads) success(copied, "");
-      else {
-        refusal(copied, "cp: ENOTSUP: copy requires retained reads '/work/payload.bin'\n", 1);
-        assert.deepEqual(await snapshotTree(fs), before, "refused setup copy preserves namespace and bytes");
-        success(await exec("cat payload.bin > move-source.bin"), "");
-      }
+      success(await exec("cp payload.bin move-source.bin"), "");
       assert.deepEqual(await fs.readFile("/work/move-source.bin"), payload);
       success(await exec("mv move-source.bin moved.bin"), "");
       assert.deepEqual(await fs.readFile("/work/moved.bin"), payload);
@@ -219,34 +183,29 @@ for (const backend of writableAdapters) {
       const beforePatch = await snapshotTree(fs);
       if (!profile.patchPublication) {
         for (const source of ["cat change.diff | patch", "patch -R -i change.diff", "patch -i change.diff"]) {
-          refusal(await exec(source), patchPublicationError);
+          refusal(await exec(source), patchError, 2, source === "patch -R -i change.diff" ? reverseStatus : patchStatus);
           assert.deepEqual(await snapshotTree(fs), beforePatch);
         }
       }
       const patched = await exec("cat change.diff | patch > patch.log && diff -q target.txt new.txt && patch -R -i change.diff > reverse.log && cat target.txt");
       if (profile.patchPublication) success(patched, original);
       else {
-        refusal(patched, patchPublicationError);
-        assert.deepEqual(await snapshotTree(fs), { ...beforePatch, "/work/patch.log": new Uint8Array() });
-        refusal(await exec("patch -R -i change.diff > reverse.log"), patchPublicationError);
-        assert.deepEqual(await snapshotTree(fs), { ...beforePatch, "/work/patch.log": new Uint8Array(), "/work/reverse.log": new Uint8Array() });
+        refusal(patched, patchError);
+        assert.deepEqual(await snapshotTree(fs), { ...beforePatch, "/work/patch.log": new TextEncoder().encode(patchStatus) });
+        refusal(await exec("patch -R -i change.diff > reverse.log"), patchError);
+        assert.deepEqual(await snapshotTree(fs), { ...beforePatch, "/work/patch.log": new TextEncoder().encode(patchStatus), "/work/reverse.log": new TextEncoder().encode(reverseStatus) });
         success(await exec("cat target.txt"), original);
       }
       assert.equal(Buffer.from(await fs.readFile("/work/target.txt")).toString(), original);
-      // Piped input does not supply retained identities for named target files.
-      const source = profile.retainedReads
-        ? "diff -u --label target.txt --label target.txt target.txt new.txt"
-        : "cat change.diff";
-      const diff = await exec(`${source} | tee streamed.diff | patch${profile.patchPublication ? "" : " --dry-run"} > patch.log`);
-      if (profile.retainedReads) success(diff, "");
-      else refusal(diff, patchReadError);
+      const diff = await exec(`diff -u --label target.txt --label target.txt target.txt new.txt | tee streamed.diff | patch${profile.patchPublication ? "" : " --dry-run"} > patch.log`);
+      success(diff, "");
       assert.equal(Buffer.from(await fs.readFile("/work/streamed.diff")).toString(), change);
       assert.equal(Buffer.from(await fs.readFile("/work/target.txt")).toString(), profile.patchPublication ? revised : original);
       if (!profile.patchPublication) {
         assert.deepEqual(await snapshotTree(fs), {
-          ...beforePatch, "/work/patch.log": new Uint8Array(),
-          "/work/reverse.log": new Uint8Array(), "/work/streamed.diff": new TextEncoder().encode(change),
-        }, "refused target reads publish no patch output or target changes");
+          ...beforePatch, "/work/patch.log": new TextEncoder().encode("checking file target.txt\n"),
+          "/work/reverse.log": new TextEncoder().encode(reverseStatus), "/work/streamed.diff": new TextEncoder().encode(change),
+        }, "dry-run writes only its status and streamed input while preserving target bytes");
       }
     });
   });
@@ -300,11 +259,19 @@ for (const backend of writableAdapters) {
   });
 
   test(`${backend}: cancellation interrupts actual blocked command pipeline`, options, async context => {
-    await withFixture(backend, async ({ exec, dispatched }) => {
+    await withFixture(backend, async ({ exec, shell, dispatched }) => {
       const controller = new AbortController();
       const reason = new Error("adapter-tools deterministic cancellation");
       let entered!: () => void;
       const started = new Promise<void>(resolve => { entered = resolve; });
+      let dispatchReady!: () => void;
+      const ready = new Promise<void>(resolve => { dispatchReady = resolve; });
+      const pipelineCommands = new Set(["cat", "gzip", "sha256sum"]);
+      shell.use(async (context, next) => {
+        pipelineCommands.delete(context.command);
+        if (pipelineCommands.size === 0) dispatchReady();
+        return next();
+      });
       let returned = false;
       const stdin: ByteSource = {
         [Symbol.asyncIterator]() {
@@ -325,7 +292,7 @@ for (const backend of writableAdapters) {
         const task = exec("cat | gzip -c | sha256sum", { stdin, signal: controller.signal });
         const rejection = assert.rejects(task, error => error === reason);
         void rejection.catch(() => {});
-        await Promise.race([started, task]);
+        await Promise.race([Promise.all([started, ready]), task]);
         controller.abort(reason);
         await rejection;
         assert.equal(returned, true, "caller iterator released");
@@ -445,37 +412,22 @@ for (const backend of writableAdapters) {
   });
 }
 
-test("mount: cross-backend pipelines, supported copy and explicit S3 source refusal", options, async context => {
+test("mount: cross-backend pipelines and retained named-file reads preserve bytes", options, async () => {
   await withFixture("mount", async ({ exec, fs, s3 }) => {
-    const sources = [
+    for (const source of [
       "set -o pipefail; cat payload.bin | gzip -c > /objects/archive.gz",
       "cp payload.bin /objects/copied.bin",
       "cp /objects/seed.bin returned.bin",
-    ];
-    const failures: string[] = [];
-    for (const source of sources) {
-      try {
-        const before = { ...await snapshotTree(fs), ...await snapshotTree(fs, "/objects") };
-        const result = await exec(source);
-        if (source === "cp /objects/seed.bin returned.bin") {
-          refusal(result, "cp: ENOTSUP: copy requires retained reads '/objects/seed.bin'\n", 1);
-          assert.deepEqual({ ...await snapshotTree(fs), ...await snapshotTree(fs, "/objects") }, before);
-        } else success(result, "");
-      }
-      catch (error) {
-        const message = `${source}: ${String(error)}`;
-        context.diagnostic(message);
-        failures.push(message);
-      }
-    }
-    assert.deepEqual(failures, [], "each cross-backend operation must meet its explicit success or refusal contract");
-    const before = await snapshotTree(fs);
-    refusal(await exec("gzip -dc /objects/archive.gz"), "gzip: ENOTSUP: named input requires retained VFS reads with stable scoped identities '/objects/archive.gz'\n", 1);
-    assert.deepEqual(await snapshotTree(fs), before);
+    ]) success(await exec(source), "");
+    const before = { ...await snapshotTree(fs), ...await snapshotTree(fs, "/objects") };
+    const inflated = await exec("gzip -dc /objects/archive.gz");
+    success(inflated);
+    assert.deepEqual(inflated.stdoutBytes, payload);
+    assert.deepEqual({ ...await snapshotTree(fs), ...await snapshotTree(fs, "/objects") }, before);
     success(await exec("set -o pipefail; gzip -dc < /objects/archive.gz | sha256sum"), `${digest}  -\n`);
-    success(await exec("cat /objects/seed.bin > returned.bin"), "");
     assert.deepEqual(await fs.readFile("/work/returned.bin"), payload);
     assert.deepEqual(await fs.readFile("/objects/copied.bin"), payload);
+    assert.deepEqual(await fs.readFile("/objects/seed.bin"), payload);
     assert.ok(s3?.requests.some(request => request.operation === "putObject"));
     assert.ok(s3?.requests.some(request => request.operation === "getObject"));
   });
@@ -549,11 +501,11 @@ for (const source of [
         await assert.rejects(mutation, fsError("EROFS", path));
         assert.deepEqual(await snapshotTree(fs), before, "direct readonly rejection preserves namespace and bytes");
       } else if (source === "sed -i 's/beta/BETA/' target.txt") {
-        refusal(result, sedAtomicMutationError, 1);
+        refusal(result, "sed: EROFS: read-only file system\n", 1);
         await assert.rejects(fs.writeFile("/work/target.txt", Buffer.from("changed")), fsError("EROFS", "/work/target.txt"));
         assert.deepEqual(await snapshotTree(fs), before, "the readonly provider still enforces EROFS at its write boundary");
       } else if (source === "patch -i change.diff") {
-        refusal(result, "patch: EROFS: read-only file system, patch '/work'\n");
+        refusal(result, "patch: EROFS: read-only file system, access\n");
         await assert.rejects(fs.writeFile("/work/target.txt", Buffer.from("changed")), fsError("EROFS", "/work/target.txt"));
         assert.deepEqual(await snapshotTree(fs), before);
       } else {

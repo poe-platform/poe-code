@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { FsError, type FileSystem, type ShellResult } from "../../../src/index.js";
+import type { FileSystem } from "@poe-code/safe-fs";
+import { FsError, type ShellResult } from "../../../src/index.js";
 import { withFixture, type AdapterName } from "../adapter-tools/fixtures.js";
 
 const frozen = readFileSync(new URL("./reference.json", import.meta.url));
@@ -71,10 +72,11 @@ for (const row of rows) {
           const diagnostic = Buffer.from(afterPrelude["/work/error.log"] ?? "", "hex").toString();
           evidence.errorLogHex = afterPrelude["/work/error.log"];
           await check("redirected command diagnostic meaning/path", () => {
-            const detail = row.backend === "webdav" ? "WebDAV HTTP status 404, PROPFIND"
-              : row.backend === "overlay" ? "no such file or directory, overlay"
-              : "no such file or directory, readStream";
-            assert.equal(diagnostic, `cat: ENOENT: ${detail} '/work/missing.txt'\n`);
+            const expected = row.backend === "webdav"
+              ? "cat: ENOENT: WebDAV HTTP status 404, PROPFIND '/work/missing.txt'\n"
+              : row.backend === "memory" ? "cat: ENOENT: no such file or directory, lookup 'missing.txt'\n"
+              : "cat: ENOENT: no such file or directory 'missing.txt'\n";
+            assert.equal(diagnostic, expected);
           });
           await check("only expected diagnostic file is created", () => {
             const withoutLog = { ...afterPrelude };
@@ -87,29 +89,24 @@ for (const row of rows) {
         const dispatchCount = dispatched.length;
         const observed: Record<string, unknown>[] = [];
         const caughtErrors: unknown[] = [];
-        const originalAccess = fs.access;
-        const originalWrite = fs.writeFile;
-        const originalAppend = fs.appendFile;
-        const originalStream = fs.writeStream;
+        const core = fs.fuse!;
+        const lookup = core.lookup;
+        const mutations = ["create", "write", "append", "setattr", "publish"] as const;
+        const originals = new Map(mutations.map(method => [method, core[method]]));
         if (row.flag) {
-          fs.writeFile = async (target, bytes, options) => {
-            observed.push({ operation: "writeFile", target, bytesHex: Buffer.from(bytes).toString("hex"), flag: options?.flag });
-            return originalWrite.call(fs, target, bytes, options);
-          };
-          fs.appendFile = async (target, bytes, options) => {
-            observed.push({ operation: "appendFile", target, bytesHex: Buffer.from(bytes).toString("hex") });
-            return originalAppend.call(fs, target, bytes, options);
-          };
-          if (originalStream) fs.writeStream = async (target, source, options) => {
-            observed.push({ operation: "writeStream", target, flag: options?.flag });
-            return originalStream.call(fs, target, source, options);
-          };
+          for (const method of mutations) {
+            const original = core[method];
+            if (original) Reflect.set(core, method, (...args: unknown[]) => {
+              observed.push({ operation: method });
+              return Reflect.apply(original, core, args);
+            });
+          }
         } else {
-          fs.access = async (target, mode, options) => {
-            try { return await originalAccess.call(fs, target, mode, options); }
+          core.lookup = async (parent, name, options) => {
+            try { return await lookup(parent, name, options); }
             catch (error) {
               caughtErrors.push(error);
-              observed.push({ operation: "access", target, mode });
+              observed.push({ operation: "lookup", name: new TextDecoder().decode(name) });
               throw error;
             }
           };
@@ -117,10 +114,8 @@ for (const row of rows) {
         let result: ShellResult;
         try { result = await exec(row.source); }
         finally {
-          fs.access = originalAccess;
-          fs.writeFile = originalWrite;
-          fs.appendFile = originalAppend;
-          if (originalStream) fs.writeStream = originalStream;
+          core.lookup = lookup;
+          for (const [method, original] of originals) if (original) Reflect.set(core, method, original);
         }
         evidence.result = { status: result.exitCode, stdoutHex: Buffer.from(result.stdout).toString("hex"),
           stderrHex: Buffer.from(result.stderr).toString("hex") };
@@ -134,10 +129,11 @@ for (const row of rows) {
           }
           assert.equal(observed.length, 1);
           const event = observed[0]!;
-          Object.assign(event, boundary(caughtErrors[0], code, path));
-          assert.equal(event.target, path);
-          assert.equal(event.operation, "access");
-          assert.equal(event.mode, 4);
+          const error = caughtErrors[0];
+          assert.ok(error instanceof FsError);
+          assert.equal(error.code, code);
+          assert.equal(event.name, "missing.txt");
+          assert.equal(event.operation, "lookup");
         });
         await check("failed redirection never dispatches utility", () => assert.equal(dispatched.length, dispatchCount));
         await check("CLI namespace and bytes unchanged", async () => assert.deepEqual(await snapshot(fs), beforeRedirect));

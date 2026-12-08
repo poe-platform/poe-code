@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createNodeFsBridge, makeSafeJsFsModule } from "../../../src/integrations/safejs/index.js";
 import type { NodeFsBridgeFileSystem } from "../../../src/integrations/safejs/index.js";
+import { makeFsModule } from "poe-code/safe-js";
+import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { StubFileSystem } from "./stub-filesystem.js";
 
 test("reads bytes by default and honors Node encodings without changing VFS bytes", async () => {
@@ -196,7 +198,9 @@ test("completed calls release cancellation links; injection never selects ambien
   assert.ok(passed instanceof AbortSignal);
   call.abort();
   assert.equal(passed.aborted, false);
-  const module = makeSafeJsFsModule((options) => createNodeFsBridge(options.adapter, options), fs);
+  const native = new MemoryFileSystem();
+  await native.writeFile("/file", Buffer.from("body"));
+  const module = makeSafeJsFsModule(makeFsModule, native.fuse!);
   assert.equal(await module.readFile("/file", "utf8"), "body");
 });
 

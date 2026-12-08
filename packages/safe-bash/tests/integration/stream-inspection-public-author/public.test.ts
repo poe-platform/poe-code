@@ -1,3 +1,4 @@
+import { openRealFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -112,7 +113,8 @@ for (const backend of ["memory", "real"] as const) {
   test(`${backend} defaults preserve byte pipes and VFS publication`, async () => {
     const directory = backend === "real" ? await mkdtemp(fileURLToPath(new URL("./author-real-", import.meta.url))) : undefined;
     const fs = directory ? await createRealFileSystem({ root: directory }) : createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
+    const core = directory ? await openRealFuseFileSystem(directory) : fs.fuse!;
+    const shell = new Shell({ fs: core, env: { LC_ALL: "C" } }).use(agentCommands());
     try {
       const report = await shell.exec("printf 'old\\tline\\nnew\\tline\\n' > log; tac log | expand -4 | fold -bw8 > report; cat report");
       assert.equal(report.exitCode, 0, report.stderr);
@@ -132,6 +134,7 @@ for (const backend of ["memory", "real"] as const) {
       assert.deepEqual(new Uint8Array(await fs.readFile("/binary")), expected);
     } finally {
       await shell.dispose();
+      await core.destroy();
       if (directory) await rm(directory, { recursive: true });
     }
   });

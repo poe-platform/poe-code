@@ -179,8 +179,8 @@ function getDefaultStatelessFamilies() {
     ]),
     beforeCsplit: Object.freeze([
       ...createWhichCommands({}),
-      ...createTimeoutCommands(undefined),
       ...createStdbufCommands(),
+      ...createTimeoutCommands(undefined),
       ...createApplyPatchCommands({}),
       ...createXmlCommands({}),
     ]),
@@ -303,10 +303,10 @@ export function composeRawAgentCommands(options: AgentCommandsOptions, executors
     ...createDuCommands({ ...options.du }),
     createExprCommandWithExecutor(executors.expr, exprLimits === undefined ? {} : { limits: exprLimits }),
     ...createWhichCommands(whichLimits === undefined ? {} : { limits: whichLimits }),
+    ...createStdbufCommands(options.stdbuf),
     ...createTimeoutCommands(timeoutOptions === undefined ? undefined : {
       ...timeoutOptions,
     }),
-    ...createStdbufCommands(options.stdbuf),
     ...createApplyPatchCommands(applyPatchLimits === undefined ? {} : { limits: applyPatchLimits }),
     ...createXmlCommands(xmlLimits === undefined ? {} : { limits: xmlLimits }),
     createCsplitCommandWithExecutor(executors.csplit, csplitLimits === undefined ? {} : { limits: csplitLimits }),

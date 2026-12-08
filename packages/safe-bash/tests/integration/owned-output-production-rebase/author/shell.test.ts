@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   createOutputOperation, FsError, readBytes, type CommandResult, type ByteSink,
 } from "../../../../src/contracts/index.js";
+import { writeFuseFile } from "@poe-code/safe-fs";
 import { ShellLimitError } from "../../../../src/shell/index.js";
 import { bytes, deferred, discard, fixture, remainsPending, turn } from "./helpers.js";
 
@@ -97,7 +98,7 @@ test("external stdout closes only its child, preserving parent file and stderr e
     const child = parent.child(context.stdout);
     await assert.rejects(child.output.write(bytes("x")), error => error === closed);
     parentAborted = parent.signal.aborted;
-    await context.fs.writeFile("/required", bytes("file"), { signal: parent.signal });
+    await writeFuseFile(context.fs, "/required", bytes("file"), { signal: parent.signal });
     await context.stderr.write(bytes("stderr"));
     await parent.close();
     return { exitCode: 0 };
@@ -186,15 +187,22 @@ test("cat cancels file first-read and drains explicitly registered provider clea
   const providerClosed = deferred();
   let cleaned = false;
   let commandSignal!: AbortSignal;
-  fs.readStream = (_path, options = {}) => (async function* () {
-    try {
-      entered.resolve();
-      await new Promise<void>((_resolve, reject) => {
-        options.signal!.addEventListener("abort", () => reject(options.signal!.reason), { once: true });
-      });
-      yield bytes("unreachable");
-    } finally { cleaning.resolve(); await release.promise; cleaned = true; providerClosed.resolve(); }
-  })();
+  await fs.writeFile("/remote", bytes("unreachable"));
+  const core = fs.fuse!, originalRead = core.read, originalRelease = core.release;
+  core.read = async (...args) => {
+    entered.resolve();
+    await new Promise<void>((_resolve, reject) => {
+      args[4]!.signal!.addEventListener("abort", () => reject(args[4]!.signal!.reason), { once: true });
+    });
+    return originalRead(...args);
+  };
+  core.release = async (...args) => {
+    cleaning.resolve();
+    await release.promise;
+    await originalRelease(...args);
+    cleaned = true;
+    providerClosed.resolve();
+  };
   shell.use(async (context, next) => {
     if (context.command === "cat") {
       commandSignal = context.signal;
@@ -215,10 +223,15 @@ test("cat cancels file first-read and drains explicitly registered provider clea
 
 test("cat preserves reused producer bytes and borrowed stdin sequential cursors", async () => {
   const { shell, fs } = fixture();
-  fs.readStream = () => (async function* () {
-    const chunk = Buffer.from("a\n");
-    yield chunk; chunk[0] = 98; yield chunk; chunk.fill(0);
-  })();
+  await fs.writeFile("/reused", bytes("a\nb\n"));
+  const core = fs.fuse!, originalRead = core.read;
+  const reused = Buffer.alloc(2);
+  core.read = async (...args) => {
+    const chunk = await originalRead(args[0], args[1], args[2], Math.min(2, args[3]), args[4]);
+    reused.fill(0);
+    reused.set(chunk);
+    return reused.subarray(0, chunk.length);
+  };
   assert.equal((await shell.exec("cat /reused | cat")).stdout, "a\nb\n");
   const stdin = (async function* () { yield bytes("a"); yield bytes("bc"); })();
   assert.equal((await shell.exec("head -c 1; cat", { stdin })).stdout, "abc");

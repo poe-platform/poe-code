@@ -54,15 +54,18 @@ test("concrete Shell accepts the structural adapter and preserves its VFS backin
   shell.register({
     name: "relay",
     async execute(context) {
-      assert.notEqual(context.fs, fs);
-      assert.equal(await context.fs.compareEntry!("/input", fs, "/input"), "same");
+      assert.notEqual(context.fs, fs.fuse);
+      const actual = await context.fs.lookup(context.fs.root, Buffer.from("input"));
+      const expected = await fs.fuse!.lookup(fs.fuse!.root, Buffer.from("input"));
+      try { assert.deepEqual([actual.attr.dev, actual.attr.ino], [expected.attr.dev, expected.attr.ino]); }
+      finally { await context.fs.forget(actual.ino, 1); await fs.fuse!.forget(expected.ino, 1); }
       for await (const bytes of context.stdin) await context.stdout.write(bytes);
       return { exitCode: 0 };
     },
   });
   const controller = new AbortController();
   const module = makeSafeJsShellModule(shell, {
-    fs, signal: controller.signal, replayPolicy: "read-side-effect", declareHostOperation: (operation) => operation,
+    fs: fs.fuse!, signal: controller.signal, replayPolicy: "read-side-effect", declareHostOperation: (operation) => operation,
   });
   const bridge = createNodeFsBridge(fs, { signal: controller.signal });
   await bridge.writeFile("/input", "shared content");

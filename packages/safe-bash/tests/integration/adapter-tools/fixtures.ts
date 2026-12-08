@@ -2,16 +2,17 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
-import { createNodeRegexProvider, createRealFileSystem } from "../../../src/node.js";
+import { createNodeRegexProvider } from "../../../src/node.js";
 import {
   agentCommands, createByteCommands, createDiffPatchCommands,
   createSearchCommands, createStandardCommands, createStructuredCommands,
   createTextProgramCommands, MemoryFileSystem, MockS3Client,
   FsError, MountFileSystem, OverlayFileSystem, ReadOnlyFileSystem, S3FileSystem, Shell,
   WebDavFileSystem,
-  type FileSystem, type ShellExecOptions, type ShellResult, type VirtualShellPlugin,
+  type ShellExecOptions, type ShellResult, type VirtualShellPlugin,
   type WebDavAtomicEmptyDirectoryBinding,
 } from "../../../src/index.js";
+import { RealFileSystem, openRealFuseFileSystem, type FileSystem } from "@poe-code/safe-fs";
 import { MockDav } from "../../fs/webdav/mock.js";
 import { assertWorkflowCommands } from "./preflight-review/preflight.js";
 
@@ -71,7 +72,11 @@ function s3Fixture(): { fs: S3FileSystem; s3: MockS3Client } {
 async function realFixture(cleanups: Cleanup[]): Promise<FileSystem> {
   const root = await mkdtemp(fileURLToPath(new URL("./.real-", import.meta.url)));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
-  return createRealFileSystem({ root });
+  const fs = new RealFileSystem({ root });
+  const core = await openRealFuseFileSystem(root);
+  cleanups.push(() => core.destroy());
+  Object.defineProperty(fs, "fuse", { value: core });
+  return fs;
 }
 
 async function davFixture(cleanups: Cleanup[], profile: FixtureProfileOptions): Promise<{ fs: WebDavFileSystem; dav: MockDav }> {

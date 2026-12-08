@@ -152,7 +152,7 @@ test("null device discards redirects and command writes without mutating histori
     context.mock.method(fs.fuse!, method, (...args: unknown[]) => {
       mutations.push(`${method}:${String(args[0])}`);
       return Reflect.apply(original, fs.fuse!, args);
-    });
+    }, {});
   }
   const result = await shell.exec("missing700 2>/dev/null; printf discard >/dev/null; printf append >>/dev/null; cat /dev/null; printf tee | tee /dev/null; cp /input /dev/null; cp -f /input /dev/null; cat /dev/null");
   assert.equal(result.exitCode, 0, result.stderr);

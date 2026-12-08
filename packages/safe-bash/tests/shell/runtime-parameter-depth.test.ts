@@ -23,7 +23,7 @@ function fixture(context: TestContext, depth: number, limits: ShellLimits = {}, 
   const admission = Runtime.rootCancellationAdmission(budget);
   const cancellation = createRootCancellationLink({ admission, callerSignal: signal, controls: [{ role: "budget-control", signal: budget.controller.signal }] });
   const commands = new CommandRegistry([{ name: "emit", async execute({ args, stdout }) { await writeText(stdout, `${args.join(" ")}\n`); return { exitCode: 0 }; } }]);
-  const runtime = new Runtime(new MemoryFileSystem(), commands, [], budget,
+  const runtime = new Runtime(new MemoryFileSystem().fuse!, commands, [], budget,
     AbortSignal.any([cancellation.deliverySignal, scope.signal]), undefined, undefined,
     cancellation.deliverySignal, cancellation, cancellationState, undefined, 0, admission.maxDepth);
   const state: State = {

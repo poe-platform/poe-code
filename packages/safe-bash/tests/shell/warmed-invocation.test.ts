@@ -95,7 +95,11 @@ for (const source of ["", ":"]) test(`repeated stateless calls retire distinct i
   await shell.exec(source);
   assert.equal(owners.mock.callCount(), 3);
   assert.equal(new Set(owners.mock.calls.map(call => call.this)).size, 3);
-  for (const call of owners.mock.calls) assert.throws(() => call.this.assertOpen(), /closed/);
+  for (const call of owners.mock.calls) {
+    const scope = call.this;
+    assert.ok(scope instanceof InvocationScope);
+    assert.throws(() => scope.assertOpen(), /closed/);
+  }
 });
 
 test("an empty bounded invocation clears its deadline timer", async t => {

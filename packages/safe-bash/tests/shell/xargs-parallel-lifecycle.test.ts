@@ -225,7 +225,7 @@ for (const cancel of [false, true]) test(`parallel inline input joins delayed fi
   context.mock.method(core, "write", (...args: Parameters<typeof write>) => {
     signal = args[4]?.signal;
     return write(...args);
-  });
+  }, {});
   const close = core.release.bind(core);
   context.mock.method(core, "release", async (...args: Parameters<typeof close>) => {
     try { await close(...args); }

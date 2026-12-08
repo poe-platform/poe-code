@@ -16,8 +16,8 @@ for (const row of profile.observations) test(`${profile.name}/${row.mode}/${row.
     await fs.writeFile(path, Buffer.from(discoveryFixFileText), { mode: 0o755 });
   }
   await fs.symlink("closuretool", `${row.cwd}/tools/linktool`);
-  const forbidden = new Set(["readFile", "readFileStream", "writeFile", "writeFileStream", "appendFile", "mkdir", "rm", "rmdir", "rename", "copyFile", "symlink", "link", "chmod", "utimes"]);
-  const guarded = new Proxy(fs, { get(target, key) {
+  const forbidden = new Set(["read", "write", "append", "create", "publish", "mkdir", "unlink", "rmdir", "rename", "symlink", "link", "setattr"]);
+  const guarded = new Proxy(fs.fuse!, { get(target, key) {
     if (forbidden.has(String(key))) return () => { assert.fail(`discovery must not perform ${String(key)}`); };
     const value: unknown = Reflect.get(target, key);
     return typeof value === "function" ? value.bind(target) : value;

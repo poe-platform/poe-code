@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
-import { FsError, type FsOptions, type FuseDirectoryEntry } from "../../src/contracts/index.js";
+import { FsError, type FsOptions } from "../../src/contracts/index.js";
+import type { FuseDirectoryEntry } from "@poe-code/safe-fs";
 import { ShellLimitError } from "../../src/shell/index.js";
 
 function probingFileSystem(probe: (method: string, path: string, options?: FsOptions) => void) {

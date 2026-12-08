@@ -29,7 +29,7 @@ test("loop redirects use the supplied inode filesystem", async context => {
     ...core,
     async create(parent, name, options) {
       names.push(new TextDecoder().decode(name));
-      return core.create(parent, name, options);
+      return core.create!(parent, name, options);
     },
   } });
   context.after(() => shell.dispose());

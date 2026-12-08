@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem, parseShell, ShellSyntaxError, ShellLimitError, type FileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFileSystem, parseShell, ShellSyntaxError, ShellLimitError } from "../../src/index.js";
+import type { FileSystem } from "@poe-code/safe-fs";
 import { MockS3Client, S3FileSystem } from "poe-code/safe-fs";
 import { hereDocumentWords } from "../../src/shell/parser.js";
 

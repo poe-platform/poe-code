@@ -273,7 +273,7 @@ for (const completion of [{ kind: "normal" }, { kind: "abort", reason: false }, 
       entered.resolve();
       await release.promise;
       return count;
-    });
+    }, {});
     const execution = shell.exec("say payload >out", { signal: caller.signal });
     const checked = execution.then(result => {
       assert.equal(completion.kind, "normal");

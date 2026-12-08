@@ -58,7 +58,7 @@ for (const extra of [false, true]) {
     for (const name of names) await fs.writeFile(`/${name}`, new Uint8Array());
     const enumeration = context.mock.method(fs.fuse!, "opendir");
     const entries = context.mock.method(fs.fuse!, "lookup");
-    const creation = context.mock.method(fs.fuse!, "create");
+    const creation = context.mock.method(fs.fuse!, "create", {});
     let argumentsSeen: readonly string[] | undefined;
     shell.register({ name: "capture", execute(command) {
       argumentsSeen = [...command.args];

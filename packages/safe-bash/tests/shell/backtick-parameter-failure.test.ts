@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem, parseShell, ShellSyntaxError, type FileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFileSystem, parseShell, ShellSyntaxError } from "../../src/index.js";
+import type { FileSystem } from "@poe-code/safe-fs";
 import { MockS3Client, S3FileSystem } from "../../src/fs/s3/index.js";
 import { hereDocumentWords } from "../../src/shell/parser.js";
 

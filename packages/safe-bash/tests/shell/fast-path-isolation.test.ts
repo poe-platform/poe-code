@@ -142,7 +142,7 @@ test("find pipelines retain async pattern reads and execute deletion once", asyn
   assert.equal(matched.stdout, "/dir/a.txt\n");
   assert.equal(matched.stderr, "");
   assert.equal(matched.exitCode, 0);
-  const remove = context.mock.method(fs.fuse!, "unlink");
+  const remove = context.mock.method(fs.fuse!, "unlink", {});
   const deleted = await shell.exec("find /dir -type f -delete | wc -l");
   assert.equal(deleted.stdout, "0\n");
   assert.equal(deleted.stderr, "");

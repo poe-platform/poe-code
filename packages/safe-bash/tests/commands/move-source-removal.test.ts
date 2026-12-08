@@ -97,7 +97,10 @@ for (const change of ["contents", "link", "unlink", "path", "parent", "missing-r
           await source.mkdir("/tree/left");
           await source.writeFile("/tree/left/a", Buffer.from("changed"));
         } else if (change === "missing-receipt") return undefined;
-        else if (change === "wrong-receipt") return { ...receipt!, entry: { ...receipt!.entry, nlink: before.nlink === undefined ? undefined : BigInt(before.nlink) } };
+        else if (change === "wrong-receipt") {
+          assert.ok(before.nlink !== undefined);
+          return { ...receipt!, entry: { ...receipt!.entry, nlink: BigInt(before.nlink) } };
+        }
         else if (change === "time-receipt" || change === "owner-receipt") {
           assert.ok(receipt);
           return { ...receipt, entry: { ...receipt.entry, ...(change === "time-receipt" ? { ctimeNs: NaN as unknown as bigint } : { uid: 1 }) } };
@@ -131,12 +134,14 @@ for (const missing of ["unlink", "revision"] as const) test(`directory mv refuse
   await source.link("/tree/a", "/tree/b");
   const fs = createMountFileSystem({ root: source, mounts: { "/destination": destination } });
   const core = fs.fuse!;
-  if (missing === "unlink") core.unlink = undefined;
+  if (missing === "unlink") delete core.unlink;
   else {
     const lookup = core.lookup.bind(core);
     core.lookup = async (...args) => {
       const entry = await lookup(...args);
-      return { ...entry, attr: { ...entry.attr, revision: undefined } };
+      const attr = { ...entry.attr };
+      delete attr.revision;
+      return { ...entry, attr };
     };
   }
   const refused = await run("mv", ["/tree", "/destination/tree"], { fs });
@@ -179,7 +184,8 @@ for (const removal of ["absent", "refused"] as const) test(`cross-device mv pres
   const root = createMemoryFileSystem(), destination = createMemoryFileSystem();
   await root.writeFile("/source", Buffer.from("original"));
   const fs = createMountFileSystem({ root, mounts: { "/dest": destination } }), core = fs.fuse!;
-  core.unlink = removal === "absent" ? undefined : async () => { throw new FsError("ENOTSUP"); };
+  if (removal === "absent") delete core.unlink;
+  else core.unlink = async () => { throw new FsError("ENOTSUP"); };
   const result = await run("mv", ["/source", "/dest/a"], { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /ENOTSUP/u);

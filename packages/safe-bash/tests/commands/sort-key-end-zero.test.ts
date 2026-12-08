@@ -17,7 +17,7 @@ test("sort zero end-character includes the whole ending field", async () => {
         const stderr: Uint8Array[] = [];
         const context: CommandContext = {
           command: "sort", args: [mode, ...(delimiter === "\0" ? ["-z"] : []), "-t", "|", "-k", key],
-          cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal,
           stdin: toByteSource(["w|Q9|c", "v|A9|a", "x|A1|z", "y|M9|b", "d|A9|q"].join(delimiter) + delimiter),
           stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
           stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
@@ -35,7 +35,7 @@ test("sort still rejects zero fields and zero starting characters", async () => 
   const sort = textCommands().find(command => command.name === "sort")!;
   for (const key of ["0,2.0", "2,0.0", "2.0,2.0"]) {
     const context: CommandContext = {
-      command: "sort", args: ["-k", key], cwd: "/", env: {}, fs: new MemoryFileSystem(),
+      command: "sort", args: ["-k", key], cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
       signal: new AbortController().signal, stdin: toByteSource("b a\na b\n"),
       stdout: { async write() { assert.fail("invalid key must not publish output"); } },
       stderr: { async write() {} },

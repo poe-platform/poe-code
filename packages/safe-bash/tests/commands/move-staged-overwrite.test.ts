@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/shell.js";
-import { FsError, type CommandContext } from "../../src/contracts/index.js";
+import { FsError, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import { createMountFileSystem } from "../../src/fs/mount/index.js";
 import { filesystemCommands } from "../../src/commands/filesystem.js";
@@ -144,7 +144,7 @@ for (const point of ["acquire", "read", "publish", "committed"] as const) test(`
 
 test("cross-device mv uses conditional publication without ordinary destination writes", async () => {
   const { source, destination, fs, core } = await fixture();
-  core.create = undefined; core.write = undefined;
+  delete core.create; delete core.write;
   const result = await run("mv", operands, { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   await assert.rejects(source.stat("/input/a"), { code: "ENOENT" });
@@ -168,7 +168,7 @@ test("cross-device mv refuses an over-budget source before reading or publicatio
 
 for (const point of ["acquire", "publish"] as const) test(`cross-device mv closes admission when cleanup reenters ${point} without cancellation`, async () => {
   const { source, destination, core } = await fixture();
-  let cleanup: (() => Promise<void>) | undefined, cleanupWork: Promise<void> | undefined, closes = 0;
+  let cleanup: InvocationCleanup | undefined, cleanupWork: ReturnType<InvocationCleanup> = undefined, closes = 0;
   const open = core.open.bind(core), publish = core.publish!.bind(core), release = core.release.bind(core);
   core.open = async (...args) => { if (point === "acquire") { assert.ok(cleanup); cleanupWork = cleanup(); } return open(...args); };
   core.publish = async (...args) => { if (point === "publish") { assert.ok(cleanup); cleanupWork = cleanup(); } return publish(...args); };

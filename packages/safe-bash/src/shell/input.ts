@@ -169,7 +169,7 @@ export async function prepareFileInput(
     void closing.catch(() => {});
     return closing;
   };
-  const aborted = (): void => { void close().catch(() => {}); };
+  const aborted = (): void => { buffer?.release(); buffer = undefined; void close().catch(() => {}); };
   const check = (): void => {
     signal.throwIfAborted();
     if (!accepting) throw new FsError("EBADF", { syscall: "read", path });
@@ -210,18 +210,22 @@ export async function prepareFileInput(
           buffer?.release();
           buffer = undefined;
           const maximumChunk = Math.min(maximum, 65536, budget.limits.maxInputBytes - size + 1);
+          const capacity = Math.min(maximumChunk, Math.max(1, budget.limits.maxInputBytes - size));
+          buffer = new InputBufferLease(budget, capacity, () => new Uint8Array(capacity));
+          check();
           const bytes = await descriptor!.read(descriptorPosition, maximumChunk, { signal: readSignal });
           check();
           if (!(bytes instanceof Uint8Array)) throw new FsError("EIO", { syscall: "read", path });
           const length = bytes.byteLength;
           if (length > maximumChunk) throw new FsError("EIO", { syscall: "read", path });
           if (length > budget.limits.maxInputBytes - size) throw new FsError("EFBIG", { syscall: "read", path });
-          if (length) buffer = new InputBufferLease(budget, length, () => new Uint8Array(bytes));
+          if (length) buffer.bytes!.set(bytes);
+          else { buffer.release(); buffer = undefined; }
           size += length;
           descriptorPosition += BigInt(length);
           const done = length === 0;
           ended = done && provenance !== "regular";
-          return done ? { done: true, value: undefined } : { done: false, value: buffer!.bytes! };
+          return done ? { done: true, value: undefined } : { done: false, value: buffer!.bytes!.subarray(0, length) };
         });
         work = operation.then(() => { pendingReads--; }, () => { pendingReads--; });
         return operation.then(async result => {

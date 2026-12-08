@@ -167,7 +167,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
           const path = pathOf(context, filename);
           const source = work.decode(async function* () {
             if (filename === "-") { yield* context.stdin; return; }
-            try { yield* (fileIndex === 0 && original ? original.source : readFuseFileStream(context.fs, path, { signal: work.signal })); }
+            try { yield* (fileIndex === 0 && original ? original.source : readFuseFileStream(context.fs, path, { signal: work.signal, maxBytes: work.remainingInputBytes })); }
             catch (error) { inputError(error, filename, work); }
           }, filename);
           await decodeDocuments(source, filename, fileIndex, "json", yaml, work, accept);
@@ -232,7 +232,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
       return { exitCode: 1 };
     }
     if (error instanceof FsError) {
-      const message = escapeText(error.message, "diagnostic");
+      const message = escapeText(error.code === "EFBIG" && error.syscall === "readFile" ? "yq limit exceeded: maxInputBytes" : error.message, "diagnostic");
       await work.write(utf8ByteLength(message) < 65520 ? `Error: ${message}\n` : "Error: yq diagnostic exceeds safety limit\n", true);
       return { exitCode: 1 };
     }

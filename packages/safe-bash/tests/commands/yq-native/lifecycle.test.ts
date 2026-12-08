@@ -49,7 +49,7 @@ test("empty chunks yield to timers and return the producer", async () => {
   finally { clearTimeout(timer); }
 });
 
-test("native reads use bounded chunks", async context => {
+test("native reads honor the remaining input budget", async context => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input", Buffer.from("1"));
   const fs = memory.fuse!;
@@ -60,8 +60,38 @@ test("native reads use bounded chunks", async context => {
     return read(...args);
   });
   assert.equal((await run([".", "/input"], "", { fs }, { limits: { maxInputBytes: 32 } })).status, 0);
-  assert.deepEqual(sizes, [65536, 65536]);
+  assert.deepEqual(sizes, [33, 32]);
 });
+
+for (const args of [[".", "/input"], ["-p=json", ".", "/input"], ["-i", ".", "/input"], ["--from-file", "/input", "-n"]]) {
+  test(`oversized retained input refuses before reading: ${args.join(" ")}`, async context => {
+    const memory = createMemoryFileSystem();
+    await memory.writeFile("/input", Buffer.from("12345"));
+    const fs = memory.fuse!;
+    let reads = 0;
+    context.mock.method(fs, "read", async () => { reads++; throw new Error("read before input admission"); });
+    const result = await run(args, "", { fs }, { limits: { maxInputBytes: 4 } });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /maxInputBytes/);
+    assert.equal(reads, 0);
+    assert.equal(Buffer.from(await memory.readFile("/input")).toString(), "12345");
+  });
+}
+
+for (const args of [[".", "/input", "/input"], ["-p=json", ".", "/input", "/input"], ["-i", ".", "/input"]]) {
+  test(`native input allowance decreases across reads: ${args.join(" ")}`, async context => {
+    const memory = createMemoryFileSystem();
+    await memory.writeFile("/input", Buffer.from("1"));
+    const fs = memory.fuse!, read = fs.read.bind(fs);
+    const requests: number[] = [];
+    context.mock.method(fs, "read", async (...parameters: Parameters<typeof read>) => {
+      requests.push(parameters[3]);
+      return read(...parameters);
+    });
+    assert.equal((await run(args, "", { fs }, { limits: { maxInputBytes: 2 } })).status, 0);
+    assert.deepEqual(requests, args[0] === "-i" ? [3, 2] : [3, 2, 2, 1]);
+  });
+}
 
 test("late native handle admission is cleaned after concurrent invocation close", async context => {
   const memory = createMemoryFileSystem(); await memory.writeFile("/input", Buffer.from("a: 1\n"));

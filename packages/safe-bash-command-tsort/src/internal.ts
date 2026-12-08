@@ -154,6 +154,7 @@ export class Budget {
     this.check(this.retained + amount, this.limits.maxBufferedBytes, "buffered bytes");
     this.retained += amount;
   }
+  get remainingInputBytes(): number { return this.limits.maxInputBytes - this.input; }
   inputBytes(amount: number): void {
     this.check(this.input + amount, this.limits.maxInputBytes, "input bytes");
     this.input += amount;

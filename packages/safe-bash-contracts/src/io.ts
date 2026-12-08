@@ -1058,6 +1058,8 @@ export class InputByteBudget {
       stdin: this.read(context.stdin, context.signal),
       fs: { ...context.fs, ...fuse, read: async (...args: Parameters<typeof fuse.read>) => {
         this.assertOpen();
+        const remaining = Math.min(this.maximum, this.host?.maxBytes ?? Infinity) - this.#used;
+        args[3] = Math.min(args[3], remaining + 1);
         const bytes = await fuse.read(...args);
         this.charge(bytes.byteLength);
         return bytes;

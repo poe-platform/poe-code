@@ -120,7 +120,7 @@ test("provider character streams still enforce input bounds and return cleanup",
   const open = native.open;
   native.open = (ino, options) => { const controls = { ...options }; delete controls.special; return open(ino, controls); };
   let returned = 0, reads = 0;
-  native.read = async () => { reads++; return Buffer.from("a a "); };
+  native.read = async (_ino, _handle, _offset, maximum) => { reads++; return Buffer.from("a a ").subarray(0, maximum); };
   native.release = async (...args) => { returned++; await release(...args); };
   const result = await run(["device"], "", { limits: { maxInputBytes: 4 } }, { fs: fs.fuse! });
   assert.equal(result.exitCode, 1);

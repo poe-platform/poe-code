@@ -347,14 +347,13 @@ test("source review: unconsumed finite input releases admitted storage before cu
   } finally { await subject.close(); }
 });
 
-test("source review: native read ownership allocation failure releases its retained handle", async context => {
+test("source review: scratch allocation failure precedes native read and releases its retained handle", async context => {
   const subject = fixture({ maxInputBytes: 3, maxExpansionBytes: 0, maxExpansionFields: 0 });
   await subject.fs.writeFile("/input", Uint8Array.of(255, 0, 10));
   let reads = 0, closes = 0;
   const core = subject.fs.fuse!;
-  let delivered: Uint8Array | undefined;
   const fs = intercept(core, {
-    async read(...args) { reads++; delivered = await core.read(...args); return delivered; },
+    async read(...args) { reads++; return core.read(...args); },
     async release(...args) { closes++; await core.release(...args); },
   });
   try {
@@ -363,8 +362,9 @@ test("source review: native read ownership allocation failure releases its retai
     const failure = new Error("canonical buffer allocation failure");
     let attempts = 0;
     context.mock.method(globalThis, "Uint8Array", new Proxy(NativeBytes, { construct(target, args, receiver) {
-      if (args[0] === delivered) {
+      if (typeof args[0] === "number") {
         attempts++;
+        assert.equal(args[0], 3);
         assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 3, buffers: 1 });
         throw failure;
       }
@@ -372,7 +372,7 @@ test("source review: native read ownership allocation failure releases its retai
     } }));
     await assert.rejects(prepared.source[Symbol.asyncIterator]().next(), error => error === failure);
     assert.equal(attempts, 1);
-    assert.equal(reads, 1);
+    assert.equal(reads, 0);
     assert.equal(closes, 1);
     assert.deepEqual(subject.budget.values.usage, { bytes: 0, slots: 0 });
     assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 0, buffers: 0 });

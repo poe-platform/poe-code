@@ -1,10 +1,11 @@
+import { scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { run, wrap, deferred } from "./helpers.js";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
-import { CommandRegistry, FsError, type InvocationCleanup } from "../../../../src/contracts/index.js";
+import { CommandRegistry, type InvocationCleanup } from "../../../../src/contracts/index.js";
 import { createCompressionCommands } from "../../../../src/commands/bytes/compression/index.js";
 
 async function turns(): Promise<void> { for (let turn = 0; turn < 5; turn++) await setImmediate(); }
@@ -16,39 +17,13 @@ for (const phase of ["acquisition", "write", "cleanup"] as const) test(`actual S
   const release = deferred();
   let held = false;
   let iteratorReturns = 0;
-  let stage = "";
+  const hold = async () => { if (!held) { held = true; entered.resolve(); await release.promise; } };
   const fs = wrap(memory, {
-    readStream(path, options) {
-      const source = memory.readStream(path, options);
-      if (phase !== "acquisition") return source;
-      return {
-        [Symbol.asyncIterator]() {
-          const iterator = source[Symbol.asyncIterator]();
-          return {
-            async next() {
-              if (!held) { held = true; entered.resolve(); await release.promise; }
-              return iterator.next();
-            },
-            async return() { iteratorReturns++; await release.promise; return iterator.return ? await iterator.return() : { done: true as const, value: undefined }; },
-          };
-        },
-      };
-    },
-    async writeStream(path, source, options) {
-      stage = path.slice(0, path.lastIndexOf("/"));
-      await memory.writeStream(path, source, options);
-      if (phase === "write") { held = true; entered.resolve(); await release.promise; }
-    },
-    async rm(path, options) {
-      if (phase === "cleanup" && options?.recursive) { held = true; entered.resolve(); await release.promise; }
-      await memory.rm(path, options);
-    },
-    async rmdir(path, options) {
-      if (phase === "cleanup") { held = true; entered.resolve(); await release.promise; }
-      await memory.rmdir(path, options);
-    },
+    async open(...args) { const fh = await memory.fuse!.open(...args); if (phase === "acquisition") await hold(); return fh; },
+    async read(...args) { if (phase === "write") await hold(); return memory.fuse!.read(...args); },
+    async release(...args) { iteratorReturns++; if (phase === "cleanup") await hold(); await memory.fuse!.release(...args); },
   });
-  const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
+  const shell = new Shell({ fs: scopeFuseFileSystem(fs, () => {}, new AbortController().signal), cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
   const controller = new AbortController();
   let executionSettled = false;
   let disposalSettled = false;
@@ -65,12 +40,11 @@ for (const phase of ["acquisition", "write", "cleanup"] as const) test(`actual S
     release.resolve();
     const outcome = await execution;
     await disposal;
-    const stageSurvives = stage ? await memory.lstat(stage).then(() => true, () => false) : false;
-    context.diagnostic("OWNERSHIP " + JSON.stringify({ phase, beforeRelease, outcome, iteratorReturns, stageSurvives }));
+    context.diagnostic("OWNERSHIP " + JSON.stringify({ phase, beforeRelease, outcome, iteratorReturns }));
     assert.deepEqual(beforeRelease, { executionSettled: false, disposalSettled: false });
     assert.equal(outcome.returned, false);
     if (!outcome.returned) assert.equal(outcome.reason, false);
-    assert.equal(stageSurvives, false, "known owned stage must retire even after the invocation FS scope closes");
+    assert.deepEqual((await memory.readdir("/")).map(entry => entry.name), ["input"]);
     if (phase === "acquisition") assert.equal(iteratorReturns, 1);
   } finally { release.resolve(); await execution; await (disposal ?? shell.dispose()).catch(() => {}); }
 });
@@ -80,7 +54,7 @@ test("registered close stops admission before the first stage resource", async c
   await memory.writeFile("/input", Buffer.from("hello\n"));
   let acquisitions = 0;
   const closes: Promise<void>[] = [];
-  const fs = wrap(memory, { async mkdir(path, options) { acquisitions++; await memory.mkdir(path, options); } });
+  const fs = wrap(memory, { async publish(...args) { acquisitions++; return memory.fuse!.publish!(...args); } });
   await run("bzip2", ["-k", "input"], undefined, { fs, registerCleanup(cleanup) { closes.push(Promise.resolve(cleanup())); } });
   await Promise.all(closes);
   context.diagnostic("OWNERSHIP " + JSON.stringify({ probe: "close-before-admission", acquisitions, registered: closes.length }));
@@ -96,9 +70,11 @@ test("registered close drains an admitted writer and blocks publication without 
   const callbacks: InvocationCleanup[] = [];
   let publications = 0;
   const fs = wrap(memory, {
-    async writeStream(path, source, options) { await memory.writeStream(path, source, options); entered.resolve(); await release.promise; },
-    async rename(source, destination, options) { publications++; await memory.rename(source, destination, options); },
-    async copyFile(source, destination, options) { publications++; await memory.copyFile(source, destination, options); },
+    async publish(...args) {
+      entered.resolve(); await release.promise;
+      const entry = await memory.fuse!.publish!(...args);
+      publications++; return entry;
+    },
   });
   const controller = new AbortController();
   const executing = run("bzip2", ["-k", "input"], undefined, { fs, signal: controller.signal, registerCleanup: callback => { callbacks.push(callback); } });
@@ -123,9 +99,8 @@ test("registered close drains an admitted writer and blocks publication without 
 test("capability rejection preserves original input and target under shared gzip path", async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input", Buffer.from("hello\n"));
-  const capabilities = { ...memory.capabilities, atomicRename: false, atomicRenameNoReplace: false };
   let acquisitions = 0;
-  const fs = wrap(memory, { capabilities, async capabilitiesFor() { return capabilities; }, async mkdir() { acquisitions++; throw new FsError("EIO"); } });
+  const fs = wrap(memory, { publish: undefined, async open() { acquisitions++; throw new Error("source consumed"); } });
   const result = await run("gzip", ["-k", "input"], undefined, { fs });
   assert.equal(result.exitCode, 1);
   assert.equal(acquisitions, 0);

@@ -14,12 +14,12 @@ test("actual Shell exec/dispose drains an admitted planning stat", { timeout: 30
   const release = deferred();
   let acquisitions = 0;
   const fs = wrap(memory, {
-    async lstat(path, options) {
-      const stat = await memory.lstat(path, options);
-      if (path === "/input") { entered.resolve(); await release.promise; }
+    async lookup(...args) {
+      const stat = await memory.fuse!.lookup(...args);
+      if (new TextDecoder().decode(args[1]) === "input") { entered.resolve(); await release.promise; }
       return stat;
     },
-    async mkdir(path, options) { acquisitions++; await memory.mkdir(path, options); },
+    async publish(...args) { acquisitions++; return memory.fuse!.publish!(...args); },
   });
   const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
   const controller = new AbortController();
@@ -45,24 +45,16 @@ test("actual Shell exec/dispose drains an admitted planning stat", { timeout: 30
   } finally { release.resolve(); await executing; await (disposing ?? shell.dispose()).catch(() => {}); }
 });
 
-for (const phase of ["capabilitiesFor", "openReadFile"] as const) test(`${phase} getter cancellation blocks method admission`, async context => {
+for (const phase of ["lookup", "open"] as const) test(`${phase} getter cancellation blocks method admission`, async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input", Buffer.from("hello\n"));
   const controller = new AbortController();
   let calls = 0;
-  const fs = new Proxy(memory, {
-    get(target, key) {
-      if (key === phase) {
-        controller.abort(false);
-        if (phase === "capabilitiesFor") return async () => { calls++; return memory.capabilities; };
-        return () => { calls++; return memory.openReadFile("/input"); };
-      }
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
+  const fs = new Proxy(memory.fuse!, { get(target, key) {
+    if (key === phase) { controller.abort(false); return () => { calls++; assert.fail("method admitted after cancellation"); }; }
+    return Reflect.get(target, key, target);
+  } });
   const outcome = await run("bzip2", ["-k", "input"], undefined, { fs, signal: controller.signal }).then(value => ({ value }), reason => ({ reason }));
-  context.diagnostic("PLANNING " + JSON.stringify({ phase, calls, outcome }));
   assert.deepEqual(outcome, { reason: false });
   assert.equal(calls, 0);
 });

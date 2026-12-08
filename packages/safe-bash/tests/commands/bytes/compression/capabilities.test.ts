@@ -8,16 +8,12 @@ for (const [command, suffix] of [["gzip", ".gz"], ["bzip2", ".bz2"], ["xz", ".xz
   test(`${command}: atomic no-replace alone admits a new target`, async () => {
     const memory = createMemoryFileSystem();
     await memory.writeFile("/input", Buffer.from("hello\n"));
-    const capabilities = { ...memory.capabilities, atomicRename: false, atomicRenameNoReplace: true };
     let renamed = 0;
     const fs = wrap(memory, {
-      capabilities,
-      async capabilitiesFor() { return capabilities; },
-      async copyFile() { assert.fail("non-atomic copy publication must not be used"); },
-      async rename(source, destination, options) {
+      async publish(parent, name, source, options) {
         renamed++;
-        assert.equal(options?.noReplace, true);
-        await memory.rename(source, destination, options);
+        assert.equal(options.expected, null);
+        return memory.fuse!.publish!(parent, name, source, options);
       },
     });
     const result = await run(command!, ["-k", "input"], undefined, { fs });
@@ -30,8 +26,7 @@ for (const [command, suffix] of [["gzip", ".gz"], ["bzip2", ".bz2"], ["xz", ".xz
   test(`${command}: stdout does not require file-publication capabilities`, async () => {
     const memory = createMemoryFileSystem();
     await memory.writeFile("/input", Buffer.from("hello\n"));
-    const capabilities = { ...memory.capabilities, atomicRename: false, atomicRenameNoReplace: false, exclusiveCreate: false };
-    const fs = wrap(memory, { capabilities, async capabilitiesFor() { return capabilities; }, async mkdir() { assert.fail("stdout cannot acquire a stage"); } });
+    const fs = wrap(memory, { publish: undefined, async mkdir() { assert.fail("stdout cannot acquire output"); } });
     const result = await run(command!, ["-c", "input"], undefined, { fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.ok(result.stdout.length > 0);

@@ -33,19 +33,12 @@ for (const cleanupFailure of [false, 0, "", null, undefined]) {
     });
     context.after(() => shell.dispose());
     await fs.writeFile("/input", Uint8Array.of(65));
-    const lstat = fs.lstat.bind(fs);
-    let staged = "";
-    context.mock.method(fs, "writeStream", async (path: string) => {
-      staged = path;
-      throw failure;
-    });
-    context.mock.method(fs, "lstat", async (...args: Parameters<typeof fs.lstat>) => {
-      if (staged && args[0] === staged.slice(0, staged.lastIndexOf("/"))) throw cleanupFailure;
-      return lstat(...args);
-    });
+    fs.fuse!.publish = async () => {
+      throw new AggregateError([failure, cleanupFailure], "native publication and cleanup failed");
+    };
     const result = await shell.exec("gzip /input");
     assert.equal(result.exitCode, 1);
-    assert.equal(result.stderr, "gzip: /input: compression failed and staging cleanup failed; input retained\n");
+    assert.equal(result.stderr, "gzip: internal error\n");
     assert.equal(seen.length, 1);
     assert.ok(seen[0] instanceof AggregateError);
     assert.equal(seen[0].errors.length, 2);
@@ -56,7 +49,7 @@ for (const cleanupFailure of [false, 0, "", null, undefined]) {
 }
 
 for (const cancelled of [false, true]) {
-  test(`held failing cleanup drains before ${cancelled ? "false cancellation" : "handled command outcome"}`, async (context) => {
+  test(`held failing cleanup drains before ${cancelled ? "false cancellation" : "handled command outcome"}`, async () => {
     const fs = new MemoryFileSystem(),
       entered = deferred(),
       release = deferred(),
@@ -72,21 +65,11 @@ for (const cancelled of [false, true]) {
       },
     });
     await fs.writeFile("/input", Uint8Array.of(65));
-    const lstat = fs.lstat.bind(fs);
-    let staged = "",
-      settled = false;
-    context.mock.method(fs, "writeStream", async (path: string) => {
-      staged = path;
-      throw failure;
-    });
-    context.mock.method(fs, "lstat", async (...args: Parameters<typeof fs.lstat>) => {
-      if (staged && args[0] === staged.slice(0, staged.lastIndexOf("/"))) {
-        entered.resolve();
-        await release.promise;
-        throw cleanupFailure;
-      }
-      return lstat(...args);
-    });
+    let settled = false;
+    fs.fuse!.publish = async () => {
+      entered.resolve(); await release.promise;
+      throw new AggregateError([failure, cleanupFailure], "native publication and cleanup failed");
+    };
     const pending = shell.exec("gzip /input", { signal: controller.signal }).then(
       (value) => ({ value }),
       (reason) => ({ reason }),
@@ -124,7 +107,7 @@ test("unclaimed registered retirement reports failure and explicit close preserv
     args: [],
     cwd: "/",
     env: {},
-    fs: new MemoryFileSystem(),
+    fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} },
@@ -173,7 +156,7 @@ test("failed construction cannot silently consume unclaimed retirement failure",
     args: [],
     cwd: "/",
     env: {},
-    fs: new MemoryFileSystem(),
+    fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} },
@@ -203,7 +186,7 @@ test("internal caller abort leaves held cleanup failure unclaimed at registered 
     args: [],
     cwd: "/",
     env: {},
-    fs: new MemoryFileSystem(),
+    fs: new MemoryFileSystem().fuse!,
     signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} },

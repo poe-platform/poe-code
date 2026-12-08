@@ -18,8 +18,8 @@ for (const [command, args] of [
   const readonly = new ReadOnlyFileSystem(backing);
   const fs = wrap(readonly, {
     async mkdir() { attemptedWrites++; throw new Error("must not attempt staging"); },
-    async writeStream() { attemptedWrites++; throw new Error("must not attempt writes"); },
-    async *readStream() { streamed++; throw new Error("must not consume file before readonly denial"); },
+    async publish() { attemptedWrites++; throw new Error("must not attempt writes"); },
+    async read() { streamed++; throw new Error("must not consume file before readonly denial"); },
   });
   const actual = await run(command, args, "", {}, { fs });
   assert.equal(actual.exitCode, 1);
@@ -46,12 +46,13 @@ for (const args of [["-", "payload.bin"], ["payload.bin", "-"], ["-q", "-", "pay
 
 test("readonly policy is not inferred merely from missing streaming writes", async () => {
   const backing = await memory({ files: { "payload.bin": payload } });
-  const writableButUnsupported = wrap(backing, { capabilities: { ...backing.capabilities, readOnly: false, streamingWrite: false } });
+  const writableButUnsupported = wrap(backing, { publish: undefined });
   const unsupported = await run("gzip", ["payload.bin"], "", {}, { fs: writableButUnsupported });
   assert.match(unsupported.stderr.toString(), /ENOTSUP/u);
-  const declaredReadonly = wrap(writableButUnsupported, { capabilities: { ...writableButUnsupported.capabilities, readOnly: true } });
+  const declaredReadonly = new ReadOnlyFileSystem(backing);
   const denied = await run("gzip", ["payload.bin"], "", {}, { fs: declaredReadonly });
   assert.match(denied.stderr.toString(), /EROFS/u);
+
 });
 
 test("readonly gzip stdout, gunzip stdout and validation remain byte-correct", async () => {

@@ -215,15 +215,12 @@ test("file source cancellation cleans stage and retains input", { timeout: 3_000
   await memory.writeFile("/input", binary);
   const controller = new AbortController();
   const entered = deferred();
-  const pendingNext = deferred<IteratorResult<Uint8Array>>();
+  const pendingRead = deferred<Uint8Array>();
   const fs = wrap(memory, {
-    readStream(_path, options) {
+    async read(_ino, _fh, _offset, _size, options) {
       assert.ok(options?.signal);
-      controller.signal.addEventListener("abort", () => assert.equal(options.signal!.aborted, true), { once: true });
-      return { [Symbol.asyncIterator]() { return {
-        next() { entered.resolve(); return pendingNext.promise; },
-        async return() { return { done: true, value: undefined }; },
-      }; } };
+      options.signal.addEventListener("abort", () => pendingRead.reject(options.signal!.reason), { once: true });
+      entered.resolve(); return pendingRead.promise;
     },
   });
   const pending = run("gzip", ["input"], undefined, { fs, signal: controller.signal });
@@ -231,7 +228,6 @@ test("file source cancellation cleans stage and retains input", { timeout: 3_000
   await entered.promise;
   controller.abort(new Error("cancel file read"));
   await rejected;
-  pendingNext.reject(new Error("late file read"));
   await delay(10);
   assert.deepEqual((await memory.readdir("/")).map((entry) => entry.name), ["input"]);
   assert.deepEqual(await memory.readFile("/input"), binary);
@@ -252,35 +248,27 @@ for (const failure of ["cancellation", "producer error"]) {
     let settled = false;
     let sourceSignal: AbortSignal | undefined;
     const fs = wrap(memory, {
-      async *readStream(path, options) {
-        sourceSignal = options?.signal;
-        yield* memory.readStream(path, options);
-        if (failure === "producer error") {
-          await entered.promise;
-          throw reason;
-        }
+      async read(...args) {
+        sourceSignal = args[4]?.signal;
+        const chunk = await memory.fuse!.read(...args);
+        if (!chunk.length && failure === "producer error") { await entered.promise; throw reason; }
+        return chunk;
       },
-      async writeStream(path, source, options) {
-        const signal = options?.signal;
+      async publish(parent, name, source, options) {
+        const signal = options.signal;
         assert.ok(signal);
         signal.addEventListener("abort", () => aborted.resolve(), { once: true });
         active = true;
         try {
-          for await (const chunk of source) {
-            entered.resolve();
-            if (failure === "producer error") continue;
-            await release.promise;
-            await memory.writeFile(path, chunk);
-            signal.throwIfAborted();
-          }
-        } finally {
-          await release.promise;
-          active = false;
-        }
-      },
-      async rm(path, options) {
-        assert.equal(active, false, "cleanup raced the VFS writer");
-        await memory.rm(path, options);
+          return await memory.fuse!.publish!(parent, name, { async *[Symbol.asyncIterator]() {
+            for await (const chunk of source) {
+              entered.resolve();
+              if (failure === "cancellation") await release.promise;
+              signal.throwIfAborted();
+              yield chunk;
+            }
+          } }, options);
+        } finally { await release.promise; active = false; }
       },
     });
     const pending = run("gzip", ["input"], undefined, { fs, signal: controller.signal, onInternalError(error) { reported.push(error); } });
@@ -300,7 +288,7 @@ for (const failure of ["cancellation", "producer error"]) {
     assert.equal(sourceSignal?.aborted, true);
     assert.equal(active, true);
     assert.equal(settled, false);
-    assert.equal((await memory.readdir("/")).length, 2);
+    assert.equal((await memory.readdir("/")).length, 1);
     release.resolve();
     await checked;
     if (failure === "cancellation") assert.deepEqual(reported, []);
@@ -320,7 +308,7 @@ test("bounded staging counts decompressed output and rejects expansion", async (
 test("consumer returning early cannot finalize incomplete file output", async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/input", randomBytes(512 * 1024));
-  const fs = wrap(memory, { async writeStream() {} });
+  const fs = wrap(memory, { async publish() { return memory.fuse!.lookup(memory.fuse!.root, new TextEncoder().encode("input")); } });
   const result = await run("gzip", ["input"], undefined, { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /complete stream/);

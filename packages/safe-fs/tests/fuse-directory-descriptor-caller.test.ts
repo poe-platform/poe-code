@@ -9,7 +9,7 @@ it("enumerates the caller's live sparse fd map and filters closed descriptors",a
  const memory=new MemoryFileSystem(),io=input();
  const a={output:sink,closed:false},b={output:sink,closed:true};
  const descriptors=new Map([[1,a],[7,b]]);
- const core=descriptorFileSystem(memory,{...io,descriptors},100,()=>{throw new Error("limit");}).fuse!;
+ const core=descriptorFileSystem(memory.fuse!,{...io,descriptors},100,()=>{throw new Error("limit");});
  try{
   expect(names(await readFuseDirectory(core,"/dev/fd"))).toEqual(["1"]);
   b.closed=false;expect(names(await readFuseDirectory(core,"/dev/fd"))).toEqual(["1","7"]);
@@ -21,7 +21,7 @@ it("enumerates the caller's live sparse fd map and filters closed descriptors",a
  }finally{await core.destroy();await memory.fuse!.destroy();}
 });
 it("enumerates default stdin stdout and stderr without materializing another fd table",async()=>{
- const memory=new MemoryFileSystem(),core=descriptorFileSystem(memory,input(),100,()=>{throw new Error("limit");}).fuse!;
+ const memory=new MemoryFileSystem(),core=descriptorFileSystem(memory.fuse!,input(),100,()=>{throw new Error("limit");});
  try{expect(names(await readFuseDirectory(core,"/dev/fd"))).toEqual(["0","1","2"]);}
  finally{await core.destroy();await memory.fuse!.destroy();}
 });

@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createObjectFilePublicationConformanceCases } from "../src/testing/object-publication.js";
 import { ObjectIoMetrics, measureObjectIoStore } from "../src/testing/object-io-metrics.js";
-import { PythonStatTranslator } from "../src/python/stat.js";
 import { toByteSource } from "../src/contracts/io.js";
 import { withObjectFileDescriptors, type ObjectFilePublicationStore } from "../src/fs/object-publication/index.js";
 import { createR2StagingFixture } from "./integration/object-staging-workerd.fixture.mjs";
@@ -49,11 +48,12 @@ for (const entry of createObjectFilePublicationConformanceCases({ createFixture:
   it(entry.name, entry.run);
 }
 
-it("provides canonical metadata for the actual Python stat projection", async () => {
+it("provides canonical metadata for the retained published object", async () => {
   const backend = fixture();
   const version = await backend.store.publish('/stat', null, toByteSource(new Uint8Array([1])), { size: 1, mode: 0o600 });
   try {
-    const stat = new PythonStatTranslator().translate(await backend.fs.stat('/stat'));
+    const stat = await backend.fs.stat('/stat');
+    expect(stat).toEqual(version.stat);
     expect(stat).toMatchObject({ dev: 1, ino: 1, nlink: 1, uid: 0, gid: 0, size: 1, mode: 0o600 });
   } finally { await version.close(); await backend.dispose(); }
 });

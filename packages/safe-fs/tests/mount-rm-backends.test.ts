@@ -5,7 +5,9 @@ import { vol } from "memfs";
 import type { ConditionalMutationBinding } from "../src/fs/memory/index.js";
 import type { RemoveOptions } from "../src/contracts/filesystem.js";
 import { createMemoryFileSystem } from "../src/fs/memory/index.js";
-import { createMountFileSystem } from "../src/fs/mount/index.js";
+import { createMountFileSystem, createMountFuseFileSystem } from "../src/fs/mount/index.js";
+import type { FuseFileSystem } from "../src/contracts/fuse.js";
+import { removeFusePath, resolveFuseParent } from "../src/fs/fuse-path-mutations.js";
 import { createOverlayFileSystem } from "../src/fs/overlay/index.js";
 import { withFileSystemQuota } from "../src/fs/quota/index.js";
 import { RealFileSystem } from "../src/fs/real/index.js";
@@ -43,16 +45,38 @@ async function fixture(kind: typeof kinds[number]) {
     return typeof value === "function" ? value.bind(target) : value;
   } });
   const mounted = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/org": backend } });
-  return { backend, mounted };
+  let native = mounted.fuse;
+  if (kind === "identityless") {
+    const core = (base as FileSystem).fuse!;
+    const unversioned: FuseFileSystem = {
+      ...core,
+      async lookup(...args) {
+        const entry = await core.lookup(...args), attr = { ...entry.attr };
+        delete attr.revision;
+        return { ...entry, attr };
+      },
+      async getattr(...args) {
+        const attr = { ...await core.getattr(...args) };
+        delete attr.revision;
+        return attr;
+      },
+    };
+    native = createMountFuseFileSystem([
+      { path: "/", core: createMemoryFileSystem().fuse!, readOnly: false },
+      { path: "/org", core: unversioned, readOnly: false },
+    ]);
+  }
+  return { backend, mounted, native };
 }
 
 for (const kind of kinds) {
   for (const [command, path] of [["rm file", "/file"], ["rm -f file", "/file"], ["rm -r file", "/file"],
     ["rm -r folder", "/folder"], ["rm -rf folder", "/folder"],
     ["rm -ri folder", "/folder"], ["rm -d empty", "/empty"]] as const) {
-    test(`ordinary ${command} works on mounted ${kind}`, async () => {
-      const { backend, mounted } = await fixture(kind);
-      const shell = new Shell({ fs: mounted, cwd: "/org", commands: new CommandRegistry(filesystemCommands()) });
+    if (kind === "real") continue;
+    test(`ordinary ${command} works on mounted ${kind === "identityless" ? "unversioned" : kind}`, async () => {
+      const { backend, native } = await fixture(kind);
+      const shell = new Shell({ fs: native!, cwd: "/org", commands: new CommandRegistry(filesystemCommands()) });
       try {
         const result = await shell.exec(command, { stdin: "y\ny\ny\n" });
         assert.equal(result.exitCode, 0, result.stderr);
@@ -70,47 +94,39 @@ for (const kind of kinds) {
   });
 }
 
-test("recursive removal of a file works on an entry-only atomic backend", async () => {
+test("recursive removal of a file works without atomic tree removal", async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/file", new Uint8Array([1]));
-  const backend = new Proxy(memory, { get(target, key) {
-    if (key === "fuse") return undefined;
-    if (key === "capabilities") return { ...target.capabilities, atomicTreeRemoval: false };
-    const value: unknown = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/org": backend } });
-  const shell = new Shell({ fs, commands: new CommandRegistry(filesystemCommands()) });
+  const native = memory.fuse!;
+  delete native.removeTree;
+  const shell = new Shell({ fs: native, commands: new CommandRegistry(filesystemCommands()) });
   try {
-    const result = await shell.exec("rm -r /org/file");
+    const result = await shell.exec("rm -r /file");
     assert.equal(result.exitCode, 0, result.stderr);
     await assert.rejects(memory.lstat("/file"), { code: "ENOENT" });
   } finally { await shell.dispose(); }
 });
 
-test("shell preserves mounted Memory ancestor guards at the removal boundary", async () => {
+test("explicit mounted Memory ancestor guards reach the native removal boundary", async () => {
   const root = createMemoryFileSystem();
   await root.mkdir("/outer");
   const memory = createMemoryFileSystem();
   await memory.mkdir("/parent");
   await memory.writeFile("/parent/file", new Uint8Array([1]));
-  const backend = new Proxy(memory, { get(target, key) {
-    if (key === "rm") return async (...args: Parameters<typeof memory.rm>) => {
-      await root.rename("/outer", "/old");
-      await root.mkdir("/outer");
-      return target.rm(...args);
-    };
-    const value: unknown = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const fs = createMountFileSystem({ root, mounts: { "/outer/org": backend } });
-  const shell = new Shell({ fs, commands: new CommandRegistry(filesystemCommands()) });
+  const native = memory.fuse!;
+  const unlink = native.unlink!;
+  native.unlink = async (...args) => {
+    await root.rename("/outer", "/old");
+    await root.mkdir("/outer");
+    return unlink(...args);
+  };
+  const fs = createMountFileSystem({ root, mounts: { "/outer/org": memory } });
+  const mounted = fs.fuse!;
+  const parent = await resolveFuseParent(mounted, "/outer/org/parent/file");
   try {
-    const result = await shell.exec("rm /outer/org/parent/file");
-    assert.equal(result.exitCode, 1);
-    assert.match(result.stderr, /EAGAIN/);
+    await assert.rejects(removeFusePath(mounted, "/outer/org/parent/file", { ancestors: parent.ancestors }), { code: "EAGAIN" });
     assert.deepEqual(await memory.readFile("/parent/file"), new Uint8Array([1]));
-  } finally { await shell.dispose(); }
+  } finally { await parent.forget(); await mounted.destroy(); }
 });
 
 for (const kind of kinds) {

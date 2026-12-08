@@ -216,10 +216,11 @@ test("a borrowed root remains alive and dotdot cannot escape it", async () => {
   const before = usage(fs);
   const root = await resolveFusePath(core, "/dir");
   await fs.rename("/dir", "/new");
-  const file = await resolveFusePath(core, "../file", { root: root.ino });
+  const file = await resolveFusePath(core, "file", { root: root.ino });
   assert.equal(file.attr.size, 6n);
   await file.forget();
-  await assert.rejects(resolveFusePath(core, "../outside", { root: root.ino }), code("ENOENT"));
+  for (const path of ["../file", "../outside"])
+    await assert.rejects(resolveFusePath(core, path, { root: root.ino }), code("EACCES"));
   assert.equal((await core.getattr(root.ino)).type, "directory");
   await root.forget();
   assert.deepEqual(usage(fs), before);

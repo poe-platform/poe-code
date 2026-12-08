@@ -178,11 +178,16 @@ test("relative and absolute named symlinks cannot escape a retained traversal ro
   const before = usage(fs);
   try {
     for (const path of ["/relative", "/absolute", "/../../outside"]) {
-      await assert.rejects(resolveFusePath(core, path, { root: root.ino }), code("ENOENT"));
+      await assert.rejects(resolveFusePath(core, path, { root: root.ino }), code(path === "/absolute" ? "ENOENT" : "EACCES"));
       assert.deepEqual(usage(fs), before);
     }
     await fs.writeFile("/jail/outside", bytes("public"));
-    for (const path of ["/relative", "/absolute"]) {
+    const after = usage(fs);
+    for (const path of ["/relative", "/../../outside"]) {
+      await assert.rejects(resolveFusePath(core, path, { root: root.ino }), code("EACCES"));
+      assert.deepEqual(usage(fs), after);
+    }
+    for (const path of ["/absolute", "/outside"]) {
       const entry = await resolveFusePath(core, path, { root: root.ino });
       const fh = await core.open(entry.ino);
       try { assert.equal(text(await core.read(entry.ino, fh, 0n, 6)), "public"); }

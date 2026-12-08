@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { createDeviceFileSystem } from "../src/fs/devices/index.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { openFuseFile, resolveFusePath } from "../src/fs/fuse-runtime.js";
 import { PythonStatTranslator } from "../src/python/stat.js";
 
 for (const historical of [false, true]) {
@@ -29,7 +30,11 @@ for (const historical of [false, true]) {
     });
     expect(device.identityScope).toBe(directory.identityScope);
     expect(device.identityScope).not.toBe(root.identityScope);
-    expect(translator.translate(device).dev).not.toBe(translator.translate(root).dev);
+    const nativeDevice = await resolveFusePath(view.fuse!, "/dev/null");
+    const nativeRoot = await resolveFusePath(backing.fuse!, "/");
+    try {
+      expect(translator.translate(nativeDevice).ino).not.toBe(translator.translate(nativeRoot).ino);
+    } finally { await nativeDevice.forget(); await nativeRoot.forget(); }
     expect((await createDeviceFileSystem(new MemoryFileSystem()).stat("/dev/null")).identityScope).not.toBe(device.identityScope);
     for (const path of ["/dev/null", "dev/./null", "/devices/null"]) {
       expect(await view.stat(path)).toEqual(device);
@@ -55,6 +60,7 @@ for (const access of ["read", "write", "readwrite"] as const) {
     const view = createDeviceFileSystem(backing);
     const expected = await view.stat("/dev/null");
     const descriptor = await view.open("/dev/null", { access });
+    const nativeDescriptor = await openFuseFile(view.fuse!, "/dev/null", { flag: "r", access });
     try {
       expect(await descriptor.stat()).toMatchObject({ uid: 0, gid: 0 });
       expect(await descriptor.stat()).toEqual(expected);
@@ -68,10 +74,14 @@ for (const access of ["read", "write", "readwrite"] as const) {
       expect(await descriptor.stat()).toEqual(expected);
       expect(await view.lstat("/dev/null")).toEqual(expected);
       const translator = new PythonStatTranslator();
-      expect(translator.translate(await descriptor.stat())).toEqual(translator.translate(expected));
-      expect(translator.translate(expected).dev).not.toBe(translator.translate(await backing.stat("/dev/null")).dev);
+      const nativeExpected = translator.translate(nativeDescriptor);
+      expect(translator.translate({ ino: nativeDescriptor.ino, attr: await view.fuse!.getattr(nativeDescriptor.ino, nativeDescriptor.fh) })).toEqual(nativeExpected);
+      const nativeBacking = await resolveFusePath(backing.fuse!, "/dev/null");
+      try { expect(translator.translate(nativeBacking).ino).not.toBe(nativeExpected.ino); }
+      finally { await nativeBacking.forget(); }
     } finally {
       await descriptor.close();
+      await nativeDescriptor.release();
     }
   });
 }

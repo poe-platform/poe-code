@@ -1,3 +1,4 @@
+import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { vol } from "memfs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RealFileSystem } from "../src/fs/real/index.js";
@@ -134,8 +135,13 @@ describe("#726 real filesystem read allocation boundary (guarded memfs only)", (
     { script: "head -c 9007199254740991 /file", maximum: 65536, output: "inside\n" },
     { script: "cmp -n 9007199254740991 /file /equal", maximum: 4096, output: "" },
     { script: "cat < /file", maximum: 65536, output: "inside\n" },
-  ])("keeps maintained shell reads bounded for $script", async ({ script, maximum, output }) => {
-    const shell = new Shell({ fs: new RealFileSystem("/machine") });
+  ])("keeps native shell reads bounded for $script", async ({ script, maximum, output }) => {
+    const memory = new MemoryFileSystem();
+    await memory.writeFile("/file", new TextEncoder().encode("inside\n"));
+    await memory.writeFile("/equal", new TextEncoder().encode("inside\n"));
+    const native = memory.fuse!;
+    const reads = vi.spyOn(native, "read");
+    const shell = new Shell({ fs: native });
     for (const definition of createStandardCommandsWithGrep({}, [])) shell.commands.register(definition);
     const requests = allocationGuard();
     try {
@@ -143,8 +149,8 @@ describe("#726 real filesystem read allocation boundary (guarded memfs only)", (
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toBe(output);
       expect(result.stderr).toBe("");
-      expect(hooks.lengths.length).toBeGreaterThan(0);
-      expect(Math.max(...hooks.lengths)).toBeLessThanOrEqual(maximum);
+      expect(reads.mock.calls.length).toBeGreaterThan(0);
+      expect(Math.max(...reads.mock.calls.map(call => call[3]))).toBeLessThanOrEqual(maximum);
       expect(requests).not.toContain(Number.MAX_SAFE_INTEGER);
     } finally { vi.unstubAllGlobals(); await shell.dispose(); }
   });

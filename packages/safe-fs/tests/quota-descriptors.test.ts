@@ -14,9 +14,9 @@ test("Python can retain read-only files through a quota view", async () => {
   const quota = withFileSystemQuota(source, { maxBytes: 5 });
   assert.equal(quota.capabilities.open, true);
   assert.equal((await quota.capabilitiesFor!("/input")).open, true);
-  const bridge = new PythonFileSystem(quota, { cwd: "/" });
+  const bridge = new PythonFileSystem(quota.fuse!, { cwd: "/" });
   try {
-    const descriptor = await bridge.dispatch({ op: "open", args: ["/input", { access: "read" }] });
+    const descriptor = await bridge.dispatch({ op: "open", args: ["/input", 0] });
     assert.equal(typeof descriptor, "number");
     const retained = await quota.open!("/input", { access: "read" });
     await source.rename("/input", "/moved");
@@ -160,7 +160,7 @@ test("quota preserves strong unlink for Python temporary-file cleanup", async ()
   await source.writeFile("/file", bytes("abc"));
   await source.mkdir("/directory");
   const quota = withFileSystemQuota(source, { maxBytes: 3 });
-  const bridge = new PythonFileSystem(quota, { cwd: "/" });
+  const bridge = new PythonFileSystem(quota.fuse!, { cwd: "/" });
   try {
     const descriptor = await quota.open!("/file", { access: "read" });
     await bridge.dispatch({ op: "rm", args: ["/file"] });

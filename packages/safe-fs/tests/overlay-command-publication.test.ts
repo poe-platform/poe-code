@@ -12,7 +12,7 @@ for (const overlay of [false, true]) test(`patch publishes root files (overlay=$
   await lower.writeFile("/in.md", new TextEncoder().encode("old\n"));
   await lower.writeFile("/change.patch", new TextEncoder().encode("--- /in.md\n+++ /in.md\n@@ -1 +1 @@\n-old\n+new\n"));
   const fs = overlay ? new OverlayFileSystem({ lower, upper: new MemoryFileSystem() }) : lower;
-  const shell = new Shell({ fs }).use(diffPatchCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(diffPatchCommands());
   try {
     const result = await shell.exec("patch /in.md /change.patch");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -25,7 +25,7 @@ test("document factories supply usable default engines", async () => {
   assert.equal(createDocxCommands().length, 1);
   assert.equal(createPptxCommand().name, "pptx");
   assert.equal(createPptxCommands().length, 1);
-  const shell = new Shell({ fs: new OverlayFileSystem({ lower: new MemoryFileSystem(), upper: new MemoryFileSystem() }) })
+  const shell = new Shell({ fs: (new OverlayFileSystem({ lower: new MemoryFileSystem(), upper: new MemoryFileSystem() })).fuse! })
     .use(docxCommands()).use(pptxCommands());
   try {
     for (const name of ["docx", "pptx"]) {
@@ -56,7 +56,7 @@ test("overlay supports command output publication and archive extraction", async
   const upper = new MemoryFileSystem();
   const fs = new OverlayFileSystem({ lower, upper });
   await fs.mkdir("/out");
-  const shell = new Shell({ fs }).use(archiveCommands()).use(csplitCommands()).use(applyPatchCommands())
+  const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands()).use(csplitCommands()).use(applyPatchCommands())
     .use(mmdcCommands()).use(wkhtmltopdfCommands()).use(htmlqCommands()).use(pandocCommands())
     .use(docxCommands()).use(pptxCommands());
   try {
@@ -93,7 +93,7 @@ test("overlay supports command output publication and archive extraction", async
     const lowerBeforePatch = await snapshot(lower);
     const upperBeforePatch = await snapshot(upper);
     const result = await shell.exec("apply_patch", { stdin: "*** Begin Patch\n*** Update File: /in.md\n@@\n-# Hello\n+# Updated\n*** End Patch\n" });
-    assert.equal(result.exitCode, 0);
+    assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "Success. Updated the following files:\nM /in.md\n");
     assert.equal(result.stderr, "");
     assert.deepEqual(await snapshot(lower), lowerBeforePatch);

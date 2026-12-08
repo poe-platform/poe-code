@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { vol } from "memfs";
 import { RealFileSystem } from "../src/fs/real/index.js";
+import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { Shell } from "../../safe-bash/src/shell/shell.js";
 import { lineEndingCommands } from "../../safe-bash/src/commands/line-endings/index.js";
 
@@ -53,54 +54,36 @@ it("refuses escaped paths and cancellation before calling the binding", async ()
   expect(renameNoReplace).not.toHaveBeenCalled();
 });
 
-it.each(["dos2unix", "unix2dos"])("%s publishes new output through the binding, preserving its input", async command => {
-  vol.writeFileSync("/root/input", "a\r\nlast");
-  // In-memory host double only: this does not qualify a native filesystem primitive.
-  const renameNoReplace = vi.fn(async (source: string, destination: string) => {
-    try { vol.lstatSync(destination); }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      vol.renameSync(source, destination);
-      return;
-    }
-    throw Object.assign(new Error("exists"), { code: "EEXIST" });
+for (const command of ["dos2unix", "unix2dos"]) {
+  for (const profile of ["publish", "conflict", "unsupported"] as const) it(`${command} preserves native publication requirements: ${profile}`, async () => {
+    const memory = new MemoryFileSystem();
+    await memory.writeFile("/input", new TextEncoder().encode("a\r\nlast"));
+    const fs = memory.fuse!;
+    const publish = fs.publish!;
+    const publication = vi.spyOn(fs, "publish").mockImplementation(async (...args) => {
+      if (profile === "conflict") await memory.writeFile("/output", new TextEncoder().encode("competing output"));
+      return publish(...args);
+    });
+    if (profile === "unsupported") delete fs.publish;
+    const shell = new Shell({ fs }).use(lineEndingCommands());
+    try {
+      const result = await shell.exec(`${command} --newfile /input /output`);
+      expect(await memory.readFile("/input")).toEqual(new TextEncoder().encode("a\r\nlast"));
+      if (profile === "publish") {
+        expect(result.exitCode, result.stderr).toBe(0);
+        expect(await memory.readFile("/output")).toEqual(new TextEncoder().encode(command === "dos2unix" ? "a\nlast" : "a\r\nlast"));
+        expect(publication).toHaveBeenCalledOnce();
+      } else {
+        expect(result.exitCode).toBe(1);
+        if (profile === "conflict") {
+          expect(publication).toHaveBeenCalledOnce();
+          expect(await memory.readFile("/output")).toEqual(new TextEncoder().encode("competing output"));
+        } else {
+          expect(publication).not.toHaveBeenCalled();
+          await expect(memory.lstat("/output")).rejects.toMatchObject({ code: "ENOENT" });
+        }
+      }
+      expect((await memory.readdir("/")).map(entry => entry.name).sort()).toEqual(profile === "unsupported" ? ["input"] : ["input", "output"]);
+    } finally { await shell.dispose(); }
   });
-  const fs = new RealFileSystem({ root: "/root", renameNoReplace });
-  const shell = new Shell({ fs }).use(lineEndingCommands());
-  try {
-    const result = await shell.exec(`${command} --newfile /input /output`);
-    expect(result.exitCode, result.stderr).toBe(0);
-    expect(vol.readFileSync("/root/output", "utf8")).toBe(command === "dos2unix" ? "a\nlast" : "a\r\nlast");
-    expect(vol.readFileSync("/root/input", "utf8")).toBe("a\r\nlast");
-    expect(renameNoReplace).toHaveBeenCalledOnce();
-    expect(vol.readdirSync("/root")).not.toContain(".line-ending-1");
-  } finally { await shell.dispose(); }
-});
-
-it.each(["dos2unix", "unix2dos"])("%s preserves a competing destination and cleans its stage", async command => {
-  vol.writeFileSync("/root/input", "a\r\nlast");
-  const renameNoReplace = vi.fn(async (_source: string, destination: string) => {
-    vol.writeFileSync(destination, "competing output");
-    throw Object.assign(new Error("exists"), { code: "EEXIST" });
-  });
-  const shell = new Shell({ fs: new RealFileSystem({ root: "/root", renameNoReplace }) }).use(lineEndingCommands());
-  try {
-    expect((await shell.exec(`${command} --newfile /input /output`)).exitCode).not.toBe(0);
-    expect(renameNoReplace).toHaveBeenCalledOnce();
-    expect(vol.readFileSync("/root/output", "utf8")).toBe("competing output");
-    expect(vol.readFileSync("/root/input", "utf8")).toBe("a\r\nlast");
-    expect(vol.readdirSync("/root")).not.toContain(".line-ending-1");
-  } finally { await shell.dispose(); }
-});
-
-it.each(["dos2unix", "unix2dos"])("%s explicitly refuses the unbound profile without creating output", async command => {
-  vol.writeFileSync("/root/input", "a\r\nlast");
-  const shell = new Shell({ fs: new RealFileSystem("/root") }).use(lineEndingCommands());
-  try {
-    const result = await shell.exec(`${command} --newfile /input /output`);
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("new destination requires atomic no-replace rename capability");
-    expect(vol.readFileSync("/root/input", "utf8")).toBe("a\r\nlast");
-    expect(vol.readdirSync("/root")).toEqual(["destination", "input", "source"]);
-  } finally { await shell.dispose(); }
-});
+}

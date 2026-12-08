@@ -1,44 +1,18 @@
 import { expect, test, vi } from "vitest";
-import { createMemoryFileSystem, type FileSystem } from "../src/index.js";
+import { createMemoryFileSystem } from "../src/index.js";
 import { Shell } from "../../safe-bash/src/core.js";
 import { zipCommands } from "safe-bash-command-zip";
 import { unzipCommands } from "safe-bash-command-unzip";
 import { applyPatchCommands } from "safe-bash-command-apply-patch";
 
-// Caller adapters can provide atomic conditional mutations without retained
-// staging writers. Keep capability queries and confined views consistent.
-function caller(backing: FileSystem): FileSystem {
-  const capabilities = { ...backing.capabilities, retainedStagingWrite: false,
-    retainedStagingCleanup: false, atomicStagedFileMutation: false };
-  const receipts = new WeakSet<object>();
-  return new Proxy(backing, { get(target, key) {
-    if (key === "capabilities") return capabilities;
-    if (key === "capabilitiesFor") return async () => capabilities;
-    if (key === "confineExtraction") return async (...args: Parameters<NonNullable<FileSystem["confineExtraction"]>>) => caller(await target.confineExtraction!(...args));
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<FileSystem["createStagedFile"]>>) => {
-      expect(args[3].retainCleanup).not.toBe(true);
-      const stage = await target.createStagedFile!(...args);
-      const receipt = Object.freeze({ ...stage, writer: undefined, cleanup: undefined });
-      receipts.add(receipt);
-      return receipt;
-    };
-    if (key === "publishStagedFile" || key === "removeStagedFile") return async (...args: unknown[]) => {
-      expect(receipts.has(args[0] as object), "caller owns the original receipt").toBe(true);
-      return Reflect.apply(target[key]!, target, args);
-    };
-    const value: unknown = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-}
-
 test("caller-backed ZIP creation and update preserve binary members", async () => {
-  const fs = caller(createMemoryFileSystem());
+  const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
   const first = Uint8Array.of(137, 80, 78, 71, 0, 255);
   const second = Uint8Array.of(0, 254, 128, 10);
   await fs.writeFile("/work/a.png", first);
   await fs.writeFile("/work/b.png", second);
-  const shell = new Shell({ fs }).use(zipCommands()).use(unzipCommands()).use(applyPatchCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(zipCommands()).use(unzipCommands()).use(applyPatchCommands());
   try {
     const created = await shell.exec("cd /work && zip -j /work/archive.zip *.png");
     expect(created.exitCode, created.stderr).toBe(0);
@@ -55,11 +29,11 @@ test("caller-backed ZIP creation and update preserve binary members", async () =
 });
 
 test("caller-backed apply_patch updates conditional targets", async () => {
-  const fs = caller(createMemoryFileSystem());
+  const fs = createMemoryFileSystem();
   await fs.writeFile("/target", new TextEncoder().encode("old\n"));
   await fs.chmod!("/target", 0o751);
   const before = await fs.lstat("/target");
-  const shell = new Shell({ fs }).use(zipCommands()).use(unzipCommands()).use(applyPatchCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(zipCommands()).use(unzipCommands()).use(applyPatchCommands());
   try {
     const result = await shell.exec("apply_patch", { stdin: "*** Begin Patch\n*** Update File: /target\n@@\n-old\n+new★\n*** End Patch\n" });
     expect(result.exitCode, result.stderr).toBe(0);
@@ -70,12 +44,11 @@ test("caller-backed apply_patch updates conditional targets", async () => {
 });
 
 for (const command of ["zip", "apply_patch"] as const) test(`caller-backed ${command} preserves targets on publication failure`, async () => {
-  const backing = createMemoryFileSystem();
-  const fs = caller(backing);
+  const fs = createMemoryFileSystem();
+  const core = fs.fuse!;
   await fs.writeFile("/target", new TextEncoder().encode("old\n"));
-  const shell = new Shell({ fs }).use(zipCommands()).use(applyPatchCommands());
-  const method = command === "zip" ? "publishStagedFile" : "writeFileConditional";
-  const publish = vi.spyOn(backing, method).mockRejectedValue(new Error("publication failed"));
+  const shell = new Shell({ fs: fs.fuse! }).use(zipCommands()).use(applyPatchCommands());
+  const publish = vi.spyOn(core, "publish").mockRejectedValue(new Error("publication failed"));
   try {
     const result = await shell.exec(command === "zip" ? "zip /archive.zip /target" : "apply_patch", {
       stdin: "*** Begin Patch\n*** Update File: /target\n@@\n-old\n+new\n*** End Patch\n",
@@ -88,17 +61,17 @@ for (const command of ["zip", "apply_patch"] as const) test(`caller-backed ${com
 });
 
 for (const failure of ["conflict", "limit", "cancel"] as const) test(`caller apply_patch rejects ${failure} without replacing bytes`, async () => {
-  const backing = createMemoryFileSystem();
-  const fs = caller(backing);
+  const fs = createMemoryFileSystem();
+  const core = fs.fuse!;
   await fs.writeFile("/target", new TextEncoder().encode("old\n"));
   const controller = new AbortController();
-  const write = backing.writeFileConditional.bind(backing);
-  const intercepted = vi.spyOn(backing, "writeFileConditional").mockImplementation(async (...args) => {
-    if (failure === "conflict") await backing.writeFile("/target", new TextEncoder().encode("foreign\n"));
+  const write = core.publish!.bind(core);
+  const intercepted = vi.spyOn(core, "publish").mockImplementation(async (...args) => {
+    if (failure === "conflict") await fs.writeFile("/target", new TextEncoder().encode("foreign\n"));
     if (failure === "cancel") controller.abort(new Error("cancelled"));
     return write(...args);
   });
-  const shell = new Shell({ fs }).use(applyPatchCommands({ limits: { maxFileBytes: failure === "limit" ? 4 : 1024 } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(applyPatchCommands({ limits: { maxFileBytes: failure === "limit" ? 4 : 1024 } }));
   try {
     const result = await shell.exec("apply_patch", { signal: controller.signal,
       stdin: "*** Begin Patch\n*** Update File: /target\n@@\n-old\n+replacement\n*** End Patch\n",

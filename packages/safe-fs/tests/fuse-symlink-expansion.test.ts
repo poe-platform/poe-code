@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { createMemoryFileSystem } from "../src/index.js";
 import { resolveFusePath } from "../src/fs/fuse-runtime.js";
 

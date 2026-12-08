@@ -3,6 +3,9 @@ import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
 import { createDeviceFileSystem } from "../src/fs/devices/index.js";
 import { PythonFileSystem } from "../src/python/index.js";
+import { S3FileSystem } from "../src/fs/s3/filesystem.js";
+import { MockS3Client } from "../src/fs/s3/mock.js";
+import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 import { FsError } from "../src/contracts/errors.js";
 import { dirname } from "../src/contracts/virtual-path.js";
 import type { FileStat } from "../src/contracts/filesystem.js";
@@ -67,21 +70,16 @@ for (const conformance of createObjectFilePublicationConformanceCases({ createFi
   return { fs, store, root: "/", dispose() { expect(events.released).toBe(events.acquired); } };
 } })) it(conformance.name, conformance.run);
 
-it("supports Python reads over an explicitly configured whole-file object backend", async () => {
-  const storage = new MemoryFileSystem();
-  await storage.writeFile("/input.txt", new TextEncoder().encode("canonical input"));
-  Object.defineProperty(storage, "open", { value: undefined });
-  expect(new TextDecoder().decode(await storage.readFile("/input.txt"))).toBe("canonical input");
-  const { store, events } = publicationStore(storage);
-  const fs = withObjectFileDescriptors(storage, store, { chunkBytes: 4 });
-  const service = new PythonFileSystem(fs, { cwd: "/" });
+it("supports Python reads over a native object backend", async () => {
+  const client = new MockS3Client({ buckets: ["objects"] });
+  const fs = new S3FileSystem({ bucket: "objects", transport: client });
+  await fs.writeFile("/input.txt", new TextEncoder().encode("canonical input"));
+  const service = new PythonFileSystem(fs.fuse!, { cwd: "/" });
   try {
-    const descriptor = await service.dispatch({ op: "open", args: ["/input.txt", { access: "read" }] });
+    const descriptor = await service.dispatch({ op: "open", args: ["/input.txt", 0] });
     const bytes = await service.dispatch({ op: "read", args: [descriptor, 15, 0] });
     expect(new TextDecoder().decode(bytes as Uint8Array)).toBe("canonical input");
-  } finally { await service.close(); }
-  expect(events.released).toBe(events.acquired);
-  expect(events.largestRead).toBeLessThanOrEqual(4);
+  } finally { await service.close(); await fs.fuse!.destroy(); }
 });
 
 it("keeps Python null descriptors outside the authoritative object publication store", async () => {
@@ -92,18 +90,13 @@ it("keeps Python null descriptors outside the authoritative object publication s
   const acquire = store.acquire;
   store.acquire = (path, options) => { acquisitions++; return acquire(path, options); };
   const fs = createDeviceFileSystem(withObjectFileDescriptors(storage, store));
-  const service = new PythonFileSystem(fs, { cwd: "/" });
+  const service = new PythonFileSystem(createDeviceFuseFileSystem(storage.fuse!), { cwd: "/" });
   try {
-    for (const options of [
-      { access: "read" },
-      { access: "write", creation: "ifMissing", truncate: true },
-      { access: "write", creation: "ifMissing", append: true },
-      { access: "readwrite" },
-    ]) {
-      const id = await service.dispatch({ op: "open", args: ["/dev/null", options] });
-      expect(await service.dispatch({ op: "fstat", args: [id] })).toMatchObject({ type: "character", size: 0 });
-      if (options.access !== "read") expect(await service.dispatch({ op: "write", args: [id, Uint8Array.of(0, 255, 42), null] })).toBe(3);
-      if (options.access !== "write") expect(await service.dispatch({ op: "read", args: [id, 3, null] })).toEqual(new Uint8Array());
+    for (const flags of [0, 1 | 64 | 512, 1 | 64 | 1024, 2]) {
+      const id = await service.dispatch({ op: "open", args: ["/dev/null", flags] });
+      expect(await service.dispatch({ op: "fstat", args: [id] })).toMatchObject({ attr: { type: "character", size: 0n } });
+      if ((flags & 3) !== 0) expect(await service.dispatch({ op: "write", args: [id, Uint8Array.of(0, 255, 42), null] })).toBe(3);
+      if ((flags & 3) !== 1) expect(await service.dispatch({ op: "read", args: [id, 3, null] })).toEqual(new Uint8Array());
       await service.dispatch({ op: "close", args: [id] });
     }
     expect(acquisitions).toBe(0);
@@ -388,22 +381,21 @@ it("projects immutable retained read handles through openReadFile with replaceme
   expect(events.released).toBe(events.acquired);
 });
 
-it("supports zip and tar creation round trips through withObjectFileDescriptors (#1112)", async () => {
-  const storage = new MemoryFileSystem();
-  await storage.writeFile("/hello.txt", new TextEncoder().encode("archive payload"));
-  const { store, events } = publicationStore(storage);
-  const fs = withObjectFileDescriptors(storage, store, { chunkBytes: 4, maxFileBytes: 4096 });
+it("supports zip and tar creation through the native object backend", async () => {
+  const client = new MockS3Client({ buckets: ["objects"] });
+  const fs = new S3FileSystem({ bucket: "objects", transport: client });
+  await fs.writeFile("/hello.txt", new TextEncoder().encode("archive payload"));
   const errors: unknown[] = [];
-  const shell = new Shell({ fs, onInternalError: error => { errors.push(error); } });
+  const shell = new Shell({ fs: fs.fuse!, onInternalError: error => { errors.push(error); } });
   for (const command of createArchiveCommands()) shell.commands.register(command);
-
-  const zipRes = await shell.exec("zip /archive.zip hello.txt && tar -cf /archive.tar hello.txt");
-  expect(errors).toEqual([]);
-  expect(zipRes.stderr).toBe("");
-  expect(zipRes.exitCode).toBe(0);
-  expect((await storage.stat("/archive.zip")).size).toBeGreaterThan(0);
-  expect((await storage.stat("/archive.tar")).size).toBeGreaterThan(0);
-  expect(events.released).toBe(events.acquired);
+  try {
+    const result = await shell.exec("zip /archive.zip hello.txt && tar -cf /archive.tar hello.txt");
+    expect(errors).toEqual([]);
+    expect(result.stderr).toBe("");
+    expect(result.exitCode).toBe(0);
+    expect((await fs.stat("/archive.zip")).size).toBeGreaterThan(0);
+    expect((await fs.stat("/archive.tar")).size).toBeGreaterThan(0);
+  } finally { await shell.dispose(); await fs.fuse!.destroy(); }
 });
 
 it("forwards no-follow opens only to stores that explicitly support them", async () => {

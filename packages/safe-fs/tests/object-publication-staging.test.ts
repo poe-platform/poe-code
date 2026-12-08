@@ -1,13 +1,17 @@
+import assert from "node:assert/strict";
 import { expect, it, vi } from "vitest";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { FsError } from "../src/contracts/errors.js";
 import type { FileStat, FileSystem, FsOptions } from "../src/contracts/filesystem.js";
 import type { ByteSource } from "../src/contracts/io.js";
 import { withObjectFileDescriptors, type ObjectFilePublicationStore, type ObjectFileVersion } from "../src/fs/object-publication/index.js";
+import { createObjectFilePublicationConformanceCases } from "../src/testing/object-publication.js";
+import { S3FileSystem } from "../src/fs/s3/filesystem.js";
+import { MockS3Client } from "../src/fs/s3/mock.js";
 import { Shell } from "../../safe-bash/src/shell/shell.js";
 import { streamCommands } from "../../safe-bash/src/commands/streams.js";
 import { PythonFileSystem } from "../src/python/index.js";
-import { createObjectFilePublicationConformanceCases } from "../src/testing/object-publication.js";
+import { readFuseFile } from "../src/fs/fuse-runtime.js";
 
 function fixture(chunkBytes = 65536) {
   const memory = new MemoryFileSystem();
@@ -160,22 +164,23 @@ it("does not count a backend without spill support as qualified for staging", as
   await expect(qualification!.run()).rejects.toThrow("conformance requires private object staging");
 });
 
-it("preserves a 9 MiB shell copy with object descriptors and a single staged page", async () => {
+it("preserves a 9 MiB descriptor copy with a single staged page", async () => {
   const host = fixture();
   const chunk = new Uint8Array(65536).fill(173);
-  const chunks = Array.from({ length: 144 }, () => chunk);
-  host.commit("/source", chunks, 9 * 1024 * 1024);
-  for (const fs of [host.namespace, withObjectFileDescriptors(host.namespace, host.store, { maxStagedBytes: 65536, maxStagedPages: 1, maxFileBytes: 100 * 1024 * 1024 })]) {
-    const shell = new Shell({ fs });
-    shell.commands.register(streamCommands().find(command => command.name === "cat")!);
-    try {
-      const result = await shell.exec("cat /source > /target");
-      expect(result.stderr).toBe("");
-      expect(result.exitCode).toBe(0);
-      expect(host.files.get("/target")!.stat.size).toBe(9 * 1024 * 1024);
-      for (const output of host.files.get("/target")!.chunks) expect(Buffer.compare(output, chunk)).toBe(0);
-    } finally { await shell.dispose(); }
-  }
+  host.commit("/source", Array.from({ length: 144 }, () => chunk), 9 * 1024 * 1024);
+  const fs = withObjectFileDescriptors(host.namespace, host.store, { maxStagedBytes: 65536, maxStagedPages: 1, maxFileBytes: 100 * 1024 * 1024 });
+  const reader = await fs.open!("/source", { access: "read" });
+  const writer = await fs.open!("/target", { access: "write", creation: "exclusive" });
+  try {
+    const buffer = new Uint8Array(chunk.length);
+    for (;;) {
+      const length = await reader.read(buffer, null);
+      if (!length) break;
+      await writer.write(buffer.subarray(0, length), null);
+    }
+  } finally { await reader.close(); await writer.close(); }
+  expect(host.files.get("/target")!.stat.size).toBe(9 * 1024 * 1024);
+  for (const output of host.files.get("/target")!.chunks) expect(Buffer.compare(output, chunk)).toBe(0);
   expect(host.events.publishedBytes).toBe(9 * 1024 * 1024);
   expect(host.events.stageWrites).toBe(9 * 1024 * 1024);
   expect(host.events.created).toBe(1);
@@ -205,17 +210,15 @@ it("writes to the configured 100 MiB limit without intermediate publication or g
   expect(host.events.released).toBe(host.events.acquired);
 });
 
-it("accepts Python bridge writes beyond the staging budget without manual sync (not an interpreter test)", async () => {
+it("accepts descriptor writes beyond the staging budget without manual sync", async () => {
   const host = fixture();
   const fs = withObjectFileDescriptors(host.namespace, host.store, { maxStagedBytes: 65536, maxStagedPages: 1 });
-  const bridge = new PythonFileSystem(fs, { cwd: "/" });
-  const descriptor = await bridge.dispatch({ op: "open", args: ["/binary", { access: "write", creation: "ifMissing" }] }) as number;
+  const descriptor = await fs.open!("/binary", { access: "write", creation: "ifMissing" });
   const chunk = new Uint8Array(65536).fill(255);
   try {
-    for (let count = 0; count < 3; count++) expect(await bridge.dispatch({ op: "write", args: [descriptor, chunk, null] })).toBe(chunk.length);
+    for (let count = 0; count < 3; count++) expect(await descriptor.write(chunk, null)).toBe(chunk.length);
     expect(host.files.get("/binary")!.stat.size).toBe(0);
-    await bridge.dispatch({ op: "close", args: [descriptor] });
-  } finally { await bridge.close(); }
+  } finally { await descriptor.close(); }
   expect(host.files.get("/binary")!.stat.size).toBe(3 * chunk.length);
   expect(host.events.closed).toBe(1);
   expect(host.events.released).toBe(host.events.acquired);
@@ -572,4 +575,27 @@ it("does not allocate redundant full-page buffers for aligned private writes", a
   } finally {
     await descriptor.close();
   }
+});
+it("native object Shell and Python writes preserve payloads beyond one read page", async () => {
+  const client = new MockS3Client({ buckets: ["objects"] });
+  const source = new Uint8Array(9 * 1024 * 1024).fill(173);
+  await client.putObject({ Bucket: "objects", Key: "source", Body: source });
+  const backing = new S3FileSystem({ bucket: "objects", transport: client });
+  const fs = backing.fuse!;
+  for (const name of ["readFile", "readStream", "writeFile", "writeStream", "open"] as const) {
+    Object.defineProperty(backing, name, { value() { throw new Error("legacy facade called"); } });
+  }
+  const shell = new Shell({ fs });
+  shell.commands.register(streamCommands().find(command => command.name === "cat")!);
+  const python = new PythonFileSystem(fs, { cwd: "/" });
+  try {
+    const result = await shell.exec("cat /source > /target");
+    expect(result.exitCode, result.stderr).toBe(0);
+    assert.deepEqual(await readFuseFile(fs, "/target", { maxBytes: source.length }), source);
+    const descriptor = await python.dispatch({ op: "open", args: ["/binary", 65] }) as number;
+    const chunk = new Uint8Array(65536).fill(255);
+    for (let count = 0; count < 3; count++) expect(await python.dispatch({ op: "write", args: [descriptor, chunk, null] })).toBe(chunk.length);
+    await python.dispatch({ op: "close", args: [descriptor] });
+    assert.deepEqual(await readFuseFile(fs, "/binary", { maxBytes: 3 * chunk.length }), new Uint8Array(3 * chunk.length).fill(255));
+  } finally { await python.close(); await shell.dispose(); await fs.destroy(); }
 });

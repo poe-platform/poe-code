@@ -4,7 +4,6 @@ import { setImmediate } from "node:timers/promises";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { type ByteSource } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createIconvCommand, createIconvCommands, iconvCommands, type IconvLimits } from "../../../src/commands/iconv/index.js";
 import { run } from "./helpers.js";
 
@@ -53,14 +52,13 @@ test("actual Shell owned output drains before cancellation settles", async () =>
 });
 
 for (const reason of [false, 0, "", null]) {
-  test(`admitted buffered read drains before ${JSON.stringify(reason)} abort`, async () => {
-    const fs: FileSystem = new MemoryFileSystem();
+  test(`admitted native read drains before ${JSON.stringify(reason)} abort`, async () => {
+    const fs = new MemoryFileSystem();
     await fs.writeFile("/input", Uint8Array.of(65));
-    fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
     const entered = deferred(), gate = deferred(), caller = new AbortController();
     let settled = false;
-    fs.readFile = async () => { entered.resolve(); await gate.promise; return Uint8Array.of(65); };
-    const execution = run([...args, "input"], undefined, {}, { fs, signal: caller.signal });
+    fs.fuse!.read = async () => { entered.resolve(); await gate.promise; return Uint8Array.of(65); };
+    const execution = run([...args, "input"], undefined, {}, { fs: fs.fuse!, signal: caller.signal });
     void execution.then(() => { settled = true; }, () => { settled = true; });
     try {
       await entered.promise; caller.abort(reason); await setImmediate(); assert.equal(settled, false);
@@ -82,14 +80,13 @@ for (const reason of [false, 0, "", null]) {
       returnGate.resolve(); await assert.rejects(execution, error => error === reason); assert.equal(returns, 1);
     } finally { gate.resolve(); returnGate.resolve(); await execution.catch(() => {}); }
   });
-  for (const method of ["stat", "capabilitiesFor", "readFile", "readStream"] as const) test(`abort from ${method} method getter prevents invocation: ${JSON.stringify(reason)}`, async () => {
-    const fs: FileSystem = new MemoryFileSystem();
+  for (const method of ["getattr", "lookup", "open", "read"] as const) test(`abort from ${method} method getter prevents invocation: ${JSON.stringify(reason)}`, async () => {
+    const fs = new MemoryFileSystem();
     await fs.writeFile("/input", Uint8Array.of(65));
-    if (method === "readFile") fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
     const caller = new AbortController();
     let calls = 0;
-    Object.defineProperty(fs, method, { get() { caller.abort(reason); return () => { calls++; throw new Error("unadmitted call"); }; } });
-    await assert.rejects(run([...args, "input"], undefined, {}, { fs, signal: caller.signal }), error => error === reason);
+    Object.defineProperty(fs.fuse!, method, { get() { caller.abort(reason); return () => { calls++; throw new Error("unadmitted call"); }; } });
+    await assert.rejects(run([...args, "input"], undefined, {}, { fs: fs.fuse!, signal: caller.signal }), error => error === reason);
     assert.equal(calls, 0);
   });
   test(`abort from write getter prevents invocation: ${JSON.stringify(reason)}`, async () => {
@@ -130,7 +127,7 @@ test("stream chunk count and cumulative file input are bounded", async () => {
   assert.equal(result.exitCode, 1); assert.equal(closed, 1); assert.equal(result.stdoutHex, "");
   const fs = new MemoryFileSystem();
   await fs.writeFile("/first", Uint8Array.of(65)); await fs.writeFile("/second", Uint8Array.of(66));
-  const files = await run([...args, "first", "second"], undefined, { limits: { maxInputBytes: 1 } }, { fs });
+  const files = await run([...args, "first", "second"], undefined, { limits: { maxInputBytes: 1 } }, { fs: fs.fuse! });
   assert.equal(files.exitCode, 1); assert.equal(files.stdoutHex, "41");
 });
 

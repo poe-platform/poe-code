@@ -79,7 +79,7 @@ test("iconv reports output filesystem errors without emitting converted stdout",
 test("iconv file output enforces the conversion output budget", async () => {
   const fs = new MemoryFileSystem();
   const result = await run(["-f", "UTF-8", "-t", "UTF-16BE", "-o", "result"], input,
-    { limits: { maxOutputBytes: expected.length - 1 } }, { fs });
+    { limits: { maxOutputBytes: expected.length - 1 } }, { fs: fs.fuse! });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdoutHex, "");
   assert.match(Buffer.from(result.stderrHex, "hex").toString(), /output bytes limit exceeded/);
@@ -91,15 +91,14 @@ test("iconv cancellation drains its admitted filesystem writer", async () => {
   const controller = new AbortController();
   const reason = new Error("stop conversion");
   let retired = false;
-  fs.writeStream = async (_path, source) => {
-    try {
-      for await (const chunk of source) {
-        assert.deepEqual(chunk, expected);
-        controller.abort(reason);
-      }
-    } finally { retired = true; }
+  fs.fuse!.write = async (_ino, _fh, _offset, bytes) => {
+    assert.deepEqual(bytes, expected);
+    controller.abort(reason);
+    return bytes.length;
   };
+  const release = fs.fuse!.release.bind(fs.fuse!);
+  fs.fuse!.release = async (...args) => { try { await release(...args); } finally { retired = true; } };
   await assert.rejects(run(["-f", "UTF-8", "-t", "UTF-16BE", "-o", "result"], input, {},
-    { fs, signal: controller.signal }), error => error === reason);
+    { fs: fs.fuse!, signal: controller.signal }), error => error === reason);
   assert.equal(retired, true);
 });

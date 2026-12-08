@@ -77,9 +77,9 @@ test("compile errors precede stdin iterator creation and data-file effects", asy
   let effects = 0;
   const stdin: ByteSource = { [Symbol.asyncIterator]() { effects++; throw new Error("unexpected stdin effect"); } };
   const fs = new MemoryFileSystem();
-  fs.readStream = () => { effects++; throw new Error("unexpected file effect"); };
+  fs.fuse!.read = async () => { effects++; throw new Error("unexpected file effect"); };
   for (const source of ["", "(", "1,(", "{a:", "[", ".a[", "$missing", "false and unknown", '"\\uD800"', '"\\uDC00"', "1e+", ".a |=", "def f: .; missing", "(.a+1)=2", "[.a]|=2"]) {
-    const result = await run(["-c", source, "data.json"], stdin, {}, { fs });
+    const result = await run(["-c", source, "data.json"], stdin, {}, { fs: fs.fuse! });
     assert.equal(result.exitCode, 3, `${source}: ${result.stderr}`); assert.equal(result.stdout, "");
     assert.doesNotMatch(result.stderr, /TypeError|Cannot read|stack/i);
   }
@@ -100,49 +100,34 @@ test("virtual files, relative -f, input order, and filesystem signal propagation
   await fs.writeFile("/work/filter.jq", Buffer.from("# comment\n.x + $offset"));
   await fs.writeFile("/work/one.json", Buffer.from('{"x":1}'));
   await fs.writeFile("/work/two.json", Buffer.from('{"x":2}'));
-  const original = fs.readStream.bind(fs);
+  const original = fs.fuse!.lookup.bind(fs.fuse!);
   const signal = new AbortController().signal;
   const reads: string[] = [];
-  fs.readStream = (path, options) => { assert.equal(options?.signal, signal); reads.push(path); return original(path, options); };
-  const result = await run(["-c", "--argjson", "offset", "10", "-f", "filter.jq", "one.json", "-", "two.json"], '{"x":3}', {}, { fs, cwd: "/work", signal });
+  fs.fuse!.lookup = async (parent, name, options) => { assert.equal(options?.signal, signal); reads.push(Buffer.from(name).toString()); return original(parent, name, options); };
+  const result = await run(["-c", "--argjson", "offset", "10", "-f", "filter.jq", "one.json", "-", "two.json"], '{"x":3}', {}, { fs: fs.fuse!, cwd: "/work", signal });
   assert.equal(result.stdout, "11\n13\n12\n"); assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(reads, ["/work/filter.jq", "/work/one.json", "/work/two.json"]);
-  assert.equal((await run(["-f", "missing.jq"], "", {}, { fs, signal })).exitCode, 2);
+  assert.deepEqual(reads.filter(name => name !== "work"), ["filter.jq", "one.json", "two.json"]);
+  assert.equal((await run(["-f", "missing.jq"], "", {}, { fs: fs.fuse!, signal })).exitCode, 2);
   await fs.writeFile("/bad.jq", Buffer.from("1,(")); reads.length = 0;
-  assert.equal((await run(["-f", "/bad.jq", "/work/one.json"], "", {}, { fs, signal })).exitCode, 3);
-  assert.deepEqual(reads, ["/bad.jq"]);
+  assert.equal((await run(["-f", "/bad.jq", "/work/one.json"], "", {}, { fs: fs.fuse!, signal })).exitCode, 3);
+  assert.deepEqual(reads, ["bad.jq"]);
 });
 
-test("bounded readFile fallback supplies signal and explicit maxBytes", async () => {
+test("native file reads supply the signal and bounded requests", async () => {
   const memory = new MemoryFileSystem();
   await memory.writeFile("/filter", Buffer.from(".")); await memory.writeFile("/data", Buffer.from("1"));
   const signal = new AbortController().signal;
-  const observed: (number | undefined)[] = [];
-  const fs = new Proxy(memory, { get(target, property) {
-    if (property === "readStream") return undefined;
-    if (property === "readFile") return async (path: string, options: { signal?: AbortSignal; maxBytes?: number }) => {
-      assert.equal(options.signal, signal); assert.equal(options.maxBytes, undefined); observed.push(options.maxBytes);
-      return memory.readFile(path, options);
-    };
-    if (property === "openReadFile") return async (path: string, options: { signal?: AbortSignal }) => {
-      assert.equal(options.signal, signal);
-      const handle = await memory.openReadFile(path, options);
-      return {
-        stat: handle.stat.bind(handle),
-        read: async (position: number, maximum: number, readOptions?: { signal?: AbortSignal }) => {
-          assert.equal(readOptions?.signal, signal);
-          if (position === 0) observed.push(maximum);
-          return handle.read(position, maximum, readOptions);
-        },
-        close: handle.close.bind(handle),
-      };
-    };
-    const value: unknown = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const observed: number[] = [];
+  const fs = memory.fuse!, read = fs.read.bind(fs);
+  fs.read = async (...args) => {
+    assert.equal(args[4]?.signal, signal);
+    if (args[2] === 0n) observed.push(args[3]);
+    return read(...args);
+  };
   const result = await run(["-cf", "/filter"], "", {}, { fs, signal });
   assert.equal(result.exitCode, 2);
   assert.equal((await run(["-c", "-f", "/filter", "/data"], "", {}, { fs, signal })).stdout, "1\n");
-  assert.deepEqual(observed, [undefined, 65536]);
+  assert.deepEqual(observed, [65536, 65536]);
 });
 
 test("plugin definitions, duplicate registration, replacement, and immutable defaults", async () => {

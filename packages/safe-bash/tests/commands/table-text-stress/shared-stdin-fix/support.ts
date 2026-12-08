@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { dirname, resolve } from "node:path";
@@ -14,7 +15,7 @@ export const sourcePaths = ["comm.ts", "index.ts", "internal.ts", "join.ts", "pa
 export async function direct(fixture: TableCase): Promise<Row> {
   const result = await runTable(fixture);
   const files: Record<string, string> = {};
-  for (const name of Object.keys(fixture.files)) files[name] = Buffer.from(await result.fs.readFile(`/work/${name}`)).toString("hex");
+  for (const name of Object.keys(fixture.files)) files[name] = Buffer.from(await readFuseFile(result.fs, `/work/${name}`)).toString("hex");
   assert.deepEqual(files, fixture.files);
   return { exitCode: result.exitCode, stdoutHex: result.stdoutHex, stderrHex: Buffer.from(result.stderr).toString("hex"), files };
 }

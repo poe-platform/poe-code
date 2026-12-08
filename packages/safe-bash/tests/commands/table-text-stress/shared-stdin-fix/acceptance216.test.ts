@@ -10,7 +10,7 @@ const evidence: { observations: Observation[] } = JSON.parse(await readFile(new 
 assert.equal(tableCases.length, 216);
 assert.equal(evidence.observations.length, 216);
 for (const [index, fixture] of tableCases.entries()) {
-  const currentStdoutHex = currentPasteStdout(fixture, evidence.observations[index]!.stdoutHex);
+  const currentStdoutHex = currentPasteStdout(fixture);
   const stricterOrder = fixture.name === "comm: unsorted unpaired ";
   const mixedJoinFormat = ["join: auto then output list", "join: output list then auto"].includes(fixture.name);
   test(`${stricterOrder ? "documented stricter order with unchanged GNU9.7 input" : mixedJoinFormat ? "current join profile with unchanged GNU9.7 input" : currentStdoutHex !== undefined ? "current paste profile with unchanged GNU9.7 input" : "unchanged GNU9.7 input and expectation"}: ${fixture.name}`, async () => {

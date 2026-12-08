@@ -33,7 +33,7 @@ async function fixture(args: readonly string[], settings: {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
   const context: CommandContext = {
-    command: "llm", args, fs, cwd: "/work", env: {}, signal: new AbortController().signal,
+    command: "llm", args, fs: fs.fuse!, cwd: "/work", env: {}, signal: new AbortController().signal,
     stdin: settings.stdin ?? toByteSource(""),
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },

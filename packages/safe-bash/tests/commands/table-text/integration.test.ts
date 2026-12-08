@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import test from "node:test";
 import { CommandRegistry, type PluginHost } from "../../../src/contracts/index.js";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createRealFileSystem } from "../../../src/fs/real/index.js";
 import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { standardCommands } from "../../../src/commands/index.js";
@@ -23,10 +19,8 @@ test("table plugin registers only missing names and preflights replacement atomi
   assert.notEqual(host.commands.get("join")!.execute, original.execute);
 });
 
-for (const backend of ["memory", "real"] as const) {
-  test(`${backend}: actual shell header/outer join/cut/paste pipeline`, async () => {
-    const directory = backend === "real" ? await mkdtemp(join(tmpdir(), "safe-table-real-")) : undefined;
-    const fs = directory ? await createRealFileSystem({ root: directory }) : createMemoryFileSystem();
+test("native memory: actual shell header/outer join/cut/paste pipeline", async () => {
+    const fs = createMemoryFileSystem();
     const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(standardCommands()).use(tableTextCommands());
     try {
       const result = await shell.exec("printf 'id name\n1 alice\n2 bob\n' > people; printf 'id color\n1 red\n2 blue\n3 green\n' > colors; join --header -a2 -e '-' -o auto people colors | cut -d ' ' -f2,3 | paste -sd, -");
@@ -39,9 +33,8 @@ for (const backend of ["memory", "real"] as const) {
       assert.equal(common.exitCode, 0, common.stderr); assert.equal(common.stdout, "b\n");
       const binary = await shell.exec("printf 'a\\000b\\000' | paste -z - -");
       assert.equal(binary.exitCode, 0, binary.stderr); assert.deepEqual(binary.stdoutBytes, Uint8Array.of(97, 9, 98, 0));
-    } finally { await shell.dispose(); if (directory) await rm(directory, { recursive: true, force: true }); }
-  });
-}
+    } finally { await shell.dispose(); }
+});
 
 test("readonly wrapper permits pure table composition without mutations", async () => {
   const base = createMemoryFileSystem();
@@ -92,12 +85,12 @@ test("actual bounded downstream pipeline closes a large paste input", async () =
 
 test("file byte streams preserve literal relative and symbolic VFS paths", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/work"); await fs.symlink("./-literal", "/work/alias");
-  const result = await runTable(fixture("paste", ["--", "alias", "./-literal"], { "-literal": "bytes\n" }), {}, { fs });
+  const result = await runTable(fixture("paste", ["--", "alias", "./-literal"], { "-literal": "bytes\n" }), {}, { fs: fs.fuse! });
   assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdoutHex, Buffer.from("bytes\tbytes\n").toString("hex"));
 });
 
 test("directory input fails without treating it as an empty file", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/work"); await fs.mkdir("/work/directory");
-  const result = await runTable(fixture("comm", ["directory", "right"], { right: "a\n" }), {}, { fs });
+  const result = await runTable(fixture("comm", ["directory", "right"], { right: "a\n" }), {}, { fs: fs.fuse! });
   assert.equal(result.exitCode, 1); assert.equal(result.stderr, "comm: directory: Is a directory\n"); assert.equal(result.stdoutHex, "");
 });

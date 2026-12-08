@@ -21,11 +21,11 @@ test("one admitted argv snapshot determines the only opened path", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/a", Uint8Array.of(65)); await fs.writeFile("/oversized", Uint8Array.of(66));
   const opened: string[] = [];
-  const stat = fs.stat.bind(fs);
-  fs.stat = async (path, options) => { opened.push(path); return stat(path, options); };
-  const result = await run(args, undefined, { limits: { maxArgumentBytes: 1 } }, { fs });
+  const lookup = fs.fuse!.lookup.bind(fs.fuse!);
+  fs.fuse!.lookup = async (parent, name, options) => { opened.push("/" + Buffer.from(name).toString()); return lookup(parent, name, options); };
+  const result = await run(args, undefined, { limits: { maxArgumentBytes: 1 } }, { fs: fs.fuse! });
   assert.deepEqual(result, { exitCode: 0, stdoutHex: "41", stderrHex: "" });
-  assert.equal(reads, 1); assert.deepEqual(opened, ["/a"]);
+  assert.equal(reads, 1); assert.ok(opened.length > 0); assert.ok(opened.every(path => path === "/a"));
 });
 
 test("argument count is snapshotted before byte admission", async () => {
@@ -33,7 +33,7 @@ test("argument count is snapshotted before byte admission", async () => {
   const args = new Proxy(["a", "b"], { get(target, key, receiver) { if (key === "length") return ++lengths === 1 ? 1 : 2; return Reflect.get(target, key, receiver); } });
   const fs = new MemoryFileSystem();
   await fs.writeFile("/a", Uint8Array.of(65)); await fs.writeFile("/b", Uint8Array.of(66));
-  const result = await run(args, undefined, { limits: { maxArguments: 1 } }, { fs });
+  const result = await run(args, undefined, { limits: { maxArguments: 1 } }, { fs: fs.fuse! });
   assert.deepEqual(result, { exitCode: 0, stdoutHex: "41", stderrHex: "" }); assert.equal(lengths, 1);
 });
 

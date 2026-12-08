@@ -21,26 +21,20 @@ for (const option of ["-x", "--one-file-system"]) {
   });
 }
 
-for (const identity of ["different-device", "different-scope", "missing-device", "missing-scope", "invalid-device"] as const) {
+for (const identity of ["same-device", "different-device", "missing-device", "large-device"] as const) {
   test(`cp -Rx handles ${identity} directory boundaries without inventing identity`, async () => {
     const fs = await fixture({ "tree/child": "child", "tree/mount/nested": "nested" });
-    const stat = fs.stat.bind(fs);
-    const otherScope = Symbol("other-storage");
-    const boundaryStat: typeof fs.stat = async (path, options) => {
-      const entry = await stat(path, options);
-      if (path !== "/work/tree/mount") return entry;
-      const { dev, identityScope, ...metadata } = entry;
-      return {
-        ...metadata,
-        ...(identity === "missing-device" ? {} : { dev: identity === "invalid-device" ? NaN : dev! + 1 }),
-        ...(identity === "missing-scope" || identityScope === undefined ? {} : {
-          identityScope: identity === "different-scope" ? otherScope : identityScope,
-        }),
-      };
-    };
-    const view = new Proxy(fs, {
+    const core = fs.fuse!;
+    const view = new Proxy(core, {
       get(target, property) {
-        if (property === "stat") return boundaryStat;
+        if (property === "lookup") return async (...args: Parameters<typeof core.lookup>) => {
+          const entry = await target.lookup(...args);
+          if (new TextDecoder().decode(args[1]) !== "mount") return entry;
+          const { dev, ...metadata } = entry.attr;
+          return { ...entry, attr: { ...metadata,
+            ...identity === "missing-device" ? {} : { dev: identity === "same-device" ? dev : identity === "large-device" ? 9007199254740993n : dev! + 1n },
+          } };
+        };
         const value = Reflect.get(target, property);
         return typeof value === "function" ? value.bind(target) : value;
       },
@@ -52,7 +46,7 @@ for (const identity of ["different-device", "different-scope", "missing-device",
       assert.equal(result.stderr, "");
       assert.equal((await fs.stat("/work/output/mount")).type, "directory");
       assert.equal(new TextDecoder().decode(await fs.readFile("/work/output/child")), "child");
-      if (identity === "different-device" || identity === "different-scope") {
+      if (identity === "different-device" || identity === "large-device") {
         assert.deepEqual(await fs.readdir("/work/output/mount"), []);
       } else {
         assert.equal(new TextDecoder().decode(await fs.readFile("/work/output/mount/nested")), "nested");

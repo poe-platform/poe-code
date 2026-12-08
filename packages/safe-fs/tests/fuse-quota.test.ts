@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createMemoryFileSystem } from '../src/fs/memory/index.js';
 import { withFileSystemQuota } from '../src/fs/quota/index.js';
-import { readFuseFile, writeFuseFile } from '../src/fs/fuse-runtime.js';
+import { readFuseFile, readFuseFileStream, writeFuseFile } from '../src/fs/fuse-runtime.js';
 import { toByteSource } from '../src/contracts/io.js';
 
 const bytes = (value: string) => new TextEncoder().encode(value);
@@ -55,6 +55,16 @@ test('quota FUSE publication bounds producers and leaves old data on failure', a
   assert.equal(replaced.attr.size, 2n);
   await core.destroy();
 });
+
+test('quota publication can consume and close a source from its own filesystem', async () => {
+  const { core } = fixture(8);
+  await writeFuseFile(core, '/source', bytes('1234'));
+  const entry = await core.publish!(core.root, bytes('copy'), readFuseFileStream(core, '/source'), { expected: null });
+  assert.deepEqual(await readFuseFile(core, '/copy'), bytes('1234'));
+  await assert.rejects(writeFuseFile(core, '/overflow', bytes('x')), { code: 'ENOSPC' });
+  await core.forget(entry.ino, 1);
+  await core.destroy();
+}, 1000);
 
 test('whole-file quota cleanup never removes a concurrent replacement', async () => {
   const raw = createMemoryFileSystem(), backing = raw.fuse!;

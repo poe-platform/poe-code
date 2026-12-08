@@ -543,9 +543,10 @@ async function command(command: "zip" | "unzip", args: readonly string[], option
     if (!definition) return { exitCode: 127 };
     const { argumentValues: ignoredValues, ...base } = context;
     const child = { ...base, ...invocation, signal: invocation.signal ?? context.signal, command: name, args };
-    const descriptors = descriptorFileSystem(context.fs, child, settings(options).maxArchiveBytes, () => { throw new Error("input byte limit"); });
+    const cleanupFailures: unknown[] = [];
+    const descriptors = descriptorFileSystem(context.fs, child, settings(options).maxArchiveBytes, () => { throw new Error("input byte limit"); }, cleanupFailures);
     try { return await definition.execute({ ...child, fs: descriptors }); }
-    finally { await descriptors.destroy(); }
+    finally { await descriptors.destroy(); assert.deepEqual(cleanupFailures, []); }
   }) };
   const result = await (command === "zip" ? createZipCommand(options) : createUnzipCommand(options)).execute(registered);
   return { ...result, fs, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr) };

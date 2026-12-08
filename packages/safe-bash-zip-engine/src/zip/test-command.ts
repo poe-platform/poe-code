@@ -59,7 +59,11 @@ export async function testZipCommand(scope: ZipScope, command: readonly string[]
       };
       leases.add(close);
       return { identity: file.stat.ino, get position() { return position; },
-        ...(rights.includes("stat") ? { async stat(signal: AbortSignal) { check(signal); return file.stat.attr; } } : {}),
+        ...(rights.includes("stat") ? {
+          async stat(signal: AbortSignal) { check(signal); return file.stat.attr; },
+          async fileInfo(signal: AbortSignal) { check(signal); return { seekable: true }; },
+          async seekEnd(signal: AbortSignal) { check(signal); return BigInt(file.source.size); },
+        } : {}),
         ...(rights.includes("seek") ? { async seek(offset: number, signal: AbortSignal) {
           await cursorOperation(signal, () => { if (!Number.isSafeInteger(offset) || offset < 0) throw new FsError("EINVAL"); position = offset; });
         } } : {}),

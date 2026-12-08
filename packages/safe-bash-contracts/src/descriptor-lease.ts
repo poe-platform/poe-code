@@ -1,5 +1,6 @@
 import type { CommandInput } from "./command.js";
 import type { FuseStat } from "./filesystem.js";
+import type { FuseFileInfo, FuseReadiness } from "@poe-code/safe-fs/runtime-core";
 
 export type DescriptorRight = "read" | "write" | "seek" | "stat";
 
@@ -13,6 +14,9 @@ export interface DescriptorLease {
   write?(bytes: Uint8Array, signal: AbortSignal): Promise<number>;
   seek?: NonNullable<CommandInput["seek"]>;
   stat?(signal: AbortSignal): Promise<FuseStat>;
+  fileInfo?(signal: AbortSignal): Promise<FuseFileInfo | undefined>;
+  seekEnd?(signal: AbortSignal): Promise<bigint>;
+  probeRead?(signal: AbortSignal): Promise<FuseReadiness>;
   close(): Promise<void>;
 }
 

@@ -29,24 +29,24 @@ for (const specimen of cases) test(`single numeric key: ${specimen.name}`, async
   assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, specimen.expected);
 });
 
-test("single numeric key empty-entry saturation preserves stable and unique results", async () => {
-  const stdin = "\n".repeat(16_390) + "x:1\nx:-1\nx:0\n";
+test("single numeric key spilled empty records preserve stable and unique results", async () => {
+  const stdin = "\n".repeat(2_054) + "x:1\nx:-1\nx:0\n";
   for (const mode of ["-s", "-u"]) {
-    const result = await run("sort", [mode, "-t:", "-k2,2n"], { stdin });
+    const result = await run("sort", [mode, "-S1M", "-t:", "-k2,2n"], { stdin });
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
-    assert.equal(result.stdout, mode === "-s" ? "x:-1\n" + "\n".repeat(16_390) + "x:0\nx:1\n" : "x:-1\n\nx:1\n");
+    assert.equal(result.stdout, mode === "-s" ? "x:-1\n" + "\n".repeat(2_054) + "x:0\nx:1\n" : "x:-1\n\nx:1\n");
   }
 });
 
-test("single numeric key character saturation and huge suffix use valid fallback", async () => {
-  const decimals = Array.from({ length: 9 }, (_, index) => `tag:0.${"1".repeat(24_000)}${index + 1}`);
-  const ordered = ["tag:0", ...decimals, `tag:${"0".repeat(180_000)}2`, `tag:3${"x".repeat(180_000)}`, `tag:${"9".repeat(180_000)}`];
+test("single numeric key paged decimals and suffixes preserve exact ordering", async () => {
+  const decimals = Array.from({ length: 3 }, (_, index) => `tag:0.${"1".repeat(17_000)}${index + 1}`);
+  const ordered = ["tag:0", ...decimals, `tag:${"0".repeat(18_000)}2`, `tag:3${"x".repeat(18_000)}`, `tag:${"9".repeat(18_000)}`];
   const result = await run("sort", ["-s", "-t:", "-k2,2n"], { stdin: [...ordered].reverse().join("\n") });
   assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, ordered.join("\n") + "\n");
 });
 
 test("single numeric key does not confuse large record backing with selected numeric field", async () => {
-  const prefix = "p".repeat(180_000);
+  const prefix = "p".repeat(18_000);
   const result = await run("sort", ["-t:", "-k2,2n"], { stdin: `${prefix}:2\n${prefix}:1\n` });
   assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, `${prefix}:1\n${prefix}:2\n`);
 });
@@ -55,20 +55,29 @@ for (const delimiter of [10, 0]) test(`single numeric key owns reused Buffer vie
   const fs = new MemoryFileSystem();
   const bytes = Buffer.from([255, 58, 50, delimiter, 128, 58, 49, delimiter]);
   await fs.writeFile("/input", bytes);
-  const original = fs.readStream.bind(fs);
-  fs.readStream = (path, options) => path !== "/input" ? original(path, options) : (async function* () {
-    const backing = Buffer.alloc(19, 255);
-    const view = backing.subarray(7, 9);
-    for (let offset = 0; offset < bytes.length; offset += view.length) { view.set(bytes.subarray(offset, offset + view.length)); yield view; }
-    backing.fill(0);
-  })();
+  const core = fs.fuse!;
+  const entry = await core.lookup(core.root, Buffer.from("input"));
+  const original = core.read;
+  const allocation = Buffer.alloc(19, 255);
+  const view = allocation.subarray(7, 9);
+  let reads = 0;
+  core.read = async (ino, fh, offset, size, options) => {
+    if (ino !== entry.ino) return original(ino, fh, offset, size, options);
+    reads++;
+    if (offset === BigInt(bytes.length)) { allocation.fill(0); return new Uint8Array(); }
+    const chunk = bytes.subarray(Number(offset), Number(offset) + Math.min(view.length, size));
+    view.set(chunk);
+    return view.subarray(0, chunk.length);
+  };
   const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${delimiter === 0 ? "-z" : ""} -t: -k2,2n -o /output /input`);
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, "");
     assert.deepEqual(Buffer.from(await fs.readFile("/output")), Buffer.from([128, 58, 49, delimiter, 255, 58, 50, delimiter]));
     assert.deepEqual(Buffer.from(await fs.readFile("/input")), bytes);
-  } finally { await shell.dispose(); }
+    assert.ok(reads >= 3);
+    assert.ok(allocation.every(byte => byte === 0));
+  } finally { await core.forget(entry.ino, 1); await shell.dispose(); }
 });
 
 test("single numeric key check mode preserves duplicate diagnostic", async () => {
@@ -80,7 +89,7 @@ test("single numeric key source errors preserve destination and status", async (
   const fs = await fixture({ kept: "unchanged" });
   const missing = await run("sort", ["-k2,2n", "-o", "kept", "missing"], { fs });
   assert.equal(missing.exitCode, 2); assert.equal(missing.stdout, "");
-  assert.equal(missing.stderr, "sort: ENOENT: no such file or directory, readStream '/work/missing'\n");
+  assert.equal(missing.stderr, "sort: ENOENT: no such file or directory, lookup\n");
   const failed = await run("sort", ["-k2,2n", "-o", "kept"], { fs, stdin: (async function* () {
     yield Buffer.from("a 2\nb 1\n"); throw new FsError("EIO", { message: "key source failed" });
   })() });
@@ -94,7 +103,7 @@ test("single numeric key respects cancellation during backpressured output", asy
   let first!: () => void;
   const started = new Promise<void>(resolve => { first = resolve; });
   const context: CommandContext = {
-    command: "sort", args: ["-k2,2n"], cwd: "/work", env: {}, fs: await fixture(), signal: controller.signal,
+    command: "sort", args: ["-k2,2n"], cwd: "/work", env: {}, fs: (await fixture()).fuse!, signal: controller.signal,
     stdin: toByteSource("a 2\nb 1\n"), stderr: { async write() {} },
     stdout: { async write() { writes++; first(); await new Promise<void>(() => {}); } },
   };

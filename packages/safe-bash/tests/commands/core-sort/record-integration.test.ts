@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, MemoryFileSystem, Shell, standardCommands, type ByteSource } from "../../../src/index.js";
+import { FsError, MemoryFileSystem, Shell, standardCommands } from "../../../src/index.js";
 import { SortRecordBudget } from "../../../src/commands/sort-admission.js";
 
 for (const flags of ["", "-n", "-u", "-c", "-cu", "-z"]) {
@@ -117,17 +117,23 @@ test("unterminated operands form independent records, including empty files", as
 for (const flags of ["-c", "-cu", "-cnu"]) test(`sort ${flags} reports record number across chunks and stops before later source failure`, async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from(flags === "-c" ? "1\n2\n0\n" : "1\n2\n2\n"));
-  const original = fs.readStream.bind(fs);
+  const core = fs.fuse!;
+  const entry = await core.lookup(core.root, Buffer.from("input"));
+  const read = core.read;
+  const release = core.release;
   let pulledPastDisorder = false;
   let closed = false;
-  fs.readStream = (path, options) => path !== "/input" ? original(path, options) : (async function* (): ByteSource {
-    try {
-      yield Buffer.from("1\n");
-      yield Buffer.from(flags === "-c" ? "2\n0\n" : "2\n2\n");
-      pulledPastDisorder = true;
-      throw new FsError("EIO", { message: "must not read past disorder" });
-    } finally { closed = true; }
-  })();
+  core.read = async (ino, fh, offset, size, options) => {
+    if (ino !== entry.ino) return read(ino, fh, offset, size, options);
+    if (offset === 0n) return Buffer.from("1\n");
+    if (offset === 2n) return Buffer.from(flags === "-c" ? "2\n0\n" : "2\n2\n");
+    pulledPastDisorder = true;
+    throw new FsError("EIO", { message: "must not read past disorder" });
+  };
+  core.release = async (ino, fh) => {
+    if (ino === entry.ino) closed = true;
+    await release(ino, fh);
+  };
   const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${flags} /input`);
@@ -136,26 +142,39 @@ for (const flags of ["-c", "-cu", "-cnu"]) test(`sort ${flags} reports record nu
     assert.equal(result.stdout, "");
     assert.equal(pulledPastDisorder, false);
     assert.equal(closed, true);
-  } finally { await shell.dispose(); }
+  } finally { await core.forget(entry.ino, 1); await shell.dispose(); }
 });
 
 for (const delimiter of [10, 0]) test(`sort owns reused producer views before pull and completion, delimiter ${delimiter}`, async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("placeholder"));
-  const original = fs.readStream.bind(fs);
+  const core = fs.fuse!;
+  const entry = await core.lookup(core.root, Buffer.from("input"));
+  const read = core.read;
+  const release = core.release;
   const source = Uint8Array.of(98, 255, delimiter, 97, 128, delimiter);
-  fs.readStream = (path, options) => path !== "/input" ? original(path, options) : (async function* () {
-    const backing = Buffer.alloc(9, 42);
-    const view = backing.subarray(3, 5);
-    try { for (let offset = 0; offset < source.length; offset += 2) { view.set(source.subarray(offset, offset + 2)); yield view; } }
-    finally { backing.fill(0); }
-  })();
+  const backing = Buffer.alloc(9, 42);
+  const view = backing.subarray(3, 5);
+  let reads = 0;
+  core.read = async (ino, fh, offset, size, options) => {
+    if (ino !== entry.ino) return read(ino, fh, offset, size, options);
+    reads++;
+    const chunk = source.subarray(Number(offset), Number(offset) + Math.min(view.length, size));
+    view.set(chunk);
+    return view.subarray(0, chunk.length);
+  };
+  core.release = async (ino, fh) => {
+    if (ino === entry.ino) backing.fill(0);
+    await release(ino, fh);
+  };
   const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${delimiter === 0 ? "-z" : ""} /input`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(result.stdoutBytes, Uint8Array.of(97, 128, delimiter, 98, 255, delimiter));
-  } finally { await shell.dispose(); }
+    assert.ok(reads >= 3);
+    assert.ok(backing.every(byte => byte === 0));
+  } finally { await core.forget(entry.ino, 1); await shell.dispose(); }
 });
 
 for (const reason of [null, false, 0, ""]) test(`sort preserves cancellation reason ${JSON.stringify(reason)} during collection`, async () => {

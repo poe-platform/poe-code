@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
-import { FsError, type ByteSource, type CommandDefinition, type VirtualShellPlugin } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { FsError, type CommandDefinition, type VirtualShellPlugin } from "../../src/contracts/index.js";
+import type { FuseFileHandle, FuseFileSystem, FuseInode } from "@poe-code/safe-fs/runtime-core";
 import { createStandardCommands, standardCommands } from "../../src/commands/index.js";
 import { createAgentCommands, agentCommands } from "../../src/plugins/index.js";
 import { createAgentCommands as createDefaultCommands, agentCommands as defaultCommands } from "../../src/index.js";
@@ -123,29 +123,56 @@ async function fixture(paths: readonly string[], options: {
   const state = { access: 0, mutations: 0, opens: [] as string[], active: 0, closed: [] as string[], pulls: 0, inputClosed: false,
     firstRead: undefined as { active: number; contents: string[] } | undefined };
   let blocked = false;
-  const fs: FileSystem = new Proxy(backing, { get(target, key) {
-    if (key === "access") return (...args: Parameters<FileSystem["access"]>) => { state.access++; return target.access(...args); };
-    if (key === "writeFile") return (...args: Parameters<FileSystem["writeFile"]>) => { state.mutations++; return target.writeFile(...args); };
-    if (key === "appendFile") return (...args: Parameters<FileSystem["appendFile"]>) => { state.mutations++; return target.appendFile(...args); };
-    if (key === "writeStream") return async (path: string, source: ByteSource, writeOptions: Parameters<NonNullable<FileSystem["writeStream"]>>[2]) => {
+  const native = backing.fuse!;
+  const names = new Map<FuseInode, string>([[native.root, "/"]]);
+  const handles = new Map<FuseFileHandle, string>();
+  const fs: FuseFileSystem = {
+    ...native,
+    async lookup(parent, name, controls) {
+      const entry = await native.lookup(parent, name, controls);
+      const parentPath = names.get(parent);
+      assert.notEqual(parentPath, undefined);
+      const path = `${parentPath === "/" ? "" : parentPath}/${new TextDecoder().decode(name)}`;
+      names.set(entry.ino, path);
+      return entry;
+    },
+    async access(ino, mode, controls) {
+      if (paths.includes(names.get(ino)!)) state.access++;
+      return native.access(ino, mode, controls);
+    },
+    async open(ino, controls) {
+      const path = names.get(ino);
+      assert.ok(path);
       state.opens.push(path);
       if (options.rejectOpens || path === options.openFailure) throw new FsError("EACCES", { path });
+      const handle = await native.open(ino, controls);
+      handles.set(handle, path);
       state.active++;
-      const guarded = (async function* () {
-        for await (const chunk of source) {
-          if (path === options.writeFailure) throw new FsError("ENOSPC", { path });
-          if (path === options.blockedPath && !blocked) {
-            blocked = true; options.received!.resolve(); await options.release!.promise;
-          }
-          yield chunk;
-        }
-      })();
-      try { await target.writeStream(path, guarded, writeOptions); }
-      finally { state.active--; state.closed.push(path); }
-    };
-    const member: unknown = Reflect.get(target, key);
-    return typeof member === "function" ? member.bind(target) : member;
-  } });
+      return handle;
+    },
+    async setattr(ino, attributes, handle, controls) {
+      state.mutations++;
+      assert.ok(native.setattr);
+      return native.setattr(ino, attributes, handle, controls);
+    },
+    async write(ino, handle, offset, bytes, controls) {
+      state.mutations++;
+      const path = handles.get(handle);
+      assert.ok(path);
+      if (path === options.writeFailure) throw new FsError("ENOSPC", { path });
+      if (path === options.blockedPath && !blocked) {
+        blocked = true; options.received!.resolve(); await options.release!.promise;
+      }
+      assert.ok(native.write);
+      return native.write(ino, handle, offset, bytes, controls);
+    },
+    async release(ino, handle) {
+      const path = handles.get(handle);
+      assert.ok(path);
+      try { await native.release(ino, handle); }
+      finally { handles.delete(handle); state.active--; state.closed.push(path); }
+    },
+  };
   const controller = new AbortController();
   const stdin = (async function* () {
     try {
@@ -157,7 +184,7 @@ async function fixture(paths: readonly string[], options: {
       if (options.secondChunk) { state.pulls++; yield Uint8Array.of(66); }
     } finally { state.inputClosed = true; }
   })();
-  const shell = new Shell({ fs: fs.fuse!, ...(options.maxOutputBytes === undefined ? {} : { limits: { maxOutputBytes: options.maxOutputBytes } }) });
+  const shell = new Shell({ fs, ...(options.maxOutputBytes === undefined ? {} : { limits: { maxOutputBytes: options.maxOutputBytes } }) });
   return { backing, fs, state, controller, stdin, shell, script: `tee ${options.append ? "-a " : ""}${paths.join(" ")}` };
 }
 

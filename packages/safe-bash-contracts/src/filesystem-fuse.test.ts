@@ -70,3 +70,36 @@ test("command file cleanup is registered before acquisition and releases after c
     assert.equal(released, 1);
   } finally { await core.destroy(); }
 });
+
+for (const exists of [false, true]) test(`command file cleanup closes admission during lookup (exists=${exists})`, async () => {
+  const backing = new MemoryFileSystem();
+  if (exists) await backing.writeFile("/file", Uint8Array.of(1));
+  const core = backing.fuse!;
+  const controller = new AbortController();
+  let cleanup!: () => void | Promise<void>;
+  let entered!: () => void, resume!: () => void;
+  const pending = new Promise<void>(resolve => { entered = resolve; });
+  const resumed = new Promise<void>(resolve => { resume = resolve; });
+  let dispatched = 0;
+  const fs = { ...core,
+    async lookup(...args: Parameters<typeof core.lookup>) {
+      entered(); await resumed; return core.lookup(...args);
+    },
+    async open(...args: Parameters<typeof core.open>) { dispatched++; return core.open(...args); },
+    async create(...args: Parameters<NonNullable<typeof core.create>>) { dispatched++; return core.create!(...args); },
+  };
+  const opening = openCommandFile({ fs, signal: controller.signal,
+    registerCleanup(callback) { cleanup = callback; } }, "/file", { flag: "a" });
+  const rejected = assert.rejects(opening, { code: "EBADF" });
+  await pending;
+  let closed = false;
+  const closing = Promise.resolve(cleanup()).then(() => { closed = true; });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(closed, false);
+  resume();
+  try {
+    await closing; await rejected;
+    assert.equal(dispatched, 0);
+    assert.equal(controller.signal.aborted, false);
+  } finally { await core.destroy(); }
+});

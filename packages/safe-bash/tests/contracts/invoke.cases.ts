@@ -23,7 +23,7 @@ test("shared invocation options carry exact owned arguments without changing leg
 test("direct invocation snapshots legacy argv before asynchronous dispatch", async () => {
   const args = ["before"];
   const context: CommandContext = {
-    command: "capture", args, cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    command: "capture", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     async invoke(_command, selectedArgs, options = {}) {
       await Promise.resolve();
@@ -69,7 +69,7 @@ for (const replacement of [false, undefined]) test(`legacy actual-shell invoke m
   const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands, env: { PARENT: "kept" } });
   try {
     assert.equal((await shell.exec("parent")).exitCode, 0);
-    assert.deepEqual(observations, [{ PARENT: "kept", PWD: "/", CHILD: "yes" }]);
+    assert.deepEqual(observations, [{ PARENT: "kept", PWD: "/", SHLVL: "1", CHILD: "yes" }]);
   } finally { await shell.dispose(); }
 });
 

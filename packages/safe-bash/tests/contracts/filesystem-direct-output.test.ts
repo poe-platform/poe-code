@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { writeFuseFile } from "poe-code/safe-fs";
 import { MemoryFileSystem, Shell, ShellLimitError } from "../../src/index.js";
 import { writeFileOutput } from "../../src/contracts/filesystem-output.js";
 
@@ -19,7 +20,7 @@ test("direct file output preserves zero-byte truncation at a zero Shell output b
   shell.register({ name: "write", async execute(context) {
     await writeFileOutput(context, new Uint8Array(), async bytes => {
       calls++;
-      await context.fs.writeFile("/out", bytes, { signal: context.signal });
+      await writeFuseFile(context.fs, "/out", bytes, { signal: context.signal });
     });
     return { exitCode: 0 };
   } });
@@ -39,7 +40,7 @@ for (const maximum of [3, 4]) {
     shell.register({ name: "write", async execute(context) {
       await writeFileOutput(context, Uint8Array.of(0, 255, 128, 65), async bytes => {
         calls++;
-        await context.fs.writeFile("/out", bytes, { signal: context.signal });
+        await writeFuseFile(context.fs, "/out", bytes, { signal: context.signal });
       });
       return { exitCode: 0 };
     } });

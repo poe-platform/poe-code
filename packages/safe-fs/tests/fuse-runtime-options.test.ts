@@ -93,6 +93,45 @@ test("native reads treat unsupported descriptor information as unknown", async (
   } finally { await core.destroy(); }
 });
 
+test("exclusive native opens transfer cleanup beyond handle release", async () => {
+  const fs = new MemoryFileSystem(), core = fs.fuse!;
+  const created = await openFuseFile(core, "/owned", { flag: "wx", ownCleanup: true });
+  assert.ok(created.cleanup);
+  await core.write!(created.ino, created.fh, 0n, Uint8Array.of(7));
+  await created.release();
+  await created.cleanup.remove();
+  await assert.rejects(fs.stat("/owned"), { code: "ENOENT" });
+  await core.destroy();
+});
+
+test("cancelled native open removes an acquired cleanup lease before returning", async () => {
+  for (const reason of [false, null, 0, ""]) {
+    const fs = new MemoryFileSystem(), core = fs.fuse!, controller = new AbortController();
+    let releases = 0;
+    const view = { ...core,
+      async create(...args: Parameters<NonNullable<typeof core.create>>) {
+        const entry = await core.create!(...args);
+        controller.abort(reason);
+        return entry;
+      },
+      async release(...args: Parameters<typeof core.release>) { releases++; await core.release(...args); },
+    };
+    await assert.rejects(openFuseFile(view, "/owned", { flag: "wx", ownCleanup: true, signal: controller.signal }), error => error === reason);
+    assert.equal(releases, 1);
+    await assert.rejects(fs.stat("/owned"), { code: "ENOENT" });
+    await core.destroy();
+  }
+});
+
+test("nonexclusive native opens refuse cleanup acquisition before effects", async () => {
+  const core = await fixture();
+  for (const flag of ["r", "w", "a"] as const) {
+    await assert.rejects(openFuseFile(core, "/file", { flag, ownCleanup: true }), { code: "EINVAL" });
+  }
+  assert.equal(new TextDecoder().decode(await readFuseFile(core, "/file")), "abcdef");
+  await core.destroy();
+});
+
 test("native reads preserve descriptor information failures and falsey cancellation", async () => {
   const core = await fixture();
   let releases = 0;

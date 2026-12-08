@@ -245,11 +245,13 @@ export interface OpenFuseFileOptions extends Omit<WriteFileOptions, "flag"> {
   readonly access?: "read" | "write" | "readwrite";
   readonly root?: FuseInode;
   readonly noFollow?: boolean;
+  /** Transfer cleanup authority for an exclusively created file. */
+  readonly ownCleanup?: boolean;
 }
 
 export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
   options: OpenFuseFileOptions): Promise<FuseCreatedEntry & Pick<ResolvedFusePath, "canonicalPath" | "ancestors"> & { release(): Promise<void> }> {
-  const { signal, root, mode, flag, access = flag === "r" ? "read" : "write", noFollow } = options;
+  const { signal, root, mode, flag, access = flag === "r" ? "read" : "write", noFollow, ownCleanup } = options;
   signal?.throwIfAborted();
   if (!["r", "w", "wx", "a", "ax"].includes(flag) || !["read", "write", "readwrite"].includes(access)
     || flag === "w" && access === "read") throw new FsError("EINVAL");
@@ -258,6 +260,7 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
   if (!bytes.length) fail("ENOENT", "open");
   if (bytes.includes(0)) fail("EINVAL", "open");
   const exclusive = flag === "wx" || flag === "ax";
+  if (ownCleanup && !exclusive) throw new FsError("EINVAL");
   let created: FuseCreatedEntry | undefined;
   let resolved: ResolvedFusePath | undefined;
   let openedIno: FuseInode | undefined;
@@ -279,7 +282,7 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
       ...(root === undefined ? {} : { root }), followFinal: !exclusive && !noFollow }, flag === "r" ? undefined : async (parent, name) => {
       const create = fs.create!;
       signal?.throwIfAborted();
-      const receipt = await create.call(fs, parent, name, { flag, access, ...(mode === undefined ? {} : { mode }), ...(signal === undefined ? {} : { signal }) });
+      const receipt = await create.call(fs, parent, name, { flag, access, ...(mode === undefined ? {} : { mode }), ...(signal === undefined ? {} : { signal }), ...(ownCleanup ? { ownCleanup: true } : {}) });
       openedIno = receipt.ino;
       unclaimedIno = openedIno;
       fh = receipt.fh;
@@ -309,8 +312,14 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
     signal?.throwIfAborted();
     return { ...resolved, attr, fh, creation: flag === "w" && attr.type === "file" ? "truncated" : "opened", release };
   } catch (error) {
+    await created?.cleanup?.remove().catch(() => {});
     await finishCleanup(release, true);
     signal?.throwIfAborted();
+    if (typeof path === "string" && isFsError(error) && error.path === undefined) {
+      const annotated = toFsError(error, { path });
+      annotated.message = `${error.message} '${path}'`;
+      throw annotated;
+    }
     throw error;
   }
 }

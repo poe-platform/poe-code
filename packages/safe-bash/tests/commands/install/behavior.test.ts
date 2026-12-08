@@ -30,7 +30,7 @@ test("opt-in factories and explicit replacement policy", () => {
 });
 
 test("actual shell opt-in supports executable installation and directory operands", async () => {
-  const fs = await seed(), shell = new Shell({ fs }).use(installCommands());
+  const fs = await seed(), shell = new Shell({ fs: fs.fuse! }).use(installCommands());
   try { assert.equal((await shell.exec("install -D -m 700 source bin/tool")).exitCode, 0); }
   finally { await shell.dispose(); }
   assert.equal((await fs.stat("/bin/tool")).mode & 0o7777, 0o700);

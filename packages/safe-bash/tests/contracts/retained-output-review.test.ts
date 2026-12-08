@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError, type FileSystem } from "poe-code/safe-fs";
+import { createMemoryFileSystem, FsError } from "poe-code/safe-fs";
 import type { InvocationCleanup } from "../../src/contracts/command.js";
 import { openCommandFile, type CommandFileDescriptor } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget, openFileOutput } from "../../src/contracts/filesystem-output.js";
@@ -12,13 +12,13 @@ function deferred() {
 }
 
 const cancellableOperations: { name: string; invoke(descriptor: CommandFileDescriptor, signal: AbortSignal): Promise<unknown> }[] = [
-  { name: "stat", invoke: (descriptor, signal) => descriptor.stat({ signal }) },
-  { name: "read", invoke: (descriptor, signal) => descriptor.read(new Uint8Array(1), null, { signal }) },
-  { name: "write", invoke: (descriptor, signal) => descriptor.write(Uint8Array.of(99), null, { signal }) },
-  { name: "truncate", invoke: (descriptor, signal) => descriptor.truncate(0, { signal }) },
-  { name: "sync", invoke: (descriptor, signal) => descriptor.sync(false, { signal }) },
-  { name: "data sync", invoke: (descriptor, signal) => descriptor.sync(true, { signal }) },
-  { name: "position", invoke: (descriptor, signal) => descriptor.getPosition!({ signal }) },
+  { name: "getattr", invoke: (descriptor, signal) => descriptor.getattr({ signal }) },
+  { name: "read", invoke: (descriptor, signal) => descriptor.read(0n, 1, { signal }) },
+  { name: "write", invoke: (descriptor, signal) => descriptor.write(0n, Uint8Array.of(99), { signal }) },
+  { name: "setattr", invoke: (descriptor, signal) => descriptor.setattr({ size: 0n }, { signal }) },
+  { name: "fsync", invoke: (descriptor, signal) => descriptor.fsync(false, { signal }) },
+  { name: "data sync", invoke: (descriptor, signal) => descriptor.fsync(true, { signal }) },
+  { name: "seekEnd", invoke: (descriptor, signal) => descriptor.seekEnd({ signal }) },
 ];
 
 for (const operation of cancellableOperations) test(`retained output ${operation.name} preserves canonical operation cancellation after close`, async () => {
@@ -26,16 +26,12 @@ for (const operation of cancellableOperations) test(`retained output ${operation
   const outcomes: unknown[] = [];
   for (const reason of reasons) {
     const fs = createMemoryFileSystem();
-    const context = { fs, signal: new AbortController().signal };
-    const canonical = await openCommandFile(context, "/canonical", { access: "write", creation: "ifMissing" });
-    const target = await openFileOutput(context, "/out", { flag: "w", descriptor: true });
+    const context = { fs: fs.fuse!, signal: new AbortController().signal };
+    const canonical = await openCommandFile(context, "/canonical", { flag: "w" });
+    const target = await openFileOutput(context, "/out", { flag: "w" });
     assert.ok(target.descriptor);
-    if (operation.name === "position") {
-      assert.equal(typeof canonical.getPosition, "function");
-      assert.equal(typeof target.descriptor.getPosition, "function");
-    }
     try {
-      await canonical.close();
+      await canonical.release();
       await target.finish();
       const controller = new AbortController();
       controller.abort(reason);
@@ -44,23 +40,15 @@ for (const operation of cancellableOperations) test(`retained output ${operation
         () => ({ rejected: false }),
         (error: unknown) => ({ rejected: true, reason: error }),
       ));
-    } finally { await Promise.allSettled([canonical.close(), target.finish()]); }
+    } finally { await Promise.allSettled([canonical.release(), target.finish()]); }
   }
   assert.deepEqual(outcomes, reasons.map(reason => ({ rejected: true, reason })));
 });
 
-function override<Value extends object>(target: Value, replacements: Partial<Value>): Value {
-  return new Proxy(target, { get(object, key) {
-    if (Object.hasOwn(replacements, key)) return Reflect.get(replacements, key);
-    const member: unknown = Reflect.get(object, key, object);
-    return typeof member === "function" ? member.bind(object) : member;
-  } });
-}
-
 const operations: { name: string; invoke(descriptor: CommandFileDescriptor): Promise<unknown> }[] = [
-  { name: "write", invoke: descriptor => descriptor.write(Uint8Array.of(99), null) },
-  { name: "truncate", invoke: descriptor => descriptor.truncate(0) },
-  { name: "stat", invoke: descriptor => descriptor.stat() },
+  { name: "write", invoke: descriptor => descriptor.write(0n, Uint8Array.of(99)) },
+  { name: "setattr", invoke: descriptor => descriptor.setattr({ size: 0n }) },
+  { name: "getattr", invoke: descriptor => descriptor.getattr() },
 ];
 
 for (const closing of ["finish", "registered cleanup"]) for (const operation of operations) {
@@ -70,21 +58,17 @@ for (const closing of ["finish", "registered cleanup"]) for (const operation of 
     const cleanups: InvocationCleanup[] = [];
     let closes = 0, calls = 0, charged = 0;
     const requests: number[] = [];
-    const fs = override<FileSystem>(backing, {
-      async open(path, options) {
-        assert.equal(cleanups.length, 1);
-        const retained = await backing.open!(path, options);
-        return override(retained, {
-          async write(bytes, position, forwarded) {
-            calls++;
-            requests.push(bytes.length);
-            if (calls === 1) { entered.resolve(); await release.promise; }
-            return retained.write(calls === 1 ? bytes.subarray(0, Math.max(1, bytes.length - 1)) : bytes, position, forwarded);
-          },
-          async close() { closes++; await retained.close(); },
-        });
+    const fs: NonNullable<typeof backing.fuse> = {
+      ...backing.fuse!,
+      async write(ino, fh, position, bytes, forwarded) {
+        assert.ok(cleanups.length > 0);
+        calls++;
+        requests.push(bytes.length);
+        if (calls === 1) { entered.resolve(); await release.promise; }
+        return backing.fuse!.write(ino, fh, position, calls === 1 ? bytes.subarray(0, Math.max(1, bytes.length - 1)) : bytes, forwarded);
       },
-    });
+      async release(ino, fh) { closes++; await backing.fuse!.release(ino, fh); },
+    };
     const context = {
       fs, signal: new AbortController().signal,
       registerCleanup(cleanup: InvocationCleanup) { cleanups.push(cleanup); },
@@ -95,7 +79,7 @@ for (const closing of ["finish", "registered cleanup"]) for (const operation of 
       charged -= bytes.length - count;
       return count;
     });
-    const target = await openFileOutput(context, "/out", { flag: "w", descriptor: true });
+    const target = await openFileOutput(context, "/out", { flag: "w" });
     assert.ok(target.descriptor);
     const input = new Uint8Array(operation.name === "write" ? 65537 : 2).fill(97);
     const writing = target.sink.write(input);

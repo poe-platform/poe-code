@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell, agentCommands, toByteSource } from "../../src/index.js";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { findCommands } from "../../src/commands/find.js";
 import { compileFindFormat, FindFormatBudget } from "../../src/commands/find-format.js";
 import { fixture, run } from "./helpers.js";
@@ -73,7 +74,7 @@ test("find printf awaits a blocked output sink and makes no later writes after c
   const command = findCommands(async () => ({ exitCode: 0 }))[0]!;
   const pending = Promise.resolve(command.execute({
     command: "find", args: [".", "-maxdepth", "0", "-printf", "x".repeat(8192)],
-    fs, cwd: "/work", env: {}, signal: controller.signal, stdin: toByteSource(""),
+    fs: fs.fuse!, cwd: "/work", env: {}, signal: controller.signal, stdin: toByteSource(""),
     stdout: { async write() { writes++; entered(); await held; } },
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },
   }));
@@ -92,7 +93,7 @@ test("find printf yields while scanning a long basename even when dirname output
   const controller = new AbortController();
   const reason = { cancelled: "path scan" };
   const render = await compileFindFormat("%h", new FindFormatBudget({ ...context, signal: controller.signal }));
-  const stat = await context.fs.stat("/work");
+  const stat = await statFusePath(context.fs, "/work");
   const pending = render({ display: name, root: name, relative: "", depth: 0, stat });
   setImmediate(() => controller.abort(reason));
   await assert.rejects(pending, error => error === reason);

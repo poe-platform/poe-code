@@ -62,3 +62,23 @@ test("unzip restores spilled directory identities and deferred symlinks", async 
   }
   assert.equal((await fs.readdir("/work")).length, 141);
 });
+
+test("unzip per-member retirement drains every reference after a forget fails", async () => {
+  const memory = createMemoryFileSystem(), core = memory.fuse!;
+  await memory.writeFile('/a', Uint8Array.of(1));
+  await memory.writeFile('/b', Uint8Array.of(2));
+  const failure = new Error('forget failed');
+  let retired = 0;
+  const fs = { ...core, async forget(...args: Parameters<typeof core.forget>) {
+    await core.forget(...args);
+    if (++retired === 1) throw failure;
+  } };
+  const context: CommandContext = { command: 'unzip', args: [], fs, cwd: '/', env: {}, signal: new AbortController().signal,
+    stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write() {} } };
+  const extraction = new Extraction(context, settings({}));
+  await extraction.stat('/a'); await extraction.stat('/b');
+  await assert.rejects(extraction.release(), error => error === failure);
+  assert.equal(retired, 2);
+  await extraction.close();
+  assert.equal(retired, 2);
+});

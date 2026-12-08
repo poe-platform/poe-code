@@ -1031,7 +1031,8 @@ export function serializeWav(doc: MediaDocument, options: SerializeMediaOptions 
     format.setUint16(0, microsoft ? 2 : 17, true);
     format.setUint16(2, channels, true);
     format.setUint32(4, sampleRate, true);
-    format.setUint32(8, Math.floor(sampleRate * blockAlign / frames), true);
+    // Microsoft ADPCM headers report the encoder's advertised bitrate.
+    format.setUint32(8, microsoft ? Math.floor((options.audioBitrate ?? 128_000) / 8) : Math.floor(sampleRate * blockAlign / frames), true);
     format.setUint16(12, blockAlign, true);
     format.setUint16(14, 4, true);
     format.setUint16(16, formatBytes.length - 18, true);

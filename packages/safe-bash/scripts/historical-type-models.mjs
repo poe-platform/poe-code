@@ -130,6 +130,30 @@ export const historicalWebDavTypeModelDefinition = Object.freeze({
   ]
 });
 
+export const historicalPruningConsumerTypeModelDefinition = Object.freeze({
+  path: "scripts/historical-type-models/pruning-consumer.d.mts.fixture",
+  bytes: 518,
+  sha256: "fe33bff166d865173edc81ccb65fea00a0d234bd76a51f8517219e6275270676",
+  originalHarnessSha256: "2a60f66ed9684b715ed3b9bccbc88566853f0a89fb238dc0a732c1dff12594a2",
+  qualification: "Compile-only retired pruning internals. Imported consumer bytes already differ from the original seal; no original-evidence or current-runtime qualification.",
+  inputs: [
+    {
+      path: "tests/commands/diff-patch/pruning-consumer/consumer.acceptance.ts",
+      bytes: 15656,
+      sha256: "1f18dcb881fbcbd23807e7e8815510fcbf66ad2a68a58b363ab91b9c7ab90dcb",
+      imports: [
+        { specifier: "../../../../src/commands/diff-patch/shared.js", resolvedPath: "src/commands/diff-patch/shared.ts" },
+        { specifier: "../../../../src/commands/diff-patch/patch-gnu-paths.js", resolvedPath: "src/commands/diff-patch/patch-gnu-paths.ts" },
+      ],
+    },
+    {
+      path: "tests/commands/diff-patch/pruning-consumer/run.mjs",
+      bytes: 3831,
+      sha256: "060212b2fe6bb63cc65eb84d0e1012c459ff0126fd38afd1e204af476f6ed741",
+    },
+  ],
+});
+
 function assertAbsentInput(root, path, fileSystem, boundaries) {
   assertAdmittedInputPath(path, boundaries);
   let directory = root;
@@ -205,7 +229,8 @@ export function createHistoricalCompilerHost(options, admission, baseHost = ts.c
     },
     resolveModuleNameLiterals(literals, containingFile, redirectedReference, compilerOptions, containingSourceFile) {
       return literals.map(literal => {
-        const caller = admission.callers.get(containingFile);
+        const admitted = admission.callers.get(containingFile);
+        const caller = admitted?.imports?.get(literal.text) ?? admitted;
         // Historical callers retain fresh resolution probes before model admission.
         let cache;
         if (!caller) {
@@ -248,20 +273,24 @@ export function checkHistoricalSources(root, { fileSystem = fs, system = ts.sys,
   });
   if (!parsed) return { status: 1, diagnostics: configDiagnostics };
   assert.equal(parsed.options.strict, true, "historical source typecheck requires existing strict configuration");
-  for (const definition of [historicalPruningTypeModelDefinition, historicalWebDavTypeModelDefinition]) {
+  for (const definition of [historicalPruningTypeModelDefinition, historicalWebDavTypeModelDefinition, historicalPruningConsumerTypeModelDefinition]) {
     if (!definition.inputs.some(input => parsed.fileNames.includes(join(root, input.path)))) continue;
     const modelFileName = join(root, definition.path.slice(0, -".fixture".length));
     for (const extension of [".d.mts", ".mts", ".mjs"]) assertAbsentInput(root, definition.path.replace(".d.mts.fixture", extension), fileSystem, boundaries);
     admission.models.set(modelFileName, readBoundInput(root, definition, fileSystem, boundaries));
     for (const input of definition.inputs) {
       const text = readBoundInput(root, input, fileSystem, boundaries);
-      if (!input.specifier) continue;
+      const edges = input.imports ?? (input.specifier ? [{ specifier: input.specifier, resolvedPath: "src/index.ts" }] : []);
+      if (!edges.length) continue;
       const source = ts.createSourceFile(input.path, text, ts.ScriptTarget.Latest, true);
-      const specifier = input.specifier;
-      assert.equal(source.statements.filter(statement => ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier) && statement.moduleSpecifier.text === specifier).length, 1, `historical import edge changed: ${input.path}`);
-      const resolvedPaths = [join(root, "src/index.ts")];
-      if (specifier === "virtual-bash") resolvedPaths.push(join(root, "dist/index.d.ts"));
-      admission.callers.set(join(root, input.path), { text, specifier, modelFileName, resolvedPaths });
+      const imports = new Map();
+      for (const { specifier, resolvedPath } of edges) {
+        assert.equal(source.statements.filter(statement => ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier) && statement.moduleSpecifier.text === specifier).length, 1, `historical import edge changed: ${input.path}`);
+        const resolvedPaths = [join(root, resolvedPath)];
+        if (specifier === "virtual-bash") resolvedPaths.push(join(root, "dist/index.d.ts"));
+        imports.set(specifier, { text, specifier, modelFileName, resolvedPaths });
+      }
+      admission.callers.set(join(root, input.path), { text, imports });
     }
   }
   for (const path of parsed.fileNames) assert.ok(!admission.models.has(resolve(path)), `historical model cannot be a source root: ${path}`);

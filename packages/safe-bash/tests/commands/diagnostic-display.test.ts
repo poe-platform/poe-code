@@ -70,10 +70,10 @@ for (const [name, source] of [
 }
 
 for (const source of ["ls /names", "find /names -type f", "find /names -type f -print"]) {
-  test(`${source} escapes default display like tree`, async () => {
+  test(`${source} preserves literal filename output`, async () => {
     const actual = await run(source);
     assert.equal(actual.exitCode, 0, actual.stderr);
-    assert.equal(actual.stdout, `${source.startsWith("find") ? "/names/" : ""}${escaped}\n`);
+    assert.equal(actual.stdout, `${source.startsWith("find") ? "/names/" : ""}${marker}\n`);
   });
 }
 
@@ -83,28 +83,27 @@ test("tree's existing display is unchanged", async () => {
   assert.equal(actual.stdout, `/names\n\`-- ${escaped}\n`);
 });
 
-test("ls escapes recursive headers and symlink targets without changing lookup paths", async () => {
+test("ls preserves literal recursive headers and symlink targets", async () => {
   const actual = await run(`mkdir ${quote(`/dir-${marker}`)}; ln -s ${quote(`/names/${marker}`)} /link; ls -l /link; ls -R ${quote(`/dir-${marker}`)}`);
   assert.equal(actual.exitCode, 0, actual.stderr);
-  assert.equal(actual.stdout.includes("\u001b"), false);
-  assert.equal(actual.stdout.includes(` -> /names/${escaped}\n`), true);
-  assert.equal(actual.stdout.includes(`/dir-${escaped}:\n`), true);
+  assert.equal(actual.stdout.includes("\u001b"), true);
+  assert.equal(actual.stdout.includes(` -> /names/${marker}\n`), true);
+  assert.equal(actual.stdout.includes(`/dir-${marker}:\n`), true);
 });
 
-test("ls and find display LF, TAB, backslashes and Unicode using tree's byte policy", async () => {
+test("ls and find preserve literal LF, TAB, backslashes and Unicode", async () => {
   const name = "line\n\té\\end";
-  const expected = "line\\n\\t\\303\\251\\\\end";
   const actual = await run(`mkdir /other; touch ${quote(`/other/${name}`)}; ls /other; find /other -type f`);
   assert.equal(actual.exitCode, 0, actual.stderr);
-  assert.equal(actual.stdout, `${expected}\n/other/${expected}\n`);
+  assert.equal(actual.stdout, `${name}\n/other/${name}\n`);
 });
 
-test("listing sorts raw names and escapes operands, headers, suffixes and targets once", async () => {
+test("listing sorts raw names and preserves literal operands, headers, suffixes and targets", async () => {
   const actual = await run(`mkdir /ordered; touch ${quote("/ordered/a\n")} ${quote("/ordered/a\\")}; ls /ordered; ls -d ${quote("/ordered/a\n")}; ln -s ${quote("/ordered/a\\")} ${quote("/link-\u009b")}; ls -lF ${quote("/link-\u009b")}; ls /ordered /names`);
   assert.equal(actual.exitCode, 0, JSON.stringify(actual.stderr));
-  assert.equal(actual.stdout.startsWith("a\\n\na\\\\\n/ordered/a\\n\n"), true);
-  assert.equal(actual.stdout.includes("/link-\\302\\233 -> /ordered/a\\\\\n"), true, JSON.stringify(actual.stdout));
-  assert.equal(actual.stdout.includes("/link-\\302\\233@"), false);
+  assert.equal(actual.stdout.startsWith("a\n\na\\\n/ordered/a\n\n"), true);
+  assert.equal(actual.stdout.includes("/link-\u009b -> /ordered/a\\\n"), true, JSON.stringify(actual.stdout));
+  assert.equal(actual.stdout.includes("/link-\u009b@"), false);
   assert.equal(actual.stdout.includes("/names:\n"), true);
   assert.equal(actual.stdout.includes("/ordered:\n"), true);
 });

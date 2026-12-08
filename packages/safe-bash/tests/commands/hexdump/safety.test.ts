@@ -4,7 +4,6 @@ import { setImmediate } from "node:timers/promises";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { FsError, type ByteSource } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createHexdumpCommand, createHdCommand, createHexdumpCommands, hexdumpCommands, type HexdumpLimits } from "../../../src/commands/hexdump/index.js";
 import { run } from "./helpers.js";
 
@@ -50,8 +49,9 @@ for (const [args, input, limits, message] of [
 });
 
 test("zero length ignores skip and missing files without acquiring stdin or filesystem", async () => {
-  const fs = new MemoryFileSystem();
-  fs.stat = async () => assert.fail("unexpected stat");
+  const memory = new MemoryFileSystem();
+  const fs = memory.fuse!;
+  fs.getattr = async () => assert.fail("unexpected getattr");
   const stdin: ByteSource = { [Symbol.asyncIterator]() { assert.fail("unexpected stdin acquisition"); } };
   for (const args of [["-n0", "-s99", "missing"], ["-n0", "-s99"]]) {
     assert.deepEqual(await run(args, undefined, {}, { fs, stdin }), { exitCode: 0, stdout: "", stderr: "" });
@@ -145,26 +145,29 @@ test("large buffered inputs yield to caller cancellation", async () => {
   await cancellation;
 });
 
-test("buffered-only VFS preserves bytes", async () => {
-  const fs: FileSystem = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from([0, 127, 128, 255]));
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
+test("native descriptor preserves bytes without optional metadata", async () => {
+  const memory = new MemoryFileSystem();
+  const fs = memory.fuse!;
+  await memory.writeFile("/input", Buffer.from([0, 127, 128, 255]));
+  delete fs.fileInfo;
   assert.deepEqual(await run(["-C", "input"], undefined, {}, { fs }), await run(["-C"], Buffer.from([0, 127, 128, 255])));
 });
 
-test("oversized buffered-only input is refused before readFile", async () => {
-  const fs: FileSystem = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.alloc(4096));
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
-  fs.readFile = async () => assert.fail("unbounded readFile");
+test("oversized native input is rejected within bounded reads", async () => {
+  const memory = new MemoryFileSystem();
+  const fs = memory.fuse!;
+  await memory.writeFile("/input", Buffer.alloc(4096));
+  delete fs.fileInfo;
+  const read = fs.read.bind(fs);
+  fs.read = async (ino, handle, offset, size, options) => { assert.ok(size <= 16384); return read(ino, handle, offset, size, options); };
   const result = await run(["input"], undefined, { limits: { maxInputBytes: 16 } }, { fs });
   assert.equal(result.exitCode, 1);
 });
 
-for (const property of ["stat", "capabilitiesFor", "readStream", "readFile"] as const) test(`cancellation in filesystem ${property} getter blocks invocation`, async () => {
-  const fs: FileSystem = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("A"));
-  if (property === "readFile") fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
+for (const property of ["getattr", "lookup", "open", "read"] as const) test(`cancellation in filesystem ${property} getter blocks invocation`, async () => {
+  const memory = new MemoryFileSystem();
+  const fs = memory.fuse!;
+  await memory.writeFile("/input", Buffer.from("A"));
   const caller = new AbortController();
   let called = 0;
   Object.defineProperty(fs, property, { get() { caller.abort(0); return () => { called++; assert.fail("unadmitted method"); }; } });
@@ -192,18 +195,21 @@ for (const diagnostic of [false, true]) test(`cancellation in ${diagnostic ? "st
 });
 
 for (const reason of [false, 0, "", null]) {
-  test(`synchronous stream acquisition abort cleans the admitted source: ${JSON.stringify(reason)}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", Buffer.from("A"));
+  test(`native handle acquisition abort releases the admitted handle: ${JSON.stringify(reason)}`, async () => {
+    const memory = new MemoryFileSystem();
+    const fs = memory.fuse!;
+    await memory.writeFile("/input", Buffer.from("A"));
     const caller = new AbortController();
     let returned = 0, pulled = 0;
-    fs.readStream = () => {
+    const open = fs.open.bind(fs);
+    const release = fs.release.bind(fs);
+    fs.open = async (...args) => {
+      const handle = await open(...args);
       caller.abort(reason);
-      return { [Symbol.asyncIterator]() { return {
-        async next() { pulled++; return { done: true, value: undefined }; },
-        async return() { returned++; return { done: true, value: undefined }; },
-      }; } };
+      return handle;
     };
+    fs.read = async () => { pulled++; return new Uint8Array(); };
+    fs.release = async (...args) => { returned++; await release(...args); };
     await assert.rejects(run(["input"], undefined, {}, { fs, signal: caller.signal }), error => Object.is(error, reason));
     assert.deepEqual({ pulled, returned }, { pulled: 0, returned: 1 });
   });
@@ -262,12 +268,17 @@ test("primary input-limit failure and failing return both survive", async () => 
   await assert.rejects(run([], undefined, { limits: { maxInputBytes: 2 } }, { stdin }), error => error instanceof AggregateError && error.errors[1] === cleanup);
 });
 
-test("cancellation in streaming capability getter prevents source acquisition", async () => {
-  const fs: FileSystem = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("A"));
+test("cancellation in native entry type getter prevents handle acquisition", async () => {
+  const memory = new MemoryFileSystem();
+  await memory.writeFile("/input", Buffer.from("A"));
+  const fs = memory.fuse!;
   const caller = new AbortController();
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, get streamingRead() { caller.abort(false); return true; } });
-  fs.readStream = () => assert.fail("source must not be acquired");
+  const lookup = fs.lookup.bind(fs);
+  fs.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    return { ...entry, attr: { ...entry.attr, get type() { caller.abort(false); return "file" as const; } } };
+  };
+  fs.open = async () => assert.fail("handle must not be acquired");
   await assert.rejects(run(["input"], undefined, {}, { fs, signal: caller.signal }), error => error === false);
 });
 
@@ -282,13 +293,14 @@ test("cancellation in iterator factory getter prevents unadmitted factory invoca
   assert.equal(called, 0);
 });
 
-test("admitted buffered read drains before cancellation settlement", async () => {
-  const fs: FileSystem = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("A"));
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
+test("admitted native read drains before cancellation settlement", async () => {
+  const memory = new MemoryFileSystem();
+  const fs = memory.fuse!;
+  await memory.writeFile("/input", Buffer.from("A"));
+  delete fs.fileInfo;
   const entered = deferred(), gate = deferred(), caller = new AbortController();
   let settled = false;
-  fs.readFile = async () => { entered.resolve(); await gate.promise; return Buffer.from("A"); };
+  fs.read = async () => { entered.resolve(); await gate.promise; return Buffer.from("A"); };
   const execution = run(["input"], undefined, {}, { fs, signal: caller.signal });
   void execution.then(() => { settled = true; }, () => { settled = true; });
   try {
@@ -316,9 +328,10 @@ test("owned output consumer closure returns input and preserves its falsey reaso
 });
 
 test("input budget is cumulative across files", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first", Buffer.from("AB"));
-  await fs.writeFile("/second", Buffer.from("CD"));
+  const memory = new MemoryFileSystem();
+  const fs = memory.fuse!;
+  await memory.writeFile("/first", Buffer.from("AB"));
+  await memory.writeFile("/second", Buffer.from("CD"));
   const result = await run(["-C", "first", "second"], undefined, { limits: { maxInputBytes: 3 } }, { fs });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");

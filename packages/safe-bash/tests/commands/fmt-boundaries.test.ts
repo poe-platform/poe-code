@@ -42,8 +42,8 @@ for (const destination of ['/input', '/alias']) test(`noclobber refuses fmt publ
   await fs.writeFile('/input', encode('original words'));
   await fs.symlink('/input', '/alias');
   let acquired = 0;
-  const original = fs.readStream.bind(fs);
-  fs.readStream = (path, options) => { acquired++; return original(path, options); };
+  const original = fs.fuse!.open.bind(fs.fuse!);
+  fs.fuse!.open = (...args) => { acquired++; return original(...args); };
   const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([fmtCommand()]) });
   try {
     const result = await shell.exec(`set -o noclobber && fmt /input > ${destination}`);

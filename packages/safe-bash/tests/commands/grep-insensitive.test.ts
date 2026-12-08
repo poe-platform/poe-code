@@ -35,12 +35,12 @@ for (const [source, input, output, status] of cases) test(`search ASCII folding:
   } finally { await shell.dispose(); }
 });
 
-test("ASCII folding preserves UTF-8 literal case", async () => {
+test("case-insensitive regex supports UTF-8 case pairs", async () => {
   const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("grep -i é", { stdin: "é A\nÉ A\n" });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout, "é A\n");
+    assert.equal(result.stdout, "é A\nÉ A\n");
     assert.equal(result.stderr, "");
   } finally { await shell.dispose(); }
 });
@@ -63,7 +63,7 @@ for (const reason of [false, Object.freeze({ abort: "folded output" })]) test(`A
   const controller = new AbortController();
   let writes = 0;
   const context: CommandContext = {
-    command: "grep", args: ["-Fio", "a"], stdin: toByteSource("Aa\n"), cwd: "/", env: {}, fs, signal: controller.signal,
+    command: "grep", args: ["-Fio", "a"], stdin: toByteSource("Aa\n"), cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
     stdout: { async write(bytes) { if (bytes.length) { assert.deepEqual(bytes, Uint8Array.of(65)); writes++; controller.abort(reason); } } },
     stderr: { async write() { throw new Error("unexpected cancellation diagnostic"); } },
   };

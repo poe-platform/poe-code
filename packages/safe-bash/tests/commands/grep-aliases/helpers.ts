@@ -11,7 +11,7 @@ export async function run(definition: CommandDefinition, args: readonly string[]
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: definition.name, args, fs: new MemoryFileSystem(), cwd: "/", env: {},
+    command: definition.name, args, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdinIsDefault: false,
     stdin: typeof stdin === "string" || stdin instanceof Uint8Array ? toByteSource(stdin) : stdin,
     stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },

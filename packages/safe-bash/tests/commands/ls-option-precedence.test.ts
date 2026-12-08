@@ -19,8 +19,8 @@ for (const [flags, ownership] of [
   ["-gn", ["456"]], ["-on", ["123"]], ["-gGl", []], ["-n1", ["123", "456"]],
 ] as const) test(`ls selects ownership columns with ${flags}`, async () => {
   const fs = await fixture({ a: "" });
-  const lstat = fs.lstat.bind(fs);
-  fs.lstat = async (...args) => ({ ...await lstat(...args), uid: 123, gid: 456 });
+  const lookup = fs.fuse!.lookup;
+  fs.fuse!.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: { ...entry.attr, uid: 123, gid: 456 } }; };
   const result = await run("ls", [flags, "a"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");

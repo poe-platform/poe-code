@@ -61,7 +61,7 @@ test("ls full-time lets later column formats disable long listings", async () =>
 for (const args of [["--time-style"], ["-l", "--time-style="], ["-l", "--time-style=invalid"], ["-l", "--time-style=lo"], ["-l", "--time-style=+a\nb\nc"]]) {
   test(`ls rejects invalid time style ${args.join(" ")}`, async context => {
     const fs = await fixture();
-    context.mock.method(fs, "lstat", async () => assert.fail("unexpected metadata access"));
+    context.mock.method(fs.fuse!, "lookup", async () => assert.fail("unexpected metadata access"));
     const result = await run("ls", args, { fs });
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, "");

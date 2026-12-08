@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, createMountFileSystem, FsError } from "poe-code/safe-fs";
+import { createMemoryFileSystem, createDeviceFileSystem, FsError } from "@poe-code/safe-fs";
 import { createDdCommand, createDdCommands, ddCommands } from "../../../src/commands/dd/index.js";
-import { createDeviceFileSystem } from "../../../src/fs/devices/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
 import { streamCommands } from "../../../src/commands/streams.js";
 import { printfCommand } from "../../../src/commands/basic.js";
@@ -118,7 +117,7 @@ test("count=0 still opens and truncates output, without acquiring stdin", async 
 });
 
 test("virtual script copies binary files, appends, exclusively creates and discards to devices", async () => {
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dev": createDeviceFileSystem() } });
+  const fs = createDeviceFileSystem(createMemoryFileSystem());
   const input = new Uint8Array([0, 255, 65, 10, 0, 128]);
   await fs.writeFile("/input", input);
   await fs.writeFile("/copy.sh", bytes("dd if=/input of=/output bs=2 count=2 conv=excl status=none\ndd if=/input skip=4B of=/output oflag=append conv=notrunc status=none\ndd if=/output of=/dev/null status=none\n"));
@@ -147,7 +146,7 @@ test("empty, missing, directory and symlink-relative input paths retain namespac
     ["if=", "failed to open '': No such file or directory"],
     ["of=", "failed to open '': No such file or directory"],
     ["if=/missing", "failed to open '/missing': No such file or directory"],
-    ["if=/", "error reading '/': Is a directory"],
+    ["if=/", "failed to open '/': Is a directory"],
     ["of=/", "failed to open '/': Is a directory"],
   ]) {
     const result = await run([operand!, "status=none"], undefined, { fs });
@@ -157,7 +156,7 @@ test("empty, missing, directory and symlink-relative input paths retain namespac
 });
 
 test("device streams honor count and default safety budgets", async () => {
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dev": createDeviceFileSystem() } });
+  const fs = createDeviceFileSystem(createMemoryFileSystem());
   const zero = await run(["if=/dev/zero", "bs=7", "count=3", "status=none"], undefined, { fs });
   assert.equal(zero.exitCode, 0, zero.stderr);
   assert.deepEqual(zero.stdout, new Uint8Array(21));
@@ -217,7 +216,7 @@ test("cancellation interrupts stalled reads and preserves falsey reasons while c
 });
 
 test("endless device cancellation closes both stream directions", async () => {
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dev": createDeviceFileSystem() } });
+  const fs = createDeviceFileSystem(createMemoryFileSystem());
   const controller = new AbortController();
   const reason = new Error("cancel device transfer");
   const timer = setTimeout(() => controller.abort(reason), 5);
@@ -250,21 +249,29 @@ test("file output participates in the shell's shared byte budget, including excl
   }
 });
 
-test("downstream closure cancels named-file reads, without waiting for a stalled next block", async () => {
+test("downstream closure cancels named-file reads, without waiting for a stalled next block", async t => {
   const fs = createMemoryFileSystem();
-  Object.defineProperty(fs, "capabilities", { value: Object.freeze({ ...fs.capabilities, open: false }) });
   await fs.writeFile("/input", bytes("A"));
+  const core = fs.fuse!;
+  const originalRead = core.read.bind(core);
+  const originalRelease = core.release.bind(core);
+  const entry = await core.lookup(core.root, bytes("input"));
+  t.after(() => core.forget(entry.ino, 1));
   let returned = 0;
-  fs.readStream = () => ({ [Symbol.asyncIterator]() {
-    let first = true;
-    return {
-      async next() {
-        if (first) { first = false; return { done: false as const, value: bytes("ABCD") }; }
-        return new Promise<IteratorResult<Uint8Array>>(() => {});
-      },
-      async return() { returned++; return { done: true as const, value: undefined }; },
-    };
-  } });
+  let first = true;
+  core.read = async (ino, fh, offset, length, options) => {
+    if (ino !== entry.ino) return originalRead(ino, fh, offset, length, options);
+    if (first) { first = false; return bytes("ABCD").subarray(0, length); }
+    return new Promise<Uint8Array>((_resolve, reject) => {
+      const signal = options?.signal;
+      if (signal?.aborted) reject(signal.reason);
+      else signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+  };
+  core.release = async (...args) => {
+    if (args[0] === entry.ino) returned++;
+    return originalRelease(...args);
+  };
   const shell = new Shell({ fs: fs.fuse!, limits: { maxWallClockMs: 100 } }).use(ddCommands());
   for (const command of streamCommands()) shell.register(command);
   try {

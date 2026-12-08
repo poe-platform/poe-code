@@ -8,7 +8,7 @@ import type {PythonPackageContext} from './provisioning.js';
 /** Keep installed manifests in durable caller storage when the download cache cannot own them. */
 export async function createConfiguredPythonManifestStore(context:PythonPackageContext,directory:string,filename:string,maxBytes:number,maxCacheBytes:number|undefined){
  const {fs,signal,cwd}=context;
- const native=await pythonStorageDirectory(context,directory,'anonymousFiles')===directory;
+ const native=await pythonStorageDirectory(context,directory,'anonymousFiles')===directory&&await pythonStorageDirectory(context,directory,'atomicPublication')===directory;
  const root=native?directory:cwd+'/.python-packages/manifests/'+bytesToHex(sha256(new TextEncoder().encode(directory)));
  const store=createPythonPackageFileManifestStore({fs,directory:root,filename,...maxCacheBytes===undefined?{}:{maxCacheBytes}});
  if(!native){

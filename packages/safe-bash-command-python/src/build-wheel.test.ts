@@ -5,6 +5,13 @@ import {publishPythonBuildWheel} from './build-wheel.js';
 import {createPythonPackageEnvironment} from './provisioning.js';
 
 const filename='fixture-1.0-py3-none-any.whl';
+for(const capability of ['mkdir','publish'] as const)test(`wheel publication rejects missing ${capability} before mutation`,async()=>{
+ const {backing,context,handles}=await fixture();
+ const fs={...context.fs};delete fs[capability];
+ await assert.rejects(publishPythonBuildWheel('/build/'+filename,'/wheels',200000,{...context,fs}),{code:'ENOTSUP'});
+ assert.deepEqual(await backing.readdir('/wheels'),[]);
+ assert.deepEqual(handles(),[0,0]);
+});
 async function fixture(){
  const backing=new MemoryFileSystem();
  await backing.mkdir('/build');await backing.mkdir('/wheels');

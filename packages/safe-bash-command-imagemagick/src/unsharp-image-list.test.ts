@@ -28,12 +28,12 @@ it.each([
     const argumentValues = createCommandArguments(argv), chunks: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
     const pixels = mode === "command" ? new Uint8Array(Buffer.concat(chunks))
         : mode === "retained" ? await fs.readFile("/pixels") : files.get("/pixels")!;

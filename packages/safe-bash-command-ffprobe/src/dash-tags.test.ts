@@ -27,7 +27,7 @@ it("prints each DASH representation ID and bandwidth as selected stream tags", a
     command: "ffprobe", ...createCommandArguments([
       "-v", "error", "-show_entries", "stream=index,codec_type:stream_tags=id,variant_bitrate", "-of", "json", "/input.mpd"
     ]),
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

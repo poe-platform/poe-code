@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createTarCommand } from "../../../../src/commands/archive/index.js";
 import type { ArchiveCommandsOptions } from "../../../../src/commands/archive/index.js";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
-import type { ByteSource, FileSystem, InternalErrorHandler } from "../../../../src/contracts/index.js";
+import type { ByteSource, InternalErrorHandler } from "../../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 export { archive, checksum, fileData, member, record } from "../pax-independent/fixtures.js";
 
 export const normalAtime = 1_555_000_000_123;

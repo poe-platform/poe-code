@@ -1,5 +1,6 @@
-import { dirname, retainFileSystemCleanup } from "@poe-code/safe-fs/core";
-import { compareIdentity, compareFileVersion } from "@poe-code/safe-fs/contracts";
+import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
+import { dirname } from "@poe-code/safe-fs/core";
+import { resolveFusePath, resolveFuseParent, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { ArchiveMetadataMap } from "safe-bash-io-engine/commands/archive/metadata";
 import { createArchiveScratchFactory } from "safe-bash-io-engine/commands/archive/scratch";
 import { createArchive,manifest } from "./create.js";
@@ -7,7 +8,7 @@ import { readArchive } from "./extract.js";
 import { quoteName } from "./listing.js";
 import type { TarOptions } from "./options.js";
 import { autodetected,compressed,Reader,recordPadding } from "./stream.js";
-import { resolvePath,type ByteSource,type CommandContext,type FileStaging } from "safe-bash-contracts";
+import { resolvePath,type ByteSource,type CommandContext } from "safe-bash-contracts";
 import { encodeBytes,equalBytes } from "safe-bash-io-engine/byte-encoding";
 import { bounded,Budget,display,fail,fileSource,maybeStat,operation,vfsPath } from "safe-bash-io-engine/commands/archive/internal";
 
@@ -27,8 +28,7 @@ export async function compareArchive(context: CommandContext, options: TarOption
     if (!stat) { await difference("File is missing"); await reader.discard(entry.size); return; }
     const wanted = entry.type === "5" ? "directory" : entry.type === "2" ? "symlink" : "file";
     if (stat.type !== wanted) { await difference("File type differs"); await reader.discard(entry.size); return; }
-    const capabilities = await operation(context, () => context.fs.capabilitiesFor?.(path, { signal: context.signal }) ?? context.fs.capabilities);
-    if (capabilities.permissions === false || capabilities.timestamps === false) fail("filesystem lacks metadata required for archive comparison");
+    if (stat.mode === undefined || stat.mtimeNs === undefined) fail("filesystem lacks metadata required for archive comparison");
     if ((stat.mode & 0o7777) !== entry.mode) await difference("Mode differs");
     if (entry.uid !== undefined) {
       if (stat.uid === undefined) fail("filesystem lacks ownership required for archive comparison");
@@ -38,17 +38,22 @@ export async function compareArchive(context: CommandContext, options: TarOption
       if (stat.gid === undefined) fail("filesystem lacks ownership required for archive comparison");
       if (stat.gid !== entry.gid) await difference("Gid differs");
     }
-    if (entry.type !== "2" && entry.mtime !== undefined && Math.floor(stat.mtimeMs / 1000) !== Math.floor(entry.mtime)) await difference("Mod time differs");
+    if (entry.type !== "2" && entry.mtime !== undefined && Number(stat.mtimeNs / 1_000_000_000n) !== Math.floor(entry.mtime)) await difference("Mod time differs");
     if (entry.type === "2") {
       if (!context.fs.readlink) fail("filesystem lacks readlink required for archive comparison");
-      if (await operation(context, () => context.fs.readlink!(path, { signal: context.signal })) !== entry.linkname) await difference("Symlink differs");
+      if (await operation(context, () => readlinkFusePath(context.fs, path, { signal: context.signal })) !== entry.linkname) await difference("Symlink differs");
     } else if (entry.type === "1") {
       if (entry.linkname.split("/").includes("..")) fail("unsafe hardlink target in archive comparison");
-      const target = await maybeStat(context, resolvePath(root, entry.linkname));
-      if (compareIdentity(stat, stat) !== "same" || (target && compareIdentity(target, target) !== "same")) fail("filesystem lacks identity required for hardlink comparison");
-      if (!target || compareIdentity(stat, target) !== "same") await difference("Not linked to archive target");
+      const source = await resolveFusePath(context.fs, path, { signal: context.signal });
+      try {
+        let target;
+        try { target = await resolveFusePath(context.fs, resolvePath(root, entry.linkname), { signal: context.signal }); }
+        catch (error) { if (!(typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT")) throw error; }
+        try { if (!target || source.ino !== target.ino) await difference("Not linked to archive target"); }
+        finally { await target?.forget(); }
+      } finally { await source.forget(); }
     } else if (entry.type === "0") {
-      if (stat.size !== entry.size) { await difference("Size differs"); await reader.discard(entry.size); return; }
+      if (stat.size !== BigInt(entry.size)) { await difference("Size differs"); await reader.discard(entry.size); return; }
       const actual = new Reader(fileSource(context, path, budget.limits), context.signal);
       let equal = true;
       try {
@@ -67,98 +72,53 @@ export async function compareArchive(context: CommandContext, options: TarOption
   return different ? 1 : 0;
 }
 
-let mutationSerial = 0;
-
 export async function mutateArchive(context: CommandContext, options: TarOptions, budget: Budget): Promise<void> {
   if (options.archive === "-") fail("archive mutation requires a named archive");
   if (options.compression) fail("cannot modify compressed archives");
-  const controller = new AbortController();
-  context = { ...context, signal: AbortSignal.any([context.signal, controller.signal]) };
   const { fs, signal } = context;
   const path = vfsPath(context.cwd, options.archive);
-  const stat = await maybeStat(context, path);
-  if (!stat || stat.type !== "file") fail("archive mutation requires an existing regular file");
-  if (compareIdentity(stat, stat) !== "same") fail("cannot safely replace an archive with unknown backing identity");
-  const capabilities = await fs.capabilitiesFor?.(path, { signal }) ?? fs.capabilities;
-  if (!fs.openReadFile || !fs.createStagedFile || !fs.publishStagedFile || !fs.removeStagedFile
-    || capabilities.retainedRead !== true || capabilities.retainedStagingWrite !== true
-    || capabilities.retainedStagingCleanup !== true) fail("archive mutation requires retained reads and owned streaming staging");
-  const parentPath = dirname(path);
-  const parent = await fs.stat(parentPath, { signal });
-  let staging: FileStaging | undefined;
-  let scratch: ReturnType<typeof createArchiveScratchFactory> | undefined;
-  const removeStaging = retainFileSystemCleanup(fs, async view => {
-    if (staging?.cleanup) await staging.cleanup.remove();
-    else if (staging) await view.removeStagedFile!(staging);
-  }, { maxOperations: 16 });
-  let closing: Promise<void> | undefined;
-  const cleanup = (): Promise<void> => {
-    if (!closing) {
-      controller.abort(new Error("tar mutation is closed"));
-      // Drain the admitted mutation, including acquisition and handle finally
-      // blocks, before removing its staging. The microtask also covers cleanup
-      // requested synchronously during registration, before work is assigned.
-      closing = Promise.resolve().then(async () => {
-        await work.catch(() => {});
-        try { await scratch?.close(); } finally { await removeStaging(); }
-      });
-    }
-    return closing;
-  };
-  context.registerCleanup?.(cleanup);
-  const work = (async () => {
-    signal.throwIfAborted();
-    for (let attempt = 0; attempt < budget.limits.maxMembers; attempt++) {
-      const temporary = resolvePath(parentPath, `.tar-mutation-${++mutationSerial}`);
-      if (temporary === path) continue;
-      try {
-        staging = await fs.createStagedFile!(temporary, "archive", { type: "file", data: new Uint8Array() }, {
-          signal, parent, retainCleanup: true, ...(capabilities.permissions === false ? {} : { mode: stat.mode & 0o7777 }),
-        });
-        signal.throwIfAborted();
-        break;
-      } catch (error) {
-        signal.throwIfAborted();
-        if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "EEXIST") throw error;
-      }
-    }
-    if (!staging?.writer) fail("archive mutation requires a retained staged writer");
-    scratch = createArchiveScratchFactory({ context, limits: budget.limits, operation: action => Promise.resolve(action()) }, staging.directory.path);
+  const archive = await resolveFusePath(fs, path, { signal, followFinal: false });
+  const stat = archive.attr;
+  if (stat.type !== "file" || !stat.revision) fail("archive mutation requires an existing regular file with revision");
+  if (!fs.publish) fail("archive mutation requires atomic publication");
+  const parent = await resolveFuseParent(fs, path, { signal });
+  const scratch = createArchiveScratchFactory({ context, limits: budget.limits, operation: action => Promise.resolve(action()) }, dirname(path));
+  try {
     await scratch.initialize();
-    const mutationDirectory = staging.directory.path;
-    const backing = { factory: scratch, ownsPath: (input: string) => input === mutationDirectory || input.startsWith(`${mutationDirectory}/`) || scratch!.ownsPath(input) };
-    const writer = staging.writer;
+    const writer = await scratch();
+    const backing = { factory: scratch };
     let changed = false;
     let bytes = 0;
     const add = async (part: Uint8Array) => {
       if (part.length > budget.limits.maxArchiveBytes - bytes) fail("archive byte limit exceeded");
       for (let offset = 0; offset < part.length; offset += budget.limits.chunkSize) {
         signal.throwIfAborted();
-        await writer.write(part.subarray(offset, offset + budget.limits.chunkSize), { signal });
+        await writer.append(part.subarray(offset, offset + budget.limits.chunkSize));
       }
       bytes += part.length;
     };
     const times = new ArchiveMetadataMap<number | undefined>(scratch, signal);
     const scan = async (inputPath: string, deleting: boolean) => {
-      const expected = await fs.stat(inputPath, { signal });
-      if (expected.type !== "file" || compareIdentity(expected, expected) !== "same") fail("concatenation source must be a regular archive with retained identity");
-      if (inputPath !== path && compareIdentity(stat, expected) === "same") fail("cannot concatenate an archive to itself");
-      const handle = await fs.openReadFile!(inputPath, { signal });
+      const expected = await resolveFusePath(fs, inputPath, { signal });
+      if (expected.attr.type !== "file" || !expected.attr.revision) fail("concatenation source must be a regular archive with retained revision");
+      if (expected.attr.size > BigInt(Number.MAX_SAFE_INTEGER)) fail("archive byte limit exceeded");
+      if (inputPath !== path && archive.ino === expected.ino) fail("cannot concatenate an archive to itself");
+      const fh = await fs.open(expected.ino, { signal });
       try {
         const validate = async () => {
-          const current = await handle.stat({ signal });
-          if (compareIdentity(expected, current) !== "same" || !compareFileVersion(expected, current)) fail("archive changed during preparation");
+          const current = await fs.getattr(expected.ino, fh, { signal });
+          if (current.revision !== expected.attr.revision) fail("archive changed during preparation");
         };
         await validate();
         const range = async function* (start: number, end: number): ByteSource {
           while (start < end) {
-            const chunk = await handle.read(start, Math.min(budget.limits.chunkSize, end - start), { signal });
+            const chunk = await fs.read(expected.ino, fh, BigInt(start), Math.min(budget.limits.chunkSize, end - start), { signal });
             if (!chunk.length || chunk.length > end - start) fail("archive changed during preparation");
             start += chunk.length;
             yield chunk;
           }
         };
-        const prefix = new Uint8Array(Math.min(6, expected.size));
+        const prefix = new Uint8Array(Number(expected.attr.size < 6n ? expected.attr.size : 6n));
         let prefixOffset = 0;
         for await (const chunk of range(0, prefix.length)) {
           prefix.set(chunk, prefixOffset);
@@ -169,7 +129,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
           || [253, 55, 122, 88, 90, 0].every((byte, index) => prefix[index] === byte)) fail("cannot modify compressed archives");
         // readArchive checks headers and all padding; copying from the same
         // retained handle preserves PAX/long-name records without retaining bodies.
-        await readArchive(context, bounded(range(0, expected.size), budget.limits.maxArchiveBytes, signal, budget.limits.chunkSize), deleting ? options : { ...options, mode: "t", operands: [], excludes: [] }, budget, {
+        await readArchive(context, bounded(range(0, Number(expected.attr.size)), budget.limits.maxArchiveBytes, signal, budget.limits.chunkSize), deleting ? options : { ...options, mode: "t", operands: [], excludes: [] }, budget, {
           rejectGlobal: true,
           async member(entry, reader, selected, _root, start) {
             const end = reader.position + entry.size + (512 - entry.size % 512) % 512;
@@ -184,7 +144,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
           },
         });
         await validate();
-      } finally { await handle.close(); }
+      } finally { try { await fs.release(expected.ino, fh); } finally { await expected.forget(); } }
     };
     await scan(path, options.mode === "delete");
     if (options.mode === "A") {
@@ -203,7 +163,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
             if (await times.has(name)) {
               const archived = await times.get(name);
               if (archived === undefined) fail("archive lacks mtime required for update");
-              if (source.stat.mtimeMs / 1000 <= archived) continue;
+              if ((Number(source.stat.mtimeNs! / 1_000_000_000n) + Number(source.stat.mtimeNs! % 1_000_000_000n) / 1e9) <= archived) continue;
             }
           }
           changed = true;
@@ -219,7 +179,6 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
       }
       if (!pending || pending.length !== 1024 || pending.some(byte => byte !== 0)) fail("invalid archive terminator");
     }
-    await scratch.close();
     if (changed) {
       await add(new Uint8Array(1024));
       let padding = recordPadding(bytes, options.recordSize, budget.limits.maxArchiveBytes);
@@ -228,20 +187,22 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
         await add(new Uint8Array(length));
         padding -= length;
       }
-      const finished = await writer.finish({ signal });
-      staging = { ...staging, file: { ...staging.file, stat: finished } };
-      const current = await maybeStat(context, path);
-      if (!current || compareIdentity(stat, current) !== "same" || !compareFileVersion(stat, current)) fail("archive changed during preparation");
-      await fs.publishStagedFile!(staging, path, { signal, parent, destination: stat });
+      const finished = await writer.finish();
+      const source = async function* (): ByteSource {
+        for (let offset = 0; offset < finished.size;) {
+          const chunk = await finished.read(offset, Math.min(budget.limits.chunkSize, finished.size - offset));
+          if (!chunk.length || chunk.length > finished.size - offset) fail("invalid staged archive read");
+          offset += chunk.length;
+          await writeFileOutput(context, chunk, async () => {});
+          yield chunk;
+        }
+      };
+      const published = await fs.publish(parent.ino, parent.name, source(), { signal, expected: stat.revision, trusted: stat.trustedMutations === true, maxBytes: budget.limits.maxArchiveBytes, ...(stat.mode === undefined ? {} : { mode: stat.mode & 0o7777 }) });
+      await fs.forget(published.ino, 1);
       if (options.totals) await budget.output(`Total bytes written: ${bytes}\n`, true);
     }
-  })();
-  let failure: { reason: unknown } | undefined;
-  try { await work; } catch (reason) { failure = { reason }; }
-  try { await cleanup(); }
-  catch (reason) {
-    if (failure) throw new AggregateError([failure.reason, reason], "tar mutation and cleanup failed");
-    throw reason;
+  } finally {
+    try { await scratch.close(); }
+    finally { try { await parent.forget(); } finally { await archive.forget(); } }
   }
-  if (failure) throw failure.reason;
 }

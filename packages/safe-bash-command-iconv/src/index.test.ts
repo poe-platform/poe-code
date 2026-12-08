@@ -15,7 +15,7 @@ for (const [env, expected] of [
  let stdout = "", stderr = "";
  const result = await createIconvCommand().execute({
   command: "iconv", args: values.args, argumentValues: values, cwd: "/work", env,
-  fs: createMemoryFileSystem(), stdin: toByteSource("café ü\n"),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource("café ü\n"),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -30,7 +30,7 @@ test("iconv help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createIconvCommand().execute({
   command: "iconv", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -44,7 +44,7 @@ for (const length of [1, 8160, 40000]) {
   const values = createCommandArguments(["-f", "UTF-8", "-t", "ASCII", "-c"]);
   let output = "";
   const result = await createIconvCommand().execute({
-   command: "iconv", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+   command: "iconv", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
    stdin: toByteSource("é" + "a".repeat(length)),
    stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
    stderr: { async write() {} }, signal: new AbortController().signal,

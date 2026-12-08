@@ -16,11 +16,11 @@ for (const arithmetic of [false, true]) for (const mode of ["sync", "map", "reta
         if (mode === "command") {
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
             expect(result.exitCode).toBe(0);
         } else {
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode, result.stderr).toBe(0);
         }
         const output = decodeImage(mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
@@ -36,7 +36,7 @@ for (const scale of [undefined, "1", "0.001"]) for (const retained of [false, tr
         depth: "ushort", data: Uint8Array.from(samples, value => Math.round(value / 257)), data16: samples }, { format: "png" }).data;
     const files = new Map([["/in.png", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/in.png", bytes);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -54,7 +54,7 @@ for (const retained of [false, true]) it(`accepts palette extraction in mogrify 
     const fixture = cases[0]!, bytes = Buffer.from(fixture.input, "base64");
     const files = new Map([["/in.png", bytes]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.png", bytes);
-    const result = await runMogrifyCli(["-unique-colors", "/in.png"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runMogrifyCli(["-unique-colors", "/in.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = decodeImage(retained ? await filesystem.readFile("/in.png") : files.get("/in.png")!);
     expect([output.width, output.height]).toEqual([3, 1]);

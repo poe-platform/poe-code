@@ -28,10 +28,10 @@ for (const mode of ["buffered", "retained", "command"]) {
       const files = new Map([["/in.gif", input]]);
       const args = [selected ? "/in.gif[1]" : "/in.gif", ...(strip ? ["-strip"] : []), "/out.gif"];
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} }
-      }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
       const output = mode === "buffered" ? files.get("/out.gif")! : await fs.readFile("/out.gif");
       for (let page = 0; page < (selected ? 1 : 2); page++) {
@@ -62,7 +62,7 @@ it("does not copy the first frame ICC profile onto an unprofiled frame", async (
   const bytes = Uint8Array.of(...base.subarray(0, 19), ...extension(profiles[0]!), ...base.subarray(19));
   const fs = new MemoryFileSystem();
   await fs.writeFile("/in.gif", bytes);
-  expect(await runConvertCli(["/in.gif", "/out.gif"], { filesystem: fs, cwd: "/" })).toMatchObject({ exitCode: 0 });
+  expect(await runConvertCli(["/in.gif", "/out.gif"], { filesystem: fs.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0 });
   const output = await fs.readFile("/out.gif");
   expect(readImageMetadata(output, { page: 0 }).icc).toEqual(profiles[0]);
   expect(readImageMetadata(output, { page: 1 }).icc).toBeUndefined();

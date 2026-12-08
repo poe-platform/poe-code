@@ -59,8 +59,8 @@ it("uses independent title and tick text colors from DrawingML through all async
       const args = ["--convert-to", "pdf", "/input.xlsx"];
       let stderr = "";
       const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
-      const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, { filesystem, ...io })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs: filesystem,
+      const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, { filesystem:filesystem.fuse!, ...io })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       assert.equal("stderr" in result ? result.stderr : stderr, "");

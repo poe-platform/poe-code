@@ -1,3 +1,4 @@
+import { readFuseFileStream, statFusePath, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { FsError, resolvePath, type ByteSource } from "safe-bash-contracts";
 import { pathText } from "./internal.js";
 import { Lifecycle } from "./lifecycle.js";
@@ -46,61 +47,28 @@ export class Reader {
     const { budget } = this.lifecycle;
     await this.lifecycle.operation(async () => {
       let source: ByteSource;
-      let needsAcquisitionCleanup = false;
-      if (this.name === "-") { source = budget.context.stdin; this.stage = "read"; }
+            if (this.name === "-") { source = budget.context.stdin; this.stage = "read"; }
       else {
         if (this.name === "") throw new FsError("ENOENT", { path: "" });
         const cwd = budget.context.cwd;
         this.lifecycle.assertOpen();
         const path = resolvePath(cwd, pathText(this.name));
-        const fs = budget.context.fs;
+        const fs = scopeFuseFileSystem(budget.context.fs, () => this.lifecycle.assertOpen(), budget.signal);
+          this.lifecycle.cleanup(() => fs.destroy());
         this.lifecycle.assertOpen();
-        const statMethod = fs.stat;
-        this.lifecycle.assertOpen();
-        const stat = await Reflect.apply(statMethod, fs, [path, { signal: budget.signal }]);
-        this.lifecycle.assertOpen();
+        const stat = await statFusePath(fs, path, { signal: budget.signal });
+          this.lifecycle.assertOpen();
         const type = stat.type;
         this.lifecycle.assertOpen();
         if (this.name.endsWith("/") && type !== "directory") throw new FsError("ENOTDIR", { path });
         this.stage = "read";
         if (type === "directory") { this.readError = new FsError("EISDIR", { path }); return; }
         if (type !== "file" && type !== "character") throw new FsError("ENOTSUP", { path });
-        const capabilitiesFor = fs.capabilitiesFor;
-        this.lifecycle.assertOpen();
-        const selected = capabilitiesFor ? await Reflect.apply(capabilitiesFor, fs, [path, { signal: budget.signal }]) : undefined;
-        this.lifecycle.assertOpen();
-        const capabilities = selected ?? fs.capabilities;
-        this.lifecycle.assertOpen();
-        const streamingRead = capabilities.streamingRead;
-        this.lifecycle.assertOpen();
-        const readStream = fs.readStream;
-        this.lifecycle.assertOpen();
-        if (readStream && streamingRead !== false) {
-          source = Reflect.apply(readStream, fs, [path, { signal: budget.signal, chunkSize: 16_384 }]);
-          needsAcquisitionCleanup = budget.signal.aborted || budget.admission.closed;
-        } else {
-          const maximum = budget.snapshotMaximum();
-          const size = stat.size;
-          this.lifecycle.assertOpen();
-          budget.check(size, maximum, "buffered input bytes");
-          budget.retain(Number.isFinite(maximum) ? maximum : size);
-          try {
-            const readFile = fs.readFile;
-            this.lifecycle.assertOpen();
-            const content = await Reflect.apply(readFile, fs, [path, { signal: budget.signal, ...(Number.isFinite(maximum) ? { maxBytes: maximum } : {})}]);
-            this.lifecycle.assertOpen();
-            if (!(content instanceof Uint8Array)) throw new TypeError("iconv input requires bytes");
-            const length = viewLength.call(content) as number;
-            this.lifecycle.assertOpen();
-            budget.check(length, maximum, "buffered input bytes");
-            this.content = this.copy(content); this.ended = true;
-          } finally { budget.retain(-(Number.isFinite(maximum) ? maximum : size)); }
-          return;
-        }
+        source = readFuseFileStream(fs, path, { signal: budget.signal, chunkSize: 16384 });
       }
-      if (!needsAcquisitionCleanup) this.lifecycle.assertOpen();
+      this.lifecycle.assertOpen();
       const factory = source[Symbol.asyncIterator];
-      if (!needsAcquisitionCleanup) this.lifecycle.assertOpen();
+      this.lifecycle.assertOpen();
       this.iterator = Reflect.apply(factory, source, []);
     });
   }

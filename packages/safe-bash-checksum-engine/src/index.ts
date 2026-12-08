@@ -1,3 +1,5 @@
+import { scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { RustHash, type HashAlgorithm, type ChecksumAlgorithm as Algorithm } from "./hash.js";
@@ -141,9 +143,8 @@ async function* source(context: CommandContext, filename: string, state: InputSt
     return;
   }
   const path = pathOf(context, filename);
-  if (!context.fs.readStream) throw new FsError("ENOTSUP", { message: "checksum file input requires VFS readStream" });
   try {
-    yield* state.budget.read(context.fs.readStream(path, { signal: context.signal, chunkSize: blockBytes }), context.signal);
+    yield* state.budget.read(readFuseFileStream(context.fs, path, { signal: context.signal, chunkSize: blockBytes }), context.signal);
   } catch (error) {
     context.signal.throwIfAborted();
     if (error instanceof FsError && error.code === "EISDIR") throw new PublicDiagnostic(`${escaped(filename).name}: Is a directory`);
@@ -363,6 +364,10 @@ async function verify(context: CommandContext, manifest: string, algorithm: Algo
 
 export function command(name: string, algorithm: Algorithm, maxInputBytes: number, maxArgumentBytes = Infinity): CommandDefinition {
   return define(name, async context => {
+    const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+    context.registerCleanup?.(() => fs.destroy());
+    context = { ...context, fs };
+    try {
     if (maxArgumentBytes !== Infinity) {
       const arguments_ = getCommandArguments(context);
       let argumentBytes = 0;
@@ -408,6 +413,7 @@ export function command(name: string, algorithm: Algorithm, maxInputBytes: numbe
       }
     }
     return { exitCode: failed ? 1 : 0 };
+    } finally { await fs.destroy(); }
   });
 }
 function digestSync(bytes: Uint8Array, algorithm: Algorithm, bits = 512): Digest {

@@ -20,7 +20,7 @@ for (const route of ["async", "sync", "command"]) {
         await fs.writeFile("/in.pdf", bytes);
         const carrier = createCommandArguments(args), stdout: Uint8Array[] = [];
         const result = await createQpdfCommand().execute({
-          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
           signal: new AbortController().signal,
           stdin: (async function* () { yield assert.fail("unexpected stdin read"); })(),
           stdout: { async write(chunk: Uint8Array) { stdout.push(chunk.slice()); } },

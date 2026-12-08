@@ -24,7 +24,7 @@ for (const target of ["/input.flac", "-"]) it(`reports named FLAC chapters throu
   const fs = new MemoryFileSystem(); await fs.writeFile("/input.flac", bytes);
   let output = "";
   const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

@@ -23,10 +23,10 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     await filesystem.writeFile("/in.png", bytes);
     const args = ["/in.png", ...operations, "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
     expect([...output.data].filter((_, index) => index % 4 !== 3)).toEqual(expected);
@@ -38,7 +38,7 @@ it("preserves alpha and samples across retained storage chunks", async () => {
   const bytes = await sharp(pixels, { raw: { width: 4100, height: 1, channels: 4 } }).png().toBuffer();
   const filesystem = createMemoryFileSystem();
   await filesystem.writeFile("/in.png", bytes);
-  const result = await runConvertCli(["/in.png", "-evaluate", "subtract", "100%", "-evaluate", "add", "100%", "/out.png"], { filesystem, cwd: "/" });
+  const result = await runConvertCli(["/in.png", "-evaluate", "subtract", "100%", "-evaluate", "add", "100%", "/out.png"], { filesystem:filesystem.fuse!, cwd: "/" });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(decodeImage(await filesystem.readFile("/out.png")).data).toEqual(pixels);
 });
@@ -51,7 +51,7 @@ for (const retained of [false, true]) {
     const files = new Map([["/in.png", bytes]]);
     const filesystem = createMemoryFileSystem();
     await filesystem.writeFile("/in.png", bytes);
-    const result = await runConvertCli(["/in.png", "-evaluate", "add", "100%", "-evaluate", "subtract", "100%", "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runConvertCli(["/in.png", "-evaluate", "add", "100%", "-evaluate", "subtract", "100%", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     expect(decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!).data16).toEqual(data16);
   });

@@ -21,11 +21,11 @@ for (const mode of ["buffered", "sync", "retained", "magick"] as const) {
         const args = [...operation, "-endian", "MSB", "-depth", "8", "rgb:out"];
         let stdout = "", stderr = "";
         const result = mode === "magick" ? { ...await createMagickCommand().execute({
-            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         const output = mode === "buffered" || mode === "sync" ? files.get("out") : await fs.readFile("/out");
         expect.soft(result.exitCode).toBe(valid ? 0 : 1);
         expect.soft(result.stdout).toBe("");

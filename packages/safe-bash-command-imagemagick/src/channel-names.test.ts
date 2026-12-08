@@ -26,7 +26,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     await filesystem.writeFile("/in.png", input);
     const args = ["/in.png", "-channel", selection, "-function", "Polynomial", "0.8", "/out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
     expect([...decodeImage(output).data]).toEqual(pixels.map((value, index) => selected.includes("rgba"[index % 4]!) ? 204 : value));
@@ -46,7 +46,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     await filesystem.writeFile("/in.png", input);
     const args = ["/in.png", "-channel", selection, "-sigmoidal-contrast", "5x40%", "/out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
     expect([...decodeImage(output).data]).toEqual(expected);
@@ -59,7 +59,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     await filesystem.writeFile("/out.png", original);
     const args = ["-size", "1x1", "xc:red", "-channel", selection, "-function", "Polynomial", "0.8", "/out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain("unrecognized channel type");
     expect(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(original);

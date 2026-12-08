@@ -22,7 +22,7 @@ it.each([
     await fs.writeFile("/input.png", input);
     const args = createCommandArguments(["/input.png", "-wave", geometry, "/output.png"]);
     expect((await createImagemagickCommand().execute({
-        command: "magick", args: args.args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
     })).exitCode).toBe(0);
@@ -54,7 +54,7 @@ it.each([
     await fs.writeFile("/input.png", input);
     const args = createCommandArguments(["/input.png", ...options, "-wave", "4x15", "/output.png"]);
     expect((await createImagemagickCommand().execute({
-        command: "magick", args: args.args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
     })).exitCode).toBe(0);
@@ -91,11 +91,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         const fs = createMemoryFileSystem();
         await fs.writeFile("/input.png", fractionalInput);
         const result = mode === "command" ? await createImagemagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "command" || mode === "retained"
             ? await fs.readFile("/output.png") : files.get("/output.png")!);

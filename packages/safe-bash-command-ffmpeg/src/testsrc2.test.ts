@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -179,18 +180,15 @@ for (const [source, format, width, height, hashes] of cases) {
     const volume = Volume.fromJSON({});
     const output: Uint8Array[] = [];
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-f", "lavfi", "-i", source, "-c:v", "rawvideo",
         "-pix_fmt", format, "-f", "rawvideo", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const bytes = Buffer.concat(output);
     const frameSize = width * height * (format === "rgb24" ? 3 : 1.5);
@@ -208,17 +206,13 @@ for (const [source, limits, diagnostic] of [
   it(`rejects ${source} with ${diagnostic} before writing output`, async () => {
     const volume = Volume.fromJSON({ "/out.raw": "keep" });
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand({ limits }).execute({
+    const result = await executeWithVolume(createFfmpegCommand({ limits }), {
       args: ["-y", "-v", "error", "-f", "lavfi", "-i", source, "-pix_fmt", "rgb24", "-f", "rawvideo", "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.notEqual(result.exitCode, 0);
     assert.ok(Buffer.concat(errors).toString().includes(diagnostic), Buffer.concat(errors).toString());
     assert.equal(volume.readFileSync("/out.raw", "utf8"), "keep");

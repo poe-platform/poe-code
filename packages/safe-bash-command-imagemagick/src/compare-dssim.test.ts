@@ -26,7 +26,7 @@ for (const [name, a, b, channels, expected, status] of [
         expect(result.exitCode).toBe(status);
         expect(result.stderr).toBe(expected);
         expect(runCompareCliSync(args, files)).toEqual(result);
-        expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(result);
+        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(result);
         if (!native.error) {
             const reference = spawnSync("magick", ["compare", "-metric", "DSSIM", ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
             expect(result.stderr.trim()).toBe(reference.stderr);

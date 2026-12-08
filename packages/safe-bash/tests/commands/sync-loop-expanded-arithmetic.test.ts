@@ -14,7 +14,7 @@ for (const loop of ["for i in {0..2}", "for ((i=0;i<3;i++))"]) {
     ["arr[$i] + 1", " 11 21 31\n"],
   ]) {
     test(`finite expansion limits read current loop operands: ${loop}: ${expression}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()), limits: { maxExpansionBytes: 1024 * 1024 } });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()), limits: { maxExpansionBytes: 1024 * 1024 } });
       try {
         const result = await shell.exec(`arr=(10 20 30); i=2; zero=0; out=""; ${loop}; do val=$(( ${expression} )); out="$out $val"; done; echo "$out"`);
         assert.equal(result.stderr, "");
@@ -28,7 +28,7 @@ for (const loop of ["for i in {0..2}", "for ((i=0;i<3;i++))"]) {
 }
 
 test("finite expansion limits read the current array assignment operand", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()), limits: { maxExpansionBytes: 1024 * 1024 } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()), limits: { maxExpansionBytes: 1024 * 1024 } });
   try {
     const result = await shell.exec('arr=(10); i=2; out=""; for i in {0..2}; do (( arr[0] = i )); out="$out ${arr[0]}"; done; echo "$out"');
     assert.equal(result.stderr, "");
@@ -41,7 +41,7 @@ test("finite expansion limits read the current array assignment operand", async 
 
 for (const command of ['echo $(( a + b ))', 'val=$(( a + b )); echo "$val"', '(( val = a + b )); echo "$val"']) {
   test(`indirect arithmetic mutation executes once through array fallback: ${command}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const result = await shell.exec(`arr=(100 200); a="z += 1"; b="arr"; z=10; ${command}; echo "z=$z"`);
       assert.equal(result.stderr, "");
@@ -57,7 +57,7 @@ for (const operator of ["#", "##", "%", "%%"]) {
   test(`pattern ${operator} admits the input before trimming`, async () => {
     const prefix = operator.startsWith("#");
     const pattern = "a".repeat(200);
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()), env: { BIG: prefix ? `${pattern}ok` : `ok${pattern}` }, limits: { maxExpansionBytes: 100 } });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()), env: { BIG: prefix ? `${pattern}ok` : `ok${pattern}` }, limits: { maxExpansionBytes: 100 } });
     try {
       await assert.rejects(shell.exec('echo "${BIG' + operator + pattern + '}"'), (error: unknown) => error instanceof ShellLimitError && error.limit === "maxExpansionBytes");
     } finally {
@@ -121,7 +121,7 @@ const cases = sources.flatMap(([source, stdout]): [string, string][] => source.i
 
 for (const [source, stdout] of cases) {
   test(`expanded arithmetic and control loop variables: ${source}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.stderr, "");

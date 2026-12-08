@@ -10,7 +10,7 @@ import { streamHtmlPageText } from "./html-text-stream.js";
 it.each([false, true])("streams styled page markup in XML=%s without collecting line text", async xml => {
   const original = PdfDocument.create(); original.addPage([200, 200]).drawText("Hello & bye", { x: 10, y: 100, size: 12 });
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
   const document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {
@@ -37,7 +37,7 @@ it.each([false, true])("preserves font styles, zoom, first overlapping link and 
   const annotation = (uri: string) => cosDict({ Type: cosName("Annot"), Subtype: cosName("Link"), Rect: cosArray([0, 90, 180, 120].map(value => cosNumber(value))), A: cosDict({ S: cosName("URI"), URI: cosString(uri) }) });
   dictSet(p.dict, "Annots", cosArray([annotation("https://example.test/?a=1&b=2"), annotation("ignored")]));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf"), document = await PdfRetainedDocument.open(source, storage);
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf"), document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {
       const index = await page.indexText(storage, { mode: "layout", retainFontNames: true });
@@ -64,7 +64,7 @@ it.each([false, true])("preserves font styles, zoom, first overlapping link and 
 it.each([false, true])("bounds long font and line chunks and closes its font index after interrupted output (XML=%s)", async xml => {
   const original = PdfDocument.create(); original.addPage([200, 200]);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf"), document = await PdfRetainedDocument.open(source, storage);
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf"), document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {
       const index = await PdfRawTextIndex.create([{ unicode: "&".repeat(65536), fontName: "BoldItalic".repeat(xml ? 8 : 256), fontSize: 12, charCode: 65,
@@ -95,7 +95,7 @@ it.each([false, true])("bounds long font and line chunks and closes its font ind
 it.each([false, true])("preserves spaces across stored text chunks (XML=%s)", async xml => {
   const original = PdfDocument.create(); original.addPage([200, 200]);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
   const document = await PdfRetainedDocument.open(source, storage);
   const text = "x".repeat(2047) + "     & end";
   try {
@@ -115,7 +115,7 @@ it.each([false, true])("preserves spaces across stored text chunks (XML=%s)", as
 it("escapes font names in positioned CSS and scales retained coloured text", async () => {
   const original = PdfDocument.create(); original.addPage([200, 200]);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf"), document = await PdfRetainedDocument.open(source, storage);
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf"), document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {
       const index = await PdfRawTextIndex.create([{ unicode: "Coloured", fontName: 'Odd"\\\n</style><script>bad</script>', fontSize: 12, charCode: 65,
@@ -143,7 +143,7 @@ it.each([0, 1, 80])("enumerates %s page links once for many text fragments and c
     A: cosDict({ S: cosName("URI"), URI: cosString(`https://example.test/${i}${i ? "x".repeat(300) : ""}`) })
   }))));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
   const document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {
@@ -194,7 +194,7 @@ it.each([false, true])("preserves direct and named internal link destinations (n
     ...(named ? { A: cosDict({ S: cosName("GoTo"), D: cosString("target") }) } : { Dest: destination })
   })]));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
   const document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {

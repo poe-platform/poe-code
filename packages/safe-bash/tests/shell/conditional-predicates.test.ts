@@ -39,13 +39,25 @@ test("conditional nameref checks inspect attributes rather than dereferencing", 
 test("conditional special-file and mode predicates use reported metadata", async () => {
   const { fs, shell } = setup();
   await fs.writeFile("/file", new Uint8Array([1]));
-  const stat = await fs.stat("/file");
+  const core = fs.fuse!, lookup = core.lookup, getattr = core.getattr;
+  let observedMode = 0o100600;
+  const observedType = () => (observedMode & 0o170000) === 0o010000 ? "fifo" as const
+    : (observedMode & 0o170000) === 0o140000 ? "socket" as const : "file" as const;
+  core.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    return new TextDecoder().decode(args[1]) === "file"
+      ? { ...entry, attr: { ...entry.attr, mode: observedMode, type: observedType() } } : entry;
+  };
+  core.getattr = async (...args) => {
+    const attr = await getattr(...args);
+    return attr.type === "file" ? { ...attr, mode: observedMode, type: observedType() } : attr;
+  };
   for (const [operator, mode] of [["-b", 0o060600], ["-p", 0o010600], ["-S", 0o140600], ["-u", 0o104600], ["-g", 0o102600], ["-k", 0o101600]] as const) {
-    fs.stat = async () => ({ ...stat, mode });
+    observedMode = mode;
     const result = await shell.exec(`[[ ${operator} file ]]`);
     assert.equal(result.exitCode, 0, operator);
     assert.equal(result.stderr, "", operator);
-    fs.stat = async () => ({ ...stat, mode: 0o100600 });
+    observedMode = 0o100600;
     assert.equal((await shell.exec(`[[ ${operator} file ]]`)).exitCode, 1, operator);
   }
 });
@@ -87,7 +99,7 @@ test("conditional file predicates do not swallow cancellation", async () => {
   const { fs, shell } = setup();
   const controller = new AbortController();
   const reason = new FsError("ENOENT");
-  fs.stat = async () => { controller.abort(reason); throw reason; };
+  fs.fuse!.lookup = async () => { controller.abort(reason); throw reason; };
   await assert.rejects(shell.exec('[[ a -ef b ]]', { signal: controller.signal }), error => error === reason);
 });
 
@@ -107,7 +119,7 @@ test("conditional virtual terminal predicates match native bash", async () => {
 
 test("conditional file predicates preserve short circuiting", async () => {
   const { fs, shell } = setup();
-  fs.stat = async () => { throw new Error("unexpected metadata read"); };
+  fs.fuse!.lookup = async () => { throw new Error("unexpected metadata read"); };
   const result = await shell.exec('[[ yes || missing -ef other ]] && [[ "" && -p missing ]] || say done');
   assert.equal(result.stdout, "done\n");
   assert.equal(result.stderr, "");
@@ -208,7 +220,12 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
     const { fs, shell } = setup();
     t.after(() => shell.dispose());
     for (const definition of predicateCommands()) shell.commands.register(definition);
-    fs.access = async () => { throw new FsError("EPERM"); };
+    await fs.writeFile("/file", new Uint8Array());
+    const access = fs.fuse!.access!;
+    fs.fuse!.access = async (...args) => {
+      if (args[0] !== fs.fuse!.root) throw new FsError("EPERM");
+      return access(...args);
+    };
     for (const operator of ["-r", "-w", "-x"]) {
       const source = expression(`${operator} file`);
       const result = await shell.exec(source);
@@ -222,14 +239,14 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
   });
 
   for (const code of ["ELOOP", "EPERM"] as const) {
-    for (const [operator, method] of [["-e", "stat"], ["-L", "lstat"], ["-r", "access"]] as const) {
+    for (const operator of ["-e", "-L", "-r"] as const) {
       test(`${command} ${operator} preserves cancellation with ${code}`, async t => {
         const { fs, shell } = setup();
         t.after(() => shell.dispose());
         for (const definition of predicateCommands()) shell.commands.register(definition);
         const controller = new AbortController();
         const reason = new FsError(code);
-        fs[method] = async () => { controller.abort(reason); throw reason; };
+        fs.fuse!.lookup = async () => { controller.abort(reason); throw reason; };
         await assert.rejects(shell.exec(expression(`${operator} file`), { signal: controller.signal }), error => error === reason);
       });
     }
@@ -331,10 +348,10 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
     assert.equal(oracle.signal, null);
     assert.equal(oracle.status, 0);
     assert.equal(oracle.stderr, "");
-    const stat = fs.stat.bind(fs);
-    fs.stat = async (path, options) => {
-      assert.ok(!path.startsWith("/dev/"), `unexpected filesystem lookup: ${path}`);
-      return stat(path, options);
+    const lookup = fs.fuse!.lookup;
+    fs.fuse!.lookup = (...args) => {
+      assert.notEqual(new TextDecoder().decode(args[1]), "dev", "unexpected filesystem lookup of /dev");
+      return lookup(...args);
     };
     const result = await shell.exec(`set -- /sample\n${source}`);
     assert.equal(result.exitCode, oracle.status);

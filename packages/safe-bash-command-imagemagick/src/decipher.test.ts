@@ -12,7 +12,7 @@ for (const retained of [false, true]) {
       const files = new Map([["/cipher.png", Buffer.from(fixture.cipher, "base64")], ["/key.txt", Buffer.from(fixture.key)]]);
       const fs = new MemoryFileSystem();
       for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-      const result = await runConvertCli(["/cipher.png", "-decipher", "/key.txt", "/recovered.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+      const result = await runConvertCli(["/cipher.png", "-decipher", "/key.txt", "/recovered.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
       expect(result.stderr).toBe("");
       expect(result.exitCode).toBe(0);
       const actual = decodeImage(retained ? await fs.readFile("/recovered.png") : files.get("/recovered.png")!);
@@ -34,7 +34,7 @@ for (const retained of [false, true]) {
     const files = new Map([["/cipher.png", Buffer.from(fixtures[0]!.cipher, "base64")]]);
     const fs = new MemoryFileSystem();
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-    const result = await runConvertCli(["/cipher.png", "-decipher", "/missing.key", "/recovered.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/cipher.png", "-decipher", "/missing.key", "/recovered.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain("/missing.key");
     if (retained) await expect(fs.stat("/recovered.png")).rejects.toThrow();

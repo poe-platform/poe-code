@@ -47,7 +47,7 @@ function owned(options: ShellInputOptions = {}) {
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, limits: ShellLimits = {}) {
   const fs = createMemoryFileSystem();
-  return { fs, shell: new Shell({ fs, limits, extensions: [{ name: "borrow-review", create: () => ({ builtins: [{ name: "consume", execute }] }) }] }) };
+  return { fs, shell: new Shell({ fs: fs.fuse!, limits, extensions: [{ name: "borrow-review", create: () => ({ builtins: [{ name: "consume", execute }] }) }] }) };
 }
 
 test("borrow review: raw records and counted reads preserve one descriptor-alias cursor and exact remaining bytes", async () => {

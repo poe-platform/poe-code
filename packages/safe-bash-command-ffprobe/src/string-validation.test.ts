@@ -13,7 +13,7 @@ async function run(bytes: Uint8Array, writer: string, stdin: boolean | "inline" 
   const args = ["-v", quiet ? "quiet" : "error", ...(explicit ? ["-f", "wav"] : []), "-of", writer, "-show_entries", entries, stdin === "inline" ? `data:audio/wav;base64,${Buffer.from(bytes).toString("base64")}` : stdin ? "-" : "/input.wav"];
   const output: Uint8Array[] = []; let stderr = "";
   const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { if (stdin === true) { yield bytes.subarray(0, 57); yield bytes.subarray(57); } } },
     stdout: { async write(chunk) { output.push(chunk.slice()); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

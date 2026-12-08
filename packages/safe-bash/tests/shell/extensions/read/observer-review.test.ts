@@ -21,7 +21,7 @@ function setup(hooks: { beforeProbe?: () => Promise<void>; beforeWait?: () => Pr
   const trace = { borrows: 0, observations: 0, probes: 0, waits: 0, releases: 0, indexedWrites: 0, assignments: [] as string[], deadlines: [] as number[] };
   const definition = readExtension();
   const failures: unknown[] = [];
-  const shell = new Shell({ fs, onInternalError: reason => { failures.push(reason); }, limits: { maxWallClockMs: 2000 }, extensions: [arraysExtension(), { ...definition, create() {
+  const shell = new Shell({ fs: fs.fuse!, onInternalError: reason => { failures.push(reason); }, limits: { maxWallClockMs: 2000 }, extensions: [arraysExtension(), { ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, execute(invocation) {
       return builtin.execute({ ...invocation,

@@ -14,7 +14,7 @@ for (const linearize of [false, true]) it(`detects linearization from the first 
   let output = "";
   const carrier = createCommandArguments(["in.pdf"]);
   const result = await createPdfinfoCommand().execute({ command: "pdfinfo", args: carrier.args, argumentValues: carrier,
-    cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+    cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
     stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },

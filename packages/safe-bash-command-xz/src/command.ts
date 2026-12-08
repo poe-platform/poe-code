@@ -1,3 +1,4 @@
+import { realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { FsError, withInputByteBudget, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { codeOf, diagnostic, output, pathOf } from "safe-bash-compression-engine/internal";
@@ -45,7 +46,8 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
         await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-k, --keep\n-f, --force\n-t, --test\n-1..-9, --fast, --best\nDefault compression level: ${options.level}.\n-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
         return { exitCode: 0 };
       }
-      let plans;
+      let plans: Awaited<ReturnType<typeof planOperands>> = [];
+    try {
       let planningFailed = false;
       const listingNames: string[] = [];
       try {
@@ -54,7 +56,7 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
           for (const name of options.operands) {
             try {
               const source = options.xzList && name && name !== "-"
-                ? await context.fs.realpath(pathOf(context, name), { signal: context.signal }) : name;
+                ? await realpathFusePath(context.fs, pathOf(context, name), { signal: context.signal }) : name;
               plans.push(...await planOperands(context, { ...options, operands: [source] }));
               listingNames.push(name);
             } catch (error) {
@@ -117,6 +119,7 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
         ? `\nTotals:\n${humanListingSummary(totals, listed)}${verbosity > 1 ? listingSummary(totals, false) : ""}`
         : "-".repeat(79) + "\n" + humanListing(totals, `${listed} files`));
       return { exitCode };
+    } finally { await Promise.all(plans.map(plan => plan.release())); }
     } catch (error) {
       context.signal.throwIfAborted();
       await diagnostic(context, error);

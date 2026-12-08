@@ -35,7 +35,7 @@ for (const color of [0, 2, 3]) {
         expect(canvas.data).toEqual(expected);
       }
       const signal = new AbortController().signal;
-      const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal}, 1);
+      const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
       try {
         const image = await decodePngToStorage({size: png.length, read: async (offset, length) => png.slice(offset, offset + length)}, storage, signal);
         expect(await storage.read(image.position, 8)).toEqual(expected);

@@ -23,7 +23,7 @@ for (const mode of ["buffered", "storage"] as const) {
       return;
     }
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal}, 1);
+    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
     try {
       const image = await decodeNetpbmToStorage({size: bytes.length, async read(position, length) {return bytes.subarray(position, position + length);}}, storage, signal);
       const raw = await storage.read(image.storedData16!.position, expected.length * 2);
@@ -39,7 +39,7 @@ for (const mode of ["buffered", "storage"] as const) {
       return;
     }
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal}, 1);
+    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
     try {
       const image = await decodeNetpbmToStorage({size: bytes.length, async read(position, length) {return bytes.subarray(position, position + length);}}, storage, signal, {page: 1});
       expect(Array.from(await storage.read(image.position, 4))).toEqual([255, 0, 0, 255]);
@@ -53,7 +53,7 @@ for (const mode of ["buffered", "storage"] as const) {
       return;
     }
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal}, 1);
+    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
     try {
       await expect(decodeNetpbmToStorage({size: bytes.length, async read(position, length) {return bytes.subarray(position, position + length);}}, storage, signal)).rejects.toThrow("Truncated PPM raster");
     } finally {await storage.close();}

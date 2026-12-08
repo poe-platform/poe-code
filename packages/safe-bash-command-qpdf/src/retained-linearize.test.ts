@@ -38,7 +38,7 @@ for (const layout of [["--set-page-labels", "1:r/2/前", "3://Appendix", "--"], 
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const carrier = createCommandArguments(args), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const execution = createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
+  const execution = createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { assert.ok(bytes.buffer.byteLength <= 65536); stdout.push(bytes.slice()); await Promise.resolve(); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } });
   if (expected.exitCode === 2 && mode === "empty") {
     await assert.rejects(async () => execution, /Cannot linearize a PDF with no pages/);

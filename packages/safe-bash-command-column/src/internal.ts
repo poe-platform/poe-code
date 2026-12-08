@@ -1,10 +1,9 @@
-import { scopeFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { subscribeAbort } from "safe-bash-contracts";
+import { scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { bytesFrom, concatBytes, utf8ByteLength } from "safe-bash-byte-engine";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { escapeText } from "safe-bash-contracts/escaping";
-import { FsError, writeBytes, type ByteSource, type CommandContext, type FileSystem, type ReadStreamOptions } from "safe-bash-contracts";
+import { FsError, writeBytes, type ByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
 import { Budget, Inputs, type RecordReader } from "safe-bash-table-text-engine/table-text/internal";
 import { readerSettings, type ColumnLimits } from "./options.js";
 
@@ -99,25 +98,12 @@ export class ColumnBudget extends Budget {
   }
 }
 
-function cancellable<Result>(operation: () => Promise<Result>, signal: AbortSignal): Promise<Result> {
-  signal.throwIfAborted();
-  return new Promise<Result>((resolve, reject) => {
-    const unsubscribe = subscribeAbort(signal, () => reject(signal.reason));
-    try {
-      Promise.resolve(operation()).then(value => {
-        unsubscribe();
-        if (signal.aborted) reject(signal.reason); else resolve(value);
-      }, error => { unsubscribe(); reject(error); });
-    } catch (error) { unsubscribe(); reject(error); }
-  });
-}
-
 export class ColumnInputs {
   private readonly controller = new AbortController();
   private readonly inputs: Inputs;
   private readonly acquired: (() => Promise<void>)[] = [];
   private readonly opening = new Set<Promise<RecordReader>>();
-  private readonly native: FileSystem["fuse"];
+  private readonly native: FuseFileSystem;
   private closed = false;
   private completion: Promise<void> | undefined;
   readonly signal: AbortSignal;
@@ -126,20 +112,7 @@ export class ColumnInputs {
   constructor(context: CommandContext, limits: ColumnLimits) {
     this.signal = AbortSignal.any([context.signal, this.controller.signal]);
     inheritYieldCheckpoint(context.signal, this.signal);
-    const backing = context.fs.fuse;
-    this.native = backing === undefined ? undefined
-      : scopeFileSystem(Object.create(context.fs, { fuse: { value: backing } }) as FileSystem, () => this.admit(), this.signal).fuse;
-    const fs = new Proxy(Object.create(context.fs) as FileSystem, { get: (_target, key) => {
-      const target = context.fs;
-      if (key === "fuse") return this.native;
-      if (key === "stat") return (path: string) => cancellable(() => target.stat(path, { signal: this.signal }), this.signal);
-      if (key === "readStream") return target.readStream ? (path: string, options?: ReadStreamOptions) => {
-        this.admit();
-        return this.manage(target.readStream!(path, { ...options, signal: this.signal }));
-      } : undefined;
-      const value: unknown = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } }) as FileSystem;
+    const fs = this.native = scopeFuseFileSystem(context.fs, () => this.admit(), this.signal);
     const stdin: ByteSource = { [Symbol.asyncIterator]: () => this.manage(context.stdin)[Symbol.asyncIterator]() };
     const scoped = new Proxy({ fs, stdin, signal: this.signal } as CommandContext, {
       get(target, key) {
@@ -199,7 +172,7 @@ export class ColumnInputs {
       this.controller.abort(new FsError("EPIPE", { message: "column input transfer ended" }));
       await Promise.allSettled(this.opening);
       const results = await Promise.allSettled([this.inputs.close(), ...this.acquired.map(close => close())]);
-      try { await this.native?.destroy(); }
+      try { await this.native.destroy(); }
       catch (error) { results.push({ status: "rejected", reason: error }); }
       if (flushError) throw flushError.error;
       const failure = results.find(result => result.status === "rejected");

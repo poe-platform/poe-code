@@ -20,7 +20,7 @@ for (const fixture of ["grid", "empty-cell", "overflow", "plain"]) {
       await fs.writeFile("/doc.docx", input);
       const args = ["--convert-to", "pdf", "/doc.docx"];
       const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: { TMPDIR: "/scratch" }, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } });
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: { TMPDIR: "/scratch" }, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
       const pdf = PdfDocument.load(mode === "command" ? await fs.readFile("/doc.pdf") : files.get("/doc.pdf")!);
       assert.equal(pdf.pageCount, fixture === "overflow" ? 2 : 1);
@@ -81,7 +81,7 @@ it(`preserves table pictures and rejects invalid input atomically (${picture}, $
   await fs.writeFile("/doc.docx", input); await fs.writeFile("/doc.pdf", previous);
   const args = ["--convert-to", "pdf", "/doc.docx"];
   const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
-    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {TMPDIR: "/scratch"}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
   const valid = picture === "png" || picture === "jpeg";
   assert.equal(result.exitCode, valid ? 0 : 1);

@@ -20,7 +20,7 @@ for (const sync of [false, true]) for (const input of inputs) for (const { depth
             const filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/in.pnm", input);
             const args = ["in.pnm", "-depth", String(depth), "-compress", "None", ...(write ? ["-write", destination, "null:"] : [destination])];
-            const result = sync ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem, cwd: "/" });
+            const result = sync ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.stderr).toBe("");
             expect(result.exitCode).toBe(0);
             const path = destination === "out.pnm" ? "out.pnm" : "out.bin";
@@ -40,7 +40,7 @@ for (const sync of [false, true]) for (const fixture of [
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.pnm", input);
     const args = ["in.pnm", "-depth", "8", "-compress", "None", `${fixture.format}:-`];
-    const result = sync ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem, cwd: "/" });
+    const result = sync ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
     expect(Buffer.from(result.stdoutBytes!).toString().trim().split(/\s+/)).toEqual(fixture.tokens);

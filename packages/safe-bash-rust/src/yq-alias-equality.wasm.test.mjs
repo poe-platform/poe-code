@@ -7,7 +7,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq compares alias
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
     const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
   }
   try {
     for (const [definition, scalarEqual] of [['true', 'true\n'], ['7', 'true\n'], ['false', 'true\n'], ['"x"', 'true\n'], ['null', 'true\n'], ['[1, 2]', 'false\n'], ['{x: 1}', 'false\n']]) {

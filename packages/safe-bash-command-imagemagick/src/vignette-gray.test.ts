@@ -17,7 +17,7 @@ it.each(["buffered", "retained", "sync"] as const)("converts colored vignette ba
         await filesystem.writeFile("/input.png", input);
         const args = ["/input.png", "-background", "red", "-vignette", "0x1+3+2", "/output.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!);
         // Native Q16-HDRI: gray red = 0x3670; the RGB control stays red.

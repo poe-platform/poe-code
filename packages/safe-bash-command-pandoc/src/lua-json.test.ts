@@ -7,8 +7,8 @@ import {LuaJsonBridge} from "./lua-json.js";
 import {ExecutionContext} from "./execution.js";
 
 async function usingBridge(run: (bridge: LuaJsonBridge, heap: LuaStorage, input: BackedJson, output: BackedJson) => Promise<void>, signal?: AbortSignal) {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", signal ? {signal} : {});
-  const owner = {fs, cwd: "/", env: {}, signal: signal ?? new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", signal ? {signal} : {});
+  const owner = {fs: nativeFs, cwd: "/", env: {}, signal: signal ?? new AbortController().signal};
   const stores = Array.from({length: 4}, () => new PagedStorage(owner, 1));
   const cooperate = (units?: number) => context.cooperate(units);
   const heap = new LuaStorage(stores[0]!, cooperate);

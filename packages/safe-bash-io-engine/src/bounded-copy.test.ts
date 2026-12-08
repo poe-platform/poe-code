@@ -1,65 +1,66 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { CommandContext, FileStat } from "safe-bash-contracts";
+import { toByteSource, type CommandContext } from "safe-bash-contracts";
+import { MemoryFileSystem } from "../../safe-fs/src/fs/memory/index.js";
+import { resolveFusePath } from "../../safe-fs/src/fs/fuse-runtime.js";
 import { copyCheckedSource } from "./commands/copy-source.js";
 
-for (const fail of [false, true]) test(`exclusive retained copy uses bounded descriptor writes and closes on failure=${fail}`, async () => {
+for (const fail of [false, true]) test(`retained copy bounds writes and releases handles on failure=${fail}`, async () => {
+  const backing = new MemoryFileSystem();
   const size = 4 * 1024 * 1024;
-  const stat = { type: "file", mode: 0o600, size, dev: 1, ino: 1, identityScope: {} } as FileStat;
-  const chunk = new Uint8Array(65536).fill(42);
-  let read = 0, written = 0, closed = 0, created = false, pending = false;
-  const context = {
-    signal: new AbortController().signal,
-    fs: {
-      capabilities: { retainedRead: true, streamingWrite: false, exclusiveCreate: true, open: true, randomAccessWrite: true },
-      async openReadFile() { return {
-        async stat() { return stat; },
-        async read(position: number, maximum: number) {
-          assert.equal(pending, false);
-          assert.equal(position, read);
-          assert.ok(read - written <= chunk.length);
-          if (read === size) return new Uint8Array();
-          assert.equal(maximum, chunk.length);
-          read += chunk.length;
-          return chunk;
-        },
-        async close() { closed++; chunk.fill(0); },
-      }; },
-      async writeFile() { throw new Error("whole-file creation"); },
-      async open(_path: string, options: { creation: string }) {
-        assert.equal(options.creation, "exclusive"); created = true;
-        return { async write(bytes: Uint8Array) {
-          assert.equal(created, true); assert.ok(bytes.length <= chunk.length);
-          pending = true; await Promise.resolve();
-          if (fail) throw new Error("sink failure");
-          assert.equal(bytes[0], 42);
-          const count = Math.min(4096, bytes.length); written += count; pending = false;
-          return count;
-        }, async close() {} };
-      },
+  await backing.writeFile("/source", new Uint8Array(size).fill(42));
+  const core = backing.fuse!;
+  const expected = await resolveFusePath(core, "/source");
+  let read = 0, written = 0, released = 0, pending = false;
+  const fs = { ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      assert.equal(pending, false);
+      assert.equal(args[2], BigInt(read));
+      assert.ok(read - written <= 65536);
+      const bytes = await core.read(...args);
+      read += bytes.length;
+      return bytes;
     },
-  } as unknown as CommandContext;
-  const task = copyCheckedSource(context, "/source", "/target", stat, true);
-  if (fail) await assert.rejects(task, /sink failure/);
-  else { await task; assert.equal(written, size); }
-  assert.equal(closed, 1);
+    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+      assert.ok(args[3].length <= 65536);
+      assert.equal(args[3][0], 42);
+      pending = true;
+      await Promise.resolve();
+      if (fail) throw new Error("sink failure");
+      const count = await core.write!(args[0], args[1], args[2], args[3].subarray(0, 4096), args[4]);
+      written += count;
+      pending = false;
+      return count;
+    },
+    async release(...args: Parameters<typeof core.release>) { released++; await core.release(...args); },
+  };
+  const context: CommandContext = { fs, signal: new AbortController().signal, command: "test",
+    args: [], cwd: "/", env: {}, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
+  try {
+    // A later path replacement must not switch the already inspected source.
+    await backing.rename("/source", "/moved");
+    await backing.writeFile("/source", Uint8Array.of(9));
+    const task = copyCheckedSource(context, "/source", "/target", expected, true);
+    if (fail) await assert.rejects(task, /sink failure/);
+    else { await task; assert.equal(written, size); }
+    assert.equal(released, 2);
+  } finally { await expected.forget(); await core.destroy(); }
 });
 
 for (const actualSize of [0, 2]) test(`descriptor copy rejects a changed source size of ${actualSize}`, async () => {
-  const stat = { type: "file", size: 1, mode: 0o600, dev: 1, ino: 1, identityScope: {} } as FileStat;
-  let closed = 0;
-  const context = {
-    signal: new AbortController().signal,
-    fs: {
-      capabilities: { retainedRead: true, streamingWrite: false, exclusiveCreate: true, open: true, randomAccessWrite: true },
-      async openReadFile() { return {
-        async stat() { return stat; },
-        async read(position: number) { return new Uint8Array(position ? 0 : actualSize); },
-        async close() { closed++; }
-      }; },
-      async open() { return { async write(bytes: Uint8Array) { return bytes.length; }, async close() { closed++; } }; }
-    }
-  } as unknown as CommandContext;
-  await assert.rejects(copyCheckedSource(context, "/source", "/target", stat, true), { code: "EBUSY" });
-  assert.equal(closed, 2);
+  const backing = new MemoryFileSystem();
+  await backing.writeFile("/source", Uint8Array.of(7));
+  const core = backing.fuse!;
+  const expected = await resolveFusePath(core, "/source");
+  let released = 0;
+  const fs = { ...core,
+    async read(_ino: unknown, _fh: unknown, position: bigint) { return new Uint8Array(position ? 0 : actualSize); },
+    async release(...args: Parameters<typeof core.release>) { released++; await core.release(...args); },
+  };
+  const context: CommandContext = { fs, signal: new AbortController().signal, command: "test",
+    args: [], cwd: "/", env: {}, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
+  try {
+    await assert.rejects(copyCheckedSource(context, "/source", "/target", expected, true), { code: "EBUSY" });
+    assert.equal(released, 2);
+  } finally { await expected.forget(); await core.destroy(); }
 });

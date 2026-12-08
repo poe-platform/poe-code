@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -19,19 +20,16 @@ for (const [filter, format, checksum] of [
         channels: [new Float64Array(29).fill(16000 / 32768)] }));
       let stderr = "";
       const stdout: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "info", "-i", "/in.wav",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-f", "s16le", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const records = stderr.split("\n").filter(line => line.startsWith("[ashowinfo]"));
       assert.deepEqual(records, [

@@ -19,7 +19,7 @@ for (const layout of ['faststart', 'interleaved']) {
         command: 'ffprobe', ...createCommandArguments(['-v', 'error',
           ...(selected ? ['-show_entries', 'stream=index:stream_tags=encoder'] : ['-show_streams']),
           '-of', 'json', stdin ? '-' : '/clip.mp4']),
-        cwd: '/', env: {}, fs, signal: new AbortController().signal,
+        cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { if (stdin) yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

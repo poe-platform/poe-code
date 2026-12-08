@@ -36,7 +36,7 @@ for (const revision of [3, 6] as const) for (const samePassword of [false, true]
         await fs.writeFile("/input.pdf", input); await fs.writeFile("/output.xml", originalOutput);
         const carrier = createCommandArguments(args);
         const result = await createPdftohtmlCommand().execute({
-          command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+          command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

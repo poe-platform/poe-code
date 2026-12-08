@@ -4,7 +4,7 @@ import { CommandRegistry, FsError, MemoryFileSystem, Shell, createTextProgramCom
 
 function fixture(context: TestContext, maxSteps: number, maxBufferBytes = 256) {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, commands: new CommandRegistry(createTextProgramCommands({ maxSteps, maxBufferBytes })) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createTextProgramCommands({ maxSteps, maxBufferBytes })) });
   context.after(() => shell.dispose());
   return { fs, shell };
 }

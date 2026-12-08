@@ -20,11 +20,11 @@ for (const mode of ["map", "sync", "filesystem", "command"] as const) {
           const args = [...input, ...destination];
           let stdout = "";
           const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async value => { stdout += typeof value === "string" ? value : new TextDecoder().decode(value); } }, stderr: { write: async () => {} },
           }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+            : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
           expect(result.exitCode).toBe(0);
           if (destination.at(-1) === "info:") {
             const expected = count < 0 ? "1.8446744073709552e+19" : String(count);

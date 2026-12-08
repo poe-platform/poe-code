@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -12,17 +13,13 @@ for (const target of ["tee:first.pcm|second.pcm", "tee:first.pcm|absent/second.p
     ] }));
     const volume = Volume.fromJSON({ "/in.wav": input, "/first.pcm": "KEEP", "/second.pcm": "KEEP" });
     let stderr = "";
-    const run = (output: string) => createFfmpegCommand().execute({
+    const run = (output: string) => executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-i", "in.wav", "-c:a", "pcm_s16be", "-f", "s16be", output],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal((await run("control.pcm")).exitCode, 0, stderr);
     const result = await run(target);
     if (target.includes("absent/")) {

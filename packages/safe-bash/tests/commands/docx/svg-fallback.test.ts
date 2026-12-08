@@ -15,7 +15,7 @@ test("SVG fallback insertion preserves both resources through a virtual script a
   const fs = new MemoryFileSystem(); await fs.mkdir("/work"); const input = await textFixture(paragraph("Original area")), png = rasterPng();
   await fs.writeFile("/work/input.docx", input); await fs.writeFile("/work/vector.svg", svg); await fs.writeFile("/work/pixel.png", png);
   await fs.writeFile("/work/insert.sh", new TextEncoder().encode("docx images add input.docx --paragraph 1 --file vector.svg --fallback pixel.png --output - | cat > edited.docx\ndocx images get edited.docx --image 1 --json\n"));
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try {
     const result = await shell.exec("sh insert.sh"); assert.equal(result.exitCode, 0, result.stderr);
     const item = JSON.parse(result.stdout).data.item; assert.equal(item.details.mime, "image/png"); assert.equal(item.details.sha256, createHash("sha256").update(png).digest("hex"));
@@ -29,7 +29,7 @@ test("SVG fallback insertion preserves both resources through a virtual script a
 
 test("only the explicit CLI fallback dash consumes the raster stdin stream", async () => {
   const fs = new MemoryFileSystem(); await fs.mkdir("/work"); await fs.writeFile("/work/input.docx", await textFixture(paragraph("Original area"))); await fs.writeFile("/work/vector.svg", svg); await fs.writeFile("/work/pixel.png", rasterPng());
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try {
     const result = await shell.exec("cat pixel.png | docx images add input.docx --paragraph 1 --file vector.svg --fallback - --output - | docx images get - --image 1 --json");
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(JSON.parse(result.stdout).data.item.details.alternateParts.length, 1);

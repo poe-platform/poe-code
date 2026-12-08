@@ -9,7 +9,7 @@ import { installCommands } from "@poe-platform/safe-bash/install";
 
 const fs = createMemoryFileSystem();
 await fs.writeFile("/source", new TextEncoder().encode("hello\n"));
-const shell = new Shell({ fs }).use(installCommands({
+const shell = new Shell({ fs: fs.fuse! }).use(installCommands({
   limits: { maxFileBytes: 1024 * 1024 },
 }));
 try {

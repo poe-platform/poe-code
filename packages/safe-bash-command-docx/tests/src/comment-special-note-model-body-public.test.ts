@@ -80,7 +80,7 @@ describe(`classic comment fixture; runtime=${runtime}; strict=${strict}; kind=${
     } else {
       const fs = new MemoryFileSystem(), retained = new TextEncoder().encode("Retained destination");
       await fs.writeFile("/input", input); await fs.writeFile("/destination", retained); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
       try {
         const result = await shell.exec("docx batch /input --ops-file /operations --timestamp 2026-03-04T05:06:07Z --output /destination --force --json");
         expect(result.exitCode, result.stdout + result.stderr).toBe(0);

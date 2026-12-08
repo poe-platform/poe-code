@@ -9,6 +9,7 @@ test("portable interpreter executes in workerd without Node compatibility", { ti
       import * as sdk from "@poe-code/safe-js";
       import { run, makeFsModule, createRootedSourceResolver, dump, restore, parseFsConfig, resolveFsConfig, makeMcpModule, inspectSnapshotMigration, captureHostContext, FileSnapshotBackend } from "@poe-code/safe-js";
       import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+      import { mkdirFusePath, writeFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
       import { StackContext } from "./dist/platform/context.js";
       import { types, createTrackedProxy } from "./dist/platform/types.js";
       import { attachSignalDumpHandler } from "./dist/runner/signal-dump.js";
@@ -120,22 +121,22 @@ test("portable interpreter executes in workerd without Node compatibility", { ti
         const configured = await resolveFsConfig(parseFsConfig(JSON.stringify({
           adapter: { type: "memory" }, root: "/configured", readFileMaxBytes: 128
         })));
-        await configured.adapter.mkdir("/configured");
-        await configured.adapter.writeFile("/configured/value", new TextEncoder().encode("configured"));
+        await mkdirFusePath(configured.adapter, "/configured");
+        await writeFuseFile(configured.adapter, "/configured/value", new TextEncoder().encode("configured"));
         const configuredResult = await run('import { readFile } from "fs"; return await readFile("/configured/value", "utf8");', {
           modules: { fs: makeFsModule(configured) }
         });
         if (configuredResult.returnValue !== "configured") throw new Error("Portable filesystem configuration failed");
         const supplied = new MemoryFileSystem();
         const registry = new Map([["custom", { validateOptions() {}, create: async () => supplied }]]);
-        if ((await resolveFsConfig({ adapter: { type: "custom" } }, { registry })).adapter !== supplied)
+        if ((await resolveFsConfig({ adapter: { type: "custom" } }, { registry })).adapter !== supplied.fuse)
           throw new Error("Explicit filesystem registry lost");
         let rejectedReal = false;
         try { await resolveFsConfig({ adapter: { type: "real", options: { root: "/" } } }); }
         catch (error) { rejectedReal = error instanceof TypeError && error.message.includes("Unknown filesystem adapter: real"); }
         if (!rejectedReal) throw new Error("Worker granted ambient filesystem authority");
-        await configured.adapter.writeFile("/outside", new TextEncoder().encode("private"));
-        await configured.adapter.symlink("/outside", "/configured/escape");
+        await writeFuseFile(configured.adapter, "/outside", new TextEncoder().encode("private"));
+        await symlinkFusePath(configured.adapter, "/outside", "/configured/escape");
         for (const target of ["/outside", "/configured/../outside", "/configured/escape"]) {
           const denied = await run('import { readFile } from "fs"; try { await readFile(' + JSON.stringify(target) + ', "utf8"); } catch (error) { return error.code; }', {
             modules: { fs: makeFsModule(configured) }
@@ -145,7 +146,7 @@ test("portable interpreter executes in workerd without Node compatibility", { ti
         const fs = new MemoryFileSystem();
         await fs.writeFile("/value", new TextEncoder().encode("portable 😀"));
         const execution = run('import { readFile } from "fs"; return await readFile("/value", "utf8");', {
-          modules: { fs: makeFsModule({ adapter: fs }) }
+          modules: { fs: makeFsModule({ adapter: fs.fuse }) }
         });
         const result = await execution;
         if (result.returnValue !== "portable 😀") throw new Error("Filesystem read failed");

@@ -17,7 +17,7 @@ for (const mode of ["logical", "layout"] as const) {
       const expected = omitted.actualText === undefined ? ["A B", "C"] : ["A", "B", "C"];
       expect(extractPageFromDisplayList(display, { mode }).blocks.flatMap(block => block.lines.map(line => line.text))).toEqual(expected);
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-      const index = await PdfRawTextIndex.create(glyphs, { fs, directory: "/scratch" }, { mode });
+      const index = await PdfRawTextIndex.create(glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode });
       try {
         const lines: string[] = [];
         for await (const block of index.blocks()) for await (const line of block.lines()) {

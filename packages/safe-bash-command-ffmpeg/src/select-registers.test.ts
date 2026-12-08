@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -24,21 +25,17 @@ for (const complex of [false, true]) {
         const output: Uint8Array[] = [];
         let stderr = "";
         const chain = `${filter},showinfo`;
-        const result = await command.execute({
+        const result = await executeWithVolume(command, {
           args: ["-hide_banner", "-loglevel", "info", "-f", "rawvideo", "-pix_fmt", "gray",
             "-s", "2x2", "-r", "2", "-i", "/in.raw",
             ...(complex ? ["-filter_complex", `[0:v]${chain}[o]`, "-map", "[o]"] : ["-vf", chain]),
             "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         if (expected === null) {
           assert.notEqual(result.exitCode, 0);
           assert.ok(stderr.includes("select: invalid or unsupported expression"), stderr);

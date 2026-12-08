@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -24,18 +25,12 @@ for (const mode of ["new", "remove", "replace", "duplicate", "missing", "direct"
   const files = new Map([[inputName, input], ["payload.bin", payload]]), expected = await runQpdfCli(args, files);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/payload.bin", payload);
   let outstanding = 0, peak = 0, largestWrite = 0;
-  const guarded = new Proxy(fs, { get(target, key) {
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args);
-      return new Proxy(handle, { get(owner, key) {
-        if (key === "write") return async (...args: Parameters<typeof handle.write>) => {
-          const size = args[0].byteLength; outstanding += size; peak = Math.max(peak, outstanding); largestWrite = Math.max(largestWrite, size);
-          try { if (mode === "large") await new Promise(resolve => setTimeout(resolve, 1)); return await handle.write(...args); }
+  const guarded = new Proxy(fs.fuse!, { get(target, key) {
+    if (key === "write") return async (...nativeArgs: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+          const size = nativeArgs[3].byteLength; outstanding += size; peak = Math.max(peak, outstanding); largestWrite = Math.max(largestWrite, size);
+          try { if (mode === "large") await new Promise(resolve => setTimeout(resolve, 1)); return await fs.fuse!.write!(...nativeArgs); }
           finally { outstanding -= size; }
         };
-        const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-      } });
-    };
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole attachment-edit I/O"); }; const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value; } });
   const carrier = createCommandArguments(args), stderr: Uint8Array[] = [];
   const actual = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,

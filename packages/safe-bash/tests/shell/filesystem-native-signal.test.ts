@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MemoryFileSystem, Shell, agentCommands } from "../../src/index.js";
-import type { FileSystem } from "../../src/contracts/index.js";
+import { openFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { workerRuntimeContexts } from "../../src/worker/runtime-context.js";
 
 for (const memory of [false, true]) {
@@ -9,7 +9,7 @@ for (const memory of [false, true]) {
     for (const name of ["native-probe", "head"]) {
       test(`command signal is native before filesystem access: memory=${memory}, middleware=${middleware}, command=${name}`, async () => {
         const base = new MemoryFileSystem();
-        const fs = memory ? base : nativeHostFileSystem(base, () => {});
+        const fs = memory ? base.fuse! : nativeHostFileSystem(base, () => {});
         const shell = new Shell({ fs });
         if (middleware) shell.use((_context, next) => next());
         let checked = 0;
@@ -48,10 +48,10 @@ for (const middleware of [false, true]) {
       shell.use({ name: "resize-probe", setup({ commands }) {
         commands.register({ name: "resize-probe", async execute(context) {
           for (const fs of [context.fs, workerRuntimeContexts.get(context)!.fs]) {
-            const handle = await fs.openResizeFile!("/file");
+            const handle = await openFuseFile(fs,"/file",{flag:"r",access:"write",signal:context.signal});
             try {
-              await handle.truncate(1, callerSignal ? { signal: new AbortController().signal } : {});
-            } finally { await handle.close(); }
+              await fs.setattr!(handle.ino,{size:1n},handle.fh,callerSignal ? {signal:new AbortController().signal}:{});
+            } finally { await handle.release(); }
           }
           return { exitCode: 0 };
         } });
@@ -66,12 +66,12 @@ for (const middleware of [false, true]) {
   }
 }
 
-function nativeHostFileSystem(base: MemoryFileSystem, observe: (method: string, signal: AbortSignal) => void): FileSystem {
-  // This is a host adapter, not the memory adapter's direct fast path.
-  return new Proxy({} as FileSystem, {
+function nativeHostFileSystem(base: MemoryFileSystem, observe: (method: string, signal: AbortSignal) => void): FuseFileSystem {
+  const core=base.fuse!;
+  return new Proxy({} as FuseFileSystem, {
     get(target, key) {
       if (key === "constructor") return target.constructor;
-      const value = Reflect.get(base, key, base);
+      const value = Reflect.get(core, key, core);
       if (typeof value !== "function") return value;
       return (...args: unknown[]) => {
         for (const arg of args) {
@@ -81,7 +81,7 @@ function nativeHostFileSystem(base: MemoryFileSystem, observe: (method: string, 
           new Request("https://example.invalid", { signal });
           observe(String(key), signal);
         }
-        return Reflect.apply(value, base, args);
+        return Reflect.apply(value, core, args);
       };
     },
   });
@@ -120,7 +120,7 @@ test("native filesystem signal delivers caller cancellation during cd", { timeou
   let delivered: AbortSignal | undefined;
   let eventTarget: EventTarget | null | undefined;
   const fs = nativeHostFileSystem(base, (method, signal) => {
-    if (method !== "stat") return;
+    if (method !== "lookup") return;
     delivered = signal;
     signal.addEventListener("abort", event => { eventTarget = event.target; }, { once: true });
     enter();

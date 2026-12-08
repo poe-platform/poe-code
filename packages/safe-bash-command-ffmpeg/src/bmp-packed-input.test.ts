@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -50,19 +51,15 @@ for (const [format, bmp, rgb] of cases) {
       const input = Buffer.from(bmp, "hex");
       volume.writeFileSync("/in.bmp", input);
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", ...(pipe ? ["-f", "image2pipe"] : []),
           "-i", pipe ? "pipe:0" : "/in.bmp", "-pix_fmt", "rgb24", "-f", "rawvideo", "/out.rgb"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () { yield input; })(),
         stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.deepEqual(volume.readFileSync("/out.rgb"), Buffer.from(rgb, "hex"));
     });

@@ -4,7 +4,7 @@ import { CommandRegistry, Shell, ShellLimitError, agentCommands, createMemoryFil
 import type { CommandContext } from "../../src/contracts/index.js";
 
 function setup() {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   const calls: string[] = [];
   shell.use(async (context, next) => { calls.push(context.command); return next(); });
   shell.register({ name: "bridge", execute: context => context.invoke!("printf", ["1234"], { stdout: context.stdout, stderr: context.stderr }) });
@@ -14,7 +14,7 @@ function setup() {
 const limitError = (error: unknown) => error instanceof ShellLimitError && error.limit === "maxOutputBytes";
 
 for (const channel of ["stdout", "stderr"] as const) test(`root external ${channel} charges capture and delivery once`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
   context.after(() => shell.dispose());
   let delivered = "";
   const sink = { async write(chunk: Uint8Array) { delivered += Buffer.from(chunk).toString(); } };

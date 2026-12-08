@@ -26,7 +26,7 @@ for (const route of ["map", "command"]) for (const [name, input] of [["original"
     const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.xls"];
     let stderr = "", stdout = "";
     const result = route === "map" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },
       stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
@@ -45,7 +45,7 @@ for (const route of ["map", "command"]) for (const [name, input] of [["original"
     const args = ["--convert-to", "csv:Text - txt - csv (StarCalc):44,34,76,1,,,,,false,,,1", "/input.xls"];
     let stderr = "";
     const result = route === "map" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
     });

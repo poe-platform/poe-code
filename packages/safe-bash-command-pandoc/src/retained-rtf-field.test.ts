@@ -6,8 +6,8 @@ import {BackedText} from "./backed-text.js";
 import {retainedRtfHyperlink} from "./retained-rtf-field.js";
 import {readDocument} from "./index.js";
 async function compare(instruction: string) {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("read", {yield: async () => {}});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1), text = new BackedText(storage, units => context.cooperate(units));
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("read", {yield: async () => {}});
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1), text = new BackedText(storage, units => context.cooperate(units));
   try {
     const value = await text.from([instruction]);
     const result = await retainedRtfHyperlink(text, value, context).then(async range => {let target = ""; for await (const part of text.chunks(range)) target += part; return target;}).catch(error => error);

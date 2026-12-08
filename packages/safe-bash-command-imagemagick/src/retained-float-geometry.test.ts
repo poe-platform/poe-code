@@ -13,6 +13,6 @@ it.each([
     await filesystem.writeFile("/input.pgm", input);
     const args = ["/input.pgm", "-gamma", "1.4", ...operations, "/out.png"];
     expect(await runConvertCli(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    expect(await runConvertCli(args, { filesystem, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(decodeImage(await filesystem.readFile("/out.png"))).toEqual(decodeImage(files.get("/out.png")!));
 });

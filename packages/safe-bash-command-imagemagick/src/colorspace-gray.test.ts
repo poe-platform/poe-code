@@ -11,7 +11,7 @@ for (const retained of [false, true]) {
         expect(input.status).toBe(0);
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["in.png", input.stdout]]);
         await fs.writeFile("/in.png", input.stdout);
-        const result = await runConvertCli(["in.png", "-colorspace", "Gray", "out.tiff"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["in.png", "-colorspace", "Gray", "out.tiff"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = retained ? await fs.readFile("/out.tiff") : files.get("out.tiff")!;
         const metadata = spawnSync("magick", ["identify", "-format", "%[colorspace] %[channels]", "tiff:-"], { input: output, encoding: "utf8" });
@@ -34,7 +34,7 @@ for (const retained of [false, true]) {
         ] as const)(`matches native ${space} for %s, retained=${retained}`, async (color, gray709, alpha, gray601) => {
             const gray = space === "Rec601Luma" ? gray601 : gray709;
             const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
-            const filesystem = new Proxy(fs, { get(target, key) {
+            const filesystem = new Proxy(fs.fuse!, { get(target, key) {
                 if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file conversion forbidden"); };
                 const value = Reflect.get(target, key, target);
                 return typeof value === "function" ? value.bind(target) : value;

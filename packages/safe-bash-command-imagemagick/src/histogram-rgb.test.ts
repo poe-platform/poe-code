@@ -12,7 +12,7 @@ it.each([false, true])("matches native RGB histogram text (retained=%s)", async 
     const input = await sharp(pixels, { raw: { width: 6, height: 1, channels: 3 } }).png().toBuffer();
     const filesystem = new MemoryFileSystem(), files = new Map([["rgb.png", input]]);
     await filesystem.writeFile("/rgb.png", input);
-    const result = await runConvertCli(["rgb.png", "-format", "%c", "histogram:info:-"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runConvertCli(["rgb.png", "-format", "%c", "histogram:info:-"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stderr: "", stdout:
         "             1: (0,0,255) #0000FF blue\n" +
         "             2: (0,255,0) #00FF00 lime\n" +
@@ -25,7 +25,7 @@ it.each([false, true])("uses native RGB names and unnamed-color fallback (retain
     const input = await sharp(new Uint8Array([255, 0, 255, 0, 255, 255, 169, 169, 169, 18, 52, 86]), { raw: { width: 4, height: 1, channels: 3 } }).png().toBuffer();
     const filesystem = new MemoryFileSystem(), files = new Map([["rgb.png", input]]);
     await filesystem.writeFile("/rgb.png", input);
-    const result = await runConvertCli(["rgb.png", "-format", "%c", "histogram:info:-"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runConvertCli(["rgb.png", "-format", "%c", "histogram:info:-"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stderr: "", stdout:
         "             1: (0,255,255) #00FFFF cyan\n" +
         "             1: (18,52,86) #123456 srgb(18,52,86)\n" +

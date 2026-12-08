@@ -21,12 +21,12 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
             "-format", autoOrient ? "%wx%h %W,%H,%X,%Y" : "%[orientation]", "info:/out"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect({ stdout, stderr, ...result }).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
         const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
         expect(new TextDecoder().decode(output)).toBe(expected);

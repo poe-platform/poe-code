@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { gunzipSync } from "node:zlib";
@@ -15,17 +16,13 @@ for (const [name, fixture] of Object.entries(fixtures)) {
     const volume = Volume.fromJSON({ "/input": gunzipSync(Buffer.from(fixture.input, "base64")) });
     for (const copy of [false, true]) {
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-i", "/input", "-c:a", copy ? "copy" : "pcm_s16le", "-f", copy ? law : "s16le", "/output"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.deepEqual(volume.readFileSync("/output"), copy
         ? Buffer.from(Array.from({ length: 256 }, (_, i) => i)) : Buffer.from(fixture.pcm, "base64"));

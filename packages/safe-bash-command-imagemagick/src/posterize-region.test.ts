@@ -24,7 +24,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);

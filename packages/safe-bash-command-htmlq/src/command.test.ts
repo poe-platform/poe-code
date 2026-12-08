@@ -7,7 +7,6 @@ import {
   type CommandContext
 } from "safe-bash-contracts/command";
 import { shellValueFromBytes } from "safe-bash-contracts/value";
-import { FsError } from "safe-bash-contracts/errors";
 import { createHtmlqCommand, htmlq, htmlqCommands, HtmlError } from "./index.js";
 import { defaultHtmlLimits, HtmlBudget, HtmlCancellationError } from "./contracts.js";
 
@@ -23,7 +22,7 @@ for (const value of [undefined, Infinity, Number.MAX_SAFE_INTEGER]) {
   test(`htmlq accepts ${value} for every limit in CLI and SDK execution`, async () => {
     for (const key of Object.keys(defaultHtmlLimits)) {
       for (const api of ["cli", "sdk"]) {
-        const sample = fixture(["-t", "p"]);
+        const sample = await fixture(["-t", "p"]);
         const options = { limits: { [key]: value } };
         const result = api === "cli"
           ? await createHtmlqCommand(options).execute(sample.context)
@@ -34,13 +33,14 @@ for (const value of [undefined, Infinity, Number.MAX_SAFE_INTEGER]) {
     }
   });
 }
-function fixture(argv: readonly string[], input = "<p>X</p>") {
+async function fixture(argv: readonly string[], input = "<p>X</p>") {
   const carrier = createCommandArguments(argv),
     output: Uint8Array[] = [],
     errors: Uint8Array[] = [],
     cleanups: (() => void | Promise<void>)[] = [];
-  const files = new Map([["/vfs/in", new TextEncoder().encode(input)]]);
-  const stat = { type: "file", size: 0, ino: 1, dev: 1 };
+  const files = createMemoryFileSystem();
+  await files.mkdir("/vfs");
+  await files.writeFile("/vfs/in", new TextEncoder().encode(input));
   const context = {
     command: "htmlq",
     args: carrier.args,
@@ -64,29 +64,7 @@ function fixture(argv: readonly string[], input = "<p>X</p>") {
     registerCleanup(fn: () => void | Promise<void>) {
       cleanups.push(fn);
     },
-    fs: {
-      capabilities: { atomicFilePublication: true },
-      readStream(path: string) {
-        return (async function* () {
-          const b = files.get(path);
-          if (!b) throw new FsError("ENOENT");
-          yield b;
-        })();
-      },
-      async lstat(path: string) {
-        if (!files.has(path)) throw new FsError("ENOENT");
-        return stat;
-      },
-      async stat() {
-        return { ...stat, type: "directory" };
-      },
-      async publishFileConditional(path: string, source: AsyncIterable<Uint8Array>) {
-        const chunks: number[] = [];
-        for await (const bytes of source) chunks.push(...bytes);
-        files.set(path, Uint8Array.from(chunks));
-        return stat;
-      }
-    }
+    fs: files.fuse!
   } as unknown as CommandContext;
   return {
     context,
@@ -100,7 +78,7 @@ function fixture(argv: readonly string[], input = "<p>X</p>") {
 test("htmlq permits depth beyond its former default and accepts explicit Infinity", async () => {
   const input = "<div>".repeat(257) + "<p>value</p>" + "</div>".repeat(257);
   for (const limits of [undefined, { depth: Infinity }, { depth: 256 }]) {
-    const sample = fixture(["-t", "p"], input);
+    const sample = await fixture(["-t", "p"], input);
     const result = await createHtmlqCommand(limits ? { limits } : {}).execute(sample.context);
     assert.equal(result.exitCode, limits?.depth === 256 ? 1 : 0);
     if (result.exitCode === 0) assert.equal(sample.text(), "value\n");
@@ -109,13 +87,12 @@ test("htmlq permits depth beyond its former default and accepts explicit Infinit
 
 test("htmlq retained ranges preserve finite input admission", async () => {
   for (const inputBytes of [undefined, Infinity, 2]) {
-    const sample = fixture(["-t", "p", "-f", "in"]);
+    const sample = await fixture(["-t", "p", "-f", "in"]);
     const bounds: number[] = [];
-    const fs = { ...sample.context.fs, ...retainedFixture(async (path, options) => {
+    const fs = { ...sample.context.fs, ...retainedFixture(sample.context.fs, async (path, options) => {
       bounds.push(options.maxBytes);
-      return sample.files.get(path)!.slice();
+      return sample.files.readFile(path);
     }) };
-    delete fs.readStream;
     const result = await htmlq({ ...sample.context, fs }, { limits: inputBytes === undefined ? {} : { inputBytes } });
     assert.equal(result.exitCode, inputBytes === 2 ? 1 : 0);
     assert.deepEqual(bounds, [inputBytes === 2 ? 2 : 65536]);
@@ -134,7 +111,7 @@ test("help and version flags succeed through CLI and SDK without input or VFS ac
   });
   for (const [flag, option] of [["--help", "help"], ["-h", "help"], ["--version", "version"], ["-V", "version"]] as const) {
     const argv = ["-f", "missing", "-o", "untouched", flag];
-    const cli = fixture(argv), sdk = fixture([]), typed = fixture([]);
+    const cli = await fixture(argv), sdk = await fixture([]), typed = await fixture([]);
     assert.equal((await createHtmlqCommand().execute({ ...cli.context, stdin: unavailable, fs })).exitCode, 0, flag);
     for (const result of [
       await htmlq({ ...sdk.context, stdin: unavailable, fs }, { argv }),
@@ -157,7 +134,7 @@ test("help and version flags succeed through CLI and SDK without input or VFS ac
 });
 test("informational output observes limits and propagates sink failures and cancellation", async () => {
   for (const flag of ["--help", "--version"]) {
-    const limited = fixture([flag]);
+    const limited = await fixture([flag]);
     const result = await htmlq(limited.context, { limits: { outputBytes: 1 } });
     assert.equal(result.exitCode, 1);
     assert.ok(result.error instanceof HtmlError);
@@ -165,13 +142,13 @@ test("informational output observes limits and propagates sink failures and canc
     assert.equal(result.error.resource, "outputBytes");
     assert.equal(limited.text(), "");
 
-    const failed = fixture([flag]), failure = new Error("informational sink failed");
+    const failed = await fixture([flag]), failure = new Error("informational sink failed");
     await assert.rejects(htmlq({ ...failed.context, stdout: {
       async write() { throw failure; }
     } }), error => error === failure);
     assert.deepEqual(failed.errors, []);
 
-    const cancelled = fixture(["-o", "unused", flag]), consumer = new AbortController();
+    const cancelled = await fixture(["-o", "unused", flag]), consumer = new AbortController();
     consumer.abort(new Error("informational stdout closed"));
     await assert.rejects(htmlq({ ...cancelled.context, stdout: {
       async write() { assert.fail("closed consumer must not receive output"); },
@@ -186,8 +163,8 @@ test("pretty CLI and SDK preserve htmlq 0.5.0 spacing after block void elements"
     ['<p>a<br>b</p>', '\n<html>\n  <head>\n  </head>\n  <body>\n    <p>\n      a\n      <br>\n      \n      b\n    </p>\n  </body>\n</html>\n'],
     ['<p>a<img src="x">b</p>', '\n<html>\n  <head>\n  </head>\n  <body>\n    <p>\n      a<img src="x">b\n    </p>\n  </body>\n</html>\n']
   ]) {
-    const cli = fixture(["html", "-p", "-f", "in"], input);
-    const sdk = fixture([], input);
+    const cli = await fixture(["html", "-p", "-f", "in"], input);
+    const sdk = await fixture([], input);
     assert.equal((await createHtmlqCommand().execute(cli.context)).exitCode, 0);
     assert.equal((await htmlq(sdk.context, { selector: "html", pretty: true, filename: "in" })).exitCode, 0);
     assert.equal(cli.text(), expected);
@@ -198,8 +175,8 @@ test("pretty CLI and SDK preserve htmlq 0.5.0 spacing after block void elements"
   }
 });
 test("CLI and SDK share argv validation and projection, opt-in registration", async () => {
-  const cli = fixture(["p", "-t"]),
-    sdk = fixture([]);
+  const cli = await fixture(["p", "-t"]),
+    sdk = await fixture([]);
   assert.equal((await createHtmlqCommand().execute(cli.context)).exitCode, 0);
   assert.equal((await htmlq(sdk.context, { argv: ["p", "-t"] })).exitCode, 0);
   assert.equal(cli.text(), "X\n");
@@ -213,8 +190,8 @@ test("CLI and SDK preserve CSS CRLF escapes and reject unescaped newlines", asyn
   for (const selector of ['[title="a\\\r\nb"]', "#\\61\r\nb", '[title="a\r\nb"]']) {
     const argv = [selector, "-t"];
     const input = '<p id="ab" title="ab">joined</p>';
-    const cli = fixture(argv, input),
-      sdk = fixture([], input);
+    const cli = await fixture(argv, input),
+      sdk = await fixture([], input);
     const cliResult = await createHtmlqCommand().execute(cli.context);
     const sdkResult = await htmlq(sdk.context, { argv });
     assert.equal(cliResult.exitCode, selector.includes("a\r\nb") ? 1 : 0);
@@ -226,16 +203,16 @@ test("CLI and SDK preserve CSS CRLF escapes and reject unescaped newlines", asyn
   }
 });
 test("VFS same input/output reads fully before protected publication; failed query preserves file", async () => {
-  const f = fixture(["p", "-t", "-f", "in", "-o", "in"]);
+  const f = await fixture(["p", "-t", "-f", "in", "-o", "in"]);
   assert.equal((await createHtmlqCommand().execute(f.context)).exitCode, 0);
-  assert.equal(new TextDecoder().decode(f.files.get("/vfs/in")), "X\n");
+  assert.equal(new TextDecoder().decode(await f.files.readFile("/vfs/in")), "X\n");
   assert.equal(f.output.length, 0);
-  const bad = fixture(["[", "-f", "in", "-o", "in"]);
+  const bad = await fixture(["[", "-f", "in", "-o", "in"]);
   assert.equal((await createHtmlqCommand().execute(bad.context)).exitCode, 1);
-  assert.equal(new TextDecoder().decode(bad.files.get("/vfs/in")), "<p>X</p>");
+  assert.equal(new TextDecoder().decode(await bad.files.readFile("/vfs/in")), "<p>X</p>");
 });
 test("closed sinks and cleanup failures are observed", async () => {
-  const f = fixture(["p"]);
+  const f = await fixture(["p"]);
   const failure = new Error("sink closed");
   const context = {
     ...f.context,
@@ -249,13 +226,13 @@ test("closed sinks and cleanup failures are observed", async () => {
     async () => await createHtmlqCommand().execute(context),
     (e: unknown) => e === failure
   );
-  const invalid = fixture(["--tex"]);
+  const invalid = await fixture(["--tex"]);
   assert.equal((await createHtmlqCommand().execute(invalid.context)).exitCode, 2);
   assert.equal(invalid.text(), "");
 });
 test("limits accept larger ceilings; cancellation releases pending source once", async () => {
   assert.doesNotThrow(() => createHtmlqCommand({ limits: { inputBytes: Number.MAX_SAFE_INTEGER } }));
-  const f = fixture(["p"]),
+  const f = await fixture(["p"]),
     controller = new AbortController();
   let returned = 0;
   const source = {
@@ -282,7 +259,7 @@ test("limits accept larger ceilings; cancellation releases pending source once",
 for (const api of ["command", "sdk"] as const) for (const phase of ["before", "read"] as const) {
   for (const reason of [new Error("caller cancelled"), { cancellation: true }, 0, false, null, "", undefined]) {
     test(`${api} preserves ${String(reason)} cancellation identity ${phase} input`, async () => {
-      const f = fixture(["p"]), controller = new AbortController();
+      const f = await fixture(["p"]), controller = new AbortController();
       let reads = 0, returned = 0;
       if (phase === "before") controller.abort(reason);
       const context = { ...f.context, signal: controller.signal, stdin: {
@@ -312,10 +289,10 @@ test("caller cancellation does not replace foreign failures with cancellation-sh
   other.abort(new Error("another invocation cancelled"));
   const unrelated = new HtmlCancellationError(other.signal);
   for (const failure of [foreign, unrelated, { code: "E_CANCELLED" }, new AggregateError([foreign, unrelated, { code: "E_CANCELLED" }], "foreign failures")]) {
-    const f = fixture(["p", "-o", "out"]), controller = new AbortController();
+    const f = await fixture(["p", "-o", "out"]), controller = new AbortController();
     const context = { ...f.context, signal: controller.signal, fs: {
       ...f.context.fs,
-      async lstat() { controller.abort(new Error("caller cancelled")); throw failure; }
+      async lookup() { controller.abort(new Error("caller cancelled")); throw failure; }
     } };
     await assert.rejects(() => htmlq(context), error => error === failure);
     assert.equal(f.output.length, 0);
@@ -323,7 +300,7 @@ test("caller cancellation does not replace foreign failures with cancellation-sh
   }
 });
 test("exhausted output and work budgets return structured failure without unaccounted diagnostics", async () => {
-  const f = fixture(["p", "-t"], "<p>A</p><p>B</p>");
+  const f = await fixture(["p", "-t"], "<p>A</p><p>B</p>");
   const result = await htmlq(f.context, { limits: { outputBytes: 3 } });
   assert.equal(result.exitCode, 1);
   assert.equal(result.error?.code, "E_LIMIT");
@@ -331,14 +308,14 @@ test("exhausted output and work budgets return structured failure without unacco
   assert.equal(f.errors.length, 0);
   assert.ok(result.accounting.inputBytes > 0);
   assert.ok(result.accounting.decodedBytes > 0);
-  const work = fixture(["p"]);
+  const work = await fixture(["p"]);
   const limited = await htmlq(work.context, { limits: { work: 0 } });
   assert.equal(limited.exitCode, 1);
   assert.equal(limited.accounting.work, 0);
   assert.equal(work.errors.length, 0);
 });
 test("parent input budgets remain enforced and byte argv cannot collapse invalid UTF8", async () => {
-  const f = fixture(["p"]);
+  const f = await fixture(["p"]);
   const failure = new Error("host input ceiling");
   await assert.rejects(
     async () =>
@@ -353,7 +330,7 @@ test("parent input budgets remain enforced and byte argv cannot collapse invalid
       }),
     (e) => e === failure
   );
-  const invalid = fixture([]),
+  const invalid = await fixture([]),
     carrier = createCommandArguments([shellValueFromBytes(Uint8Array.of(255))]);
   const result = await createHtmlqCommand().execute({
     ...invalid.context,
@@ -364,7 +341,7 @@ test("parent input budgets remain enforced and byte argv cannot collapse invalid
   assert.equal(invalid.text(), "");
 });
 test("output consumer closure cancels pending input and awaits its cleanup", async () => {
-  const f = fixture(["p"]),
+  const f = await fixture(["p"]),
     consumer = new AbortController();
   let returned = 0;
   const source = {
@@ -400,7 +377,7 @@ test("output consumer closure cancels pending input and awaits its cleanup", asy
 });
 test("command source admission preserves cross-realm bytes and cancellation cleanup failures", async () => {
   const { runInNewContext } = await import("node:vm");
-  const f = fixture(["p", "-t"]);
+  const f = await fixture(["p", "-t"]);
   const bytes = runInNewContext("Uint8Array.of(60,112,62,88,60,47,112,62)") as Uint8Array;
   assert.equal(
     (
@@ -414,7 +391,7 @@ test("command source admission preserves cross-realm bytes and cancellation clea
     0
   );
   assert.equal(f.text(), "X\n");
-  const cancelled = fixture(["p"]),
+  const cancelled = await fixture(["p"]),
     controller = new AbortController();
   const reason = new Error("caller cancellation with cleanup failure");
   const source = {
@@ -441,7 +418,7 @@ test("command source admission preserves cross-realm bytes and cancellation clea
   );
 });
 test("late read completion cannot call parent budgets after invocation cleanup", async () => {
-  const f = fixture(["p"]),
+  const f = await fixture(["p"]),
     controller = new AbortController();
   let resolve!: (result: IteratorResult<Uint8Array>) => void,
     checks = 0;
@@ -478,40 +455,22 @@ test("late read completion cannot call parent budgets after invocation cleanup",
   await new Promise<void>((done) => setImmediate(done));
   assert.equal(checks, 0);
 });
-test("atomic byte-write VFS supports buffered output and preserves failed projections", async () => {
-  const f = fixture(["p", "-t", "-f", "in", "-o", "in"]);
-  const fs = {
-    ...f.context.fs,
-    capabilities: { atomicFileMutation: true },
-    async writeFileConditional(path: string, data: Uint8Array) {
-      const stat = await f.context.fs.lstat(path);
-      f.files.set(path, data.slice());
-      return stat;
-    }
-  };
-  Reflect.deleteProperty(fs, "publishFileConditional");
-  assert.equal((await createHtmlqCommand().execute({ ...f.context, fs })).exitCode, 0);
-  assert.equal(new TextDecoder().decode(f.files.get("/vfs/in")), "X\n");
+test("native publication preserves aliased input and failed projections", async () => {
+  const f = await fixture(["p", "-t", "-f", "in", "-o", "in"]);
+  assert.equal((await createHtmlqCommand().execute(f.context)).exitCode, 0);
+  assert.equal(new TextDecoder().decode(await f.files.readFile("/vfs/in")), "X\n");
   const old = new TextEncoder().encode("<p>X</p>");
-  f.files.set("/vfs/in", old);
+  await f.files.writeFile("/vfs/in", old);
   const carrier = createCommandArguments(["[", "-f", "in", "-o", "in"]);
-  assert.equal(
-    (
-      await createHtmlqCommand().execute({
-        ...f.context,
-        fs,
-        args: carrier.args,
-        argumentValues: carrier
-      })
-    ).exitCode,
-    1
-  );
-  assert.deepEqual(f.files.get("/vfs/in"), old);
+  assert.equal((await createHtmlqCommand().execute({ ...f.context,
+    args: carrier.args, argumentValues: carrier })).exitCode, 1);
+  assert.deepEqual(await f.files.readFile("/vfs/in"), old);
 });
+
 test("grouped and attached options preserve CLI and typed SDK parity", async () => {
   const input = '<p id="x"> <b>A</b> </p>';
-  const cli = fixture(["-tipaid", "-fin", "p"], input);
-  const sdk = fixture([], input);
+  const cli = await fixture(["-tipaid", "-fin", "p"], input);
+  const sdk = await fixture([], input);
   assert.equal((await createHtmlqCommand().execute(cli.context)).exitCode, 0);
   assert.equal(
     (
@@ -528,21 +487,21 @@ test("grouped and attached options preserve CLI and typed SDK parity", async () 
   );
   assert.equal(cli.text(), "x\n");
   assert.deepEqual(sdk.output, cli.output);
-  const text = fixture(["p", "-ti"], input);
+  const text = await fixture(["p", "-ti"], input);
   assert.equal((await createHtmlqCommand().execute(text.context)).exitCode, 0);
   assert.equal(text.text(), "A\n\n");
 });
 test("literal operands and unknown grouped flags fail consistently", async () => {
   for (const argv of [["-tx"], ["--unknown=id"], ["--tex"], ["-a"]]) {
-    const f = fixture(argv);
+    const f = await fixture(argv);
     assert.equal((await createHtmlqCommand().execute(f.context)).exitCode, 2);
     assert.equal(new TextDecoder().decode(f.errors[0]), "htmlq: E_ARGUMENT\n");
     assert.equal(f.text(), "");
   }
-  const literal = fixture(["-t", "--", "p"]);
+  const literal = await fixture(["-t", "--", "p"]);
   assert.equal((await createHtmlqCommand().execute(literal.context)).exitCode, 0);
   assert.equal(literal.text(), "X\n");
-  const mixed = fixture([]);
+  const mixed = await fixture([]);
   assert.equal((await htmlq(mixed.context, { argv: ["p"], text: true })).exitCode, 2);
 });
 test("nonrepeatable native options reject duplicate short and long spellings before VFS I/O", async () => {
@@ -551,9 +510,9 @@ test("nonrepeatable native options reject duplicate short and long spellings bef
     ["-p", "--pretty"], ["-fin", "--filename=in"],
     ["-oout", "--output=out"], ["-bhttps://a.test", "--base=https://b.test"]
   ]) {
-    const cli = fixture(argv), sdk = fixture([]);
+    const cli = await fixture(argv), sdk = await fixture([]);
     let reads = 0;
-    const fs = { ...cli.context.fs, readStream() { reads++; throw new Error("unexpected VFS read"); } };
+    const fs = { ...cli.context.fs, open() { reads++; throw new Error("unexpected VFS read"); } };
     assert.equal((await createHtmlqCommand().execute({ ...cli.context, fs })).exitCode, 2);
     assert.equal((await htmlq({ ...sdk.context, fs }, { argv })).exitCode, 2);
     assert.equal(reads, 0);
@@ -564,26 +523,26 @@ test("nonrepeatable native options reject duplicate short and long spellings bef
 });
 test("repeatable native attribute and removal options retain order across spellings", async () => {
   const input = '<p id="x" title="y"><b>A</b><i>B</i></p>';
-  const cli = fixture(["p", "-aid", "--attributes=title", "-rb", "--remove-nodes=i"], input);
-  const sdk = fixture([], input);
+  const cli = await fixture(["p", "-aid", "--attributes=title", "-rb", "--remove-nodes=i"], input);
+  const sdk = await fixture([], input);
   assert.equal((await createHtmlqCommand().execute(cli.context)).exitCode, 0);
   assert.equal((await htmlq(sdk.context, { selector: "p", attributes: ["id", "title"], removeNodes: ["b", "i"] })).exitCode, 0);
   assert.equal(cli.text(), "x\ny\n");
   assert.deepEqual(cli.output, sdk.output);
 });
 test("separate dash-prefixed filenames work in CLI and SDK", async () => {
-  const cli = fixture(["p", "--filename", "-input", "-t"]), sdk = fixture([]);
-  for (const f of [cli, sdk]) f.files.set("/vfs/-input", new TextEncoder().encode("<p>literal</p>"));
+  const cli = await fixture(["p", "--filename", "-input", "-t"]), sdk = await fixture([]);
+  for (const f of [cli, sdk]) await f.files.writeFile("/vfs/-input", new TextEncoder().encode("<p>literal</p>"));
   assert.equal((await createHtmlqCommand().execute(cli.context)).exitCode, 0);
   assert.equal((await htmlq(sdk.context, { selector: "p", filename: "-input", text: true })).exitCode, 0);
   assert.equal(cli.text(), "literal\n");
   assert.deepEqual(cli.output, sdk.output);
 });
 test("short value options accept equals attachment and typed SDK snapshots arrays", async () => {
-  const cli = fixture(["p", "-a=id"], '<p id="x">A</p>');
+  const cli = await fixture(["p", "-a=id"], '<p id="x">A</p>');
   assert.equal((await createHtmlqCommand().execute(cli.context)).exitCode, 0);
   assert.equal(cli.text(), "x\n");
-  const sdk = fixture([], '<p id="x">A</p>');
+  const sdk = await fixture([], '<p id="x">A</p>');
   const attributes = ["id"];
   const pending = htmlq(sdk.context, { selector: "p", attributes });
   attributes[0] = "missing";
@@ -592,11 +551,11 @@ test("short value options accept equals attachment and typed SDK snapshots array
 });
 test("typed SDK maps every option to the literal CLI VFS invocation", async () => {
   const input = '<base href="https://e.test/"><a href="child"><b>A</b>B</a>';
-  const cli = fixture(
+  const cli = await fixture(
     ["a", "-fin", "-oout", "-bhttps://fallback.test/", "-B", "-rb", "-ahref"],
     input
   );
-  const sdk = fixture([], input);
+  const sdk = await fixture([], input);
   assert.equal((await createHtmlqCommand().execute(cli.context)).exitCode, 0);
   assert.equal(
     (
@@ -612,12 +571,12 @@ test("typed SDK maps every option to the literal CLI VFS invocation", async () =
     ).exitCode,
     0
   );
-  assert.deepEqual(sdk.files, cli.files);
-  assert.equal(new TextDecoder().decode(sdk.files.get("/vfs/out")), "https://e.test/child\n");
+  assert.deepEqual(await sdk.files.readFile("/vfs/out"), await cli.files.readFile("/vfs/out"));
+  assert.equal(new TextDecoder().decode(await sdk.files.readFile("/vfs/out")), "https://e.test/child\n");
 });
 
 test("cancellation during output stops later writes and invocation cleanup is idempotent", async () => {
-  const f = fixture(["p", "-t"], "<p>A</p><p>B</p>"), controller = new AbortController();
+  const f = await fixture(["p", "-t"], "<p>A</p><p>B</p>"), controller = new AbortController();
   let writes = 0;
   const context = { ...f.context, signal: controller.signal, stdout: {
     async write(bytes: Uint8Array) {
@@ -635,49 +594,48 @@ test("cancellation during output stops later writes and invocation cleanup is id
   assert.equal(writes, 1);
 });
 
-test("unqualified output capabilities never fall back to unconditional mutation", async () => {
-  for (const capabilities of [{}, { write: false, atomicFilePublication: true }, { readOnly: true, atomicFilePublication: true }]) {
-    const f = fixture(["p", "-t", "-o", "in"]);
-    let mutations = 0;
-    const fs = { ...f.context.fs, capabilities,
-      async writeFile() { mutations++; throw new Error("unconditional write denied"); },
-      async rm() { mutations++; throw new Error("recursive delete denied"); }
-    };
-    const result = await htmlq({ ...f.context, fs });
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.error?.code, "E_UNSUPPORTED");
-    assert.equal(mutations, 0);
-    assert.deepEqual(f.files.get("/vfs/in"), new TextEncoder().encode("<p>X</p>"));
-    assert.equal(f.output.length, 0);
-    await Promise.all(f.cleanups.map(fn => fn()));
-  }
+test("unqualified output metadata rejects publication before consuming input", async () => {
+  const f = await fixture(["p", "-t", "-o", "in"]);
+  let mutations = 0;
+  const core = f.context.fs;
+  const fs = { ...core,
+    async lookup(...args: Parameters<typeof core.lookup>) {
+      const entry = await core.lookup(...args);
+      return { ...entry, attr: { ...entry.attr, preserveIdentityPublication: false } };
+    },
+    async publish() { mutations++; throw new Error("unqualified publication"); }
+  };
+  const result = await htmlq({ ...f.context, fs });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.error?.code, "E_UNSUPPORTED");
+  assert.equal(mutations, 0);
+  assert.deepEqual(await f.files.readFile("/vfs/in"), new TextEncoder().encode("<p>X</p>"));
+  assert.equal(f.output.length, 0);
 });
 
 test("closed stdout does not cancel independent file input/output with retained reads", async () => {
-  const f = fixture(["p", "-t", "-f", "in", "-o", "out"]);
+  const f = await fixture(["p", "-t", "-f", "in", "-o", "out"]);
   const consumer = new AbortController();
   consumer.abort(new Error("stdout consumer closed"));
-  const fs = { ...f.context.fs, ...retainedFixture(async (path) => f.files.get(path)!.slice()), capabilities: { ...f.context.fs.capabilities, retainedRead: true } };
-  Reflect.deleteProperty(fs, "readStream");
+  const fs = { ...f.context.fs, ...retainedFixture(f.context.fs, async (path) => await f.files.readFile(path)) };
   const result = await htmlq({ ...f.context, fs, stdout: {
     async write() { throw new Error("unexpected stdout write"); },
     ownedOutput: { consumerClosed: consumer.signal, async write() { throw new Error("unexpected stdout write"); } }
   } });
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(f.files.get("/vfs/out"), new TextEncoder().encode("X\n"));
+  assert.deepEqual(await f.files.readFile("/vfs/out"), new TextEncoder().encode("X\n"));
   assert.equal(f.output.length, 0);
 });
 
 test("retained VFS read cancellation drains admitted read work before cleanup settles", async () => {
-  const f = fixture(["p", "-t", "-f", "in", "-o", "out"]), controller = new AbortController();
+  const f = await fixture(["p", "-t", "-f", "in", "-o", "out"]), controller = new AbortController();
   let complete!: (data: Uint8Array) => void, reading!: () => void, cleaned = false;
   const started = new Promise<void>(resolve => { reading = resolve; });
-  const fs = { ...f.context.fs, ...retainedFixture(async (_path, options) => {
+  const fs = { ...f.context.fs, ...retainedFixture(f.context.fs, async (_path, options) => {
     assert.equal(options?.signal?.aborted, false);
     reading();
     return new Promise<Uint8Array>(resolve => { complete = resolve; });
-  }), capabilities: { ...f.context.fs.capabilities, retainedRead: true } };
-  Reflect.deleteProperty(fs, "readStream");
+  }) };
   const running = htmlq({ ...f.context, fs, signal: controller.signal });
   const ended = running.then(() => { cleaned = true; }, () => { cleaned = true; });
   await started;
@@ -689,25 +647,25 @@ test("retained VFS read cancellation drains admitted read work before cleanup se
   await assert.rejects(() => running, error => error === controller.signal.reason);
   await Promise.all([ended, closing]);
   assert.equal(cleaned, true);
-  assert.equal(f.files.has("/vfs/out"), false);
+  await assert.rejects(f.files.stat("/vfs/out"), { code: "ENOENT" });
   assert.equal(f.output.length, 0);
 });
 
 test("help and version flags return informational output without reading or writing files", async () => {
   for (const flag of ["--help", "-h", "--version", "-V"]) {
-    const cli = fixture(["-f", "missing", "-o", "untouched", flag]);
+    const cli = await fixture(["-f", "missing", "-o", "untouched", flag]);
     const context = { ...cli.context, stdin: { [Symbol.asyncIterator]() { throw new Error("Must not read stdin"); } } };
     const result = await createHtmlqCommand().execute(context);
     assert.equal(result.exitCode, 0);
     assert.deepEqual(cli.errors, []);
-    assert.equal(cli.files.has("/vfs/untouched"), false);
+    await assert.rejects(cli.files.stat("/vfs/untouched"), { code: "ENOENT" });
     if (flag === "--help" || flag === "-h") {
       assert.ok(cli.text().includes("Usage: htmlq [OPTIONS] [SELECTOR]"));
       assert.ok(cli.text().includes("--version"));
     } else {
       assert.equal(cli.text(), "htmlq 0.5.0 (safe-bash virtual implementation)\n");
     }
-    const sdk = fixture([]);
+    const sdk = await fixture([]);
     assert.equal((await htmlq(sdk.context, { [flag === "--help" || flag === "-h" ? "help" : "version"]: true })).exitCode, 0);
     assert.equal(sdk.text(), cli.text());
   }
@@ -715,18 +673,18 @@ test("help and version flags return informational output without reading or writ
 
 test("retaining sinks preserve htmlq output across batch reuse", async () => {
   const values = Array.from({ length: 2500 }, (_, i) => `value-${i}`);
-  const f = fixture(["-t", "p"], values.map(value => `<p>${value}</p>`).join(""));
+  const f = await fixture(["-t", "p"], values.map(value => `<p>${value}</p>`).join(""));
   const chunks: Uint8Array[] = [];
   const fs = createMemoryFileSystem();
   await fs.mkdir("/vfs");
-  const result = await createHtmlqCommand().execute({ ...f.context, fs, stdout: { async write(bytes) { chunks.push(bytes); } } });
+  const result = await createHtmlqCommand().execute({ ...f.context, fs: fs.fuse!, stdout: { async write(bytes) { chunks.push(bytes); } } });
   assert.equal(result.exitCode, 0);
   assert.equal(chunks.map(bytes => new TextDecoder().decode(bytes)).join(""), values.join("\n") + "\n");
 });
 
 test("explicit files read VFS input in CLI and SDK argv", async () => {
   for (const argv of [["p", "--text", "-f", "in"], ["p", "--text", "-f", "/vfs/in"], ["p", "--attribute", "data-id", "-f", "in"]]) {
-    const cli = fixture(argv, '<p data-id="42">File</p>'), sdk = fixture([], '<p data-id="42">File</p>');
+    const cli = await fixture(argv, '<p data-id="42">File</p>'), sdk = await fixture([], '<p data-id="42">File</p>');
     const stdin = { [Symbol.asyncIterator](): AsyncIterator<Uint8Array> { throw new Error("must read file"); } };
     assert.equal((await createHtmlqCommand().execute({ ...cli.context, stdin })).exitCode, 0);
     assert.equal((await htmlq({ ...sdk.context, stdin }, { argv })).exitCode, 0);
@@ -749,7 +707,7 @@ test("native aliases and selector operands agree across CLI and SDK argv", async
       '<h1 class="title">One</h1><h2 class="subtitle">Two</h2>', "One\nTwo\n"]
   ];
   for (const [argv, input, expected] of cases) {
-    const cli = fixture(argv, input), sdk = fixture([], input);
+    const cli = await fixture(argv, input), sdk = await fixture([], input);
     assert.equal((await createHtmlqCommand().execute(cli.context)).exitCode, 0);
     assert.equal((await htmlq(sdk.context, { argv })).exitCode, 0);
     assert.equal(cli.text(), expected);
@@ -760,16 +718,20 @@ test("native aliases and selector operands agree across CLI and SDK argv", async
   }
 });
 
-function retainedFixture(load: (path: string, options: { signal: AbortSignal; maxBytes: number }) => Promise<Uint8Array>): CommandContext['fs'] {
-  return { capabilities: { read: true, retainedRead: true },
-    async openReadFile(path: string, options: { signal: AbortSignal }) {
-      let data: Uint8Array | undefined;
-      return { async read(position: number, maximum: number) {
-        data ??= await load(path, { signal: options.signal, maxBytes: maximum });
-        if (position >= data.length) return new Uint8Array();
-        return position === 0 && data.length <= maximum ? data : data.subarray(position, position + maximum);
-      }, async close() { data = undefined; } };
+function retainedFixture(core: CommandContext["fs"], load: (path: string, options: { signal: AbortSignal; maxBytes: number }) => Promise<Uint8Array>): Pick<CommandContext["fs"], "open" | "read" | "release"> {
+  const handles = new Map<Awaited<ReturnType<typeof core.open>>, { signal: AbortSignal; data?: Uint8Array }>();
+  return {
+    async open(...args) {
+      const handle = await core.open(...args);
+      handles.set(handle, { signal: args[1]!.signal! });
+      return handle;
     },
-    async readFile() { throw new Error('whole-file fallback must not run'); },
-  } as unknown as CommandContext['fs'];
+    async read(ino, handle, position, maximum, options) {
+      const retained = handles.get(handle);
+      if (!retained) return core.read(ino, handle, position, maximum, options);
+      retained.data ??= await load("/vfs/in", { signal: retained.signal, maxBytes: maximum });
+      return retained.data.slice(Number(position), Number(position) + maximum);
+    },
+    async release(ino, handle) { handles.delete(handle); await core.release(ino, handle); }
+  };
 }

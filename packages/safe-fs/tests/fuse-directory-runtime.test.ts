@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import * as currentRuntime from "../src/fs/fuse-runtime.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import type { FuseDirectoryHandle, FuseFileSystem, FuseInode, FusePath } from "../src/contracts/fuse.js";
+import type { FuseDirectoryHandle, FuseFileSystem, FusePath } from "../src/contracts/fuse.js";
 import type { ReadDirectoryOptions } from "../src/contracts/filesystem.js";
 
 interface Entry { name: Uint8Array; type: "file" | "directory" | "symlink"; nextOffset: bigint }
@@ -200,4 +200,17 @@ test("a cycle inside one page is rejected before yielding its repeated continuat
     await assert.rejects(api.readFuseDirectory(core, "/dir"), code("EIO"));
     assert.equal(calls.released, 1); assert.equal(calls.forgotten, 1);
   } finally { await raw.destroy(); }
+});
+
+test("native directory iteration stays beneath a retained traversal root", async () => {
+  const memory = new MemoryFileSystem();
+  await memory.mkdir("/owned");
+  await memory.writeFile("/owned/inside", encode("in"));
+  await memory.writeFile("/outside", encode("out"));
+  const fs = memory.fuse!, root = await currentRuntime.resolveFusePath(fs, "/owned");
+  try {
+    const entries = await currentRuntime.readFuseDirectory(fs, "/", { root: root.ino });
+    assert.deepEqual(entries.map(entry => new TextDecoder().decode(entry.name)), ["inside"]);
+    await assert.rejects(currentRuntime.readFuseDirectory(fs, "..", { root: root.ino }), code("EACCES"));
+  } finally { await root.forget(); }
 });

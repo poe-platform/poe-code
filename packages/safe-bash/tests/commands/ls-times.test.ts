@@ -47,7 +47,7 @@ for (const [selector, expected] of [
 
 test("ls long dates preserve GNU date fields in shell pipelines", async context => {
   context.mock.method(Date, "now", () => Date.parse("2026-01-02T03:04:05Z"));
-  const shell = new Shell({ fs: await fixture(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch -d '2020-01-02 03:04' a; ls -l a | cut -d' ' -f6-; ls -l a | awk '{print NF}'");
   assert.equal(result.exitCode, 0);

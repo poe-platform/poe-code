@@ -38,7 +38,7 @@ for (const compression of ["lzw", "deflate"] as const) {
                 expect(decodeImage(buffered).data).toEqual(original);
                 const filesystem = new MemoryFileSystem();
                 await filesystem.writeFile("/predicted.tif", retained);
-                expect(await sharp("/predicted.tif", { filesystem }).raw().toBuffer()).toEqual(sharp(source).raw().toBufferSync());
+                expect(await sharp("/predicted.tif", { filesystem: filesystem.fuse! }).raw().toBuffer()).toEqual(sharp(source).raw().toBufferSync());
             });
         }
     }
@@ -63,7 +63,7 @@ it.each(["none", "horizontal"] as const)("honors the SDK TIFF %s predictor", asy
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.ppm", source);
     const buffered = sharp(source).tiff({ compression: "deflate", predictor }).toBufferSync();
-    await sharp("/in.ppm", { filesystem }).tiff({ compression: "deflate", predictor }).toFile("/out.tif");
+    await sharp("/in.ppm", { filesystem: filesystem.fuse! }).tiff({ compression: "deflate", predictor }).toFile("/out.tif");
     expect(await filesystem.readFile("/out.tif")).toEqual(buffered);
     const view = new DataView(buffered.buffer, buffered.byteOffset, buffered.byteLength), ifd = view.getUint32(4, true);
     let tag: number | undefined;

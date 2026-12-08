@@ -1,10 +1,12 @@
 import { getSystemErrorName } from "node:util";
+import { randomUUID } from "node:crypto";
 import { FsError, isErrnoCode, isFsError } from "../../contracts/errors.js";
 import { finishCleanup } from "../../contracts/cleanup.js";
-import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseDirectoryPage } from "../../contracts/fuse.js";
+import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseDirectoryPage, FuseStat, FuseMutationOptions, FuseRevision } from "../../contracts/fuse.js";
+import { fuseCommitGuard } from "../fuse-atomic.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
-import { fileOffset, encodeFileTimestamp, type ExactFileStat } from "../../contracts/object.js";
-import type { NativeRealBinding, NativeRealResult, NativeRealStat } from "../../native/loader.js";
+import { BytePath, fileOffset, encodeFileTimestamp, type ExactFileStat } from "../../contracts/object.js";
+import type { NativeRealBinding, NativeRealResult, NativeRealStat, NativeSeekBinding } from "../../native/loader.js";
 import { loadNativeSeekBinding } from "../../node/native-seek.js";
 
 interface Inode {
@@ -16,6 +18,8 @@ interface Inode {
   opens: number;
   readonly pending: Set<Promise<void>>;
   closing?: Promise<void>;
+  revision?: FuseRevision;
+  revisionStat?: FuseStat;
 }
 interface Handle {
   readonly token: FuseFileHandle;
@@ -23,6 +27,7 @@ interface Handle {
   readonly node: Inode;
   readonly access: "read" | "write" | "readwrite";
   readonly pending: Set<Promise<void>>;
+  appendQueue: Promise<void>;
   closing?: Promise<void>;
 }
 
@@ -50,16 +55,28 @@ function descriptor(result: NativeRealResult): number {
   if (!Number.isInteger(result.fd) || result.fd! < 0 || result.fd! > 2147483647) throw new FsError("EIO");
   return result.fd!;
 }
-function snapshot(stat: NativeRealStat | undefined): ExactFileStat {
+const identityDomain = Object.freeze({});
+function nativeSnapshot(stat: NativeRealStat | undefined): FuseStat {
   if (!stat || typeof stat.dev !== "bigint" || typeof stat.ino !== "bigint" || stat.dev < 0n || stat.ino < 0n
     || typeof stat.size !== "bigint" || stat.size < 0n || typeof stat.nlink !== "bigint" || stat.nlink < 0n
     || typeof stat.blocks !== "bigint" || stat.blocks < 0n
     || ![stat.mode, stat.uid, stat.gid].every(value => Number.isInteger(value) && value >= 0)
     || ![stat.atimeSec, stat.mtimeSec, stat.ctimeSec].every(value => typeof value === "bigint")
-    || ![stat.atimeNsec, stat.mtimeNsec, stat.ctimeNsec].every(value => Number.isInteger(value) && value >= 0 && value < 1e9)) throw new FsError("EIO");
+    || ![stat.atimeNsec, stat.mtimeNsec, stat.ctimeNsec].every(value => Number.isInteger(value) && value >= 0 && value < 1e9)
+    || stat.ioBlockSize !== undefined && (typeof stat.ioBlockSize !== "bigint" || stat.ioBlockSize <= 0n)
+    || [stat.rdevMajor, stat.rdevMinor].some(value => value !== undefined && (typeof value !== "bigint" || value < 0n))
+    || (stat.birthtimeSec !== undefined || stat.birthtimeNsec !== undefined)
+      && (typeof stat.birthtimeSec !== "bigint" || !Number.isInteger(stat.birthtimeNsec) || stat.birthtimeNsec! < 0 || stat.birthtimeNsec! >= 1e9)) throw new FsError("EIO");
   const type = fileTypes[stat.mode & 0o170000];
   if (!type) throw new FsError("ENOTSUP");
   return { type, size: stat.size, allocatedBytes: stat.blocks * 512n, mode: stat.mode,
+    identityDomain, permissions: true, dev: stat.dev, ino: stat.ino,
+    treeRemoval: false, treeCleanup: false, anonymousFiles: type === "directory",
+    atomicPublication: false, preserveIdentityPublication: false, trustedMutations: true,
+    ...(stat.ioBlockSize === undefined ? {} : { ioBlockSize: stat.ioBlockSize, preferredIoBlockSize: stat.ioBlockSize }),
+    ...(stat.rdevMajor === undefined ? {} : { rdevMajor: stat.rdevMajor }),
+    ...(stat.rdevMinor === undefined ? {} : { rdevMinor: stat.rdevMinor }),
+    ...(stat.birthtimeSec === undefined ? {} : { birthtimeNs: stat.birthtimeSec * 1_000_000_000n + BigInt(stat.birthtimeNsec!) }),
     uid: stat.uid, gid: stat.gid, nlink: stat.nlink,
     atimeNs: stat.atimeSec * 1_000_000_000n + BigInt(stat.atimeNsec),
     mtimeNs: stat.mtimeSec * 1_000_000_000n + BigInt(stat.mtimeNsec),
@@ -85,8 +102,10 @@ function directoryPage(result: NativeRealResult, maximum: number): FuseDirectory
 
 /** Native retained-inode authority. The caller owns destroy(), including the
  * permanently held root. Linux uses O_PATH and procfs descriptor reopening.
- * Darwin retains readable regular files and search/readable directories; its
- * lookup can reject unreadable regular files even when metadata is visible.
+ * Darwin retains regular files with the read/write rights admitted at lookup
+ * and search/readable directories. Later opens recheck current effective access
+ * but cannot acquire rights absent from the retained description. Its lookup
+ * can reject files with neither read nor write access when metadata is visible.
  * Darwin rejects known special files, but replacement between inspection and
  * open can still cause special-file open effects; those directory races are not
  * supported as side-effect-free lookups on Darwin.
@@ -101,7 +120,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
   if (typeof rootPath !== "string" || !rootPath.startsWith("/") || rootPath.includes("\0")) throw new FsError("EINVAL");
   const path = new TextEncoder().encode(rootPath);
   if (path.length > 4096) throw new FsError("ENAMETOOLONG");
-  const binding = await loadNativeSeekBinding(signal) as unknown as NativeRealBinding;
+  const binding = await loadNativeSeekBinding(signal) as unknown as NativeRealBinding & NativeSeekBinding;
   const methods = ["realRoot", "realLookup", "realGetattr", "realAccess", "realOpen", "realRead", "realReadlink", "realClose", "realOpendir", "realReaddir", "realReleasedir"] as const;
   for (const method of methods) if (typeof binding[method] !== "function") throw new FsError("ENOTSUP");
   const closeFd = async (fd: number): Promise<void> => { success(await binding.realClose(fd)); };
@@ -109,11 +128,22 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
   signal?.throwIfAborted();
   const acquired = success(await binding.realRoot(path));
   const rootFd = descriptor(acquired);
-  try { signal?.throwIfAborted(); snapshot(acquired.stat); }
+  try { signal?.throwIfAborted(); nativeSnapshot(acquired.stat); }
   catch (error) { await finishCleanup(() => closeFd(rootFd), true); throw error; }
 
   const nodes = new Map<FuseInode, Inode>();
   const identities = new Map<string, Inode>();
+  const revisions = new WeakMap<FuseRevision, FuseStat>();
+  const sameRevision = (left: FuseStat, right: FuseStat) =>
+    (["dev", "ino", "type", "size", "nlink", "mode", "uid", "gid", "mtimeNs", "ctimeNs"] as const).every(key => left[key] === right[key]);
+  const snapshot = (stat: NativeRealStat | undefined): FuseStat => {
+    const attr = nativeSnapshot(stat);
+    const node = identities.get(`${attr.dev}:${attr.ino}`);
+    const revision = node?.revisionStat && sameRevision(node.revisionStat, attr) ? node.revision! : {} as FuseRevision;
+    revisions.set(revision, attr);
+    if (node) { node.revision = revision; node.revisionStat = attr; }
+    return { ...attr, revision };
+  };
   const handles = new WeakMap<object, Handle>();
   const liveHandles = new Set<Handle>();
   const directories = new WeakMap<object, DirectoryHandle>();
@@ -189,11 +219,41 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
     if (drain) await Promise.allSettled([...node.pending]);
     await retire(node);
   };
-  const run = async <Value>(node: Inode, controls: FsOptions, action: () => Promise<Value>,
+  const inspect = async (directory: Inode, name: Uint8Array): Promise<FuseStat | undefined> => {
+    let found: NativeRealResult;
+    try { found = success(await binding.realLookup(directory.fd, name)); }
+    catch (error) { if (isFsError(error, "ENOENT")) return undefined; throw error; }
+    try { return nativeSnapshot(found.stat); }
+    finally { await closeFd(descriptor(found)); }
+  };
+  const expectEntry = async (directory: Inode, name: Uint8Array, expected: FuseRevision | null): Promise<void> => {
+    const current = await inspect(directory, name);
+    const prior = expected === null ? undefined : revisions.get(expected);
+    if (expected === null ? current !== undefined : !prior || !current || !sameRevision(prior, current)) throw new FsError("EAGAIN");
+  };
+  const guards = async (controls: FuseMutationOptions): Promise<void> => {
+    for (const entry of controls.ancestors ?? []) {
+      const parent = inode(entry.parent), child = inode(entry.ino);
+      const current = await inspect(parent, component(entry.name));
+      if (!current || current.type !== "directory" || `${current.dev}:${current.ino}` !== child.identity) throw new FsError("EAGAIN");
+    }
+    for (const entry of controls.entries ?? []) await expectEntry(inode(entry.parent), component(entry.name), entry.expected);
+    (controls as FuseMutationOptions & { [fuseCommitGuard]?: () => void })[fuseCommitGuard]?.();
+  };
+  const removeStage = async (directory: Inode, name: Uint8Array, node: Inode): Promise<void> => {
+    const current = await inspect(directory, name);
+    if (current && `${current.dev}:${current.ino}` === node.identity) success(await binding.realUnlink(directory.fd, name, 0));
+  };
+  const run = async <Value>(node: Inode, controls: FuseMutationOptions, action: () => Promise<Value>,
     cleanup?: (value: Value) => Promise<void>, held?: Handle | DirectoryHandle, preserveReceipt = false): Promise<Value> => {
     const signal = controls.signal;
     check();
     signal?.throwIfAborted();
+    if (controls.ancestors !== undefined && !Array.isArray(controls.ancestors)) throw new FsError("EINVAL");
+    if (controls.entries !== undefined && !Array.isArray(controls.entries)) throw new FsError("EINVAL");
+    if (controls.trusted !== undefined && typeof controls.trusted !== "boolean") throw new FsError("EINVAL");
+    if (!controls.trusted && (controls.ancestors?.length || controls.entries?.length
+      || (controls as FuseMutationOptions & { [fuseCommitGuard]?: () => void })[fuseCommitGuard])) throw new FsError("ENOTSUP");
     let finish!: () => void;
     const admitted = new Promise<void>(resolve => { finish = resolve; });
     pending.add(admitted);
@@ -201,6 +261,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
     held?.pending.add(admitted);
     let failed = false;
     try {
+      if (controls.trusted) await guards(controls);
       const value = await action();
       if (signal?.aborted && !preserveReceipt) {
         if (cleanup) await settleCleanup(() => cleanup(value), true);
@@ -236,6 +297,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
           const existing = identities.get(key);
           if (existing?.references === Number.MAX_SAFE_INTEGER) throw new FsError("EFBIG");
           const node = existing ?? allocate(fd, found.stat!, linkTarget);
+          if (!existing) { node.revision = attr.revision!; node.revisionStat = attr; }
           node.references++;
           owned = false;
           if (existing) {
@@ -274,11 +336,13 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
     },
     async create(parent, input, options) {
       check();
+      if (options.ownCleanup || options.expected !== undefined && !options.trusted) throw new FsError("ENOTSUP");
       const controls = { ...options }, name = component(input), directory = inode(parent);
       const { flag, access = "write", mode = 0o666 } = controls;
       if (!["w", "wx", "a", "ax"].includes(flag) || !["read", "write", "readwrite"].includes(access)
         || !Number.isInteger(mode) || mode < 0 || mode > 0o7777) throw new FsError("EINVAL");
       return run(directory, controls, async () => {
+        if (controls.expected !== undefined) await expectEntry(directory, name, controls.expected);
         let fd: number | undefined;
         let entry: Awaited<ReturnType<typeof acquire>> | undefined;
         let creation: "created" | "opened" | "truncated" = "created";
@@ -304,7 +368,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
             }
           }
           const node = inode(entry.ino);
-          const held: Handle = { token: {} as FuseFileHandle, fd, node, access, pending: new Set() };
+          const held: Handle = { token: {} as FuseFileHandle, fd, node, access, pending: new Set(), appendQueue: Promise.resolve() };
           handles.set(held.token, held); liveHandles.add(held); node.opens++;
           fd = undefined;
           return { ...entry, fh: held.token, creation };
@@ -315,9 +379,113 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
         }
       }, undefined, undefined, true);
     },
+    async createAnonymous(parent, mode, controls = {}) {
+      check();
+      const directory = inode(parent);
+      if (!Number.isInteger(mode) || mode < 0 || mode > 0o7777) throw new FsError("EINVAL");
+      if (!binding.realCreateAnonymous) throw new FsError("ENOTSUP");
+      return run(directory, controls, async () => {
+        let fd: number | undefined;
+        let entry: Awaited<ReturnType<typeof acquire>> | undefined;
+        try {
+          fd = descriptor(success(await binding.realCreateAnonymous(directory.fd, mode)));
+          entry = await acquire(success(await binding.realRetain(fd)), controls);
+          const node = inode(entry.ino);
+          const held: Handle = { token: {} as FuseFileHandle, fd, node, access: "readwrite", pending: new Set(), appendQueue: Promise.resolve() };
+          handles.set(held.token, held); liveHandles.add(held); node.opens++;
+          fd = undefined;
+          return { ...entry, fh: held.token, creation: "created" as const };
+        } catch (error) {
+          if (fd !== undefined) await settleCleanup(() => closeFd(fd!), true);
+          if (entry) await settleCleanup(() => forget(inode(entry!.ino), 1, false), true);
+          throw error;
+        }
+      }, undefined, undefined, true);
+    },
+    async publish(parent, input, source, controls) {
+      check();
+      if (!controls.trusted || controls.ownCleanup || controls.backup || controls.remove?.length || controls.preserveIdentity) throw new FsError("ENOTSUP");
+      const directory = inode(parent), name = component(input);
+      const io = controls.signal ? { signal: controls.signal } : {};
+      const maximum = controls.maxBytes ?? Infinity;
+      if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new FsError("EINVAL");
+      return run(directory, controls, async () => {
+        await expectEntry(directory, name, controls.expected);
+        const temporary = new TextEncoder().encode(`.safe-fs-${randomUUID()}`);
+        const stage = await core.create!(parent, temporary, { flag: "wx", access: "write", mode: 0o600, ...io });
+        let committed = false, released = false, failed = false;
+        try {
+          let position = 0n;
+          for await (const chunk of source) {
+            controls.signal?.throwIfAborted();
+            if (!(chunk instanceof Uint8Array)) throw new FsError("EINVAL");
+            if (maximum !== Infinity && BigInt(chunk.length) > BigInt(maximum) - position) throw new FsError("EFBIG");
+            let offset = 0;
+            while (offset < chunk.length) {
+              const count = await core.write!(stage.ino, stage.fh, position, chunk.subarray(offset), io);
+              if (!count) throw new FsError("EIO");
+              offset += count; position += BigInt(count);
+            }
+          }
+          await core.setattr!(stage.ino, { mode: controls.mode ?? 0o666,
+            ...(controls.atimeNs === undefined ? {} : { atimeNs: controls.atimeNs }),
+            ...(controls.mtimeNs === undefined ? {} : { mtimeNs: controls.mtimeNs }) }, stage.fh, io);
+          released = true; await core.release(stage.ino, stage.fh);
+          await guards(controls);
+          await expectEntry(directory, name, controls.expected);
+          controls.signal?.throwIfAborted();
+          success(await binding.realRename(directory.fd, temporary, directory.fd, name, controls.expected === null ? 1 : 0));
+          committed = true;
+          return { ino: stage.ino, attr: await core.getattr(stage.ino) };
+        } catch (error) { failed = true; throw error; }
+        finally {
+          await settleCleanup(async () => {
+            const results = await Promise.allSettled([
+              ...released ? [] : [core.release(stage.ino, stage.fh)],
+              ...!committed || failed ? [(async () => {
+                try { if (!committed) await removeStage(directory, temporary, inode(stage.ino)); }
+                finally { await core.forget(stage.ino, 1); }
+              })()] : [],
+            ]);
+            for (const result of results) if (result.status === "rejected") throw result.reason;
+          }, failed);
+        }
+      }, undefined, undefined, true);
+    },
+    async publishSymlink(parent, input, target, controls) {
+      check();
+      if (!controls.trusted || controls.ownCleanup || controls.backup || controls.remove?.length) throw new FsError("ENOTSUP");
+      const directory = inode(parent), name = component(input);
+      const io = controls.signal ? { signal: controls.signal } : {};
+      return run(directory, controls, async () => {
+        await expectEntry(directory, name, controls.expected);
+        const temporary = new TextEncoder().encode(`.safe-fs-${randomUUID()}`);
+        const stage = await core.symlink!(parent, temporary, target, io);
+        let committed = false, failed = false;
+        try {
+          await core.setattr!(stage.ino, {
+            ...(controls.atimeNs === undefined ? {} : { atimeNs: controls.atimeNs }),
+            ...(controls.mtimeNs === undefined ? {} : { mtimeNs: controls.mtimeNs }) }, undefined, io);
+          await guards(controls);
+          await expectEntry(directory, name, controls.expected);
+          controls.signal?.throwIfAborted();
+          success(await binding.realRename(directory.fd, temporary, directory.fd, name, controls.expected === null ? 1 : 0));
+          committed = true;
+          return { ino: stage.ino, attr: await core.getattr(stage.ino) };
+        } catch (error) { failed = true; throw error; }
+        finally {
+          if (!committed || failed) await settleCleanup(async () => {
+            try { if (!committed) await removeStage(directory, temporary, inode(stage.ino)); }
+            finally { await core.forget(stage.ino, 1); }
+          }, failed);
+        }
+      }, undefined, undefined, true);
+    },
     async mkdir(parent, input, mode, controls = {}) {
       check();
       const directory = inode(parent), name = component(input);
+      if (controls.ownCleanup) throw new FsError("ENOTSUP");
+      if (controls.expected !== undefined && controls.expected !== null) throw new FsError("ENOTSUP");
       if (!Number.isInteger(mode) || mode < 0 || mode > 0o7777) throw new FsError("EINVAL");
       return run(directory, controls, async () => acquire(success(await binding.realMkdir(directory.fd, name, mode)), controls),
         entry => forget(inode(entry.ino), 1, false));
@@ -325,12 +493,20 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
     async unlink(parent, input, controls = {}) {
       check();
       const directory = inode(parent), name = component(input);
-      await run(directory, controls, async () => { success(await binding.realUnlink(directory.fd, name, 0)); }, undefined, undefined, true);
+      if (controls.expected !== undefined && !controls.trusted || controls.returnReceipt) throw new FsError("ENOTSUP");
+      await run(directory, controls, async () => {
+        if (controls.expected !== undefined) await expectEntry(directory, name, controls.expected);
+        success(await binding.realUnlink(directory.fd, name, 0));
+      }, undefined, undefined, true);
     },
     async rmdir(parent, input, controls = {}) {
       check();
       const directory = inode(parent), name = component(input);
-      await run(directory, controls, async () => { success(await binding.realUnlink(directory.fd, name, 1)); }, undefined, undefined, true);
+      if (controls.expected !== undefined && !controls.trusted || controls.returnReceipt) throw new FsError("ENOTSUP");
+      await run(directory, controls, async () => {
+        if (controls.expected !== undefined) await expectEntry(directory, name, controls.expected);
+        success(await binding.realUnlink(directory.fd, name, 1));
+      }, undefined, undefined, true);
     },
     async rename(parent, input, destination, newInput, controls = {}) {
       check();
@@ -344,8 +520,22 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
     async link(ino, parent, input, controls = {}) {
       check();
       const node = inode(ino), directory = inode(parent), name = component(input);
+      if (controls.expected !== undefined && controls.expected !== null && !controls.trusted) throw new FsError("ENOTSUP");
       return run(node, controls, () => run(directory, controls, async () => {
-        success(await binding.realLink(node.fd, directory.fd, name));
+        if (controls.expected !== undefined && controls.expected !== null) {
+          await expectEntry(directory, name, controls.expected);
+          const temporary = new TextEncoder().encode(`.safe-fs-${randomUUID()}`);
+          success(await binding.realLink(node.fd, directory.fd, temporary));
+          let committed = false, failed = false;
+          try {
+            await guards(controls);
+            await expectEntry(directory, name, controls.expected);
+            controls.signal?.throwIfAborted();
+            success(await binding.realRename(directory.fd, temporary, directory.fd, name, 0));
+            committed = true;
+          } catch (error) { failed = true; throw error; }
+          finally { if (!committed) await settleCleanup(() => removeStage(directory, temporary, node), failed); }
+        } else success(await binding.realLink(node.fd, directory.fd, name));
         const attr = snapshot(success(await binding.realGetattr(node.fd)).stat);
         node.references++;
         return { ino: node.token, attr };
@@ -382,12 +572,53 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
       return run(node, controls, async () => {
         const opened = success(await binding.realOpen(node.fd, access === "read" ? 0 : access === "write" ? 1 : 2));
         const fd = descriptor(opened);
-        const held: Handle = { token: {} as FuseFileHandle, fd, node, access, pending: new Set() };
+        const held: Handle = { token: {} as FuseFileHandle, fd, node, access, pending: new Set(), appendQueue: Promise.resolve() };
         handles.set(held.token, held);
         liveHandles.add(held);
         node.opens++;
         return held.token;
       }, fh => release(handle(ino, fh), true));
+    },
+    async getpath(ino, controls = {}) {
+      check();
+      const node = inode(ino);
+      if (!binding.realGetpath) throw new FsError("ENOTSUP");
+      return run(node, controls, async () => {
+        const [baseResult, pathResult] = await Promise.all([binding.realGetpath(rootFd), binding.realGetpath(node.fd)]);
+        const base = success(baseResult).bytes, path = success(pathResult).bytes;
+        if (!(base instanceof Uint8Array) || !(path instanceof Uint8Array) || base[0] !== 47 || path[0] !== 47) throw new FsError("EIO");
+        if (base.length === 1) return new BytePath(path);
+        if (path.length < base.length || !base.every((byte, index) => path[index] === byte)
+          || path.length > base.length && path[base.length] !== 47) throw new FsError("ENOENT");
+        return new BytePath(path.length === base.length ? Uint8Array.of(47) : path.slice(base.length));
+      });
+    },
+    async fileInfo(ino, fh, controls = {}) {
+      check();
+      const held = handle(ino, fh);
+      return run(held.node, controls, async () => ({ seekable: true, appendPosition: true }), undefined, held);
+    },
+    async seekEnd(ino, fh, controls = {}) {
+      check();
+      const held = handle(ino, fh);
+      if (!binding.seekEnd) throw new FsError("ENOTSUP");
+      const signal = controls.signal;
+      return run(held.node, controls, () => {
+        const seeking = held.appendQueue.then(async () => {
+          signal?.throwIfAborted();
+          const result = await binding.seekEnd(held.fd);
+          success(result);
+          if (typeof result.offset !== "bigint" || result.offset < 0n || result.offset > 0x7fffffffffffffffn) throw new FsError("EIO");
+          return result.offset;
+        });
+        held.appendQueue = seeking.then(() => {}, () => {});
+        return seeking;
+      }, undefined, held);
+    },
+    async probeRead(ino, fh, controls = {}) {
+      check();
+      const held = handle(ino, fh);
+      return run(held.node, controls, async () => "ready" as const, undefined, held);
     },
     async read(ino, fh, offset, size, controls = {}) {
       check();
@@ -421,14 +652,24 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
       if (held.access === "read") throw new FsError("EBADF");
       if (!(bytes instanceof Uint8Array)) throw new FsError("EINVAL");
       const owned = new Uint8Array(bytes.subarray(0, 65536));
-      return run(held.node, controls, async () => {
-        const result = success(await binding.realAppend(held.fd, owned));
-        if (!Number.isSafeInteger(result.count) || result.count! < 0 || result.count! > owned.length) throw new FsError("EIO");
-        return result.count!;
+      const signal = controls.signal;
+      return run(held.node, controls, () => {
+        // The native append observes this open description's cursor. Different
+        // handles may append concurrently; this handle keeps write/seek together.
+        const appending = held.appendQueue.then(async () => {
+          signal?.throwIfAborted();
+          const result = success(await binding.realAppend(held.fd, owned));
+          if (!Number.isSafeInteger(result.count) || result.count! < 0 || result.count! > owned.length
+            || result.position !== undefined && (typeof result.position !== "bigint" || result.position < 0n || result.position > 0x7fffffffffffffffn)) throw new FsError("EIO");
+          return { count: result.count!, ...(result.position === undefined ? {} : { position: result.position }) };
+        });
+        held.appendQueue = appending.then(() => {}, () => {});
+        return appending;
       }, undefined, held, true);
     },
     async setattr(ino, changes, fh, controls = {}) {
       check();
+      if (controls.expected !== undefined && !controls.trusted) throw new FsError("ENOTSUP");
       const held = fh === undefined ? undefined : handle(ino, fh);
       const node = held?.node ?? inode(ino);
       if (!changes || typeof changes !== "object") throw new FsError("EINVAL");
@@ -444,6 +685,10 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
         } else throw new FsError("ENOTSUP");
       }
       return run(node, controls, async () => {
+        if (controls.expected !== undefined) {
+          const prior = revisions.get(controls.expected), current = snapshot(success(await binding.realGetattr(node.fd)).stat);
+          if (!prior || !sameRevision(prior, current)) throw new FsError("EAGAIN");
+        }
         const opened = !held && copied.size !== undefined;
         const fd = held?.fd ?? (opened ? descriptor(success(await binding.realOpen(node.fd, 1))) : node.fd);
         let failed = false;
@@ -534,9 +779,6 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
     },
   };
   if (process.platform === "darwin") {
-    delete core.create;
-    delete core.write;
-    delete core.append;
     delete core.link;
   }
   return core;

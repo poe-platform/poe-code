@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { Volume } from "memfs";
+import {MemoryFileSystem,statFusePath} from "@poe-code/safe-fs/core";
 import { openDocumentStyleModel, WD_STYLE_TYPE } from "./styles-model.js";
 import { Image } from "./image-model.js";
 import { CancellationError, InputTypeError } from "./archive.js";
@@ -280,51 +281,15 @@ it("honors cancellation before internal staged publication", async () => {
 });
 
 it("refuses a stale in-place VFS identity without touching owned input or staging", async () => {
-  const volume = Volume.fromJSON({ "/work/input": "earlier bytes" });
-  const identityScope = {};
-  const identity = (path: string) => {
-    const stat = volume.lstatSync(path);
-    return {
-      type: stat.isDirectory() ? ("directory" as const) : ("file" as const),
-      size: stat.size,
-      mode: stat.mode,
-      ino: stat.ino,
-      dev: stat.dev,
-      mtimeMs: stat.mtimeMs,
-      ctimeMs: stat.ctimeMs,
-      atimeMs: stat.atimeMs,
-      nlink: stat.nlink,
-      identityScope,
-      revision: stat.size
-    };
-  };
-  const input = { path: "/work/input", stat: identity("/work/input") };
-  volume.writeFileSync("/work/input", "newer unowned bytes");
-  const createStagedFile = vi.fn(),
-    publishStagedFile = vi.fn(),
-    removeStagedFile = vi.fn();
-  const filesystem = {
-    capabilities: { atomicFileStaging: true, write: true },
-    lstat: async (path: string) => identity(path),
-    createStagedFile,
-    publishStagedFile,
-    removeStagedFile
-  };
-  const model = await openDocumentStyleModel(undefined, textContext);
-  await expect(
-    model.publish(
-      { inPlace: true, input },
-      {
-        ...textContext,
-        filesystem: filesystem as never,
-        encoding: { order: "input", compression: "store" }
-      }
-    )
-  ).rejects.toMatchObject({ code: "conflict" });
-  expect(volume.readFileSync("/work/input", "utf8")).toBe("newer unowned bytes");
-  expect(createStagedFile).not.toHaveBeenCalled();
-  expect(publishStagedFile).not.toHaveBeenCalled();
-  expect(removeStagedFile).not.toHaveBeenCalled();
+  const memory=new MemoryFileSystem();await memory.mkdir('/work');
+  await memory.writeFile('/work/input',new TextEncoder().encode('earlier bytes'));
+  const filesystem=memory.fuse!,input={path:'/work/input',stat:await statFusePath(filesystem,'/work/input')};
+  await memory.writeFile(input.path,new TextEncoder().encode('newer unowned bytes'));
+  const publish=vi.spyOn(filesystem,'publish');
+  const model=await openDocumentStyleModel(undefined,textContext);
+  await expect(model.publish({inPlace:true,input},{...textContext,filesystem,encoding:{order:'input',compression:'store'}})).rejects.toMatchObject({code:'conflict'});
+  expect(new TextDecoder().decode(await memory.readFile(input.path))).toBe('newer unowned bytes');
+  expect(publish).not.toHaveBeenCalled();
 });
 
 it("closes a borrowed stream on cancellation without a second source advance", async () => {
@@ -372,60 +337,17 @@ it("releases commit ownership after a sink failure", async () => {
   expect(model.styles.add_style("Recovered", WD_STYLE_TYPE.PARAGRAPH).name).toBe("Recovered");
 });
 
-it("cleans its acquired VFS stage when a model edit overtakes staging", async () => {
-  const volume = Volume.fromJSON({ "/work/output": "unowned output" });
-  const model = await openDocumentStyleModel(undefined, textContext);
-  const identityScope = {};
-  const identity = (path: string) => {
-    const stat = volume.lstatSync(path);
-    return {
-      type: stat.isDirectory() ? ("directory" as const) : ("file" as const),
-      size: stat.size,
-      mode: stat.mode,
-      ino: stat.ino,
-      dev: stat.dev,
-      mtimeMs: stat.mtimeMs,
-      ctimeMs: stat.ctimeMs,
-      atimeMs: stat.atimeMs,
-      nlink: stat.nlink,
-      identityScope,
-      revision: stat.size
-    };
-  };
-  const publishStagedFile = vi.fn();
-  const removeStagedFile = vi.fn(async (stage: { directory: { path: string } }) => {
-    volume.rmSync(stage.directory.path, { recursive: true });
-  });
-  const filesystem = {
-    capabilities: { atomicFileStaging: true, write: true },
-    lstat: async (path: string) => identity(path),
-    publishStagedFile,
-    removeStagedFile,
-    async createStagedFile(directory: string, name: string, content: { data: Uint8Array }) {
-      volume.mkdirSync(directory);
-      volume.writeFileSync(`${directory}/${name}`, content.data);
-      model.styles.add_style("Overtakes stage", WD_STYLE_TYPE.PARAGRAPH);
-      return {
-        parent: { path: "/work", stat: identity("/work") },
-        directory: { path: directory, stat: identity(directory) },
-        file: { path: `${directory}/${name}`, stat: identity(`${directory}/${name}`) }
-      };
-    }
-  };
-  await expect(
-    model.publish(
-      { output: "/work/output", force: true },
-      {
-        ...textContext,
-        filesystem: filesystem as never,
-        encoding: { order: "input", compression: "store" }
-      }
-    )
-  ).rejects.toMatchObject({ code: "conflict", published: [] });
-  expect(publishStagedFile).not.toHaveBeenCalled();
-  expect(removeStagedFile).toHaveBeenCalledOnce();
-  expect(volume.readFileSync("/work/output", "utf8")).toBe("unowned output");
-  expect(volume.readdirSync("/work")).toEqual(["output"]);
+it("releases retained VFS targets when a model edit overtakes admission", async () => {
+  const memory=new MemoryFileSystem();await memory.mkdir('/work');
+  await memory.writeFile('/work/output',new TextEncoder().encode('unowned output'));
+  const model=await openDocumentStyleModel(undefined,textContext),filesystem=memory.fuse!;
+  const access=filesystem.access.bind(filesystem);
+  vi.spyOn(filesystem,'access').mockImplementation(async(...args)=>{await access(...args);model.styles.add_style('Overtakes admission',WD_STYLE_TYPE.PARAGRAPH);});
+  const publish=vi.spyOn(filesystem,'publish'),forget=vi.spyOn(filesystem,'forget');
+  await expect(model.publish({output:'/work/output',force:true},{...textContext,filesystem,encoding:{order:'input',compression:'store'}})).rejects.toMatchObject({code:'conflict',published:[]});
+  expect(publish).not.toHaveBeenCalled();expect(forget).toHaveBeenCalled();
+  expect(new TextDecoder().decode(await memory.readFile('/work/output'))).toBe('unowned output');
+  expect((await memory.readdir('/work')).map(entry=>entry.name)).toEqual(['output']);
 });
 
 it("does not consult supplied metrics for model operations that need no font measurement", async () => {

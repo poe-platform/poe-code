@@ -35,7 +35,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             const filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/in.tif", input);
             const args = ["/in.tif", "/out.png"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
             expect(Array.from(decodeImage(output).data)).toEqual([0, 64, 128, 191, 255, 0, 255].flatMap(gray => [gray, gray, gray, 255]));

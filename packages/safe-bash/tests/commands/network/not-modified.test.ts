@@ -12,7 +12,7 @@ for (const status of [200, 204, 304]) for (const existing of [false, true]) {
       let disposed = 0;
       let reads = 0;
       const headers = `HTTP/1.1 ${status} Fixture\r\nETag: "cached"\r\nContent-Length: 0\r\n\r\n`;
-      const shell = new Shell({ fs }).use(networkCommands({
+      const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
         authorize: () => true,
         transport: async request => {
           assert.ok(request.headers.some(([name, value]) => name.toLowerCase() === "if-none-match" && value === '"cached"'));
@@ -48,7 +48,7 @@ for (const comparison of [undefined, '"current"\n', '"changed"\r\n']) {
     const fs = createMemoryFileSystem();
     if (comparison !== undefined) await fs.writeFile("/tag", new TextEncoder().encode(comparison));
     const current = comparison === '"current"\n';
-    const shell = new Shell({ fs }).use(networkCommands({
+    const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
       authorize: () => true,
       transport: async request => {
         const conditional = request.headers.find(([name]) => name.toLowerCase() === "if-none-match");
@@ -74,7 +74,7 @@ for (const content of [undefined, "", 'W/"tag"\r\n', '"tag"\nsecond\n', '"tag"  
   test(`curl ETag comparison file normalization: ${JSON.stringify(content)}`, async () => {
     const fs = createMemoryFileSystem();
     if (content !== undefined) await fs.writeFile("/tag", new TextEncoder().encode(content));
-    const shell = new Shell({ fs }).use(networkCommands({
+    const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
       authorize: () => true,
       transport: async request => {
         assert.equal(request.headers.find(([name]) => name.toLowerCase() === "if-none-match")?.[1],
@@ -95,7 +95,7 @@ for (const content of ['"tag"\0injected', "x".repeat(65)]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/tag", new TextEncoder().encode(content));
     let requests = 0;
-    const shell = new Shell({ fs }).use(networkCommands({
+    const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
       authorize: () => true, limits: { maxBufferBytes: 64 },
       transport: async () => { requests++; throw new Error("Unexpected transport"); },
     }));
@@ -119,7 +119,7 @@ test("curl ETag files work through actual HTTP transport", async () => {
     return true;
   });
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(networkCommands({ authorize: request => request.url.startsWith(`${service.origin}/`) }));
+  const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({ authorize: request => request.url.startsWith(`${service.origin}/`) }));
   try {
     const saved = await shell.exec(`curl -sS --etag-save /tag ${service.origin}/resource`);
     assert.equal(saved.exitCode, 0, saved.stderr);

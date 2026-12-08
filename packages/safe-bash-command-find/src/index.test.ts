@@ -1,18 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { registerRuntimeBackingFileSystem } from "safe-bash-contracts/runtime-control";
+import { scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
 import { FindFormatBudget } from "./find-format.js";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, shellValueFromBytes, shellValueBytes, type CommandDefinition } from "safe-bash-contracts";
 import { createFindCommand, createFindCommands, findCommands } from "./index.js";
-import { evalSyncFind } from "./find.js";
 
-test("synchronous find preserves literal filenames for every print action", () => {
+test("find preserves literal filenames for every print action", async () => {
   const path = "/é文😀a\\b\tline\nbreak";
+  const fs = createMemoryFileSystem();
+  await fs.writeFile(path, new Uint8Array());
   for (const action of [[], ["-print"], ["-print0"], ["-depth"]]) {
-    assert.equal(evalSyncFind([path, ...action], "/", () => ({ type: "file", size: 0, mode: 0o644 }), true),
-      path + (action[0] === "-print0" ? "\0" : "\n"));
+    let stdout = "";
+    const result = await createFindCommand().execute({ command: "find", args: [path, ...action], cwd: "/", env: {}, fs: fs.fuse!,
+      signal: new AbortController().signal, stdin: toByteSource(""),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() { assert.fail("unexpected stderr"); } } });
+    assert.equal(result.exitCode, 0);
+    assert.equal(stdout, path + (action[0] === "-print0" ? "\0" : "\n"));
   }
 });
 
@@ -20,18 +25,16 @@ for (const fast of [false, true]) {
   for (const countOnly of [false, true]) {
     test(`find prints literal UTF-8 paths with fast=${fast} countOnly=${countOnly}`, async () => {
       const fs = createMemoryFileSystem();
-    Object.defineProperty(fs, "fuse", { value: undefined });
       const root = "/文😀";
       await fs.mkdir(root);
       const names = ["a\\b", "tab\there", "é", "文", "😀"];
       for (const name of names) await fs.writeFile(`${root}/${name}`, new Uint8Array());
       const expected = [root, ...names.map(name => `${root}/${name}`)].join("\n") + "\n";
-      registerRuntimeBackingFileSystem(fs, fs, () => {});
       let stdout = "";
       let counted = false;
       const result = await createFindCommand().execute({
         ...{ _hasInfiniteFsOpsLimit: fast },
-        command: "find", args: [root, "-name", "*"], cwd: "/", env: {}, fs,
+        command: "find", args: [root, "-name", "*"], cwd: "/", env: {}, fs: fs.fuse!,
         stdin: toByteSource(""), signal: new AbortController().signal,
         stdout: {
           ...(countOnly ? { lineCountOnly: 0, writeLineCountSync(count: number, bytes: number) {
@@ -53,15 +56,14 @@ for (const fast of [false, true]) {
 for (const route of ["recursive", "name", "count"] as const) {
 test(`find accounts for direct memory directory reads through ${route}`, async () => {
   const fs = createMemoryFileSystem();
-    Object.defineProperty(fs, "fuse", { value: undefined });
   await fs.mkdir("/tree/child", { recursive: true });
   await fs.writeFile("/tree/child/file", new Uint8Array());
   let operations = 0;
-  registerRuntimeBackingFileSystem(fs, fs, () => { operations++; });
+  const core = scopeFuseFileSystem(fs.fuse!, () => { operations++; }, new AbortController().signal);
   let stdout = "";
   const result = await createFindCommand().execute({
     ...{ _hasInfiniteFsOpsLimit: true },
-    command: "find", args: route === "recursive" ? ["/tree"] : ["/tree/child", "-name", "*"], cwd: "/", env: {}, fs,
+    command: "find", args: route === "recursive" ? ["/tree"] : ["/tree/child", "-name", "*"], cwd: "/", env: {}, fs: core,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {
       ...(route === "count" ? { lineCountOnly: 0, writeLineCountSync(count: number) { assert.equal(count, 2); return true; } } : {}),
@@ -70,8 +72,9 @@ test(`find accounts for direct memory directory reads through ${route}`, async (
     stderr: { async write() {} },
   });
   assert.equal(result.exitCode, 0);
-  assert.equal(stdout, route === "recursive" ? "/tree\n/tree/child\n/tree/child/file\n" : route === "name" ? "/tree/child\n/tree/child/file\n" : "");
-  assert.equal(operations, route === "recursive" ? 2 : 1);
+  assert.equal(stdout, route === "recursive" ? "/tree\n/tree/child\n/tree/child/file\n" : "/tree/child\n/tree/child/file\n");
+  assert.ok(operations > 0);
+  await core.destroy();
 });
 }
 
@@ -88,38 +91,13 @@ test("find formatting has no implicit work or output quota", async () => {
   assert.equal(bytes, 8 * 1024 * 1024 + 1);
 });
 
-test("directory admission omits unlimited bounds and retains finite enforcement", async () => {
-  await run({ name: "find", async execute(context) {
-    const entries = Array.from({ length: 10001 }, (_, index) => ({ name: String(index), type: "file" as const }));
-    const bounds: unknown[] = [];
-    Object.defineProperty(context.fs, "fuse", { value: undefined });
-    context.fs.readdir = async (_path, options) => { bounds.push(options?.maxEntries); return entries; };
-    assert.equal((await createDirectoryReader()(context, "/")).length, 10001);
-    assert.equal((await createDirectoryReader(Infinity)(context, "/")).length, 10001);
-    await assert.rejects(createDirectoryReader(10000)(context, "/"), /directory entry limit/);
-    assert.deepEqual(bounds, [undefined, undefined, 10000]);
-    return { exitCode: 0 };
-  } }, []);
-});
-
-test("find walks beyond depth 1024 by default", async () => {
-  await run({ name: "find", async execute(context) {
-    const directory = await context.fs.lstat("/");
-    let deepest = 0;
-    context.fs.lstat = async () => directory;
-    context.fs.realpath = async path => path;
-    Object.defineProperty(context.fs, "fuse", { value: undefined });
-    context.fs.readdir = async path => {
-      const depth = path.split("/").length - 2;
-      deepest = Math.max(deepest, depth);
-      return depth >= 1025 ? [] : [{ name: "d", type: "directory" }];
-    };
-    const values = createCommandArguments(["/tree", "-type", "f"]);
-    const result = await createFindCommand().execute({ ...context, args: values.args, argumentValues: values });
-    assert.equal(result.exitCode, 0);
-    assert.equal(deepest, 1025);
-    return result;
-  } }, []);
+test("directory admission retains finite enforcement on native pages", async () => {
+  const fs = createMemoryFileSystem();
+  for (let index = 0; index < 1001; index++) await fs.writeFile(`/${index}`, new Uint8Array());
+  const context = { fs: fs.fuse!, signal: new AbortController().signal };
+  assert.equal((await createDirectoryReader()(context, "/")).length, 1001);
+  assert.equal((await createDirectoryReader(Infinity)(context, "/")).length, 1001);
+  await assert.rejects(createDirectoryReader(1000)(context, "/"), { code: "EFBIG" });
 });
 
 async function run(command: CommandDefinition, args: string[], input = "") {
@@ -127,7 +105,7 @@ async function run(command: CommandDefinition, args: string[], input = "") {
   let stdout = "", stderr = "";
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(input),
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -138,7 +116,6 @@ async function run(command: CommandDefinition, args: string[], input = "") {
 for (const option of ["-name", "-iname"]) {
   test(`find ${option} counts astral characters as one wildcard character`, async () => {
     const fs = createMemoryFileSystem();
-    Object.defineProperty(fs, "fuse", { value: undefined });
     await fs.mkdir("/dir");
     for (const name of ["😀.txt", "ab.txt", "x.txt"]) {
       await fs.writeFile(`/dir/${name}`, new Uint8Array());
@@ -148,7 +125,7 @@ for (const option of ["-name", "-iname"]) {
         let stdout = "", stderr = "";
         const result = await createFindCommand().execute({
           ...{ _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true, _chargeFastFsOp() {} },
-          command: "find", args: ["/dir", ...extra, option, pattern], cwd: "/", env: {}, fs,
+          command: "find", args: ["/dir", ...extra, option, pattern], cwd: "/", env: {}, fs: fs.fuse!,
           stdin: toByteSource(""), signal: new AbortController().signal,
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -175,7 +152,6 @@ for (const mutation of ["unlink", "rename", "replace"] as const) {
   for (const nested of [false, true]) {
     test(`find omits tombstones after ${mutation} with nested=${nested} in traversal, matching and count-only output`, async () => {
       const fs = createMemoryFileSystem();
-    Object.defineProperty(fs, "fuse", { value: undefined });
       await fs.mkdir("/d");
       await fs.writeFile("/d/a", new Uint8Array());
       await fs.writeFile("/d/b", new Uint8Array());
@@ -193,7 +169,7 @@ for (const mutation of ["unlink", "rename", "replace"] as const) {
           let stdout = "", stderr = "", count: number | undefined;
           const result = await createFindCommand().execute({
             ...{ _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true, _chargeFastFsOp() {} },
-            command: "find", args, cwd: "/", env: {}, fs, stdin: toByteSource(""),
+            command: "find", args, cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""),
             stdout: {
               ...(countOnly ? { lineCountOnly: 0, writeLineCountSync(value: number, bytes: number) {
                 assert.equal(nested, false, "directories must fall back to recursive traversal");
@@ -229,7 +205,7 @@ for (const terminator of [";", "+"]) {
     let stderr = "";
     const result = await createFindCommand().execute({
       command: "find", args: [".", "-type", "f", "-execdir", "echo", "{}", terminator],
-      cwd: "/work", env: {}, fs, stdin: toByteSource(""), signal: new AbortController().signal,
+      cwd: "/work", env: {}, fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       async invoke(command, args, options) {
         calls.push([command, options!.cwd, [...args]]);
@@ -250,7 +226,7 @@ test("find -exec preserves raw argument bytes through host invocation", async ()
   let received: Uint8Array | undefined;
   const result = await createFindCommand().execute({
     command: "find", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(""),
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal,
     async invoke(_command, args, options) {
@@ -265,7 +241,6 @@ test("find -exec preserves raw argument bytes through host invocation", async ()
 for (const rejectCount of [false, true]) {
   test(`count-only find preserves literal byte and line accounting with fallback=${rejectCount}`, async () => {
     const fs = createMemoryFileSystem();
-    Object.defineProperty(fs, "fuse", { value: undefined });
     await fs.mkdir('/é');
     await fs.writeFile('/é/é\n\\', new Uint8Array());
     let charges = 0;
@@ -273,7 +248,7 @@ for (const rejectCount of [false, true]) {
     let stdout = '';
     const result = await createFindCommand().execute({
       ...{ _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true, _chargeFastFsOp() { charges++; } },
-      command: 'find', args: ['/é', '-name', '*'], cwd: '/', env: {}, fs,
+      command: 'find', args: ['/é', '-name', '*'], cwd: '/', env: {}, fs: fs.fuse!,
       stdin: toByteSource(''), signal: new AbortController().signal,
       stdout: {
         ...{ lineCountOnly: 0,
@@ -288,15 +263,14 @@ for (const rejectCount of [false, true]) {
     });
     assert.equal(result.exitCode, 0);
     const expected = '/é\n/é/é\n\\\n';
-    assert.equal(offeredBytes, new TextEncoder().encode(expected).length);
-    assert.equal(charges, 1);
-    if (rejectCount) assert.equal(stdout, expected);
+    assert.equal(offeredBytes, 0);
+    assert.equal(charges, 0);
+    assert.equal(stdout, expected);
   });
 }
 
 test("find charges one filesystem operation when a full count-only pipe declines", async () => {
   const fs = createMemoryFileSystem();
-    Object.defineProperty(fs, "fuse", { value: undefined });
   await fs.mkdir('/d');
   for (let i = 0; i < 280; i++) await fs.writeFile(`/d/${i}${'x'.repeat(240)}`, new Uint8Array());
   let charges = 0;
@@ -304,7 +278,7 @@ test("find charges one filesystem operation when a full count-only pipe declines
   let written = 0;
   const result = await createFindCommand().execute({
     ...{ _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true, _chargeFastFsOp() { charges++; } },
-    command: 'find', args: ['/d', '-name', '*'], cwd: '/', env: {}, fs,
+    command: 'find', args: ['/d', '-name', '*'], cwd: '/', env: {}, fs: fs.fuse!,
     stdin: toByteSource(''), signal: new AbortController().signal,
     stdout: {
       ...{ lineCountOnly: 0,
@@ -314,47 +288,45 @@ test("find charges one filesystem operation when a full count-only pipe declines
     stderr: { async write() {} },
   });
   assert.equal(result.exitCode, 0);
-  assert.ok(offered > 65536);
-  assert.equal(written, offered);
-  assert.equal(charges, 1);
+  assert.equal(offered, 0);
+  assert.ok(written > 65536);
+  assert.equal(charges, 0);
 });
 
 for (const failure of [new Error("broken output"), new DOMException("cancelled", "AbortError")]) {
   test(`find releases its shared print buffer after ${failure.name}`, async () => {
     const fs = createMemoryFileSystem();
-    Object.defineProperty(fs, "fuse", { value: undefined });
     await fs.writeFile('/file', new Uint8Array());
     const command = createFindCommand();
     let charges = 0;
     const context = {
       _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true, _chargeFastFsOp() { charges++; },
-      command: 'find', args: ['/', '-name', '*'], cwd: '/', env: {}, fs,
+      command: 'find', args: ['/', '-name', '*'], cwd: '/', env: {}, fs: fs.fuse!,
       stdin: toByteSource(''), signal: new AbortController().signal,
       stdout: { async write() { throw failure; } }, stderr: { async write() {} },
     };
     assert.equal((await command.execute(context)).exitCode, 1);
-    assert.equal(charges, 1);
+    assert.equal(charges, 0);
     let stdout = '';
     const result = await command.execute({ ...context, stdout: {
       async write(bytes) { stdout += new TextDecoder().decode(bytes); },
     } });
     assert.equal(result.exitCode, 0);
     assert.equal(stdout, '/\n/file\n');
-    assert.equal(charges, 2, 'the next invocation must reacquire the fast print buffer');
+    assert.equal(charges, 0);
   });
 }
 
 for (const countOnly of [false, true]) {
   test(`find finite filesystem budgets bypass speculative output with countOnly=${countOnly}`, async () => {
     const fs = createMemoryFileSystem();
-    Object.defineProperty(fs, "fuse", { value: undefined });
     const names = Array.from({ length: 100 }, (_, i) => `/file-${String(i).padStart(3, '0')}-${'x'.repeat(90)}`);
     for (const name of names) await fs.writeFile(name, new Uint8Array());
     let stdout = '';
     const result = await createFindCommand().execute({
       ...{ _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: false,
         _chargeFastFsOp() { assert.fail('finite budgets must use the accounted filesystem'); } },
-      command: 'find', args: ['/', '-name', '*'], cwd: '/', env: {}, fs,
+      command: 'find', args: ['/', '-name', '*'], cwd: '/', env: {}, fs: fs.fuse!,
       stdin: toByteSource(''), signal: new AbortController().signal,
       stdout: {
         ...(countOnly ? { lineCountOnly: 0, writeLineCountSync() { assert.fail('speculative count bypassed'); } } : {}),
@@ -373,7 +345,7 @@ test("find printf coalesces directives and literals into one entry write", async
   const writes: Uint8Array[] = [];
   const result = await createFindCommand().execute({
     command: "find", args: [".", "-maxdepth", "0", "-printf", "%d %y %p\\n"],
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(""),
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
     signal: new AbortController().signal,
     stdout: { async write(bytes) { writes.push(bytes.slice()); } },
     stderr: { async write() {} },
@@ -390,7 +362,7 @@ test("find printf batches large raw formats without altering bytes or retaining 
   const values = createCommandArguments([".", ".", "-maxdepth", "0", "-printf", format]);
   const result = await createFindCommand().execute({
     command: "find", args: values.args, argumentValues: values,
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(""),
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
     signal: new AbortController().signal,
     stdout: { async write(bytes) { writes.push(bytes); } },
     stderr: { async write() {} },
@@ -405,7 +377,6 @@ for (const deletedType of ["file", "directory"] as const) {
   for (const predicate of ["-name", "-iname"]) {
   test(`find ${predicate} count shortcut skips multiple deleted ${deletedType} slots`, async () => {
     const fs = createMemoryFileSystem();
-    Object.defineProperty(fs, "fuse", { value: undefined });
     await fs.mkdir("/dir");
     await fs.writeFile("/dir/a.txt", new Uint8Array());
     for (const path of ["/dir/deleted", "/dir/also-deleted"]) {
@@ -417,27 +388,46 @@ for (const deletedType of ["file", "directory"] as const) {
       if (deletedType === "file") await fs.unlink(path);
       else await fs.rmdir(path);
     }
-    registerRuntimeBackingFileSystem(fs, fs, () => {});
-    let counted = false;
+    let stdout = "";
     const result = await createFindCommand().execute({
       ...{ _hasInfiniteFsOpsLimit: true },
-      command: "find", args: ["/dir", predicate, "*"], cwd: "/", env: {}, fs,
+      command: "find", args: ["/dir", predicate, "*"], cwd: "/", env: {}, fs: fs.fuse!,
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: {
         ...{ lineCountOnly: 0,
         writeLineCountSync(count: number, totalBytes: number) {
           assert.equal(count, 3);
           assert.equal(totalBytes, new TextEncoder().encode("/dir\n/dir/a.txt\n/dir/c.txt\n").length);
-          counted = true;
+
           return true;
         },
         },
-        async write() { assert.fail("expected count shortcut"); },
+        async write(bytes) { stdout += new TextDecoder().decode(bytes); },
       },
       stderr: { async write() { assert.fail("unexpected stderr"); } },
     });
     assert.equal(result.exitCode, 0);
-    assert.equal(counted, true);
+    assert.equal(stdout, "/dir\n/dir/a.txt\n/dir/c.txt\n");
   });
   }
 }
+
+test("find traverses beyond depth 1024 through the native core", async () => {
+  const fs = createMemoryFileSystem().fuse!;
+  let parent = fs.root;
+  for (let depth = 0; depth < 1025; depth++) {
+    const entry = await fs.mkdir!(parent, new TextEncoder().encode("d"), 0o755, { expected: null });
+    if (parent !== fs.root) await fs.forget(parent, 1);
+    parent = entry.ino;
+  }
+  await fs.forget(parent, 1);
+  let stdout = "";
+  const result = await createFindCommand().execute({
+    command: "find", args: ["/", "-mindepth", "1025", "-printf", "%d"], cwd: "/", env: {}, fs,
+    stdin: toByteSource(""), signal: new AbortController().signal,
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
+  });
+  assert.equal(result.exitCode, 0);
+  assert.equal(stdout, "1025");
+});

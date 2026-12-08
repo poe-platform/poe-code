@@ -15,7 +15,7 @@ it.each([
   let stdout = "", stderr = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-v", "error", "-of", writer, "-show_error", "absent.wav"]),
-    cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:new MemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
@@ -34,7 +34,7 @@ it.each([
    let stdout = "", stderr = "";
    const result = await createFfprobeCommand({ limits: { maxOutputBytes: limit } }).execute({
      command: "ffprobe", ...createCommandArguments(["-v", quiet ? "quiet" : "error", "-of", "json", ...args, "absent.wav"]),
-     cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: new AbortController().signal,
+     cwd: "/", env: {}, fs:new MemoryFileSystem().fuse!, signal: new AbortController().signal,
      stdin: { async *[Symbol.asyncIterator]() {} },
      stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
      stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

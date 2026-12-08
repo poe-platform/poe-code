@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -13,12 +14,12 @@ async function run(filter: string, channels = 1, secondLength = 4096, firstLengt
   fs.writeFileSync("/a.wav", inputs?.[0] ?? encodeWav({ sampleRate: 8000, channels: Array.from({ length: channels }, () => a) }));
   fs.writeFileSync("/b.wav", inputs?.[1] ?? encodeWav({ sampleRate: 8000, channels: Array.from({ length: channels }, (_, c) => c ? b.map(x => -x) : b) }));
   const errors: Uint8Array[] = [];
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-i", "/a.wav", "-i", "/b.wav", ...(filter.startsWith("[") ? ["-filter_complex", filter, "-map", "[mix]"] : ["-map", filter]), "-c:a", "pcm_s16le", "/out.wav"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: { async readFile(p: string) { return fs.readFileSync(p); }, async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); }, async stat(p: string) { return fs.statSync(p); } },
+
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(b: Uint8Array) { errors.push(b); } }
-  } as never);
+  } as never, fs);
   const bytes = fs.existsSync("/out.wav") ? fs.readFileSync("/out.wav") as Buffer : undefined;
   return { result, error: Buffer.concat(errors).toString(), bytes, audio: bytes ? parseWav(bytes).tracks[0]!.decodedAudio! : undefined };
 }
@@ -268,18 +269,14 @@ it("axcorrelate bounds resampling before replacing output", async () => {
     fs.writeFileSync(path, encodeWav({ sampleRate, channels: [new Float64Array(length).fill(0.25)] }));
   }
   const errors: Uint8Array[] = [];
-  const result = await createFfmpegCommand({ limits: { maxSamplesPerTrack: 128 } }).execute({
+  const result = await executeWithVolume(createFfmpegCommand({ limits: { maxSamplesPerTrack: 128 } }), {
     args: ["-y", "-i", "/a.wav", "-i", "/b.wav", "-filter_complex", "[0:a][1:a]axcorrelate=128:best[mix]",
       "-map", "[mix]", "-c:a", "pcm_s16le", "/out.wav"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return fs.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-      async stat(path: string) { return fs.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-  } as never);
+  } as never, fs);
   assert.notEqual(result.exitCode, 0);
   assert.ok(Buffer.concat(errors).toString().includes("maxSamplesPerTrack"));
   assert.equal(fs.readFileSync("/out.wav", "utf8"), "keep");

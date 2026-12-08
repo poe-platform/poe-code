@@ -10,7 +10,7 @@ for (const retained of [false, true]) {
         await fs.writeFile("/in.png", bytes);
         await fs.writeFile("/out.png", bytes);
         const matrix = Array.from({ length: count }, (_, i) => i === 0 ? 1 : 0).join(" ");
-        const result = await runMagickCli(["/in.png", "-color-matrix", matrix, "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.png", "-color-matrix", matrix, "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("Invalid color matrix");
         expect(retained ? await fs.readFile("/out.png") : files.get("/out.png")).toEqual(bytes);
@@ -21,7 +21,7 @@ for (const retained of [false, true]) {
         const files = new Map([["/in.png", bytes], ["/out.png", bytes]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", bytes);
         await fs.writeFile("/out.png", bytes);
-        const result = await runMagickCli(["/in.png", "-color-matrix", matrix, "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.png", "-color-matrix", matrix, "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("Invalid color matrix");
         expect(retained ? await fs.readFile("/out.png") : files.get("/out.png")).toEqual(bytes);
@@ -50,7 +50,7 @@ for (const retained of [false, true]) {
         const bytes = await sharp(new Uint8Array([200, 100, 50, 128]), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
         const files = new Map([["/in.png", bytes]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", bytes);
-        const result = await runMagickCli(["/in.png", "-color-matrix", matrix, "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.png", "-color-matrix", matrix, "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = retained ? await fs.readFile("/out.png") : files.get("/out.png")!;
         expect([...decodeImage(output).data]).toEqual(expected);
@@ -67,7 +67,7 @@ for (const retained of [false, true]) {
         const bytes = await sharp(new Uint8Array([25, 100, 220, 128]), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
         const files = new Map([["/in.png", bytes]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", bytes);
-        const result = await runMagickCli(["/in.png", "-color-matrix", matrix, "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.png", "-color-matrix", matrix, "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = retained ? await fs.readFile("/out.png") : files.get("/out.png")!;
         expect([...decodeImage(output).data]).toEqual(expected);

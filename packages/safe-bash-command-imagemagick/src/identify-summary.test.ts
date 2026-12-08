@@ -21,13 +21,13 @@ for (const route of ["sync", "map", "sdk", "identify", "magick", "magick-sync", 
                 const argumentValues = createCommandArguments(route === "magick" ? ["identify", ...args] : args);
                 let stdout = "", stderr = "";
                 const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                    fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
                 result = { ...status, stdout, stderr };
             } else if (route === "magick-sync") result = runMagickCliSync(["identify", ...args], files);
-            else if (route === "magick-map" || route === "magick-sdk") result = await runMagickCli(["identify", ...args], route === "magick-map" ? files : { filesystem, cwd: "/" });
-            else result = route === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, route === "map" ? files : { filesystem, cwd: "/" });
+            else if (route === "magick-map" || route === "magick-sdk") result = await runMagickCli(["identify", ...args], route === "magick-map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            else result = route === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, route === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result).toEqual({ exitCode: 0, stdout, stderr: "" });
         }
     });

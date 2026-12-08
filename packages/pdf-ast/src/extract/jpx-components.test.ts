@@ -20,7 +20,7 @@ it.each([false,true].flatMap(overrides=>(overrides?[64,512]:[64,256]).flatMap(co
  const bytes=image(components,order,overrides),native=new JpxImage();native.parse(bytes);
  expect(native.tiles[0]!.items).toEqual(new Uint8ClampedArray(components).fill(128));
  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",bytes);
- const source=await PdfFileSource.open(fs,"/input"),storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
+ const source=await PdfFileSource.open(fs.fuse!,"/input"),storage=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  try{const decoded=await PdfRetainedJpx.open(source,{coefficientStorage:storage,maxWorkingBytes:131072,color:{colorSpace:"gray",components}});
   try{const rows=[];for await(const row of decoded.rows())rows.push([...row]);expect(rows).toEqual([[128,128,128,255]]);}finally{decoded.close();}
  }finally{await source.close();await storage.close();expect(await fs.readdir("/scratch")).toEqual([]);}

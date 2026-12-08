@@ -73,18 +73,12 @@ const cases = [
 ];
 
 for (const writer of ["json=c=1", "json=compact=1"]) {
-  for (const route of ["automatic", "explicit", "stdin", "readFile"] as const) {
+  for (const route of ["automatic", "explicit", "stdin"] as const) {
     it.each(cases)(`matches native compact JSON via ${route}, ${writer}: $name`, async ({ samples, selection, expected }) => {
       const bytes = encodeWav({ sampleRate: 8000, channels: [new Float64Array(samples)] }, { tags: { title: 'a,b|c"d' } });
       const base = new MemoryFileSystem();
       await base.writeFile("/input.wav", bytes);
-      const fs = route === "readFile" ? new Proxy(base, {
-        get(target, key) {
-          if (key === "openReadFile" || key === "readStream") return undefined;
-          const value = Reflect.get(target, key, target);
-          return typeof value === "function" ? value.bind(target) : value;
-        }
-      }) : base;
+      const fs = base.fuse!;
       const args = ["-v", "error", ...(route === "explicit" ? ["-f", "wav"] : []), "-of", writer, ...selection, route === "stdin" ? "-" : "/input.wav"];
       let stdout = "", stderr = "";
       const result = await createFfprobeCommand().execute({

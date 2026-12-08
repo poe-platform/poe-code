@@ -15,7 +15,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
                 const filesystem = new MemoryFileSystem();
                 const result = mode === "sync"
                     ? runConvertCliSync([...args, "out.png"], files)
-                    : await runConvertCli([...args, "out.png"], mode === "retained" ? { filesystem, cwd: "/" } : files);
+                    : await runConvertCli([...args, "out.png"], mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
                 expect(result.exitCode).toBe(0);
                 const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
                 const red = [255, 0, 0, 128], blue = [0, 0, 255, 0];

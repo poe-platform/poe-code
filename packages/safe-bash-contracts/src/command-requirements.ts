@@ -1,19 +1,23 @@
 import type { CommandContext, CommandDefinition } from "./command.js";
-import type { FileSystemCapabilities } from "./filesystem.js";
+import type { FuseFileSystem } from "./filesystem.js";
 import { FsError } from "./errors.js";
+
+export type FuseOperation = {
+  [K in keyof FuseFileSystem]-?: NonNullable<FuseFileSystem[K]> extends (...args: never[]) => unknown ? K : never;
+}[keyof FuseFileSystem];
 
 export interface CommandFileSystemRequirement {
   readonly id: string;
   readonly description: string;
-  readonly capabilities: readonly string[];
-  readonly anyOf?: readonly (readonly string[])[];
+  readonly operations: readonly FuseOperation[];
+  readonly anyOf?: readonly (readonly FuseOperation[])[];
   readonly mutates?: boolean;
 }
 
 export interface CommandModeSupport extends CommandFileSystemRequirement {
   readonly status: "supported" | "unsupported" | "unknown";
-  readonly missing: readonly string[];
-  readonly unknown: readonly string[];
+  readonly missing: readonly FuseOperation[];
+  readonly unknown: readonly FuseOperation[];
 }
 
 export interface CommandSupport {
@@ -22,18 +26,16 @@ export interface CommandSupport {
   readonly modes: readonly CommandModeSupport[];
 }
 
-function evaluateMode(requirement: CommandFileSystemRequirement, capabilities: FileSystemCapabilities): CommandModeSupport {
-  const missing = requirement.capabilities.filter(name => capabilities[name] === false);
-  const unknown = requirement.capabilities.filter(name => capabilities[name] === undefined);
-  if (requirement.mutates && capabilities.readOnly === true) missing.push("readOnly");
+function evaluateMode(requirement: CommandFileSystemRequirement, fs: FuseFileSystem): CommandModeSupport {
+  const missing = requirement.operations.filter(name => typeof fs[name] !== "function");
+  // Method presence cannot promise support or permission for a particular inode,
+  // mount, attribute or open handle. The actual operation decides that.
+  const unknown = requirement.operations.filter(name => typeof fs[name] === "function");
   const alternatives = requirement.anyOf;
-  if (alternatives && !alternatives.some(group => group.every(name => capabilities[name] === true))) {
-    if (alternatives.every(group => group.some(name => capabilities[name] === false))) {
-      missing.push(...alternatives.flatMap(group => group.filter(name => capabilities[name] === false)));
-    } else {
-      unknown.push(...alternatives.filter(group => !group.some(name => capabilities[name] === false))
-        .flatMap(group => group.filter(name => capabilities[name] === undefined)));
-    }
+  if (alternatives?.length) {
+    const possible = alternatives.filter(group => group.every(name => typeof fs[name] === "function"));
+    if (possible.length) unknown.push(...possible.flat());
+    else missing.push(...alternatives.flatMap(group => group.filter(name => typeof fs[name] !== "function")));
   }
   return {
     ...requirement,
@@ -44,9 +46,9 @@ function evaluateMode(requirement: CommandFileSystemRequirement, capabilities: F
 
 export function evaluateCommandSupport(
   command: Pick<CommandDefinition, "filesystemRequirements"> | CommandDefinition,
-  capabilities: FileSystemCapabilities,
+  fs: FuseFileSystem,
 ): CommandSupport {
-  const modes = (command.filesystemRequirements ?? []).map(requirement => evaluateMode(requirement, capabilities));
+  const modes = (command.filesystemRequirements ?? []).map(requirement => evaluateMode(requirement, fs));
   return {
     declared: command.filesystemRequirements !== undefined,
     status: command.filesystemRequirements !== undefined && modes.every(mode => mode.status === "supported") ? "supported"
@@ -55,61 +57,19 @@ export function evaluateCommandSupport(
   };
 }
 
-function isModeUnsupported(requirement: CommandFileSystemRequirement, capabilities: FileSystemCapabilities): boolean {
-  if (requirement.mutates && capabilities.readOnly === true) return true;
-  for (let i = 0; i < requirement.capabilities.length; i++) {
-    if (capabilities[requirement.capabilities[i]!] === false) return true;
-  }
-  const alternatives = requirement.anyOf;
-  if (alternatives) {
-    let anyGroupPossible = false;
-    for (let g = 0; g < alternatives.length; g++) {
-      const group = alternatives[g]!;
-      let groupFailed = false;
-      for (let i = 0; i < group.length; i++) {
-        if (capabilities[group[i]!] === false) {
-          groupFailed = true;
-          break;
-        }
-      }
-      if (!groupFailed) {
-        anyGroupPossible = true;
-        break;
-      }
-    }
-    if (!anyGroupPossible) return true;
-  }
-  return false;
-}
-
 export function assertCommandRequirements(
   context: Pick<CommandContext, "fs" | "command" | "signal">,
   requirements: readonly CommandFileSystemRequirement[],
   selected: readonly string[],
-  capabilities?: FileSystemCapabilities,
 ): void {
   context.signal.throwIfAborted();
-  let resolvedCapabilities = capabilities;
-  for (let i = 0; i < selected.length; i++) {
-    const id = selected[i]!;
-    let requirement: CommandFileSystemRequirement | undefined;
-    for (let r = 0; r < requirements.length; r++) {
-      if (requirements[r]!.id === id) {
-        requirement = requirements[r]!;
-        break;
-      }
-    }
+  for (const id of selected) {
+    const requirement = requirements.find(candidate => candidate.id === id);
     if (!requirement) throw new TypeError(`Unknown filesystem requirement mode: ${id}`);
-    if (!requirement.mutates && requirement.capabilities.length === 0 && (!requirement.anyOf || requirement.anyOf.length === 0)) {
-      continue;
-    }
-    resolvedCapabilities ??= context.fs.capabilities;
-    if (isModeUnsupported(requirement, resolvedCapabilities)) {
-      const support = evaluateMode(requirement, resolvedCapabilities);
-      throw new FsError(support.missing.includes("readOnly") ? "EROFS" : "ENOTSUP", {
-        syscall: context.command,
-        message: `${requirement.description} requires unavailable filesystem capabilities: ${support.missing.join(", ")}`,
-      });
-    }
+    const support = evaluateMode(requirement, context.fs);
+    if (support.status === "unsupported") throw new FsError("ENOTSUP", {
+      syscall: context.command,
+      message: `${requirement.description} requires unavailable filesystem operations: ${support.missing.join(", ")}`,
+    });
   }
 }

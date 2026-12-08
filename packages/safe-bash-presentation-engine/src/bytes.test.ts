@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
 import { Volume } from "memfs";
 import { readBinary, writeBinary } from "./bytes.js";
 import { OfficeError, type ByteSource } from "./index.js";
@@ -43,13 +44,14 @@ describe("byte admission", () => {
   });
 
   it("rejects null and unknown options before opening a filesystem", async () => {
-    const readFile = vi.fn();
+    const fs = createMemoryFileSystem().fuse!;
+    const open = vi.spyOn(fs, "open");
     for (const options of [{ maxBytes: null }, { extra: 1 }]) {
       await expect(
-        readBinary({ path: "seed", fs: { readFile } }, context, options as never)
+        readBinary({ path: "seed", fs }, context, options as never)
       ).rejects.toMatchObject({ code: "invalid-value" });
     }
-    expect(readFile).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
   });
 
   it("bounds empty reads and closes the iterator on exhaustion", async () => {

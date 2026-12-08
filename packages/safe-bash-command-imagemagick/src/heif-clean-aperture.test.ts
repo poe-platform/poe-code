@@ -23,12 +23,12 @@ for (const mode of ["command", "sync", "buffered", "retained"] as const) {
       let stdout = "", stderr = "";
       const argumentValues = createCommandArguments(args);
       const result = mode === "command" ? { ...await createIdentifyCommand().execute({
-        command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }), stdout, stderr } : mode === "sync" ? runIdentifyCliSync(args, files)
-        : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       expect(result.exitCode).toBe(0);
       expect(result.stderr).toBe("");
       if (formatted) expect(result.stdout).toBe("16|16|TopLeft\n64|64|TopLeft\n32|8|TopLeft\n64|64|TopLeft\n");

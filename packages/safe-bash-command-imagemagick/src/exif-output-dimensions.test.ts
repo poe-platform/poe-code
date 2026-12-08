@@ -20,7 +20,7 @@ for (const mode of ["sync", "async", "command"] as const) for (const format of [
     await fs.writeFile("/in.jpg", jpeg);
     const path = `/out.${format}`, argv = ["/in.jpg", ...args, path];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} }
     }) : mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, files);

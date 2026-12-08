@@ -38,7 +38,7 @@ test("sqlite3 prints NULL fields for math domain errors", async () => {
     command: "sqlite3",
     args: createCommandArguments([":memory:", "select sqrt(-1), ln(0), ln(-1), acos(2), typeof(sqrt(-1)), sign('x');"]).args,
     stdin: stdin.readable, stdout: stdout.writable, stderr: stderr.writable,
-    fs: createMemoryFileSystem(), cwd: "/work", env: {}, signal: new AbortController().signal
+    fs: createMemoryFileSystem().fuse!, cwd: "/work", env: {}, signal: new AbortController().signal
   });
   await stdout.close();
   await stderr.close();

@@ -17,11 +17,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const argv = ["/in.png", ...options, ...(alpha ? ["-channel", "A", "-separate"] : []), "-depth", String(depth), depth === 16 ? "PNG64:/out.png" : "PNG32:/out.png"];
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
         const output = decodeImage(bytes);
@@ -45,7 +45,7 @@ it("preserves the native seeded stream across rows and stored chunks", async () 
     const input = encodeImage({ width: 1031, height: 2, data, format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png", pngCoder: "png32" }).data;
     const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.png", input);
-    for (const backend of [files, { filesystem, cwd: "/" }]) {
+    for (const backend of [files, { filesystem:filesystem.fuse!, cwd: "/" }]) {
         expect(await runConvertCli(["/in.png", "-seed", "17", "-random-threshold", "25x75%", "PNG32:/out.png"], backend)).toMatchObject({ exitCode: 0 });
         const output = decodeImage(backend === files ? files.get("/out.png")! : await filesystem.readFile("/out.png"));
         expect(createHash("sha256").update(output.data).digest("hex")).toBe("c4b531639e5d67698eb7e25af8ad03324e1ced80f840ee4209d6a03fde2ec64a");

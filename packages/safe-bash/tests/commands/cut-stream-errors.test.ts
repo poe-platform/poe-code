@@ -31,7 +31,7 @@ for (const failure of ["output", "abort"] as const) {
     const command = textCommands().find(command => command.name === "cut")!;
     try {
       await command.execute({ command: "cut", args: ["-f", "1"], cwd: "/work", env: {},
-        fs: await fixture(), signal: controller.signal, stdin,
+        fs: (await fixture()).fuse!, signal: controller.signal, stdin,
         stdout: { async write() { throw new FsError("EIO"); } },
         stderr: { async write() {} },
       });
@@ -47,7 +47,7 @@ test("cut owns large output before producer reuse", async () => {
   const retained: Uint8Array[] = [];
   const command = textCommands().find(command => command.name === "cut")!;
   const result = await command.execute({ command: "cut", args: ["-f", "1"], cwd: "/work", env: {},
-    fs: await fixture(), signal: new AbortController().signal,
+    fs: (await fixture()).fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield bytes; bytes.fill(0); } },
     stdout: { async write(chunk) { retained.push(chunk); } }, stderr: { async write() { assert.fail("unexpected diagnostic"); } },
   });

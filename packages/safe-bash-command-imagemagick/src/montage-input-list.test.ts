@@ -37,7 +37,7 @@ it(`expands ordered montage filename lists via ${mode}, surrounding inputs: ${su
     const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
     const chunks: Uint8Array[] = [];
     const context: CommandContext = {
-      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }, registerCleanup() {}
@@ -46,7 +46,7 @@ it(`expands ordered montage filename lists via ${mode}, surrounding inputs: ${su
     bytes = new Uint8Array(chunks.flatMap(chunk => Array.from(chunk)));
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     ({ exitCode, stderr, stdoutBytes: bytes } = result);
   }
   expect(stderr).toBe("");
@@ -60,7 +60,7 @@ it("charges filename-list bytes before reading listed images", async () => {
   const fs = new MemoryFileSystem(), failure = new Error("list input limit");
   await fs.writeFile("/photos.txt", new TextEncoder().encode("a.ppm\n"));
   await expect(runMontageCli(["@photos.txt", "out.png"], {
-    filesystem: fs, cwd: "/", inputBudget: { check(total) { if (total > 5) throw failure; } }
+    filesystem: fs.fuse!, cwd: "/", inputBudget: { check(total) { if (total > 5) throw failure; } }
   })).rejects.toBe(failure);
   expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["photos.txt"]);
 });
@@ -71,5 +71,5 @@ it("keeps missing-list diagnostics consistent across execution paths", async () 
   expect(expected.exitCode).toBe(1);
   expect(expected.stderr).toContain("unable to open image '@absent.txt'");
   expect(await runMontageCli(args, files)).toEqual(expected);
-  expect(await runMontageCli(args, { filesystem: new MemoryFileSystem(), cwd: "/" })).toEqual(expected);
+  expect(await runMontageCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" })).toEqual(expected);
 });

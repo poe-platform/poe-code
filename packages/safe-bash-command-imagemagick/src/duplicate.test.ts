@@ -8,7 +8,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         for (const existing of [false, true]) {
             const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
             const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files)
-                : runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             if (existing) expect((await run(["-size", "1x1", "xc:black", "PNG24:out.png"])).exitCode).toBe(0);
             const result = await run(["-size", "1x1", "xc:red", "xc:lime", "xc:blue", "xc:white", "-duplicate", count, "+append", "PNG24:out.png"]);
             const valid = count === "2" || count === "2,0";
@@ -30,7 +30,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
             const args = ["-size", "1x1", "xc:red", "xc:lime", "xc:blue", "-duplicate", count, "+append", "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const image = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
             const red = [255, 0, 0, 255], green = [0, 255, 0, 255], blue = [0, 0, 255, 255];
@@ -43,7 +43,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
             const args = ["-size", "1x1", "xc:red", "xc:lime", "(", ...operation, ")", "+append", "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(1);
             expect(result.stderr).toContain(`no images found for operation ${operation[0]}`);
             expect(files.has("out.png")).toBe(false);
@@ -55,7 +55,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
             const args = ["-size", "1x1", "xc:red", "xc:lime", "(", ...nested, ")", "+append", "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const image = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
             const red = [255, 0, 0, 255], green = [0, 255, 0, 255], blue = [0, 0, 255, 255];

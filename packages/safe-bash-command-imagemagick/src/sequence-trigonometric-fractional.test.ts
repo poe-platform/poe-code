@@ -25,11 +25,11 @@ it.each([
     const args = ["/in.ppm", ...(clone ? ["(", "+clone", "-evaluate", "Multiply", "0.47", ")"] : []),
         ...(clone && swap ? ["+swap"] : []), "/in.ppm", "-evaluate-sequence", operation, "-depth", String(depth), "-endian", "MSB", "rgb:/out"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const output = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
     expect(Buffer.from(output).toString("hex")).toBe(depth === 16 ? rgb16 : rgb8);

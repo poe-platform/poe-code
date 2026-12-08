@@ -40,7 +40,7 @@ test("metadata root API preflights collisions and excludes optional network/runt
 test("aggregate shell uses mktemp, chmod, stat, command substitution and a real pipeline", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("file=$(mktemp); printf payload > \"$file\"; chmod u=rw,go= \"$file\"; env stat -c '%a:%s' \"$file\" | cat");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -55,7 +55,7 @@ test("aggregate shell uses mktemp, chmod, stat, command substitution and a real 
 test("metadata options are forwarded through the aggregate without enabling host state", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/tmp");
-  const shell = new Shell({ fs }).use(agentCommands({ metadata: { umask: 0o200 } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands({ metadata: { umask: 0o200 } }));
   try {
     const result = await shell.exec("file=$(mktemp); stat -c '%a' \"$file\"");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -75,7 +75,7 @@ for (const route of ["factory", "plugin"] as const) {
       await fs.writeFile("/first", Uint8Array.of(1), { mode: 0o400 });
       await fs.writeFile("/second", Uint8Array.of(2), { mode: 0o400 });
       const options = { metadata: umask === undefined ? {} : { umask } };
-      const shell = new Shell({ fs, commands: new CommandRegistry(route === "factory" ? createAgentCommands(options) : []) });
+      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(route === "factory" ? createAgentCommands(options) : []) });
       if (route === "plugin") shell.use(agentCommands(options));
       try {
         const script = command === "chmod"

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createHash } from "node:crypto";
@@ -33,16 +34,13 @@ for (const sync of [false, true]) {
             path => volume.existsSync(path) ? volume.readFileSync(path) as Buffer : undefined,
             (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), "");
         } else {
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args, cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return volume.readFileSync(path); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(),
             stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+          } as never, volume);
           assert.equal(result.exitCode, 0, stderr);
           assert.equal(stderr, "");
         }

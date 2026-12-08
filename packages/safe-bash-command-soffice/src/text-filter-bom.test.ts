@@ -29,7 +29,7 @@ for (const api of ["sync", "async", "command"]) {
         const fs = new MemoryFileSystem();
         await fs.writeFile(input, bytes);
         const result = await createSofficeCommand().execute({
-          command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+          command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
           signal: new AbortController().signal, stdin: toByteSource(""),
           stdout: { async write() {} },
           stderr: { async write(chunk) { assert.fail(new TextDecoder().decode(chunk)); } }

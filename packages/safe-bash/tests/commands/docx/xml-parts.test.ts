@@ -4,7 +4,7 @@ import { Volume } from "memfs";
 import { createDocumentArchive, readDocumentArchive, writeArchive } from "../../../../safe-bash-docx-engine/src/index.js";
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { docxCommands } from "../../../src/commands/docx/index.js";
-import type { FileStat, FileSystem } from "../../../src/contracts/filesystem.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "../../../src/contracts/errors.js";
 import { dirname } from "../../../src/contracts/path.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
@@ -80,7 +80,7 @@ async function fixture(utf16 = false, binary = false) {
     volume.renameSync(stage.file.path, path);
   };
   fs.removeStagedFile = async stage => { volume.rmSync(stage.directory.path, { recursive: true }); };
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
   return { shell, volume, xml, fs };
 }
 

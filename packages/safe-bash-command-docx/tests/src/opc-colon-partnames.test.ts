@@ -28,7 +28,7 @@ it(`${route} reads and edits OPC part ${main}; ${kind} strict=${strict} ${compre
     const result = await api.replaceDocumentText(input, { find: "Original estuary", with: "Updated estuary", first: true, output: "-" }, { ...textContext, encoding: { compression, order: "input" }, stdout: sink }); expect(result.changed).toBe(true);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const inspection = await shell.exec("docx inspect /input --json"); expect(inspection.exitCode, inspection.stdout + inspection.stderr).toBe(0); expect(JSON.parse(inspection.stdout).data).toMatchObject({ kind, dialect: strict ? "strict" : "transitional" });
       const raw = await shell.exec(`docx xml get /input --part '/${main}' --raw > /raw`); expect(raw.exitCode, raw.stderr).toBe(0); expect(raw.stdout).toBe(""); expect(await fs.readFile("/raw")).toEqual(parts.get(main));
@@ -60,7 +60,7 @@ it(`${route} saves a native part renamed to ${main}; ${kind} strict=${strict}`, 
   else if (route === "sdk") await (await api.applyStyleModelBatch(input, { version: 1, operations }, textContext)).save(sink);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec("docx batch /input --ops-file /ops --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }
@@ -92,7 +92,7 @@ it(`${route} retains unsafe path rejection for ${main}; ${kind} strict=${strict}
   else if (route === "sdk") await expect(api.inspectDocument(input, textContext)).rejects.toMatchObject({ code: "invalid-container" });
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", encode("Retained"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec("docx inspect /input --json"); expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, errors: [{ code: "invalid-container" }] }); expect(await fs.readFile("/sentinel")).toEqual(encode("Retained")); expect(await fs.readFile("/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }
@@ -105,9 +105,9 @@ it(`${route} keeps colon extraction refusal separate from in-package access; ${m
   const { input } = colonPartFixture(strict, kind, "store", main), fs = new MemoryFileSystem();
   await fs.writeFile("/input", input); await fs.writeFile("/sentinel", encode("Retained"));
   expect((await api.inspectDocument(input, textContext)).kind).toBe(kind);
-  if (route === "sdk") await expect(api.extractDocumentArchive(input, { outputDir: "/new", allowPartialOutput: true }, { ...textContext, filesystem: fs })).rejects.toMatchObject({ code: "invalid-container" });
+  if (route === "sdk") await expect(api.extractDocumentArchive(input, { outputDir: "/new", allowPartialOutput: true }, { ...textContext, filesystem: fs.fuse! })).rejects.toMatchObject({ code: "invalid-container" });
   else {
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec("docx extract /input --output-dir /new --allow-partial-output --json"); expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-container" }] }); }
     finally { await shell.dispose(); }
   }

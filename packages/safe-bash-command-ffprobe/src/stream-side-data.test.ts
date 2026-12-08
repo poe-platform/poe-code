@@ -17,7 +17,7 @@ for (const rotation of ["identity", "90"]) {
       const expected = { streams: [rotation === "90" ? { side_data_list: [{ rotation: 90 }] } : {}] };
       let output = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

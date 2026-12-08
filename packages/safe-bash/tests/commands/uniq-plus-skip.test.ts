@@ -7,7 +7,7 @@ test("uniq +N skips characters instead of reading a same-named file", async () =
   for (const [stdin, expected] of [["A x\nB x\nC y", "A x\nC y\n"], ["aX id\nbY id\n", "aX id\nbY id\n"]] as const) {
     for (const args of [["+1"], ["-s1"], ["-s", "+1"], ["--skip-chars", "+1"]]) {
       const fs = await fixture({ "+1": "named\n", out: "KEEP", "-": "DASH" });
-      const result = await run("uniq", args, { fs, stdin, env: { LC_ALL: "C" }, commands: textCommands() });
+      const result = await run("uniq", args, { fs: fs, stdin, env: { LC_ALL: "C" }, commands: textCommands() });
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, expected);
@@ -23,7 +23,7 @@ test("uniq +N respects the POSIX version and explicit filename forms", async () 
     for (const args of [["+1"], ["--", "+1"], ["./+1"]]) {
       const fs = await fixture({ "+1": "named\n" });
       const env = { LC_ALL: "C", ...(version === undefined ? {} : { _POSIX2_VERSION: version }) };
-      const result = await run("uniq", args, { fs, stdin: "A x\nB x\nC y", env, commands: textCommands() });
+      const result = await run("uniq", args, { fs: fs, stdin: "A x\nB x\nC y", env, commands: textCommands() });
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, args.length > 1 || args[0] === "./+1" || version === "200112" || version === "200808" ? "named\n" : "A x\nC y\n", `${version}: ${args.join(" ")}`);
@@ -60,7 +60,7 @@ test("uniq keeps nonnumeric plus operands and output filenames intact", async ()
   }
   for (const args of [["+1", "in", "out"], ["in", "+1", "out"], ["in", "out", "+1"]]) {
     const fs = await fixture({ in: "A x\nB x\nC y", out: "KEEP", "+1": "named\n" });
-    const result = await run("uniq", args, { fs, env: { LC_ALL: "C" }, commands: textCommands() });
+    const result = await run("uniq", args, { fs: fs, env: { LC_ALL: "C" }, commands: textCommands() });
     assert.equal(result.exitCode, 0, args.join(" "));
     assert.equal(result.stdout, "");
     assert.equal(new TextDecoder().decode(await fs.readFile("/work/out")), "A x\nC y\n");

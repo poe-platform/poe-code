@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
-import { FsError, toByteSource, type ByteSource, type CommandContext, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError, toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { standardCommands } from "../../../src/commands/index.js";
 import { structuredCommands, type JqLimits } from "../../../src/commands/structured/index.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
@@ -228,7 +229,7 @@ test("raw downstream EPIPE propagates and closes the iterator", async () => {
 test("raw MemoryFS pipelines preserve CR, partial records, slurp and join-output", { timeout: 3000 }, async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/part", Buffer.from("first\npartial"));
-  const shell = new Shell({ fs, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());
   for (const [script, stdout] of [
     ["printf 'a\\r\\nb\\nlast' | jq -Rc '.' | jq -sc '.'", '["a\\r","b","last"]\n'],
     ["printf 'a\\nb' | jq -Rsj '.' | cat", "a\nb"],

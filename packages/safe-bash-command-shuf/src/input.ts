@@ -1,4 +1,5 @@
-import { FsError, readBytes, type InputByteBudget, type ByteSource, type CommandContext, type FileReadHandle, type FileStat } from "safe-bash-contracts";
+import { openCommandFile, type CommandFileDescriptor } from "safe-bash-contracts/filesystem-descriptor";
+import { FsError, readBytes, type InputByteBudget, type ByteSource, type CommandContext, type FuseStat } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { Diagnostic } from "./args.js";
 
@@ -12,8 +13,8 @@ export function virtualPath(cwd: string, name: string): string {
 
 /** Own only acquisition and reads; a capability or pathname query owns no reader. */
 export class FileInput {
-  stat: FileStat | undefined;
-  private handle: FileReadHandle | undefined;
+  stat: FuseStat | undefined;
+  private handle: CommandFileDescriptor | undefined;
   private source: AsyncGenerator<Uint8Array> | undefined;
   private opening: Promise<void> | undefined;
   private closing: Promise<void> | undefined;
@@ -26,43 +27,28 @@ export class FileInput {
   }
 
   async open(name: string): Promise<void> {
-    const { fs } = this.context;
     const signal = this.signal;
     signal.throwIfAborted();
     const path = virtualPath(this.context.cwd, name);
-    const capabilities = await fs.capabilitiesFor?.(path, { signal }) ?? fs.capabilities;
-    signal.throwIfAborted();
-    const retained = fs.openReadFile !== undefined && capabilities.retainedRead !== false;
-    if (!retained) {
-      if (capabilities.stat !== false) this.stat = await fs.stat(path, { signal });
-      signal.throwIfAborted();
-    }
     if (this.closed) throw new FsError("EBADF");
     this.opening = Promise.resolve().then(async () => {
       signal.throwIfAborted();
-      let input: ByteSource;
-      if (retained) {
-        this.handle = await fs.openReadFile!(path, { signal });
-        signal.throwIfAborted();
-        this.stat = await this.handle.stat({ signal });
-        signal.throwIfAborted();
-        const handle = this.handle;
-        const maximum = Math.min(65536, this.maxBytes);
-        input = { async *[Symbol.asyncIterator]() {
-          let position = 0;
-          while (true) {
-            const bytes = await handle.read(position, maximum, { signal });
-            signal.throwIfAborted();
-            if (!bytes.length) return;
-            position += bytes.length;
-            yield new Uint8Array(bytes);
-          }
-        } };
-      } else if (fs.readStream && capabilities.streamingRead !== false) {
-        input = fs.readStream(path, { signal, chunkSize: Math.min(65536, this.maxBytes) });
-      } else {
-        throw new FsError("ENOTSUP", { path, message: "input requires streaming or retained range reads" });
-      }
+      this.handle = await openCommandFile({ ...this.context, descriptorCleanup: "caller" }, path, { flag: "r", signal });
+      signal.throwIfAborted();
+      this.stat = await this.handle.getattr({ signal });
+      signal.throwIfAborted();
+      const handle = this.handle;
+      const maximum = Math.min(65536, this.maxBytes);
+      const input: ByteSource = { async *[Symbol.asyncIterator]() {
+        let position = 0n;
+        while (true) {
+          const bytes = await handle.read(position, maximum, { signal });
+          signal.throwIfAborted();
+          if (!bytes.length) return;
+          position += BigInt(bytes.length);
+          yield new Uint8Array(bytes);
+        }
+      } };
       this.source = ownedBytes(input, signal);
       signal.throwIfAborted();
     });
@@ -80,7 +66,7 @@ export class FileInput {
     return this.closing ??= Promise.resolve().then(async () => {
       await this.opening?.catch(() => {});
       try { await this.source?.return(undefined); }
-      finally { await this.handle?.close(); }
+      finally { await this.handle?.release(); }
     });
   }
 

@@ -9,7 +9,7 @@ vi.mock("../../../safe-fs/src/fs/memory/index.js", () => ({
 }));
 vi.mock("../../../safe-fs/src/fs/real/index.js", () => ({ createRealFileSystem: factories.real }));
 
-const filesystem = Object.create(null) as FileSystem;
+const filesystem = { fuse: Object.create(null) } as FileSystem;
 const memory = { adapter: { type: "memory", options: {} } };
 
 describe("SafeJS filesystem configuration SDK", () => {
@@ -27,7 +27,7 @@ describe("SafeJS filesystem configuration SDK", () => {
   it("resolves configured filesystem read limits from CLI JSON", async () => {
     const config = { ...memory, readFileMaxBytes: 128, hostReadMemoryLimit: 4096, maxSymlinkFollows: 50 };
     expect(parseFsConfig(JSON.stringify(config))).toEqual(config);
-    expect(await resolveFsConfig(config)).toEqual({ adapter: filesystem, readFileMaxBytes: 128, hostReadMemoryLimit: 4096, maxSymlinkFollows: 50 });
+    expect(await resolveFsConfig(config)).toEqual({ adapter: filesystem.fuse, readFileMaxBytes: 128, hostReadMemoryLimit: 4096, maxSymlinkFollows: 50 });
   });
 
   it.each([-1, 1.5, null, "128"])("rejects invalid read limits %j before constructing storage", async limit => {
@@ -38,7 +38,7 @@ describe("SafeJS filesystem configuration SDK", () => {
   });
 
   it("accepts explicit unlimited SDK filesystem configuration", async () => {
-    expect(await resolveFsConfig({ ...memory, readFileMaxBytes: Infinity, hostReadMemoryLimit: Infinity })).toEqual({ adapter: filesystem, readFileMaxBytes: Infinity, hostReadMemoryLimit: Infinity });
+    expect(await resolveFsConfig({ ...memory, readFileMaxBytes: Infinity, hostReadMemoryLimit: Infinity })).toEqual({ adapter: filesystem.fuse, readFileMaxBytes: Infinity, hostReadMemoryLimit: Infinity });
   });
 
   it("parses JSON without constructing an adapter", () => {
@@ -76,13 +76,13 @@ describe("SafeJS filesystem configuration SDK", () => {
 
   it("separates the real host root from virtual confinement", async () => {
     const config = { adapter: { type: "real", options: { root: "/host" } }, root: "/work" };
-    expect(await resolveFsConfig(config)).toEqual({ adapter: filesystem, root: "/work" });
+    expect(await resolveFsConfig(config)).toEqual({ adapter: filesystem.fuse, root: "/work" });
     expect(factories.real).toHaveBeenCalledExactlyOnceWith({ root: "/host" });
   });
 
   it("preserves omitted confinement instead of substituting virtual slash", async () => {
     const options = await resolveFsConfig(memory);
-    expect(options.adapter).toBe(filesystem);
+    expect(options.adapter).toBe(filesystem.fuse);
     expect(options).not.toHaveProperty("root");
   });
 
@@ -99,7 +99,7 @@ describe("SafeJS filesystem configuration SDK", () => {
     };
     expect(parseFsConfig(JSON.stringify(config))).toEqual(config);
     expect(factories.real).not.toHaveBeenCalled();
-    expect(await resolveFsConfig(config)).toEqual({ adapter: filesystem, ...paths });
+    expect(await resolveFsConfig(config)).toEqual({ adapter: filesystem.fuse, ...paths });
     expect(factories.real).toHaveBeenCalledExactlyOnceWith({ root: "/host" });
   });
 
@@ -107,7 +107,7 @@ describe("SafeJS filesystem configuration SDK", () => {
     const config = { ...memory, ...paths };
     expect(parseFsConfig(JSON.stringify(config))).not.toHaveProperty("cwd");
     const resolved = await resolveFsConfig({ ...config, cwd: undefined });
-    expect(resolved).toEqual({ adapter: filesystem, ...paths });
+    expect(resolved).toEqual({ adapter: filesystem.fuse, ...paths });
     expect(resolved).not.toHaveProperty("cwd");
   });
 
@@ -176,7 +176,7 @@ describe("SafeJS filesystem configuration SDK", () => {
           registry: new Map([["future", { validateOptions, create }]])
         }
       )
-    ).toEqual({ adapter: filesystem });
+    ).toEqual({ adapter: filesystem.fuse });
     expect(validateOptions).toHaveBeenCalledExactlyOnceWith(options);
     expect(create).toHaveBeenCalledExactlyOnceWith(options);
     expect(factories.real).not.toHaveBeenCalled();

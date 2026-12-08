@@ -24,7 +24,7 @@ for (const retained of [false, true]) {
     const options = { mode: 'logical' as const, colSpacing };
     if (!retained) return formatExtractedPageText(extractPageFromDisplayList(display, options));
     const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
-    const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: '/scratch' }, { ...options, pageWidth: display.width });
+    const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: '/scratch' }, { ...options, pageWidth: display.width });
     let output = '';
     try { for await (const chunk of streamLogicalTextChunks(index)) output += new TextDecoder().decode(chunk); }
     finally { await index.close(); }

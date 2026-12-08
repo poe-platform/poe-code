@@ -10,7 +10,7 @@ it.each(["png", "ppm", "pgm", "pbm", "bmp", "tiff"] as const)(
         .toFormat(format)
         .toBufferSync();
     await fs.writeFile("/in", bytes);
-    const guarded = new Proxy(fs, {
+    const guarded = new Proxy(fs.fuse!, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -58,7 +58,7 @@ it.each([false, true])(
       options = { ...(animated ? { pageHeight: 10 } : {}), delay: [12, 35], loop: 2 };
     const fs = new MemoryFileSystem(),
       signal = new AbortController().signal,
-      storage = new PagedStorage({ fs, cwd: "/", env: {}, signal });
+      storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal });
     try {
       const position = storage.allocate(data.length);
       await storage.write(position, data);

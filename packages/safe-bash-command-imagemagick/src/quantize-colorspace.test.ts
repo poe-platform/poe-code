@@ -21,11 +21,11 @@ for (const [space, output, expected] of [
         const argumentValues = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
         const bytes = mode === "retained" || mode === "public" ? await filesystem.readFile("/out") : files.get("/out")!;
         expect(Buffer.from(bytes).toString(output === "info" ? "utf8" : "hex")).toBe(expected);
@@ -40,7 +40,7 @@ for (const retained of [false, true]) {
             ["-colors", "2", "-quantize", "CMYK"],
         ]) {
             const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-            const result = await runMagickCli([...inputs, "+dither", ...options, "-depth", "8", "rgba:/out"], retained ? { filesystem, cwd: "/" } : files);
+            const result = await runMagickCli([...inputs, "+dither", ...options, "-depth", "8", "rgba:/out"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const bytes = retained ? await filesystem.readFile("/out") : files.get("/out")!;
             expect(Buffer.from(bytes).toString("hex")).toBe("a85040ff706b3bff706b3bffa85040ffa85040ff");
@@ -50,7 +50,7 @@ for (const retained of [false, true]) {
     it(`preserves Lab palette samples across raster chunks and later conversion (retained=${retained})`, async () => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const argv = [...inputs, "-scale", "1025x1!", "-quantize", "lAb", "+dither", "-colors", "2", "-depth", "8", "-colorspace", "sRGB", "rgba:/out"];
-        const result = await runMagickCli(argv, retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(argv, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const bytes = retained ? await filesystem.readFile("/out") : files.get("/out")!;
         const expected = ["6d2c11ff", "6d2c11ff", "6d2c11ff", "9b8466ff", "9b8466ff"].map(pixel => pixel.repeat(205)).join("");

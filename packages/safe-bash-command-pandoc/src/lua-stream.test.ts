@@ -58,21 +58,21 @@ it("closes a streamed filter when cancellation arrives during a read", async () 
 it("uses the supplied safe-fs stream for command filter files", async () => {
   const {MemoryFileSystem} = await import("@poe-code/safe-fs/fs/memory");
   const {createPandocCommand} = await import("./command.js");
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   await fs.writeFile("/filter.lua", encoder.encode('function Str(el) el.text = string.upper(el.text); return el end'));
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file reading is forbidden"));
-  const readStream = vi.spyOn(fs, "readStream");
+  const read = vi.spyOn(nativeFs, "read");
   let stdout = "";
   const stderr = vi.fn(async () => {});
   await expect(createPandocCommand().execute({
     command: "pandoc", args: ["-f", "commonmark", "-t", "html", "-L", "/filter.lua"],
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: nativeFs, signal: new AbortController().signal,
     stdin: (async function* () {yield encoder.encode("Hello");})(),
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {write: stderr}
   })).resolves.toEqual({exitCode: 0});
   expect(stdout).toBe("<p>HELLO</p>\n");
   expect(stderr).not.toHaveBeenCalled();
-  expect(readStream).toHaveBeenCalledWith("/filter.lua", expect.objectContaining({chunkSize: 65536}));
+  expect(read).toHaveBeenCalledWith(expect.anything(), expect.anything(), 0n, 65536, expect.anything());
 });
 
 it.each([

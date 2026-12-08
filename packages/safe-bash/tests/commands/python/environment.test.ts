@@ -339,7 +339,7 @@ test('caller cancellation takes precedence over late invalid snapshots or confli
 test('shared manifest read failures have sanitized asset diagnostics and retain private host details', async () => {
   const cause = new Error('https://user:password@example.test/state?token=secret');
   const diagnostics: python.PythonDiagnostic[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(python.pythonCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(python.pythonCommands({
     createWorker() { throw new Error('must not start an interpreter'); },
     provisioning: { scope: 'tenant', manifestStore: {
       async get() { throw cause; }, async compareAndSet() { return false; },

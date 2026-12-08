@@ -9,7 +9,7 @@ import { fixture } from "./helpers.js";
 
 for (const command of ["test", "["]) {
   test(`${command} string ordering matches Bash C UTF-8 byte order`, async () => {
-    const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
     const pairs = [
       ["Changed \uF100 End", "Changed \u{30000} End"],
       ["Owned \uE100 Tail", "Owned \u{10001} Tail"],

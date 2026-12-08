@@ -1,3 +1,4 @@
+import { statFusePath } from '@poe-code/safe-fs/core';
 import { expect, it, vi } from "vitest";
 import {
   Document,
@@ -45,26 +46,20 @@ function fixture(strict = false, direct = true) {
     strict
   );
 }
-function environment(input: Uint8Array) {
-  const env = publication(input);
-  env.volume.renameSync("/input.docx", source);
-  env.volume.writeFileSync(destination, "Prior output must survive failure");
-  env.fs.compareEntry = async (left, other, right) =>
-    other !== env.fs
-      ? "unknown"
-      : env.volume.statSync(left).ino === env.volume.statSync(right).ino
-        ? "same"
-        : "distinct";
-  const publish = vi.spyOn(env.fs, "publishStagedFile");
+async function environment(input: Uint8Array) {
+  const env = (await publication(input));
+  await env.volume.rename("/input.docx", source);
+  await env.volume.writeFile(destination, new TextEncoder().encode("Prior output must survive failure"));
+  const publish = vi.spyOn(env.fs, "publish");
   return { ...env, publish };
 }
 async function command(
-  env: ReturnType<typeof environment>,
+  env: Awaited<ReturnType<typeof environment>>,
   words: string[],
   stdin = new Uint8Array()
 ) {
-  env.volume.writeFileSync("/stdout", "");
-  env.volume.writeFileSync("/stderr", "");
+  await env.volume.writeFile("/stdout", new TextEncoder().encode(""));
+  await env.volume.writeFile("/stderr", new TextEncoder().encode(""));
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: words.map((word) => encoder.encode(word)),
     cwd: "/",
@@ -77,19 +72,19 @@ async function command(
     },
     stdout: {
       async write(bytes) {
-        env.volume.appendFileSync("/stdout", bytes);
+        await env.volume.appendFile("/stdout", bytes);
       }
     },
     stderr: {
       async write(bytes) {
-        env.volume.appendFileSync("/stderr", bytes);
+        await env.volume.appendFile("/stderr", bytes);
       }
     }
   });
   return {
     ...result,
-    stdout: new Uint8Array(env.volume.readFileSync("/stdout") as Uint8Array),
-    stderr: env.volume.readFileSync("/stderr", "utf8") as string
+    stdout: new Uint8Array(Buffer.from(await env.volume.readFile("/stdout")) as Uint8Array),
+    stderr: new TextDecoder().decode(await env.volume.readFile("/stderr")) as string
   };
 }
 async function assertReset(bytes: Uint8Array, strict = false) {
@@ -113,9 +108,9 @@ for (const strict of [false, true]) {
     `resets alignment through %s input; strict=${strict}`,
     async (route) => {
       const input = await fixture(strict),
-        env = environment(input),
+        env = await environment(input),
         json = JSON.stringify(batch());
-      env.volume.writeFileSync("/ops.json", "\uFEFF" + json);
+      await env.volume.writeFile("/ops.json", new TextEncoder().encode("\uFEFF" + json));
       const words =
         route === "direct-stdin"
           ? ["paragraphs", "set", "-", "--paragraph=1", "--alignment=null"]
@@ -136,8 +131,8 @@ for (const strict of [false, true]) {
       expect(result.exitCode, result.stderr).toBe(0);
       expect(result.stderr).toBe("");
       await assertReset(result.stdout, strict);
-      expect(env.volume.readFileSync(source)).toEqual(Buffer.from(input));
-      expect(env.volume.readFileSync(destination, "utf8")).toBe(
+      expect(Buffer.from(await env.volume.readFile(source))).toEqual(Buffer.from(input));
+      expect(new TextDecoder().decode(await env.volume.readFile(destination))).toBe(
         "Prior output must survive failure"
       );
       expect(env.publish).not.toHaveBeenCalled();
@@ -153,8 +148,8 @@ it.each(
   )
 )("honors $mode publication through $route", async ({ route, mode }) => {
   const input = await fixture(),
-    env = environment(input);
-  if (mode === "new") env.volume.unlinkSync(destination);
+    env = await environment(input);
+  if (mode === "new") await env.volume.unlink(destination);
   const options: PublicationOptions =
     mode === "in-place"
       ? { inPlace: true }
@@ -169,7 +164,7 @@ it.each(
     const edited = await applyStyleModelBatch(input, batch(), textContext);
     const write = vi.fn();
     const pending = edited.publish(
-      { ...options, input: { path: source, stat: await env.fs.lstat(source) } },
+      { ...options, input: { path: source, stat: await statFusePath(env.fs,source) } },
       {
         ...textContext,
         filesystem: env.fs,
@@ -204,13 +199,13 @@ it.each(
   if (publishes)
     await assertReset(
       new Uint8Array(
-        env.volume.readFileSync(mode === "in-place" ? source : destination) as Uint8Array
+        Buffer.from(await env.volume.readFile(mode === "in-place" ? source : destination)) as Uint8Array
       )
     );
-  if (mode !== "in-place") expect(env.volume.readFileSync(source)).toEqual(Buffer.from(input));
+  if (mode !== "in-place") expect(Buffer.from(await env.volume.readFile(source))).toEqual(Buffer.from(input));
   if (!["new", "force"].includes(mode))
-    expect(env.volume.readFileSync(destination, "utf8")).toBe("Prior output must survive failure");
-  expect(env.volume.readdirSync("/out").sort()).toEqual(["input.docx", "result.docx"]);
+    expect(new TextDecoder().decode(await env.volume.readFile(destination))).toBe("Prior output must survive failure");
+  expect((await env.volume.readdir("/out")).map(entry => entry.name).sort()).toEqual(["input.docx", "result.docx"]);
 });
 
 const invalidTokens = [
@@ -238,7 +233,7 @@ it.each([
   ...invalidObjects.map((value) => ({ route: "batch", value }))
 ])("rejects malformed $route input $value without replacing any file", async ({ route, value }) => {
   const input = await fixture(),
-    env = environment(input);
+    env = await environment(input);
   const operations = batch(value);
   operations.operations.splice(1, 0, batch().operations[1]!);
   const words =
@@ -255,15 +250,15 @@ it.each([
       errors: [{ code: "usage" }]
     });
     expect(env.publish).not.toHaveBeenCalled();
-    expect(env.volume.readFileSync(source)).toEqual(Buffer.from(input));
-    expect(env.volume.readFileSync(destination, "utf8")).toBe("Prior output must survive failure");
-    expect(env.volume.readdirSync("/out").sort()).toEqual(["input.docx", "result.docx"]);
+    expect(Buffer.from(await env.volume.readFile(source))).toEqual(Buffer.from(input));
+    expect(new TextDecoder().decode(await env.volume.readFile(destination))).toBe("Prior output must survive failure");
+    expect((await env.volume.readdir("/out")).map(entry => entry.name).sort()).toEqual(["input.docx", "result.docx"]);
   }
 });
 
 it("rejects null for a nonnullable setter after a valid reset without publication", async () => {
   const input = await fixture(),
-    env = environment(input);
+    env = await environment(input);
   const operations = {
     version: 1,
     operations: [
@@ -298,16 +293,16 @@ it("rejects null for a nonnullable setter after a valid reset without publicatio
     errors: [{ code: "usage" }]
   });
   expect(env.publish).not.toHaveBeenCalled();
-  expect(env.volume.readFileSync(source)).toEqual(Buffer.from(input));
-  expect(env.volume.readFileSync(destination, "utf8")).toBe("Prior output must survive failure");
+  expect(Buffer.from(await env.volume.readFile(source))).toEqual(Buffer.from(input));
+  expect(new TextDecoder().decode(await env.volume.readFile(destination))).toBe("Prior output must survive failure");
 });
 
 it.each([undefined, null])(
   "keeps optional alignment %s distinct from false formatting",
   async (alignment) => {
     const input = await fixture(),
-      env = environment(input);
-    env.volume.writeFileSync("/saved.docx", "");
+      env = await environment(input);
+    await env.volume.writeFile("/saved.docx", new TextEncoder().encode(""));
     await editDocumentParagraphs(
       input,
       {
@@ -319,12 +314,12 @@ it.each([undefined, null])(
         encoding: { order: "input", compression: "store" },
         stdout: {
           async write(bytes) {
-            env.volume.appendFileSync("/saved.docx", bytes);
+            await env.volume.appendFile("/saved.docx", bytes);
           }
         }
       }
     );
-    const bytes = new Uint8Array(env.volume.readFileSync("/saved.docx") as Uint8Array);
+    const bytes = new Uint8Array(Buffer.from(await env.volume.readFile("/saved.docx")) as Uint8Array);
     const document = await Document(bytes, textContext);
     expect(document.paragraphs[0]!.alignment).toEqual(
       alignment === null ? null : { enum: "WD_PARAGRAPH_ALIGNMENT", name: "CENTER" }
@@ -339,7 +334,7 @@ it.each(["sdk", "cli"])(
   "discards a valid reset before a failing receiver through %s",
   async (route) => {
     const input = await fixture(),
-      env = environment(input),
+      env = await environment(input),
       operations = batch();
     operations.operations.push({
       operation: setter,
@@ -374,7 +369,7 @@ it.each(["sdk", "cli"])(
       });
     }
     expect(env.publish).not.toHaveBeenCalled();
-    expect(env.volume.readFileSync(source)).toEqual(Buffer.from(input));
-    expect(env.volume.readFileSync(destination, "utf8")).toBe("Prior output must survive failure");
+    expect(Buffer.from(await env.volume.readFile(source))).toEqual(Buffer.from(input));
+    expect(new TextDecoder().decode(await env.volume.readFile(destination))).toBe("Prior output must survive failure");
   }
 );

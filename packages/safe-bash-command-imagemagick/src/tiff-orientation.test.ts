@@ -11,7 +11,7 @@ for (const mode of ["buffered", "retained"] as const) {
       const files = new Map([["/input.tif", data]]), filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/input.tif", data);
       const output = `/output.${format}`;
-      expect(await runConvertCli(["/input.tif", ...(autoOrient ? ["-auto-orient"] : []), output], mode === "buffered" ? files : { filesystem, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      expect(await runConvertCli(["/input.tif", ...(autoOrient ? ["-auto-orient"] : []), output], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       const bytes = mode === "buffered" ? files.get(output)! : await filesystem.readFile(output);
       const metadata = readImageMetadata(bytes);
       expect([metadata.width, metadata.height]).toEqual(autoOrient ? [2, 3] : [3, 2]);

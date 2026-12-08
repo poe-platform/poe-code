@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
@@ -10,20 +11,11 @@ it.each([256, 512])("stages %i generated nested bookmarks with bounded caller wr
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   const original = PdfDocument.create(); original.addPage(); await fs.writeFile("/input", original.save());
   let outstanding = 0, writes = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args); return new Proxy(handle, { get(target, prop) {
-        if (prop === "write") return async (...args: Parameters<NonNullable<typeof handle.write>>) => {
-          expect(outstanding).toBe(0); expect(args[0].buffer.byteLength).toBeLessThanOrEqual(65536); outstanding += args[0].length; writes++;
-          try { await Promise.resolve(); return await handle.write!(...args); } finally { outstanding -= args[0].length; }
-        };
-        const value = Reflect.get(target, prop); return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
-    const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-  } });
-  const source = await PdfFileSource.open(guarded, "/input"), storage = { fs: guarded, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
+  const guarded = {...fs.fuse!, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+          expect(outstanding).toBe(0); expect(args[3].buffer.byteLength).toBeLessThanOrEqual(65536); outstanding += args[3].length; writes++;
+          try { await Promise.resolve(); return await fs.fuse!.write!(...args); } finally { outstanding -= args[3].length; }
+        }};
+  const source = await PdfFileSource.open(guarded, "/input"), storage = { fs:guarded, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
   try {
     async function* bookmarks() { for (let i = 0; i < count; i++) yield { title: `Title ${i}`, level: i + 1, pageNumber: i + 1 }; }
     const edited = await editRetainedDocument(document, storage, { bookmarks: bookmarks() });
@@ -46,16 +38,8 @@ it.each([256, 512])("stages %i generated nested bookmarks with bounded caller wr
 it.each(["producer", "cancel", "depth", "invalid", "write"])("closes bookmark backing after %s failure", async mode => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const original = PdfDocument.create(); original.addPage(); await fs.writeFile("/input", original.save());
   const controller = new AbortController(), reason = new Error("bookmark failure"); let failWrites = false, finalized = false;
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args); return new Proxy(handle, { get(target, prop) {
-        if (prop === "write") return async (...args: Parameters<NonNullable<typeof handle.write>>) => { if (failWrites) throw reason; return handle.write!(...args); };
-        const value = Reflect.get(target, prop); return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
-    const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-  } });
-  const source = await PdfFileSource.open(guarded, "/input"), storage = { fs: guarded, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
+  const guarded = {...fs.fuse!, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => { if (failWrites) throw reason; return fs.fuse!.write!(...args); }};
+  const source = await PdfFileSource.open(guarded, "/input"), storage = { fs:guarded, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
   const baseline = await fs.readdir("/scratch");
   async function* bookmarks() {
     try {
@@ -87,7 +71,7 @@ it.each(["empty", "no-pages", "inline-page"])("preserves %s bookmark editing sem
   }
   const { serializeCosDocument } = await import("../cos/writer.js");
   await fs.writeFile("/input", serializeCosDocument({ objects: [...original.cos.objects.values()], rootRef: original.cos.rootRef, infoRef: original.cos.infoRef }));
-  const source = await PdfFileSource.open(fs, "/input"), storage = { fs, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), storage = { fs: fs.fuse!, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
   try {
     const edited = await editRetainedDocument(document, storage, { ...(mode === "inline-page" ? { pageLabels: [{ index: 0, style: "D" as const }] } : {}), bookmarks: mode === "empty" ? [] : [{ title: "New", level: 1, pageNumber: 1 }] });
     try {
@@ -105,7 +89,7 @@ it.each(["empty", "no-pages", "inline-page"])("preserves %s bookmark editing sem
 it.each(["bookmarks", "infoUpdates"])("accepts streamed titles through %s without changing hierarchy", async mode => {
   const original = PdfDocument.create(); original.addPage();
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs, "/input"), storage = { fs, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), storage = { fs: fs.fuse!, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
   const title = "café😀()".repeat(2048); let calls = 0;
   async function* chunks() { calls++; for (let at = 0; at < title.length; at += 127) yield title.slice(at, at + 127); }
   const bookmarks = [{ title: chunks, level: 1, pageNumber: 1 }, { title: "child", level: 2, pageNumber: 1 }, { title: "next", level: 1, pageNumber: 1 }];

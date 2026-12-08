@@ -15,7 +15,7 @@ it(`writes montage PSD pages to ${output} via ${mode}, tile=${tile}, ${adjoin}`,
   if (mode === "command" || mode === "montage") {
     const argumentValues = createCommandArguments(mode === "command" ? ["montage", ...args] : args);
     const context: CommandContext = {
-      command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { expect(new TextDecoder().decode(bytes)).toBe(""); } }, registerCleanup() {}
@@ -23,7 +23,7 @@ it(`writes montage PSD pages to ${output} via ${mode}, tile=${tile}, ${adjoin}`,
     expect((await (mode === "command" ? createMagickCommand() : createMontageCommand()).execute(context)).exitCode).toBe(0);
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
     if (result.stdoutBytes) chunks.push(result.stdoutBytes);
   }

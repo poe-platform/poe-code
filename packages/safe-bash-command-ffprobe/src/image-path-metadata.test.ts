@@ -11,7 +11,7 @@ async function run(names: string[], target: string, extra: string[] = []) {
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-v", "error", ...extra, "-show_packets", "-show_entries", "packet=pts,pts_time:packet_tags", "-of", "json", target]),
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

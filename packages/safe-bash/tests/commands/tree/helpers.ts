@@ -1,5 +1,6 @@
 import { createTreeCommand, treeCommands, type TreeCommandsOptions } from "../../../src/commands/tree/index.js";
-import { type CommandContext, type FileSystem } from "../../../src/contracts/index.js";
+import { type CommandContext } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -25,7 +26,7 @@ export async function run(args: readonly string[], options: TreeCommandsOptions 
 export function quote(value: string): string { return `'${value.replaceAll("'", "'\\''")}'`; }
 
 export async function shellRun(fs: FileSystem, args: readonly string[], options: TreeCommandsOptions = {}, cwd = "/") {
-  const shell = new Shell({ fs, cwd }).use(treeCommands(options));
+  const shell = new Shell({ fs: fs.fuse!, cwd }).use(treeCommands(options));
   try { return await shell.exec(`tree ${args.map(quote).join(" ")}`); }
   finally { await shell.dispose(); }
 }

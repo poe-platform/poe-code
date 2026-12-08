@@ -24,7 +24,7 @@ for (const source of [false, true]) for (const fixture of fixtures) test(`pinned
     providers: [{name: "fixture", models: [{id: "fixture", capabilities: ["tools", "messages"], attachmentTypes: ["image/png"], attachmentUrls: true}], complete,
       ...(source ? {completeSources: complete} : {})}]
   });
-  const result = await command.execute({command: "llm", args: ["hello", "-m", "fixture", "-T", "lookup", "--td"], fs, cwd: "/", env: {}, signal: new AbortController().signal,
+  const result = await command.execute({command: "llm", args: ["hello", "-m", "fixture", "-T", "lookup", "--td"], fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
   });
@@ -41,7 +41,7 @@ test("debug exceptions stream large Unicode messages in bounded writes", async (
     providers: [{name: "fixture", models: [{id: "fixture", capabilities: ["tools", "messages"]}], complete() {assert.fail("source path");},
       async *completeSources() {if (!calls++) return {toolCalls: [{name: "lookup", arguments: {}, id: "id"}]}; yield "done";}}]
   });
-  const result = await command.execute({command: "llm", args: ["hello", "-m", "fixture", "-T", "lookup", "--tools-debug"], fs, cwd: "/", env: {}, signal: new AbortController().signal,
+  const result = await command.execute({command: "llm", args: ["hello", "-m", "fixture", "-T", "lookup", "--tools-debug"], fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) {maximum = Math.max(maximum, bytes.length);}}
   });
   assert.equal(result.exitCode, 0);
@@ -59,7 +59,7 @@ test("debug environment booleans use pinned validation and explicit flags take p
           if (!calls++) return {toolCalls: [{name: "lookup", arguments: {}, id: "id"}]}; yield "answer";
         }}]
       });
-      const result = await command.execute({command: "llm", args: ["hello", "-m", "fixture", "-T", "lookup", ...(explicit ? ["--td"] : [])], fs: new MemoryFileSystem(), cwd: "/", env: {LLM_TOOLS_DEBUG: value}, signal: new AbortController().signal,
+      const result = await command.execute({command: "llm", args: ["hello", "-m", "fixture", "-T", "lookup", ...(explicit ? ["--td"] : [])], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {LLM_TOOLS_DEBUG: value}, signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
       });
       if (enabled === null && !explicit) {
@@ -81,7 +81,7 @@ test("a rejected debug sink stops the chain, preserves the failure and closes to
       calls++; yield "thinking"; return {toolCalls: [{name: "lookup", arguments: {}, id: "id"}]};
     }}]
   });
-  await assert.rejects(Promise.resolve(command.execute({command: "llm", args: ["hello", "-m", "fixture", "-T", "lookup", "--td"], fs, cwd: "/", env: {}, signal: new AbortController().signal,
+  await assert.rejects(Promise.resolve(command.execute({command: "llm", args: ["hello", "-m", "fixture", "-T", "lookup", "--td"], fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {throw failure;}}
   })), error => error === failure);
   assert.equal(calls, 1); assert.equal(disposed, 1);
@@ -103,7 +103,7 @@ test("large JSON result diagnostics stream under source and aggregate output bud
       providers: [{name: "fixture", models: [{id: "fixture", capabilities: ["tools", "messages"]}], complete() {assert.fail("source path");},
         async *completeSources() {if (!calls++) return {toolCalls: [{name: "lookup", arguments: {}, id: "id"}]}; yield "done";}}]
     });
-    const result = await command.execute({command: "llm", args: ["hello", "-m", "fixture", "-T", "lookup", "--td"], fs, cwd: "/", env: {}, signal: new AbortController().signal,
+    const result = await command.execute({command: "llm", args: ["hello", "-m", "fixture", "-T", "lookup", "--td"], fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) {diagnosticBytes += bytes.length; maximum = Math.max(maximum, bytes.length);}}
     });
     assert.equal(result.exitCode, limit === 100 ? 1 : 0);

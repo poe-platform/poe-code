@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { MediaBudgetTracker } from "@poe-code/mp4-ast";
@@ -16,21 +17,18 @@ async function run(filter: string, input = gray, format = "gray", graph = false)
   const volume = Volume.fromJSON({ "/in.raw": input });
   const chunks: Uint8Array[] = [];
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-hide_banner", "-nostats", "-v", "error", "-f", "rawvideo", "-pixel_format", format,
       "-video_size", "8x5", "-framerate", "4", "-i", "/in.raw",
       graph ? "-filter_complex" : "-vf", graph ? `[0:v]${filter}[v]` : filter,
       ...(graph ? ["-map", "[v]"] : []), "-fps_mode", "passthrough", "-pix_fmt", format,
       "-bitexact", "-f", "rawvideo", "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { ...result, stderr, output: Buffer.concat(chunks) };
 }
 

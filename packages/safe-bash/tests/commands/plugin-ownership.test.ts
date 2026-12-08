@@ -18,7 +18,7 @@ const bindings = {
 };
 for (const reverse of [false, true]) {
   test(`command plugins compose with dedicated owners (reverse=${reverse})`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
     const plugins = [pdfinfoCommands(), pdfimagesCommands(), pdftoppmCommands(), sipsCommands(), imagemagickCommands(), csvkitCommands(bindings), csvcutCommands(), csvgrepCommands()];
     try {
       for (const plugin of reverse ? plugins.reverse() : plugins) shell.use(plugin);
@@ -31,7 +31,7 @@ for (const reverse of [false, true]) {
   });
 }
 test("zero-argument csvkit provides portable bindings and standalone overlap commands", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   try {
     shell.use(csvkitCommands());
     const result = await shell.exec("csvcut -c name", { stdin: "name,age\nAda,36\n" });

@@ -1,4 +1,4 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { utf8ByteLength, concatBytes } from "safe-bash-byte-engine";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -275,9 +275,9 @@ export class Inputs {
     if (name === "-") source = this.context.stdin;
     else {
       const path = pathOf(this.context, name);
-      const stat = await this.context.fs.stat(path, { signal: this.signal });
+      const stat = await statFusePath(this.context.fs, path, { signal: this.signal });
       if (stat.type === "directory") throw new FsError("EISDIR", { path });
-      source = readFileStream(this.context.fs, path, { signal: this.signal, chunkSize: Math.min(65536, this.budget.limits.maxChunkBytes) });
+      source = readFuseFileStream(this.context.fs, path, { signal: this.signal, chunkSize: Math.min(65536, this.budget.limits.maxChunkBytes) });
     }
     const reader = new RecordReader(source, this.separator, this.budget, this.signal, this.onReadError);
     this.readers.push(reader);

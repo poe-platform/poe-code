@@ -13,10 +13,10 @@ it.each([
   const input = {bytes: new TextEncoder().encode(html)};
   const options = {from: "html", to: "plain"};
   expect(await convert([input], options, {})).toMatchObject({text: expected, diagnostics: []});
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   let text = "";
   const result = await convertToOutput([input], options, {
-    workingFiles: {fs, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   expect(text).toBe(expected);

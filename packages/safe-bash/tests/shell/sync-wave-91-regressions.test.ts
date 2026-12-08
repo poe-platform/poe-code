@@ -27,7 +27,7 @@ const cases: ReadonlyArray<readonly [string, string, string, string?]> = [
 
 for (const [name, source, expected, diagnostic] of cases) {
   test(name, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.stdout, expected);

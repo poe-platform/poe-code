@@ -1,3 +1,4 @@
+import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -9,7 +10,7 @@ it("inventories and replaces box text through explicit memfs document capability
   const run = async (words: string[]) => {
     let stdout = "", stderr = "";
     const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: words.map(value => new TextEncoder().encode(value)), cwd: "/work", signal: textContext.signal,
-      filesystem: { async readFile(path) { reads++; return new Uint8Array(volume.readFileSync(path) as Buffer); }, readStream(path) { reads++; return { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync(path) as Buffer); } }; } },
+      filesystem: streamingFixture({ async readFile(path) { reads++; return new Uint8Array(volume.readFileSync(path) as Buffer); }, readStream(path) { reads++; return { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync(path) as Buffer); } }; } }),
       stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     expect(result.exitCode, stderr).toBe(0); return JSON.parse(stdout);
   };

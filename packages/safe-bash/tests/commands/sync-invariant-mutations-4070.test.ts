@@ -8,7 +8,7 @@ import { textProgramCommands } from "../../src/commands/text-programs/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 
 async function execute(source: string) {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) }).use(structuredCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) }).use(structuredCommands()).use(textProgramCommands());
   try { return await shell.exec(source); } finally { await shell.dispose(); }
 }
 const loops = [

@@ -28,7 +28,7 @@ for (const control of ["original", "no-rule", "unsupported"]) for (const format 
       const args = ["--headless", "--convert-to", format, "/input.ods"];
       let stderr = "";
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });

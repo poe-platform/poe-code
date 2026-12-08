@@ -16,8 +16,8 @@ it.each(["pdfjs-cff_bluescale_small_zones.pdf", "pdfjs-text_clip_cff_cid.pdf"])(
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
     await fs.writeFile("/input", bytes);
-    const index = { fs, directory: "/scratch" },
-      source = await PdfFileSource.open(fs, "/input");
+    const index = { fs: fs.fuse!, directory: "/scratch" },
+      source = await PdfFileSource.open(fs.fuse!, "/input");
     const doc = await PdfRetainedDocument.open(source, index);
     const data = new Uint8Array(8 * 1024 * 1024);
     let end = 0;

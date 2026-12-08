@@ -25,11 +25,11 @@ for (const mode of ["sync", "map", "filesystem", "command"] as const) {
         const argumentValues = createCommandArguments([...args, "/out.gif"]);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(argumentValues.args, files)
-            : await runConvertCli(argumentValues.args, mode === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argumentValues.args, mode === "filesystem" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
         const output = decodeImage(mode === "filesystem" || mode === "command" ? await fs.readFile("/out.gif") : files.get("/out.gif")!, { animated: true });
         expect([output.width, output.height, output.pages]).toEqual([reference.width, reference.height, 4]);
@@ -42,7 +42,7 @@ for (const mode of ["sync", "map", "filesystem"] as const) {
         const original = Uint8Array.of(1, 2, 3), files = new Map<string, Uint8Array>([["/a.png", first], ["/out.gif", original]]), fs = new MemoryFileSystem();
         for (const [path, bytes] of files) await fs.writeFile(path, bytes);
         const args = ["/a.png", "-set", "option:mid", value, "-morph", "%[mid]", "/out.gif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "filesystem" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("invalid argument for option '-morph'");
         expect(mode === "filesystem" ? await fs.readFile("/out.gif") : files.get("/out.gif")).toEqual(original);

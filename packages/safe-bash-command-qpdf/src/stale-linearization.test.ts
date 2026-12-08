@@ -23,7 +23,7 @@ for (const mode of ["active", "incremental", "malformed"] as const) for (const f
     if (api === "command") {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-      const execution = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+      const execution = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } });
       result = { exitCode: execution.exitCode, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
       assert.deepEqual(Buffer.from(await fs.readFile("/in.pdf")), Buffer.from(input));

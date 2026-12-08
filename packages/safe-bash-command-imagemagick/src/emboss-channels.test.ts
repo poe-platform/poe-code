@@ -47,11 +47,11 @@ it(`matches native emboss with ${channel} channels (${mode})`, async () => {
     // Reset after emboss to verify retained execution captures the operation's selection.
     const args = ["/in.png", ...settings, "-emboss", "2x1", "+channel", "PNG32:/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
     expect([output.width, output.height]).toEqual([11, 9]);

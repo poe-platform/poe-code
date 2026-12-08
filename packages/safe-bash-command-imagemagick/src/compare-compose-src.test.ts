@@ -17,7 +17,7 @@ for (const custom of [false, true]) {
             await filesystem.writeFile(`/${name}`, bytes);
         const options = ["-metric", "AE", "-compose", "Src", ...(custom ? ["-highlight-color", "rgba(10,20,30,0.4)", "-lowlight-color", "rgba(40,50,60,0.6)"] : [])];
         const expected = custom ? [40, 50, 60, 153, 10, 20, 30, 102] : [255, 255, 255, 204, 241, 0, 30, 204];
-        for (const input of [files, { filesystem, cwd: "/" }]) {
+        for (const input of [files, { filesystem:filesystem.fuse!, cwd: "/" }]) {
             expect(await runCompareCli([...options, "a.png", "b.png", "diff.png"], input))
                 .toMatchObject({ exitCode: 1, stderr: "0.254902 (0.127451)" });
             const output = input === files ? files.get("diff.png")! : await filesystem.readFile("/diff.png");

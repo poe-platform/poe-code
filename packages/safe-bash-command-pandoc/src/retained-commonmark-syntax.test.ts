@@ -7,8 +7,8 @@ import {RetainedCommonMarkSyntax} from "./retained-commonmark-syntax.js";
 import {readDestination, readTitle, readLabel, decodeSyntax, normalizeUri} from "./commonmark-syntax.js";
 
 async function syntax(text: string, run: (syntax: RetainedCommonMarkSyntax, context: ExecutionContext) => Promise<void>) {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {});
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   try {
     const source = new RetainedSourceText(storage, units => context.cooperate(units));
     await source.append([text]);

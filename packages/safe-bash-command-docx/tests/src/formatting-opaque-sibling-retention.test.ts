@@ -35,7 +35,7 @@ it(`${route} ${action}s native ${owner} flag with retained opaque sibling ${posi
     if (route === "xml-sdk") await replaceDocumentXmlPart(input, replacement, {part: "/word/document.xml", output: "-"}, context);
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement);
-      const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx xml set /input --part /word/document.xml --file /replacement --output - > /output");
+      const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx xml set /input --part /word/document.xml --file /replacement --output - > /output");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
     }
   } else if (route === "model") {
@@ -49,7 +49,7 @@ it(`${route} ${action}s native ${owner} flag with retained opaque sibling ${posi
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
     const command = owner === "paragraph" ? "paragraphs set /input --paragraph 1 --keep-with-next" : "runs set /input --paragraph 1 --run 1 --bold";
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx ${command} ${value} --output - > /output`);
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx ${command} ${value} --output - > /output`);
     expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);

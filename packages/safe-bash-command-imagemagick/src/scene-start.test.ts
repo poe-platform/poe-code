@@ -24,11 +24,11 @@ it(`starts output numbering: scene=${scene}, ${mode}, write=${write}, ${pattern}
     if (mode === "command") {
         const command = createMagickCommand(), arguments_ = createCommandArguments(args);
         const sink = { async write() {} };
-        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: sink, stderr: sink } as CommandContext)).toEqual({ exitCode: 0 });
+        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: sink, stderr: sink } as CommandContext)).toEqual({ exitCode: 0 });
     } else if (mode === "sync") {
         expect(runConvertCliSync(args, files)).toMatchObject({ exitCode: 0 });
     } else {
-        expect(await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0 });
+        expect(await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0 });
     }
     expect((mode === "buffered" || mode === "sync") ? [...files.keys()].sort() : (await filesystem.readdir("/")).map(entry => entry.name).sort()).toEqual([...names].sort());
     for (const [index, name] of names.entries()) {
@@ -42,7 +42,7 @@ it(`starts output numbering: scene=${scene}, ${mode}, write=${write}, ${pattern}
 for (const retained of [false, true])
 it(`captures the scene number at each write (retained=${retained})`, async () => {
     const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
-    const result = await runMagickCli(["-size", "1x1", "xc:red", "xc:blue", "-scene", "7", "-write", "first%02d.png", "-scene", "12", "last%02d.png"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runMagickCli(["-size", "1x1", "xc:red", "xc:blue", "-scene", "7", "-write", "first%02d.png", "-scene", "12", "last%02d.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     expect(retained ? (await filesystem.readdir("/")).map(entry => entry.name).sort() : [...files.keys()].sort()).toEqual(["first07.png", "first08.png", "last12.png", "last13.png"]);
 });

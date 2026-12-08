@@ -18,7 +18,7 @@ for (const mode of ["sync", "async", "file", "command"] as const) {
     await fs.writeFile("/input.xlsx", input);
     const args = ["--convert-to", "html", "/input.xlsx"];
     let stderr = "";
-    const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : mode === "command" ? await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } }) : await runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : mode === "command" ? await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } }) : await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, 0, stderr);
     const html = new TextDecoder().decode(["file", "command"].includes(mode) ? await fs.readFile("/input.html") : files.get("/input.html"));
     assert.ok(html.includes('<td style="text-align:right">1</td><td>001</td>'), html);

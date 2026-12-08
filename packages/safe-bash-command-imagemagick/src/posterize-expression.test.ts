@@ -24,7 +24,7 @@ for (const mode of ["buffered", "sync", "command"] as const) {
             const argv = ["/in.png", ...before, "-posterize", levels, "-set", "option:levels", "2", "PNG32:/out.png"];
             const argumentValues = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             }) : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);
@@ -45,7 +45,7 @@ for (const mode of ["buffered", "sync", "command"] as const) {
         const argv = ["/in.png", "-set", "option:levels", value, "-posterize", "%[option:levels]", "PNG32:/out.png"];
         const argumentValues = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);
@@ -58,7 +58,7 @@ for (const mode of ["buffered", "sync", "command"] as const) {
         const argv = ["-size", "5x1", "xc:#806040", "-size", "4x1", "xc:#806040", "+dither", "-posterize", "%[fx:w-2]", "PNG32:/out-%d.png"];
         const argumentValues = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);

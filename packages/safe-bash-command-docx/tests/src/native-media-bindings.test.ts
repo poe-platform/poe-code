@@ -33,7 +33,7 @@ it(`${route} ${operation} respects ${carrier} bindings with ${role} MIME ${JSON.
     const pending = operation === "bind" ? editDocumentControlBindings(input, {scope: "all-stories", all: true, binding: "target", valueJson: "Updated", output: "-"}, context) : replaceDocumentXmlPart(input, replacement, {part: "/customXml/item.xml", output: "-"}, context);
     if (rejected) await expect(pending).rejects.toMatchObject({code: "unsupported-edit"}); else expect((await pending).changed).toBe(true);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement.xml", replacement); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement.xml", replacement); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
     const result = await shell.exec(`docx ${operation === "bind" ? "controls bind /input --scope all-stories --all --binding target --value-json '\"Updated\"'" : "xml set /input --part /customXml/item.xml --file /replacement.xml"} --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(rejected ? 1 : 0); if (rejected) expect(result.stderr).toContain("unsupported-edit"); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }

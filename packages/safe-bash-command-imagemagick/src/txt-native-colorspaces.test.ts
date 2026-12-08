@@ -20,7 +20,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
         const execution = await command.execute({
           command: command.name, args: argumentValues.args, argumentValues,
-          cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -28,7 +28,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         result = { exitCode: execution.exitCode, stdout, stderr };
       } else {
         result = mode === "sync" ? runConvertCliSync(args, files)
-          : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+          : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       }
       expect(result).toMatchObject({ exitCode: fixture.exitCode, stdout: fixture.stdout });
       if (fixture.exitCode === 0) expect(result.stderr).toBe("");

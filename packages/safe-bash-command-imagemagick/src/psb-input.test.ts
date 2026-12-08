@@ -21,7 +21,7 @@ for (const format of ["psb", "psd"] as const) for (const compression of ["none",
                 const chunks: Uint8Array[] = [];
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } },
                     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

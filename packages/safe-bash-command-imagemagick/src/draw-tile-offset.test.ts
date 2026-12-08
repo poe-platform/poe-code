@@ -20,10 +20,10 @@ it(`draws the native RGB tile raster: ${mode}, ${options.join(" ") || "unshifted
     const context = {
         command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
-        stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }, registerCleanup() {}, fs: filesystem,
+        stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }, registerCleanup() {}, fs: filesystem.fuse!,
     } as unknown as CommandContext;
     const result = mode === "command" ? await createMagickCommand().execute(context)
-        : await runConvertCli(args, mode === "filesystem" ? { filesystem, cwd: "/" } : new Map());
+        : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? Buffer.from(result.stdoutBytes) : Buffer.concat(stdout);
     expect(output.toString("hex")).toBe(row.repeat(3));

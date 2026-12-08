@@ -33,7 +33,7 @@ export async function contents(fs: MemoryFileSystem, path: string): Promise<stri
 }
 
 export function execute(fs: FileSystem, args: readonly string[], input: string, signal?: AbortSignal) {
-  return new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 65_536 } }).use(diffPatchCommands())
+  return new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 65_536 } }).use(diffPatchCommands())
     .exec(["patch", ...args].map(quote).join(" "), { stdin: input, ...(signal ? { signal } : {}) });
 }
 

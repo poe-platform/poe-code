@@ -18,7 +18,7 @@ async function render(filter: string, graph: boolean) {
     args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "2", "-i", "/in.raw",
       ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
       "-f", "s16le", "pipe:1"],
-    command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { async write(bytes) { output.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

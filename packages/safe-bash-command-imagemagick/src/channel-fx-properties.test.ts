@@ -12,12 +12,12 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         let stderr = "";
         const result = mode === "public" ? await createMagickCommand().execute({
             command: "magick", args: createCommandArguments(args).args,
-            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = mode === "public" ? Buffer.concat(stdout)

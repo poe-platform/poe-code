@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -41,17 +42,14 @@ async function checkFrames(format: string, size: number, frames: Buffer[], expec
   ]);
   const output: Uint8Array[] = [];
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     command: "ffmpeg", args: argumentValues.args, argumentValues,
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, stderr);
   assert.deepEqual(Buffer.concat(output), Buffer.concat(expected.map(i => frames[i]!)));
   const pts = stderr.split("\n").filter(line => line.includes(" pts:")).map(line => Number(line.split(" pts:")[1]!.trim().split(" ")[0]));

@@ -34,7 +34,7 @@ for (const format of ["pdf", "html"]) for (const tracing of [true, false]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/scalar.ods", input);
     let error = "";
-    const result = await runSofficeFileCli(["--convert-to", format, "/scalar.ods"], { filesystem: fs,
+    const result = await runSofficeFileCli(["--convert-to", format, "/scalar.ods"], { filesystem:fs.fuse!,
       stdout: { async write() {} }, stderr: { async write(bytes) { error += decode(bytes); } } });
     assert.equal(result.exitCode, tracing ? 1 : 0, error);
     if (tracing) assert.ok(error.includes("formula-tracing arrows"), error);
@@ -54,8 +54,8 @@ for (const route of ["buffered", "filesystem", "command"]) for (const format of 
       let error = "";
       const stdout = { async write() {} }, stderr = { async write(bytes: Uint8Array) { error += decode(bytes); } };
       const result = route === "buffered" ? await runSofficeCli(args, files)
-        : route === "filesystem" ? await runSofficeFileCli(args, { filesystem: fs, stdout, stderr })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+        : route === "filesystem" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout, stderr })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr });
       if ("stderr" in result) error = result.stderr;
       const output = route === "buffered" ? files.get(path) : await fs.readFile(path).catch(() => undefined);

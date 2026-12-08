@@ -51,7 +51,7 @@ it(`signature graph parts carry exact closed metadata and public schemas; runtim
   } else {
     const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination");
     await fs.writeFile("/input", input); await fs.writeFile("/destination", destination); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const discovered = await shell.exec("docx schema --operation signatures.list --json");
       expect(discovered.exitCode, discovered.stdout + discovered.stderr).toBe(0);

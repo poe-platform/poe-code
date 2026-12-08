@@ -50,13 +50,11 @@ it("aborts failed fatal rendering instead of publishing an empty placeholder", a
 });
 it("classifies non-regular VFS targets as recoverable graph acquisition failures", async () => {
   const { createVfsOutput } = await import("../io/publication.js");
-  const { Volume } = await import("memfs");
-  const volume = new Volume(); volume.mkdirSync("/directory");
-  const output = createVfsOutput({ capabilities: {}, async lstat(path) {
-    const stat = volume.lstatSync(path); return { type: stat.isDirectory() ? "directory" : "file", mode: stat.mode };
-  }, async access() {}, async writeFile() { throw new Error("unexpected write"); }, async rename() { throw new Error("unexpected rename"); } }, async () => { throw new Error("unexpected write"); });
+  const { createMemoryFileSystem } = await import("@poe-code/safe-fs/core");
+  const volume = createMemoryFileSystem(); await volume.mkdir("/directory");
+  const output = createVfsOutput(volume.fuse!, async () => { throw new Error("unexpected write"); });
   await expect(output("/directory", { signal: new AbortController().signal, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" }, limits: { inputBytes: 10, outputBytes: 1000, cells: 10, sheets: 2, operations: 100 } })).rejects.toBeInstanceOf(FileWriteError);
-  expect(volume.statSync("/directory").isDirectory()).toBe(true);
+  expect((await volume.stat("/directory")).type).toBe("directory");
 });
 it("does not enter the next sheet's geometry producer after a failed sheet save", async () => {
   const { createImageRendering } = await import("./images/index.js");

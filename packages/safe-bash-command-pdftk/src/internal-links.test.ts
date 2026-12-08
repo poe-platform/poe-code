@@ -30,7 +30,7 @@ it.each([
   }
   const args = createCommandArguments(["A=A.pdf", "B=B.pdf", operation, ...ranges, "output", "out.pdf"]);
   let stderr = "";
-  const result = await createPdftkCommand().execute({ command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+  const result = await createPdftkCommand().execute({ command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   expect(result.exitCode, stderr).toBe(0);
   const output = PdfDocument.load(await fs.readFile("/out.pdf"));

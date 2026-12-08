@@ -32,7 +32,7 @@ for (const retained of [false, true]) for (const fixture of fixtures) for (const
       const filesystem = new MemoryFileSystem(), files = new Map([["in.png", input]]);
       await filesystem.writeFile("/in.png", input);
       const result = retained ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
       }) : await runConvertCli(args, files);
@@ -54,7 +54,7 @@ for (const retained of [false, true]) for (const args of [
     for (const before of [true, false]) {
       const files = new Map([["in.png", packedPng]]), filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/in.png", packedPng);
-      const result = await runConvertCli(["in.png", ...(before ? ["-cycle", "1", ...args] : [...args, "-cycle", "1"]), "-depth", "8", "rgba:out.rgba"], retained ? { filesystem, cwd: "/" } : files);
+      const result = await runConvertCli(["in.png", ...(before ? ["-cycle", "1", ...args] : [...args, "-cycle", "1"]), "-depth", "8", "rgba:out.rgba"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
       outputs.push(retained ? await filesystem.readFile("/out.rgba") : files.get("out.rgba")!);
     }

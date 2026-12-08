@@ -1,7 +1,8 @@
 import { createStandardCommands } from "../../../src/commands/index.js";
 import { createByteCommands } from "../../../src/commands/bytes/index.js";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { type ByteSource, type CommandContext, type FileSystem } from "../../../src/contracts/index.js";
+import { type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { type Vector } from "./vectors.js";
 
 const commands = [...createStandardCommands(), ...createByteCommands()];

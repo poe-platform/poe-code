@@ -21,7 +21,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         const args = ["/a.ppm", ...options, "-depth", "8", `${coder}:/out`];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

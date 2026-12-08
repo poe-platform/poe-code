@@ -62,7 +62,7 @@ it("decodes wide padded rows using bounded source and backing chunks", async () 
   header.setUint32(16, width); header.setUint32(20, 2); header.setUint32(48, stride);
   for (let y = 0; y < 2; y++) for (let x = 0; x < width; x++) bytes.set([x % 256, y * 123, 17], 101 + y * stride + x * 3);
   const retained = source(bytes), signal = new AbortController().signal;
-  const storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal });
+  const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal });
   const write = vi.spyOn(storage, "write");
   try {
     const decoded = await decodeImageToStorage(retained, storage, signal);

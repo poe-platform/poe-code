@@ -43,7 +43,7 @@ import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { sofficeCommands } from "@poe-platform/safe-bash/commands/soffice";
 
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(sofficeCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(sofficeCommands());
 
 await shell.exec("soffice --headless --convert-to pdf --outdir /out /report.docx");
 ```

@@ -31,7 +31,7 @@ test("input continues across files and updates input location", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/one.json", new TextEncoder().encode("1\n"));
   await fs.writeFile("/two.json", new TextEncoder().encode("2\n3\n"));
-  const result = await run(["-cn", "[input,input,input_filename,input_line_number],[inputs]", "/one.json", "/two.json"], "", {}, { fs });
+  const result = await run(["-cn", "[input,input,input_filename,input_line_number],[inputs]", "/one.json", "/two.json"], "", {}, { fs: fs.fuse! });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, '[1,2,"/two.json",1]\n[3]\n');
 });

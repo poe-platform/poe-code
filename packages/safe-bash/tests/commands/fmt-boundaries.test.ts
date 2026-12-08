@@ -12,7 +12,7 @@ test('fmt VFS script pipelines and typed SDK publish identical redirect bytes', 
   const fs = new MemoryFileSystem();
   await fs.writeFile('/input', encode('aa bb cc dd ee'));
   await fs.writeFile('/run.sh', encode('cat /input | fmt -w8 > /cli; fmt-sdk > /sdk'));
-  const shell = new Shell({ fs, env: { LC_ALL: 'C' } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: 'C' } }).use(agentCommands());
   shell.commands.register({ name: 'fmt-sdk', execute(context) { return fmt(context, { width: 8, files: ['/input'] }); } });
   try {
     const result = await shell.exec('sh /run.sh');
@@ -28,7 +28,7 @@ for (const destination of ['/input', '/alias']) test(`fmt redirect to source ${d
   const fs = new MemoryFileSystem();
   await fs.writeFile('/input', encode('original words'));
   await fs.symlink('/input', '/alias');
-  const shell = new Shell({ fs, commands: new CommandRegistry([fmtCommand()]) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([fmtCommand()]) });
   try {
     const result = await shell.exec(`fmt /input > ${destination}`);
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, '', '']);
@@ -44,7 +44,7 @@ for (const destination of ['/input', '/alias']) test(`noclobber refuses fmt publ
   let acquired = 0;
   const original = fs.readStream.bind(fs);
   fs.readStream = (path, options) => { acquired++; return original(path, options); };
-  const shell = new Shell({ fs, commands: new CommandRegistry([fmtCommand()]) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([fmtCommand()]) });
   try {
     const result = await shell.exec(`set -o noclobber && fmt /input > ${destination}`);
     assert.equal(result.exitCode, 1);
@@ -60,7 +60,7 @@ for (const destination of ['/input', '/alias']) test(`noclobber refuses fmt publ
 test('fmt output quota leaves bounded partial redirect output, without rollback or temporary files', async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile('/input', encode('A'.repeat(10001) + ' end'));
-  const shell = new Shell({ fs, commands: new CommandRegistry([fmtCommand({ limits: { outputBytes: 1500 } })]) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([fmtCommand({ limits: { outputBytes: 1500 } })]) });
   try {
     const result = await shell.exec('fmt -w20 /input > /output');
     assert.equal(result.exitCode, 1);
@@ -76,8 +76,8 @@ test('fmt output quota leaves bounded partial redirect output, without rollback 
 test('fmt keeps operands in the VFS and executable paths in the registry', async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile('/input', encode('aa bb cc dd ee'));
-  const shell = new Shell({ fs, env: { LC_ALL: 'C', PATH: '/usr/bin:/bin' }, commands: new CommandRegistry([fmtCommand()]) });
-  const unregistered = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry() });
+  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: 'C', PATH: '/usr/bin:/bin' }, commands: new CommandRegistry([fmtCommand()]) });
+  const unregistered = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry() });
   try {
     const registered = await shell.exec('/usr/bin/fmt -w8 /input');
     assert.deepEqual([registered.exitCode, registered.stdout, registered.stderr], [0, 'aa bb cc\ndd ee\n', '']);
@@ -106,7 +106,7 @@ for (const limits of [{ inputBytes: 5 }, { work: 0 }, { retainedBytes: 1 }]) tes
   const fs = new MemoryFileSystem();
   await fs.writeFile('/first', encode('one'));
   await fs.writeFile('/second', encode('two'));
-  const shell = new Shell({ fs, commands: new CommandRegistry([fmtCommand({ limits })]) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([fmtCommand({ limits })]) });
   try {
     const result = await shell.exec('fmt /first /second');
     assert.equal(result.exitCode, 1);

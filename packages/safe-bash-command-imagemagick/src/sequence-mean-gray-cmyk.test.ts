@@ -20,12 +20,12 @@ it.each([
     const args = createCommandArguments(argv);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout.push(chunk); } },
         stderr: { async write(chunk) { stderr.push(chunk); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const output = mode === "command" ? Buffer.concat(stdout) : Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : []);
     expect("stderr" in result ? result.stderr : Buffer.concat(stderr).toString()).toBe("");

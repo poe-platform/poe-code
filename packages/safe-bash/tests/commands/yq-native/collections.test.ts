@@ -36,7 +36,7 @@ test("Mike yq NUL output rejects embedded NUL before writing the value", async (
 test("Mike yq output flags preserve bytes through shell redirection", async context => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from("{a: 1}\n"));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("yq --prettyPrint --nul-output . input.yaml > output.yaml");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -96,7 +96,7 @@ const cases = [
 for (const [expression, input, stdout] of cases) test(`Mike yq collection operator: ${expression} on ${input.trim()}`, async context => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from(input));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`yq '${expression}' input.yaml`);
   assert.equal(result.exitCode, 0, result.stderr);

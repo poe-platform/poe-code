@@ -16,7 +16,7 @@ for (const color of ["C0C0C0", "FF0000"]) for (const route of ["buffered", "comm
     const args = ["--convert-to", format, "/input.xls"];
     let stderr = "";
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
@@ -49,7 +49,7 @@ for (const color of ["C0C0C0", "FF0000"]) for (const route of ["buffered", "comm
       if (route === "command") {
         await fs.writeFile("/roundtrip.xlsx", output);
         stderr = "";
-        const repeated = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+        const repeated = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
           ...createCommandArguments(["--convert-to", "pdf", "/roundtrip.xlsx"]), signal: new AbortController().signal,
           stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         assert.equal(repeated.exitCode, 0, stderr);

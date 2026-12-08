@@ -13,7 +13,7 @@ it("replays private tags with long, case-sensitive owners and significant spaces
     expect(length).toBeLessThanOrEqual(16384);
     return bytes.slice(offset, offset + length);
   } };
-  const fs = new MemoryFileSystem(), tags = new SourceAudioTags(source, { fs, cwd: "/", env: {}, signal: new AbortController().signal });
+  const fs = new MemoryFileSystem(), tags = new SourceAudioTags(source, { fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal });
   try {
     await probeId3Source(source, { onTag: span => tags.add(span) });
     const values: Record<string, string> = {};

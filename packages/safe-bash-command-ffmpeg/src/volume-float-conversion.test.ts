@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -26,19 +27,15 @@ for (const [filter, format, expected] of [
     });
     fs.writeFileSync("/in.wav", input);
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-hide_banner", "-loglevel", "error", "-y", "-i", "/in.wav",
         ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
         "-f", format, "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return fs.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-        async stat(path: string) { return fs.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     assert.deepEqual(fs.readFileSync("/in.wav"), Buffer.from(input));
     const output = fs.readFileSync("/out.raw") as Buffer;

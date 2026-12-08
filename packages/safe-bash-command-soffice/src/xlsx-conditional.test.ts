@@ -60,7 +60,7 @@ for (const value of [1, 2, 3]) it(`prints x14 cross-sheet conditional fills for 
     const args = ["--convert-to", "pdf", "/conditional.xlsx"];
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const output = route === "bytes" ? files.get("/conditional.pdf")! : await filesystem.readFile("/conditional.pdf");

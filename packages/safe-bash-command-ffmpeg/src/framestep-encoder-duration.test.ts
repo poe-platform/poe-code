@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,19 +16,16 @@ for (const [filter, clock, timeBase, step, duration, ticksPerSecond] of [
     const input = Buffer.concat(Array.from({ length: 11 }, (_, index) => Buffer.alloc(4, index + 1)));
     const volume = Volume.fromJSON({ "/in.raw": input });
     let stdout = "", stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "info", "-f", "rawvideo", "-pixel_format", "gray", "-video_size", "2x2",
         "-framerate", "6", "-i", "/in.raw", "-vf", `${filter},showinfo`,
         "-enc_time_base", clock, "-fps_mode", "passthrough", "-f", "framecrc", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.ok(stdout.includes(`#tb 0: ${timeBase}\n`), stdout);
     const frames = Array.from({ length: Math.ceil(11 / step) }, (_, index) => index * step);

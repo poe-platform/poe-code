@@ -162,8 +162,8 @@ test("process substitution keeps scratch paths out of root and cleans up", async
     const result = await shell.exec("args <(echo value)");
     assert.equal(result.stderr, "");
     const [path] = JSON.parse(result.stdout) as string[];
-    assert.ok(path?.startsWith("/dev/fd/") || path?.startsWith("/tmp/"), path);
-    assert.deepEqual(await fs.readdir("/tmp"), []);
+    assert.ok(path?.startsWith("/dev/fd/"), path);
+    await assert.rejects(fs.stat(path!), { code: "ENOENT" });
     assert.ok((await fs.readdir("/")).every(entry => !entry.name.startsWith(".procsub-")));
   } finally { await shell.dispose(); }
 });
@@ -238,7 +238,7 @@ test("process substitutions use writable tmp with a read-only root and preserve 
   const tmp = new MemoryFileSystem();
   await tmp.writeFile("/.procsub-1", new TextEncoder().encode("existing"));
   const fs = new MountFileSystem({ root: new ReadOnlyFileSystem(root), mounts: { "/tmp": tmp } });
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec("cat <(echo input); echo output > >(cat)");
     assert.equal(result.stdout, "input\noutput\n");

@@ -27,7 +27,7 @@ for (const retained of [false, true]) for (const mode of ["select", "other", "co
       const fs = createMemoryFileSystem();
       for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
       const carrier = createCommandArguments(args);
-      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
         stdout: { async write() { assert.fail("Unexpected stdout"); } }, stderr: { async write(bytes: Uint8Array) { assert.fail(Buffer.from(bytes).toString()); } } });
       assert.equal(result.exitCode, 0); output = await fs.readFile("/out.pdf");

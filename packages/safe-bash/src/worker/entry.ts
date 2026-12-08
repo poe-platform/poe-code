@@ -3,12 +3,12 @@ import { Shell } from "../shell/shell.js";
 import { createAgentCommands } from "../plugins/index.js";
 import { createCommandArguments } from "../contracts/command.js";
 import { shellValueFromBytes } from "../contracts/value.js";
-import { FsError, type FileSystem } from "../contracts/index.js";
+import { type ByteSource } from "../contracts/index.js";
 import { portableTrapExtension } from "../shell/trap.js";
 import type { VirtualShellPlugin } from "../contracts/index.js";
 import type { ShellExtension } from "../shell/extensions.js";
 import type { WorkerMessage, WorkerModule } from "./protocol.js";
-import { filesystemOptionsIndex } from "./protocol.js";
+import { createFilesystemClient, encodeWorkerFailure, decodeWorkerFailure } from "./filesystem.js";
 
 const port = parentPort!;
 let sequence = 0;
@@ -52,7 +52,7 @@ function call(operation: string, args: unknown[] = [], signal?: AbortSignal, rec
     // Admit ownership of a returned resource before local cancellation can
     // reject its receipt; its caller still has to close that resource.
     receive?.(value);
-    signal?.throwIfAborted();
+    if (!["write", "append", "publish", "publishSymlink"].includes(operation)) signal?.throwIfAborted();
     return value;
   }, error => {
     signal?.throwIfAborted();
@@ -65,14 +65,22 @@ port.on("message", (message: WorkerMessage) => {
     const request = pending.get(message.id);
     if (!request) return;
     pending.delete(message.id);
-    if (message.error) {
-      const error = message.error.code
-        ? new FsError(message.error.code as ConstructorParameters<typeof FsError>[0], message.error)
-        : new Error(message.error.message);
-      error.message = message.error.message;
-      request.reject(error);
-    }
+    if (message.failed) request.reject(decodeWorkerFailure(message.error));
     else request.resolve(message.value);
+  } else if (message.kind === "source-call") {
+    void (async () => {
+      try {
+        const source = sources.get(message.source);
+        if (!source) throw new Error("Unknown worker publication source");
+        if (source.closed) { port.postMessage({ kind: "source-reply", id: message.id, value: { done: true, value: undefined } }); return; }
+        source.iterator ??= source.bytes[Symbol.asyncIterator]();
+        if (message.operation === "return") source.closed = true;
+        const value = message.operation === "next" ? await source.iterator.next()
+          : await source.iterator.return?.() ?? { done: true, value: undefined };
+        if (value.done) source.closed = true;
+        port.postMessage({ kind: "source-reply", id: message.id, value });
+      } catch (error) { port.postMessage({ kind: "source-reply", id: message.id, failed: true, error: encodeWorkerFailure(error) }); }
+    })();
   } else if (message.kind === "signal") {
     // Signal zero probes liveness. CONT/CHLD/URG/WINCH have no default
     // terminating disposition; shell traps can override the other signals.
@@ -92,45 +100,17 @@ port.on("message", (message: WorkerMessage) => {
   });
 });
 
-const fs: FileSystem = { capabilities: workerData.capabilities } as FileSystem;
-const scopes = new Map<number, object>();
-if (workerData.readStream) fs.readStream = (path, options) => ({
-  async *[Symbol.asyncIterator]() {
-    const { signal: _signal, ...portable } = options ?? {};
-    // A stream's provider signal outlives its open RPC and every individual pull.
-    const scope = retainSignal(options?.signal);
-    let id: unknown;
-    try {
-      await call("readStream.open", [path, portable], options?.signal, value => { id = value; });
-      for (;;) {
-        const result = await call("readStream.next", [id], options?.signal) as IteratorResult<Uint8Array>;
-        if (result.done) return;
-        yield result.value;
-      }
-    } finally {
-      try { if (id !== undefined) await call("readStream.close", [id]); }
-      finally { scope?.release(); }
-    }
-  },
+let sourceSequence = 0;
+const sources = new Map<number, { bytes: ByteSource; iterator?: AsyncIterator<Uint8Array>; closed?: boolean }>();
+const fs = createFilesystemClient(workerData.filesystem, call, bytes => {
+  const id = ++sourceSequence;
+  const source: { bytes: ByteSource; iterator?: AsyncIterator<Uint8Array>; closed?: boolean } = { bytes };
+  sources.set(id, source);
+  return { id, async close() {
+    sources.delete(id);
+    if (!source.closed) { source.closed = true; await source.iterator?.return?.(); }
+  } };
 });
-for (const method of workerData.methods as (keyof typeof filesystemOptionsIndex)[]) {
-  Object.defineProperty(fs, method, { enumerable: true, configurable: true, writable: true, value: (...args: unknown[]) => {
-    const index = filesystemOptionsIndex[method];
-    const options = args[index] as Record<string, unknown> | undefined ?? {};
-    args.length = index;
-    const { signal, ...portable } = options;
-    return call(method, [...args, portable], signal as AbortSignal | undefined).then(value => {
-      if ((method === "stat" || method === "lstat") && value && typeof value === "object" && "stat" in value) {
-        const envelope = value as { stat: object; scope?: number };
-        if (envelope.scope === undefined) return envelope.stat;
-        let scope = scopes.get(envelope.scope);
-        if (!scope) { scope = Object.freeze({}); scopes.set(envelope.scope, scope); }
-        return { ...envelope.stat, identityScope: scope };
-      }
-      return value;
-    });
-  } });
-}
 const input = {
   async *[Symbol.asyncIterator]() {
     for (;;) {
@@ -170,7 +150,7 @@ for (const module of workerData.modules as WorkerModule[]) {
   if ("setup" in configured) plugins.push(configured);
   else extensions.push(configured);
 }
-// The bridge already includes the caller's device view and its shared quota.
+// The native filesystem view already includes the caller's device view and its shared quota.
 const shell = new Shell({ fs, cwd: workerData.cwd, env: workerData.env, limits: workerData.limits, capabilities: workerData.shellCapabilities, deviceView: "provided", extensions });
 for (const recipe of workerData.recipes as { options: Parameters<typeof createAgentCommands>[0]; names: string[] }[]) {
   const selected = new Set(recipe.names);

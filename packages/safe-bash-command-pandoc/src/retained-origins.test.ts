@@ -22,7 +22,7 @@ async function targets(tree:BackedJson,origins:RetainedOrigins):Promise<[string,
   return result;
 }
 it("matches long and colliding metadata keys while retaining tuple identity across generations",async()=>{
-  const fs=new MemoryFileSystem(),context=new ExecutionContext("convert",{}),owner={fs,cwd:"/",env:{},signal:new AbortController().signal};
+  const fs=new MemoryFileSystem(), nativeFs = fs.fuse!,context=new ExecutionContext("convert",{}),owner={fs: nativeFs,cwd:"/",env:{},signal:new AbortController().signal};
   const stores=Array.from({length:3},()=>new PagedStorage(owner,1)),cooperate=(units?:number)=>context.cooperate(units);
   const before=new BackedJson(stores[0]!,cooperate),after=new BackedJson(stores[1]!,cooperate),origins=new RetainedOrigins(stores[2]!,cooperate);
   const key="x".repeat(9000),inline=(items:ReturnType<typeof image>[])=>({t:"MetaInlines",c:items});
@@ -37,19 +37,19 @@ it("matches long and colliding metadata keys while retaining tuple identity acro
   }finally{for(const store of stores)await store.close();await context.close();expect(await fs.readdir("/")).toEqual([]);}
 });
 it("carries origins through comment deletion and heading-to-paragraph transformation",async()=>{
-  const fs=new MemoryFileSystem(),context=new ExecutionContext("convert",{}),owner={fs,cwd:"/",env:{},signal:new AbortController().signal};
+  const fs=new MemoryFileSystem(), nativeFs = fs.fuse!,context=new ExecutionContext("convert",{}),owner={fs: nativeFs,cwd:"/",env:{},signal:new AbortController().signal};
   const stores=Array.from({length:3},()=>new PagedStorage(owner,1)),cooperate=(units?:number)=>context.cooperate(units);
   const before=new BackedJson(stores[0]!,cooperate),after=new BackedJson(stores[1]!,cooperate),origins=new RetainedOrigins(stores[2]!,cooperate);
   const document=(replacement:string)=>({"pandoc-api-version":[1,23,1,2],meta:{},blocks:[{t:"RawBlock",c:["html","<!--gone-->"]},{t:"Header",c:[1,["",[],[]],[image("a.jpg"),image(replacement)]]}]});
   try {
     await before.value(document("b.jpg"));await after.value(document("a.jpg"));await origins.transfer(before,after);
-    const transformed=await transformRetainedJson(after,context,{fs,directory:"/",cacheBytes:16384},{stripComments:true,shiftHeadingLevelBy:-1},origins.copy());
+    const transformed=await transformRetainedJson(after,context,{fs: nativeFs,directory:"/",cacheBytes:16384},{stripComments:true,shiftHeadingLevelBy:-1},origins.copy());
     try {expect(await targets(transformed.tree,origins)).toEqual([["a.jpg",true],["a.jpg",false]]);}finally{await transformed.close();}
   }finally{for(const store of stores)await store.close();await context.close();expect(await fs.readdir("/")).toEqual([]);}
 });
 
 it("indexes wide object keys without repeatedly scanning their payloads",async()=>{
-  const fs=new MemoryFileSystem(),owner={fs,cwd:"/",env:{},signal:new AbortController().signal},stores=Array.from({length:3},()=>new PagedStorage(owner,1));
+  const fs=new MemoryFileSystem(), nativeFs = fs.fuse!,owner={fs: nativeFs,cwd:"/",env:{},signal:new AbortController().signal},stores=Array.from({length:3},()=>new PagedStorage(owner,1));
   const cooperate=async()=>{},before=new BackedJson(stores[0]!,cooperate),after=new BackedJson(stores[1]!,cooperate);
   const entries=Array.from({length:256},(_,i)=>["key"+String(i).padStart(3,"0"),i] as const);
   try {
@@ -61,7 +61,7 @@ it("indexes wide object keys without repeatedly scanning their payloads",async()
 });
 
 it("clears typed replacements even with identical tuples while retaining deep MetaMap siblings", async () => {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const stores = Array.from({length: 4}, () => new PagedStorage(owner, 1)), cooperate = async () => {};
   const before = new BackedJson(stores[0]!, cooperate), after = new BackedJson(stores[1]!, cooperate), overlay = new BackedJson(stores[2]!, cooperate), origins = new RetainedOrigins(stores[3]!, cooperate);
   const inline = (name: string) => ({t: "MetaInlines", c: [image(name)]});
@@ -79,7 +79,7 @@ it("clears typed replacements even with identical tuples while retaining deep Me
 });
 
 it("retains distinct source identities across copies and Lua tuple matching", async () => {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const stores = Array.from({length: 3}, () => new PagedStorage(owner, 1));
   const before = new BackedJson(stores[0]!, async () => {}), after = new BackedJson(stores[1]!, async () => {}), origins = new RetainedOrigins(stores[2]!, async () => {});
   try {

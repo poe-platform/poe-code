@@ -20,12 +20,12 @@ it.each([
     const stdout: number[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(...bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Uint8Array.from(stdout);
     expect(result.exitCode, stderr).toBe(0);

@@ -40,7 +40,7 @@ for (const pad of [false, true]) {
         ? ["-v", "error", "-show_packets", "-show_entries", "stream=duration_ts:packet=pos,size,duration", "-of", "json", pipe ? "pipe:0" : "/in.wav"]
         : ["-y", "-v", "error", "-i", pipe ? "pipe:0" : "/in.wav", "-c:a", "copy", "-f", "s16le", "/out.pcm"];
       const result = await (probe ? createFfprobeCommand() : createFfmpegCommand()).execute({
-        command: probe ? "ffprobe" : "ffmpeg", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: probe ? "ffprobe" : "ffmpeg", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: (async function* () { if (pipe) yield bytes; })(),
         stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },

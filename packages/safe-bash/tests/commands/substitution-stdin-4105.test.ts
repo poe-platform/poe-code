@@ -9,7 +9,7 @@ import { tsortCommands } from "../../src/commands/tsort/index.js";
 import { envsubstCommands } from "../../src/commands/envsubst/index.js";
 
 function shell() {
-  return new Shell({ fs: new MemoryFileSystem() }).use({ name: "regression", setup(host) {
+  return new Shell({ fs: (new MemoryFileSystem()).fuse! }).use({ name: "regression", setup(host) {
     for (const command of [...basicCommands(), ...filesystemCommands()]) host.commands.register(command);
   } }).use(factorCommands()).use(tsortCommands()).use(envsubstCommands());
 }

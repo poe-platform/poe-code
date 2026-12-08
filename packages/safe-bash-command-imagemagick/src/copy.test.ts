@@ -19,11 +19,11 @@ for (const mode of ["sync", "buffered", "retained", "command"]) for (const depth
         const args = ["in.ppm", ...(channels ? ["-channel", channels] : []), "-copy", geometry, destination, "+channel", "-depth", String(depth), depth === 8 ? "rgb:out.rgb" : "out.png"];
         let stderr = "";
         const result = mode === "command"
-            ? await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs,
+            ? await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
             : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
         const name = depth === 8 ? "out.rgb" : "out.png";
         const actual = mode === "sync" || mode === "buffered" ? files.get(name)! : await fs.readFile(`/${name}`);
@@ -56,7 +56,7 @@ it.each([
     let stderr = "";
     const result = await createMagickCommand().execute({
         command: "magick", args: ["in.ppm", ...(channels ? ["-channel", channels, "-copy", "2x1+0+0", "+2+1", "+channel"] : []), "PNG32:out"],
-        cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     expect(stderr).toBe("");

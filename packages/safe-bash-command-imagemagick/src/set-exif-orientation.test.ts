@@ -26,12 +26,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     const argumentValues = createCommandArguments(args);
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
       .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
   });
@@ -43,7 +43,7 @@ for (const retained of [false, true]) {
     for (const options of [[], ["-set", "EXIF:Orientation", "4"]]) {
       const files = new Map([["/grid.jpg", fixture]]), fs = new MemoryFileSystem();
       await fs.writeFile("/grid.jpg", fixture);
-      expect(await runMagickCli(["/grid.jpg", ...options, "/out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files))
+      expect(await runMagickCli(["/grid.jpg", ...options, "/out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
       outputs.push(retained ? await fs.readFile("/out.jpg") : files.get("/out.jpg")!);
     }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, type FileSystem } from "safe-bash-contracts";
+import { FsError } from "safe-bash-contracts";
 import { contents, filesystem, replacement, run } from "./helpers.test.js";
 
 for (const atomic of [false, true]) for (const dryRun of [false, true]) {
@@ -32,17 +32,18 @@ for (const atomic of [false, true]) for (const dryRun of [false, true]) {
 
 test("followup candidate I/O failures are not mistaken for nonexistent paths", async () => {
   const backing = await filesystem({ a: "old\n" });
-  const fs = new Proxy(backing, {
+  const core = backing.fuse!;
+  const fuse = new Proxy(core, {
     get(target, key) {
-      if (key === "stat") return async (path: string) => {
-        if (path === "/work/unused-long-name") throw new FsError("EIO", { path });
-        return target.stat(path);
+      if (key === "lookup") return async (...args: Parameters<typeof core.lookup>) => {
+        if (new TextDecoder().decode(args[1]) === "unused-long-name") throw new FsError("EIO");
+        return target.lookup(...args);
       };
       const value: unknown = Reflect.get(target, key);
       return typeof value === "function" ? value.bind(target) : value;
     },
-  }) as FileSystem;
-  const result = await run("patch", [], { fs, input: replacement.replace("--- target", "--- a").replace("+++ target", "+++ unused-long-name") });
+  });
+  const result = await run("patch", [], { fs: backing, fuse, input: replacement.replace("--- target", "--- a").replace("+++ target", "+++ unused-long-name") });
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /EIO/u);
   assert.equal(await contents(backing, "a"), "old\n");

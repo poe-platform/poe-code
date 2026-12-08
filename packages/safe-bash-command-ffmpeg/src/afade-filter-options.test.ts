@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -37,19 +38,15 @@ for (const complex of [false, true]) {
           ...(outputExists ? { "/out.raw": existing } : {}) });
         let stderr = "";
         const filter = `afade=ns=8${options}`;
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-y", "-f", "s16le", "-ac", "1", "-ar", "8000", "-i", "/in.raw",
             ...(complex ? ["-filter_complex", `[0:a]${filter}[s]`, "-map", "[s]"] : ["-af", filter]),
             "-f", "s16le", "/out.raw"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         if (valid) {
           assert.equal(result.exitCode, 0, stderr);
           const output = volume.readFileSync("/out.raw") as Buffer;
@@ -79,20 +76,16 @@ for (const complex of [false, true]) {
         const stdout: Uint8Array[] = [];
         let stderr = "";
         const filter = `afade=ns=4:${key}=${value}`;
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
             ...(complex ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
             "-f", "s16le", "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         if (key === "threads" && value === "all") {
           assert.notEqual(result.exitCode, 0);
           assert.match(stderr, /afade:/);

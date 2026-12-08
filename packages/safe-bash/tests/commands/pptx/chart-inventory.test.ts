@@ -72,7 +72,7 @@ function setup(twoCharts = false) {
     reads.push(path);
     yield new Uint8Array(volume.readFileSync(path) as Buffer);
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxArgumentBytes: 8192, maxOutputBytes: 131072 })
     })

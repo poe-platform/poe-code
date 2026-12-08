@@ -16,7 +16,7 @@ it(`supports mogrify ${flag} (${mode})`, async () => {
     const args = ["mogrify", flag, "-negate", ...names];
     let stdout = "", stderr = "";
     const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : {
-        filesystem, cwd: "/", ...(mode === "streamed" ? {
+        filesystem:filesystem.fuse!, cwd: "/", ...(mode === "streamed" ? {
             stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
         } : {})
@@ -41,7 +41,7 @@ for (const retained of [false, true]) {
         const bytes = await sharp({ create: { width: 2, height: 1, channels: 3, background: "red" } }).png().toBuffer();
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/a.png", bytes);
-        const result = await runMagickCli(["mogrify", "-identify", "a.png", "missing.png"], retained ? { filesystem, cwd: "/" } : new Map([["a.png", bytes]]));
+        const result = await runMagickCli(["mogrify", "-identify", "a.png", "missing.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map([["a.png", bytes]]));
         expect(result.exitCode).toBe(1);
         expect(result.stdout).toContain("a.png PNG 2x1");
         expect(result.stderr).toContain("missing.png");
@@ -51,7 +51,7 @@ for (const retained of [false, true]) {
         const bytes = await sharp({ create: { width: 2, height: 1, channels: 3, background: "red" } }).png().toBuffer();
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/a.png", bytes); await filesystem.writeFile("/b.png", bytes);
-        const result = await runMagickCli(["mogrify", "-identify", "-verbose", "a.png", "+identify", "+verbose", "+regard-warnings", "b.png"], retained ? { filesystem, cwd: "/" } : new Map([["a.png", bytes], ["b.png", bytes]]));
+        const result = await runMagickCli(["mogrify", "-identify", "-verbose", "a.png", "+identify", "+verbose", "+regard-warnings", "b.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map([["a.png", bytes], ["b.png", bytes]]));
         expect(result.exitCode).toBe(0);
         expect(result.stdout).toContain("a.png PNG 2x1");
         expect(result.stderr).toContain("a.png PNG 2x1");
@@ -67,7 +67,7 @@ it(`sets warning exit status only with -regard-warnings (retained=${retained}, r
     await filesystem.writeFile("/a.png", bytes);
     let stderr = "";
     const result = await runMagickCli(["mogrify", ...(regard ? ["-regard-warnings"] : []), "-crop", "1x1+9+9", "a.png"], retained ? {
-        filesystem, cwd: "/", stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
+        filesystem:filesystem.fuse!, cwd: "/", stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
     } : new Map([["a.png", bytes]]));
     expect(result.exitCode).toBe(regard ? 1 : 0);
     expect(stderr + result.stderr).toContain("geometry does not contain image");

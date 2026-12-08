@@ -17,7 +17,7 @@ Scale by exact 64-bit unit sizes with `--from-unit` and `--to-unit`, including S
 ```ts
 import { createMemoryFileSystem, Shell, agentCommands } from "@poe-platform/safe-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
 const res = await shell.exec("numfmt --to=iec-i 1048576"); // "1.0Mi\n"
 ```
 
@@ -26,5 +26,5 @@ Resource limits are disabled by default (`Infinity`). Set `limits` on `createNum
 ```ts
 import { numfmtCommands } from "@poe-platform/safe-bash/commands/numfmt";
 
-const boundedShell = new Shell({ fs: createMemoryFileSystem() }).use(numfmtCommands({ limits: { maxRecordBytes: 1024 * 1024, maxWork: 16 * 1024 * 1024 } }));
+const boundedShell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(numfmtCommands({ limits: { maxRecordBytes: 1024 * 1024, maxWork: 16 * 1024 * 1024 } }));
 ```

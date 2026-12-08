@@ -14,7 +14,7 @@ function fixture(frames:number,loop=0):Uint8Array {
 }
 for(const frames of [0,1,4])for(const loop of [0,7])for(const options of [{},{animated:true},{page:2,pages:-1},{page:1,pages:2}])it(`preserves GIF metadata ${frames}/${loop}/${JSON.stringify(options)}`,async()=>{
  const bytes=fixture(frames,loop),expected=readGifMetadata(bytes,options);expect(expected).toMatchSnapshot();
- const fs=new MemoryFileSystem(),signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/",env:{},signal});
+ const fs=new MemoryFileSystem(),signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/",env:{},signal});
  try {
   const actual=await readImageMetadataFromSource({size:bytes.length,async read(at,length){expect(length).toBeLessThanOrEqual(4096);return bytes.subarray(at,at+length);}},signal,options,storage);
   const {storedDelay,...metadata}=actual;const delay=[];if(storedDelay)for(let i=0;i<storedDelay.length;i++)delay.push(await storedDelay.at(i));
@@ -23,7 +23,7 @@ for(const frames of [0,1,4])for(const loop of [0,7])for(const options of [{},{an
 });
 it("inspects caller-backed GIF delays within an owned metadata scope",async()=>{
  const fs=new MemoryFileSystem(),bytes=fixture(17);await fs.writeFile("/image",bytes);
- const guarded=new Proxy(fs,{get(target,key){if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const guarded=new Proxy(fs.fuse!,{get(target,key){if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  const value=await sharp("/image",{filesystem:guarded,animated:true}).inspectMetadata(async metadata=>{
   expect(metadata.delay).toBeUndefined();expect(metadata.storedDelay?.length).toBe(17);
   expect(await metadata.storedDelay?.at(16)).toBe(160);return metadata.height;
@@ -35,7 +35,7 @@ it("inspects caller-backed GIF delays within an owned metadata scope",async()=>{
 for(const length of [0,5,6,12,13,15,17,29,30,33,34,41,42,50,51,54,55,56,57,80,123])it(`preserves GIF metadata truncation at ${length}`,async()=>{
  const bytes=fixture(4,7).subarray(0,length);let expected:unknown;
  try{expected=readGifMetadata(bytes,{animated:true});}catch(error){expected=(error as Error).message;}
- const fs=new MemoryFileSystem(),signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/",env:{},signal});
+ const fs=new MemoryFileSystem(),signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/",env:{},signal});
  try{
   let actual:unknown;
   try{const {storedDelay,...meta}=await readGifMetadataFromSource({size:bytes.length,async read(at,length){return bytes.subarray(at,at+length);}},storage,signal,{animated:true});const delay=[];if(storedDelay)for(let i=0;i<storedDelay.length;i++)delay.push(await storedDelay.at(i));actual={...meta,...(delay.length?{delay}:{})};}catch(error){actual=(error as Error).message;}
@@ -45,15 +45,12 @@ for(const length of [0,5,6,12,13,15,17,29,30,33,34,41,42,50,51,54,55,56,57,80,12
 
 for(const mode of ["success","callback","cancel","write","read","close"] as const)it(`owns large GIF delay backing on ${mode}`,async()=>{
  const fs=new MemoryFileSystem(),controller=new AbortController(),reason=new Error(mode),bytes=fixture(262145);await fs.writeFile("/image",bytes);
- let sourceClosed=0,scratchClosed=0,opened=0;const guarded=new Proxy(fs,{get(target,key){
-  if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file I/O forbidden");};
-  if(key==="openReadFile")return async(...args:Parameters<NonNullable<typeof fs.openReadFile>>)=>{const handle=await fs.openReadFile(...args);return {...handle,async close(){sourceClosed++;await handle.close();}};};
-  if(key==="open")return async(...args:Parameters<typeof fs.open>)=>{opened++;const handle=await fs.open(...args);return new Proxy(handle,{get(retained,method){
-   if(method==="write"&&mode==="write")return async()=>{throw reason;};
-   if(method==="read"&&mode==="read")return async()=>{throw reason;};
-   if(method==="close")return async()=>{scratchClosed++;await handle.close();if(mode==="close")throw reason;};
-   const value=Reflect.get(retained,method,retained);return typeof value==="function"?value.bind(retained):value;
-  }});};
+ let sourceClosed=0,scratchClosed=0,opened=0;const scratch=new Set<unknown>();
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
+  if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const file=await target.createAnonymous!(...args);opened++;scratch.add(file.fh);return file;};
+  if(key==="write" && mode==="write")return async()=>{throw reason;};
+  if(key==="read")return async(...args:Parameters<typeof target.read>)=>{if(scratch.has(args[1]) && mode==="read")throw reason;return target.read(...args);};
+  if(key==="release")return async(...args:Parameters<typeof target.release>)=>{const isScratch=scratch.delete(args[1]);if(isScratch)scratchClosed++;else sourceClosed++;await target.release(...args);if(isScratch && mode==="close")throw reason;};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  let escaped:import("./ast.js").ImageDelayReader|undefined;
@@ -71,9 +68,10 @@ for(const mode of ["success","callback","cancel","write","read","close"] as cons
 import {UnsupportedStoredResource} from "./codecs/unsupported-storage.js";
 it("preserves a callback's unsupported error over scratch cleanup and never invokes it twice",async()=>{
  const fs=new MemoryFileSystem();await fs.writeFile("/image",fixture(262145));const reason=new UnsupportedStoredResource();let calls=0,closed=0;
- const guarded=new Proxy(fs,{get(target,key){
-  if(key==="openReadFile")return async(...args:Parameters<NonNullable<typeof fs.openReadFile>>)=>{const handle=await fs.openReadFile(...args);return {...handle,async close(){closed++;await handle.close();}};};
-  if(key==="open")return async(...args:Parameters<typeof fs.open>)=>{const handle=await fs.open(...args);return new Proxy(handle,{get(retained,method){if(method==="close")return async()=>{await handle.close();throw new Error("secondary close");};const value=Reflect.get(retained,method,retained);return typeof value==="function"?value.bind(retained):value;}});};
+ const scratch=new Set<unknown>();
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
+  if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const file=await target.createAnonymous!(...args);scratch.add(file.fh);return file;};
+  if(key==="release")return async(...args:Parameters<typeof target.release>)=>{const isScratch=scratch.delete(args[1]);if(!isScratch)closed++;await target.release(...args);if(isScratch)throw new Error("secondary close");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await expect(sharp("/image",{filesystem:guarded}).inspectMetadata(()=>{calls++;throw reason;})).rejects.toBe(reason);
@@ -82,8 +80,10 @@ it("preserves a callback's unsupported error over scratch cleanup and never invo
 
 it("validates source identity before exposing metadata to the inspection callback",async()=>{
  const fs=new MemoryFileSystem();await fs.writeFile("/image",fixture(1));let calls=0,closed=0;
- const guarded=new Proxy(fs,{get(target,key){
-  if(key==="openReadFile")return async(...args:Parameters<NonNullable<typeof fs.openReadFile>>)=>{const handle=await fs.openReadFile(...args);let stats=0;return {...handle,async stat(){const value=await handle.stat();return ++stats===2?{...value,size:value.size+1}:value;},async close(){closed++;await handle.close();}};};
+ let stats=0;
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
+  if(key==="getattr")return async(...args:Parameters<typeof target.getattr>)=>{const attr=await target.getattr(...args);return args[1] && ++stats>2?{...attr,size:attr.size+1n}:attr;};
+  if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await expect(sharp("/image",{filesystem:guarded}).inspectMetadata(()=>{calls++;})).rejects.toMatchObject({code:"EAGAIN"});

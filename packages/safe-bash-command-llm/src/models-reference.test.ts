@@ -10,7 +10,7 @@ test("pinned models listing intersects query terms, unions explicit model IDs an
  for(const fixture of reference.cases.filter(item=>item.argv[0]==="models")){
   await t.test(JSON.stringify(fixture.argv), async () => {
   const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
-  const result=await command.execute({command:"llm",args:fixture.argv,fs:new MemoryFileSystem(),cwd:"/",env:{},signal:new AbortController().signal,stdin:toByteSource(""),stdout:{async write(chunk){chunks.push(chunk.slice());}},stderr:{async write(chunk){errors.push(chunk.slice());}}});
+  const result=await command.execute({command:"llm",args:fixture.argv,fs:new MemoryFileSystem().fuse!,cwd:"/",env:{},signal:new AbortController().signal,stdin:toByteSource(""),stdout:{async write(chunk){chunks.push(chunk.slice());}},stderr:{async write(chunk){errors.push(chunk.slice());}}});
   assert.equal(result.exitCode,fixture.exitCode,JSON.stringify(fixture.argv));
   assert.equal(Buffer.concat(chunks).toString(),fixture.stdout,JSON.stringify(fixture.argv));
   assert.equal(Buffer.concat(errors).toString(),fixture.stderr,JSON.stringify(fixture.argv));
@@ -24,7 +24,7 @@ test("pinned models listing intersects query terms, unions explicit model IDs an
  const command = createLlmCommand({providers:[{name:"FixtureModel",models:[{id:"fixture-description", options:{temperature:{type:"number", nullable:true, description:reference.description}}}],complete(){throw new Error("listing must not execute a provider");}}]});
  const fixture=reference.cases[0]!;
  const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
- const result=await command.execute({command:"llm",args:fixture.argv,fs:new MemoryFileSystem(),cwd:"/",env:{},signal:new AbortController().signal,stdin:toByteSource(""),stdout:{async write(chunk){chunks.push(chunk.slice());}},stderr:{async write(chunk){errors.push(chunk.slice());}}});
+ const result=await command.execute({command:"llm",args:fixture.argv,fs:new MemoryFileSystem().fuse!,cwd:"/",env:{},signal:new AbortController().signal,stdin:toByteSource(""),stdout:{async write(chunk){chunks.push(chunk.slice());}},stderr:{async write(chunk){errors.push(chunk.slice());}}});
  assert.equal(result.exitCode,fixture.exitCode);
  assert.equal(Buffer.concat(chunks).toString(),fixture.stdout);
  assert.equal(Buffer.concat(errors).toString(),fixture.stderr);

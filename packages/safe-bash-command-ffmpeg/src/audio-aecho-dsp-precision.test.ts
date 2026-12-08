@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -37,20 +38,16 @@ for (const [consumer, format, expected, integer, double] of [
             channels: stereo ? [input, new Float64Array(input.length)] : [input] }));
           let stderr = "";
           const stdout: Buffer[] = [];
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args: ["-hide_banner", "-loglevel", middle === ",ashowinfo" ? "info" : "error", "-i", "/in.wav", ...(graph
               ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
               "-c:a", "pcm_s32le", "-f", "s32le", "pipe:1"],
             cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return fs.readFileSync(path); },
-              async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-              async stat(path: string) { return fs.statSync(path); }
-            },
+
             stdin: (async function* () {})(),
             stdout: { async write(bytes: Uint8Array) { stdout.push(Buffer.from(bytes)); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+          } as never, fs);
           assert.equal(result.exitCode, 0, stderr);
           if (middle === ",ashowinfo") {
             const frames = stderr.split("\n").filter(line => line.includes("fmt:"));

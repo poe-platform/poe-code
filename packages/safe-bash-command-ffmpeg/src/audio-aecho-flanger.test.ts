@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -22,19 +23,15 @@ for (const [format, length, hash] of [
         for (let i = 0; i < 768; i++) input.writeInt16LE(i * 1371 % 60001 - 30000, i * 2);
         volume.writeFileSync("/in.pcm", input);
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-f", "s16le", "-ar", "1000", "-ac", "2", "-i", "/in.pcm",
             ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
             "-f", format, "/out.pcm"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         assert.equal(stderr, "");
         const pcm = volume.readFileSync("/out.pcm") as Buffer;

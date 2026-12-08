@@ -22,7 +22,7 @@ Run interactive or scripted SQLite 3 workloads inside @poe-platform/safe-bash wi
 ```ts
 import { createMemoryFileSystem, Shell, agentCommands } from "@poe-platform/safe-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
 await shell.exec(`
   sqlite3 /app.db "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO users VALUES (1, 'Ada');"
   sqlite3 -json /app.db "SELECT * FROM users;"

@@ -9,7 +9,7 @@ describe("compiled retained output descriptors", { skip: selected === undefined 
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     const fs = createMemoryFileSystem();
-    const shell = new published.Shell({ fs, env: { LC_ALL: "C" } }).use(published.agentCommands());
+    const shell = new published.Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(published.agentCommands());
     context.after(() => shell.dispose());
     const source = `{ printf a; mv out moved; printf b; } >out; printf 'moved=<%s>;out=%s' "$(<moved)" "$(test -e out; printf '%s' $?)"`;
     const actual = await shell.exec(source);
@@ -92,7 +92,7 @@ describe("compiled retained output descriptors", { skip: selected === undefined 
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     const fs = createMemoryFileSystem();
-    const shell = new published.Shell({ fs }).use(published.agentCommands());
+    const shell = new published.Shell({ fs: fs.fuse! }).use(published.agentCommands());
     context.after(() => shell.dispose());
     const actual = await shell.exec(`printf a >out; ${writer} >>out; printf c`, { limits: { maxOutputBytes: 3 } });
     assert.equal(actual.exitCode, 0, actual.stderr);

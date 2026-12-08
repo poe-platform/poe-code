@@ -328,7 +328,7 @@ for (const mode of ['call', 'stream'] as const) {
   }
 
   test(mode + ' preserves output overflow through the real registered shell', async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
     let failure: unknown;
     shell.register({ name: 'emit', async execute(context) {
       await context.stdout.write(new TextEncoder().encode(context.args[0]));

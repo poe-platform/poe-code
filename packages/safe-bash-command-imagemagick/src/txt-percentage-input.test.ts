@@ -19,7 +19,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     const files = new Map([["/in.txt", bytes]]), filesystem = new MemoryFileSystem();
     if (mode === "retained") await filesystem.writeFile("/in.txt", bytes);
     const args = ["/in.txt", "-depth", String(depth), "-endian", "MSB", `${output}:/pix.raw`];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const pixels = mode === "retained" ? await filesystem.readFile("/pix.raw") as Uint8Array : files.get("/pix.raw")!;
     expect(Buffer.from(pixels).toString("hex")).toBe(hex);

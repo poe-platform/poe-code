@@ -29,7 +29,7 @@ for (const [args, status, output] of [
 ] as const) {
   for (const capture of [false, true]) {
     test(`envsubst information options ${args}, capture=${capture}`, async t => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: "C" } })
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } })
         .use(standardCommands()).use(envsubstCommands());
       t.after(() => shell.dispose());
       const command = `envsubst ${args}`;

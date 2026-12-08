@@ -21,11 +21,11 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             : ["-evaluate", "multiply", multiply, "PNG64:/out"])];
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         const output = mode === "sync" || mode === "buffered" ? files.get("/out")! : await fs.readFile("/out");
         expect(typeof expected === "string" ? new TextDecoder().decode(output) : [...decodeImage(output).data16!]).toEqual(expected);

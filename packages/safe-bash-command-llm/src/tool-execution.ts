@@ -1,6 +1,7 @@
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { textChunkEnd } from "./python-unicode.js";
 import {LlmPluginExit} from "./loader-provider.js";
-import type { CommandContext, FileSystem } from "safe-bash-contracts";
+import type { CommandContext} from "safe-bash-contracts";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { sourceBytes, waitForSource } from "./request-source.js";
 import { referenceJson } from "./reference-json.js";
@@ -15,7 +16,7 @@ import type {
 } from "./types.js";
 
 export interface LlmToolContext {
-  readonly fs: FileSystem;
+  readonly fs: FuseFileSystem;
   readonly cwd: string;
   readonly signal: AbortSignal;
   readonly capabilities?: CommandContext["capabilities"];

@@ -26,7 +26,7 @@ it('consumes the first glyph even when it fails its own line predicate', async (
     return create.call(PdfTextRecordOrder, ...args);
   });
   try {
-    const index = await PdfRawTextIndex.create([degenerate], { fs, directory: '/scratch' }, { mode: 'layout' });
+    const index = await PdfRawTextIndex.create([degenerate], { fs: fs.fuse!, directory: '/scratch' }, { mode: 'layout' });
     try {
       let text = ''; for await (const part of index.layoutText()) text += part;
       expect(text).toBe('A');
@@ -48,7 +48,7 @@ it('observes timer cancellation while grouping and releases scratch storage', as
     return create.call(PdfTextRecordOrder, ...args);
   });
   try {
-    await expect(PdfRawTextIndex.create(glyphs, { fs, directory: '/scratch' }, { mode: 'layout', signal: controller.signal })).rejects.toBe(reason);
+    await expect(PdfRawTextIndex.create(glyphs, { fs: fs.fuse!, directory: '/scratch' }, { mode: 'layout', signal: controller.signal })).rejects.toBe(reason);
     expect(orders).toBeLessThan(256);
   } finally { clearTimeout(timer); spy.mockRestore(); }
   expect(await fs.readdir('/scratch')).toEqual([]);

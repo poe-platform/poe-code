@@ -15,7 +15,7 @@ for (const exportType of ["Gnumeric_Excel:xlsx", "Gnumeric_Excel:xlsx2"]) {
       const output = destination === "input" ? "input.xlsx" : "saved.xlsx";
       try {
         const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-          command: "ssconvert", cwd: "/", env: {}, fs,
+          command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
           ...createCommandArguments(["--export-type", exportType, "input.xlsx", output]), signal: new AbortController().signal,
           stdin: toByteSource(""), stdout: { async write() {} },
           stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },

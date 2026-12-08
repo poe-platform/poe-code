@@ -37,7 +37,7 @@ for (const [control, width, height, size] of [
       if (route === "command") {
         const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
         const carrier = createCommandArguments(args);
-        const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { async write() {} }, stderr: { async write(value) { assert.fail(new TextDecoder().decode(value)); } } });
         assert.equal(result.exitCode, 0);

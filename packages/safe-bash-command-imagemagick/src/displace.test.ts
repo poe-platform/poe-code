@@ -25,12 +25,12 @@ it.each(cases)(`${route}: Displace $map map by $scale, vertical=${vertical}, dep
     const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
     let stderr = "";
     const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : route === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, route === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const bytes = route === "command" ? Buffer.concat(stdout)
@@ -45,7 +45,7 @@ for (const retained of [false, true])
 it.each(["white", "black"])(`Displace reads the original pixels across storage spans, retained=${retained}, map=%s`, async map => {
     const result = await runMagickCli(["-size", "512x1", "xc:red", "-size", "1x1", "xc:blue", "+append",
         "-size", "513x1", `xc:${map}`, "-compose", "Displace", "-define", "compose:args=1x0",
-        "-composite", "-depth", "8", "rgb:-"], retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+        "-composite", "-depth", "8", "rgb:-"], retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     const expected = Buffer.from(Array.from({ length: 513 }, (_, pixel) =>

@@ -72,7 +72,7 @@ it(`exact native picture relationship role ${scenario}; mode=${mode}; codec=${co
       else { const response = await pending; if (route.endsWith("batch")) { const batch = response as api.DocumentBatchData; expect(batch.publication).toBeNull(); result = batch.results[0]!.data as api.ControlReadData; } else result = response as api.ControlReadData; }
     } else {
       const fs = new MemoryFileSystem(), destination = encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", destination); await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations })));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
       try { const response = await shell.exec((route.endsWith("batch") ? "docx batch /input --ops-file /ops --dry-run" : "docx controls list /input --control 1") + " --json"); expect(response.exitCode, response.stdout + response.stderr).toBe(rejected ? 1 : 0); const envelope = JSON.parse(response.stdout); if (rejected) expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] }); else { result = route.endsWith("batch") ? envelope.data.results[0].data : envelope.data; if (route.endsWith("batch")) expect(envelope.data.publication).toBeNull(); } expect(await fs.readFile("/input")).toEqual(original); expect(await fs.readFile("/output")).toEqual(destination); } finally { await shell.dispose(); }
     }
     if (!rejected) { expect(result!.items).toHaveLength(1); expect(result!.items[0]).toMatchObject({ kind: "picture", support: "supported", value: { relationshipId: "old", external: false, contentType: "image/png" }, reason: null }); }
@@ -87,7 +87,7 @@ it(`exact native picture relationship role ${scenario}; mode=${mode}; codec=${co
     else expect(await pending).toMatchObject(route.endsWith("batch") ? { publication: { changed: true } } : { changed: true });
   } else {
     const fs = new MemoryFileSystem(), retained = encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", retained); await fs.writeFile("/new pixel.png", pictureBytes); await fs.writeFile("/ops", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec((route.endsWith("batch") ? "docx batch /input --ops-file /ops" : "docx controls set /input --control 1 --file '/new pixel.png'") + " --output /output --force --json"); expect(response.exitCode, response.stdout + response.stderr).toBe(rejected ? 1 : 0);
       if (rejected) { expect(JSON.parse(response.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] }); expect(await fs.readFile("/output")).toEqual(retained); }

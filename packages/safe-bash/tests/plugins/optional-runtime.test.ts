@@ -49,7 +49,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
 
   test("coherent binary arguments and short-consumer cleanup work through the public host", async () => {
     const { published, optional } = await runtimes();
-    const shell = new published.Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 1000 } }).use(published.agentCommands()).use(optional.yesCommands());
+    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 1000 } }).use(published.agentCommands()).use(optional.yesCommands());
     try {
       const result = await shell.exec("yes $'\\377' | head -c 3");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -73,7 +73,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
       execute() { throw new Error("foreign registry command must not execute"); },
     }])]) {
       assert.throws(() => new published.Shell({
-        fs: createMemoryFileSystem(),
+        fs: (createMemoryFileSystem()).fuse!,
         commands: new Proxy(registry, { getPrototypeOf: () => null }) as unknown as import("@poe-platform/safe-bash").CommandRegistry,
       }), /matching shell runtime/);
     }
@@ -83,7 +83,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     const { published } = await runtimes();
     type PublishedExtension = NonNullable<import("@poe-platform/safe-bash").ShellOptions["extensions"]>[number];
     for (const source of ["trap 'printf ascii' EXIT", String.raw`action=$'printf "\377"'; trap "$action" EXIT`]) {
-      const shell = new published.Shell({ fs: createMemoryFileSystem(), extensions: [{ ...sourceTrapExtension(), runtimeIdentity: Object.freeze({}) } as unknown as PublishedExtension] }).use(published.agentCommands());
+      const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ ...sourceTrapExtension(), runtimeIdentity: Object.freeze({}) } as unknown as PublishedExtension] }).use(published.agentCommands());
       try { await assert.rejects(shell.exec(source), /matching shell runtime/); }
       finally { await shell.dispose(); }
     }
@@ -101,7 +101,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
       try { await writeStream(...args); }
       finally { active--; }
     };
-    const shell = new published.Shell({ fs, limits: { maxOutputBytes: 1 } });
+    const shell = new published.Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 1 } });
     shell.register({
       name: "named-output", runtimeIdentity: published.commandRuntimeIdentity,
       async execute(context) {
@@ -199,7 +199,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
       descriptor.close = async () => { closes++; await close(); };
       return descriptor;
     };
-    const shell = new published.Shell({ fs, limits: { maxOutputBytes: 4 } });
+    const shell = new published.Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 4 } });
     shell.register({ name: "counted", runtimeIdentity: published.commandRuntimeIdentity, async execute(context) {
       await context.stdout.write(Uint8Array.of(120));
       const descriptor = await helpers.openCommandFile(context, "/out", { access: "write", creation: "exclusive" });
@@ -219,7 +219,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
 
   test("compiled shuf preserves raw binary operands through the public host", async () => {
     const { published, optional } = await runtimes();
-    const shell = new published.Shell({ fs: createMemoryFileSystem() }).use(optional.shufCommands());
+    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(optional.shufCommands());
     try {
       const result = await shell.exec("shuf -e $'\\377'");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -230,7 +230,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
   test("compiled shuf named output cannot escape the public host budget", async () => {
     const { published, optional } = await runtimes();
     const fs = createMemoryFileSystem();
-    const shell = new published.Shell({ fs, limits: { maxOutputBytes: 1 } }).use(optional.shufCommands());
+    const shell = new published.Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 1 } }).use(optional.shufCommands());
     try {
       await assert.rejects(shell.exec("shuf -e abc -o /out"), error => error instanceof published.ShellLimitError && error.limit === "maxOutputBytes");
       assert.ok((await fs.readFile("/out")).length <= 1);
@@ -240,7 +240,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
   test("compiled truncate receives preferred I/O metadata through the public filesystem", async () => {
     const { published, optional } = await runtimes();
     const fs = createMemoryFileSystem();
-    const shell = new published.Shell({ fs }).use(optional.truncateCommands());
+    const shell = new published.Shell({ fs: fs.fuse! }).use(optional.truncateCommands());
     try {
       const result = await shell.exec("truncate -o -s 1 /blocks");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -254,7 +254,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     const { published, optional } = await runtimes();
     const fs = createMemoryFileSystem();
     await fs.writeFile("/\ufffd", Uint8Array.of(1, 2, 3));
-    const shell = new published.Shell({ fs }).use(optional.truncateCommands());
+    const shell = new published.Shell({ fs: fs.fuse! }).use(optional.truncateCommands());
     try {
       const diagnostic = await shell.exec("truncate -s $'\\377' /out");
       assert.equal(diagnostic.exitCode, 1);
@@ -269,7 +269,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     test(`compiled device input drains early consumer cleanup: script=${scripted}, pipefail=${pipefail}`, async () => {
       const { published, optional } = await runtimes();
       const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dev": optional.createDeviceFileSystem() } });
-      const shell = new published.Shell({ fs, limits: { maxWallClockMs: 2000 } }).use(published.agentCommands());
+      const shell = new published.Shell({ fs: fs.fuse!, limits: { maxWallClockMs: 2000 } }).use(published.agentCommands());
       const source = `${pipefail ? "set -o pipefail; " : ""}cat </dev/zero | head -c32`;
       try {
         if (scripted) await fs.writeFile("/pipe.sh", new TextEncoder().encode(source));
@@ -284,7 +284,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
   test("compiled opt-ins compose with existing date and byte tools in a real script", async () => {
     const { published, optional } = await runtimes();
     const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dev": optional.createDeviceFileSystem() } });
-    const shell = new published.Shell({ fs, limits: { maxWallClockMs: 2000 } })
+    const shell = new published.Shell({ fs: fs.fuse!, limits: { maxWallClockMs: 2000 } })
       .use(published.agentCommands()).use(optional.cmpCommands({ replace: true })).use(optional.shufCommands({ replace: true }))
       .use(optional.truncateCommands({ replace: true })).use(optional.yesCommands());
     const script = [
@@ -322,7 +322,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     const { published, optional } = await runtimes();
     const extension = optional.trapExtension();
     assert.equal(extension.runtimeIdentity, published.commandRuntimeIdentity);
-    const shell = new published.Shell({ fs: createMemoryFileSystem(), extensions: [extension] }).use(published.agentCommands());
+    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension] }).use(published.agentCommands());
     try {
       const result = await shell.exec(String.raw`action=$'printf "\377"'; trap "$action" EXIT`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -337,7 +337,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     const bytes = Uint8Array.of(255, 0, 128, 65);
     await fs.writeFile("/source", bytes);
     await fs.utimes("/source", 1000.75, 2000.5);
-    const shell = new published.Shell({ fs }).use(optional.installCommands()).use(optional.cmpCommands());
+    const shell = new published.Shell({ fs: fs.fuse! }).use(optional.installCommands()).use(optional.cmpCommands());
     try {
       const result = await shell.exec("install -p -D -m 640 /source /nested/target && cmp /source /nested/target");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -354,7 +354,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     const { published, optional } = await runtimes();
     const fs = createMemoryFileSystem();
     await fs.writeFile("/source", Uint8Array.of(1, 2, 3, 4));
-    const shell = new published.Shell({ fs, limits: { maxOutputBytes: 2 } }).use(optional.installCommands());
+    const shell = new published.Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 2 } }).use(optional.installCommands());
     try {
       await assert.rejects(shell.exec("install /source /target"), error => error instanceof published.ShellLimitError && error.limit === "maxOutputBytes");
       const bytes = await fs.readFile("/target").catch(error => {
@@ -407,7 +407,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
 
   test("compiled trap preserves runtime affinity and separate actions when forking", async () => {
     const { published, optional } = await runtimes();
-    const shell = new published.Shell({ fs: createMemoryFileSystem(), extensions: [optional.trapExtension()] }).use(published.agentCommands());
+    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [optional.trapExtension()] }).use(published.agentCommands());
     try {
       const result = await shell.exec("trap 'printf outer' EXIT; (trap 'printf child' EXIT; :); printf body");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -420,7 +420,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     const { published, optional } = await runtimes();
     const fs = createMemoryFileSystem();
     await fs.writeFile("/settings.yaml", Buffer.from("# config\nbuild:\n  enabled: false\n"));
-    const shell = new published.Shell({ fs }).use(optional.yqCommands());
+    const shell = new published.Shell({ fs: fs.fuse! }).use(optional.yqCommands());
     try {
       const updated = await shell.exec("yq -i '.build.enabled = true' /settings.yaml");
       assert.equal(updated.exitCode, 0, updated.stderr);
@@ -440,7 +440,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     const fs = createMemoryFileSystem();
     const original = Buffer.from("a: 1\n");
     await fs.writeFile("/settings.yaml", original);
-    const shell = new published.Shell({ fs, limits: { maxOutputBytes: 2 } }).use(optional.yqCommands());
+    const shell = new published.Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 2 } }).use(optional.yqCommands());
     try {
       await assert.rejects(shell.exec("yq -i '.a = 2' /settings.yaml"), error => error instanceof published.ShellLimitError && error.limit === "maxOutputBytes");
       assert.deepEqual(await fs.readFile("/settings.yaml"), new Uint8Array(original));
@@ -454,7 +454,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     const input = Uint8Array.of(255, 0, 128, 65, 66, 67, 68, 69);
     await fs.writeFile("/input", input);
     await fs.writeFile("/output", Buffer.from("abcdefgh"));
-    const shell = new published.Shell({ fs }).use(optional.ddCommands());
+    const shell = new published.Shell({ fs: fs.fuse! }).use(optional.ddCommands());
     try {
       const definition = optional.createDdCommand();
       assert.equal(definition.runtimeIdentity, published.commandRuntimeIdentity);
@@ -471,7 +471,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     const { published, optional } = await runtimes();
     const root = createMemoryFileSystem();
     const fs = createMountFileSystem({ root, mounts: { "/dev": optional.createDeviceFileSystem() } });
-    const shell = new published.Shell({ fs }).use(published.agentCommands()).use(optional.ddCommands());
+    const shell = new published.Shell({ fs: fs.fuse! }).use(published.agentCommands()).use(optional.ddCommands());
     try {
       const zero = await shell.exec("dd if=/dev/zero of=/zeros bs=4 count=2 status=none");
       assert.equal(zero.exitCode, 0, zero.stderr);
@@ -488,7 +488,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     const { published, optional } = await runtimes();
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", Buffer.from("abcdefgh"));
-    const shell = new published.Shell({ fs, limits: { maxOutputBytes: 3 } }).use(optional.ddCommands());
+    const shell = new published.Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 3 } }).use(optional.ddCommands());
     try {
       await assert.rejects(shell.exec("dd if=/input of=/output bs=2 status=none"), error => error instanceof published.ShellLimitError && error.limit === "maxOutputBytes");
       assert.deepEqual(await fs.readFile("/output"), Uint8Array.of(97, 98));
@@ -501,7 +501,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
       const fs = createMemoryFileSystem();
       await fs.writeFile("/input", input);
       await fs.writeFile("/output", Buffer.from("abcdef"));
-      const shell = new published.Shell({ fs }).use(optional.ddCommands());
+      const shell = new published.Shell({ fs: fs.fuse! }).use(optional.ddCommands());
       try {
         const result = await shell.exec("dd if=/input of=/output bs=2 seek=1 oflag=append conv=notrunc,sparse status=none");
         assert.equal(result.exitCode, 0, result.stderr);

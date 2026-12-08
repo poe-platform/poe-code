@@ -1,5 +1,6 @@
+import { readFuseFileStream, statFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import {digestAsset} from './asset-digest.js';
-import type {FileSystem} from '@poe-code/safe-fs/core';
+import type {FuseFileSystem} from '@poe-code/safe-fs/core';
 import {equalInventory} from './inventory-equality.js';
 import type {Build} from '@poe-code/remote-execution/wire';
 import {createMediaBuildReceipt, type MediaBuildReceiptInput} from './build-receipt.js';
@@ -13,7 +14,7 @@ export interface MediaDeploymentAssetStorage {
  * This does not qualify native mediation or authenticate the container runtime. */
 export async function verifyMediaDeploymentAssets(input:{
  build:Build; inventory:MediaBuildReceiptInput; maxAssetBytes?:number;
- fs?:FileSystem;
+ fs?:FuseFileSystem;
  assets?:Partial<MediaDeploymentAssetStorage>;
 }):Promise<void> {
  const {maxAssetBytes=Infinity}=input;
@@ -25,10 +26,9 @@ export async function verifyMediaDeploymentAssets(input:{
  if(!equalInventory(receipt.build,input.build))throw new TypeError('Build inventory mismatch');
  const storage=input.assets;
  const fs=input.fs;
- const open=storage?.open?.bind(storage)??fs?.readStream?.bind(fs);
- const stat=fs?.lstat.bind(fs);
- const kind=storage?.type?.bind(storage)??(stat?async(path:string)=>(await stat(path)).type:undefined);
- const link=storage?.readlink?.bind(storage)??fs?.readlink?.bind(fs);
+ const open=storage?.open?.bind(storage)??(fs ? (path:string) => readFuseFileStream(fs,path) : undefined);
+ const kind=storage?.type?.bind(storage)??(fs?async(path:string)=>(await statFusePath(fs,path,{followFinal:false})).type:undefined);
+ const link=storage?.readlink?.bind(storage)??(fs ? (path:string) => readlinkFusePath(fs,path) : undefined);
  if(!open||!kind)throw new TypeError('Streaming asset filesystem required');
  for(const file of receipt.fileDigests) {
   if(await kind(file.path)!==file.type)throw new TypeError('Asset type mismatch: '+file.path);

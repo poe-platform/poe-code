@@ -10,7 +10,7 @@ import { Shell } from "../../src/shell/index.js";
 for (const operand of ["1e+5000", "1e5000", "1e-5000", "0x1p20000", "0x1p-20000"]) {
   for (const sign of ["", "-"]) for (const format of ["%g", "%a", "%G", "%A"]) {
     test(`printf reports floating range errors for ${format} ${sign}${operand}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
       try {
         const input = sign + operand;
         const underflow = operand.includes("e-") || operand.includes("p-");
@@ -26,7 +26,7 @@ for (const operand of ["1e+5000", "1e5000", "1e-5000", "0x1p20000", "0x1p-20000"
 }
 
 test("printf retains valid floating controls without range errors", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
   try {
     const result = await shell.exec("printf '%a\\n' 0x1p50 0e5000 -0e-5000 0x0p20000 -0x0p-20000 inf -inf");
     assert.equal(result.stdout, "0x8p+47\n0x0p+0\n-0x0p+0\n0x0p+0\n-0x0p+0\ninf\n-inf\n");
@@ -37,7 +37,7 @@ test("printf retains valid floating controls without range errors", async () => 
 
 for (const route of ["assignment", "substitution", "loop", "redirection"]) {
   test(`printf retains range output and status through ${route}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const invocation = "printf '%g|%a' 1e5000 -1e-5000";
       const capture = 'status=$?; printf "%s:%s" "$result" "$status"';
@@ -83,7 +83,7 @@ for (const [operand, output, rangeError] of [
   ["1e-" + "9".repeat(300), "0x0p+0", true],
 ] as const) {
   test(`printf distinguishes range boundaries for ${operand}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(`printf '%a' '${operand}'`);
       assert.equal(result.stdout, output);
@@ -94,7 +94,7 @@ for (const [operand, output, rangeError] of [
 }
 
 test("printf diagnoses trailing input before range errors and retains the converted prefix", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
   try {
     const result = await shell.exec("printf '%g|' 1e5000junk -1e-5000junk");
     assert.equal(result.stdout, "inf|-0|");

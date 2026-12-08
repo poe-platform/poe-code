@@ -19,11 +19,11 @@ it.each([
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
     const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("out")!;
     // Native ImageMagick 7.1.2-35 Q16-HDRI samples, including unchanged alpha.

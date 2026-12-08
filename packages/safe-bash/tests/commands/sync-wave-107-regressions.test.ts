@@ -23,7 +23,7 @@ const cases = [
 ] as const;
 
 async function execute(source: string) {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createSearchCommands(), ...createByteCommands()]) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createSearchCommands(), ...createByteCommands()]) });
   try { return await shell.exec(source); } finally { await shell.dispose(); }
 }
 for (const [name, pipeline, expected] of cases) {

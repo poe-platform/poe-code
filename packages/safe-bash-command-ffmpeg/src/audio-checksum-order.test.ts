@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -19,18 +20,15 @@ for (const format of ["hash", "md5", "crc"]) {
           }
           const maps = reverse ? [1, 0] : [0, 1];
           let stdout = "", stderr = "";
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args: ["-v", "error", "-i", "/0.wav", "-i", "/1.wav",
               ...maps.flatMap(stream => ["-map", `${stream}:a`]), "-c:a", codec, "-f", format, "-"],
             cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return fs.readFileSync(path); },
-              async stat(path: string) { return fs.statSync(path); }
-            },
+
             stdin: (async function* () {})(),
             stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+          } as never, fs);
           assert.equal(result.exitCode, 0, stderr);
           // WAV packets contain 512 samples at 8 kHz and 1024 at 16 kHz.
           const packets = maps.flatMap(stream => {

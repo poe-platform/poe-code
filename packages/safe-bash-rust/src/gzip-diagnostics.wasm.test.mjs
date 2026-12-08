@@ -7,7 +7,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} gzip escapes file
   const fs = createMemoryFileSystem();
   const name = "/é\\bad\u001b[31m\u007f\u009b\b\v\f\r\t\n.gz";
   await fs.writeFile(name, Buffer.from("plain"));
-  const shell = runtime === "TypeScript" ? new Shell({fs}).use(agentCommands())
+  const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse}).use(agentCommands())
     : new RustWasmBash({fs, cwd: "/", forceNative: true});
   try {
     const result = await shell.exec(`gzip -d '${name}'`);
@@ -28,7 +28,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const [bytes, message] of [
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.gz", bytes);
-    const shell = runtime === "TypeScript" ? new Shell({fs}).use(agentCommands())
+    const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse}).use(agentCommands())
       : new RustWasmBash({fs, cwd: "/", forceNative: true});
     try {
       for (const [operand, source] of [["input.gz", "/input.gz"], ["- < input.gz", "stdin"]]) {

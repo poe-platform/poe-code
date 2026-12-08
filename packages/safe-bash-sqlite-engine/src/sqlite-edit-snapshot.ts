@@ -1,4 +1,6 @@
-import {FsError,type ByteSource,type FileReadHandle} from 'safe-bash-contracts';
+import {openFuseFile,removeFusePath} from '@poe-code/safe-fs/core';
+import type {SqliteReadHandle} from './file-io.js';
+import {FsError,type ByteSource} from 'safe-bash-contracts';
 import type {SqliteFileSystem} from './safe-fs.js';
 import {findSqliteRecord,type SqliteRecordSource} from './sqlite-pages.js';
 import {writeSqliteFile} from './file-io.js';
@@ -14,7 +16,7 @@ export async function withSqliteEditSnapshot<T>(options:{fs:SqliteFileSystem;dir
  const {fs,directory,path,signal}=options;
  if(!fs.open||!fs.unlink||!path.startsWith(directory+'/')||path.slice(directory.length+1).includes('/'))throw new FsError('EACCES',{path});
  const temporary=directory+'/edit-source-'+crypto.randomUUID();
- let source:Awaited<ReturnType<NonNullable<typeof fs.open>>>|undefined,copy:typeof source,created=false,active=true,pending:Promise<unknown>|undefined,value!:T;
+ let source:Awaited<ReturnType<typeof openFuseFile>> & {fs: SqliteFileSystem}|undefined,copy:typeof source,created=false,active=true,pending:Promise<unknown>|undefined,value!:T;
  const errors:unknown[]=[];
  const remember=(error:unknown):void=>{if(!errors.includes(error))errors.push(error);};
  const run=<V>(action:()=>Promise<V>):Promise<V>=>{
@@ -26,25 +28,22 @@ export async function withSqliteEditSnapshot<T>(options:{fs:SqliteFileSystem;dir
  };
  try{
   signal.throwIfAborted();
-  source=await fs.open(path,{access:'read',creation:'never',signal});
-  const expected=await source.stat({signal});verifySqliteSnapshot(expected,expected);
-  copy=await fs.open(temporary,{access:'readwrite',creation:'exclusive',signal});created=true;
-  for(let position=0;position<expected.size;){
-   signal.throwIfAborted();verifySqliteSnapshot(await source.stat({signal}),expected);
-   const bytes=new Uint8Array(Math.min(16384,expected.size-position));
-   const count=await source.read(bytes,position,{signal});
-   if(!Number.isSafeInteger(count)||count<1||count>bytes.length)throw new FsError('EIO',{path});
-   await writeSqliteFile(copy,bytes.subarray(0,count),position,signal);position+=count;
+  source={...await openFuseFile(fs,path,{access:'read',flag:'r',signal}),fs};
+  const expected=await fs.getattr(source.ino,source.fh,{signal});verifySqliteSnapshot(expected,expected);
+  copy={...await openFuseFile(fs,temporary,{access:'readwrite',flag:'wx',signal}),fs};created=true;
+  for(let position=0n;position<expected.size;){
+   signal.throwIfAborted();verifySqliteSnapshot(await fs.getattr(source.ino,source.fh,{signal}),expected);
+   const count=Number(expected.size-position<16384n?expected.size-position:16384n);
+   const bytes=await fs.read(source.ino,source.fh,position,count,{signal});
+   if(!bytes.length||bytes.length>count)throw new FsError('EIO',{path});
+   await writeSqliteFile(copy,bytes,position,signal);position+=BigInt(bytes.length);
   }
-  verifySqliteSnapshot(await source.stat({signal}),expected);
-  await source.close();source=undefined;
+  verifySqliteSnapshot(await fs.getattr(source.ino,source.fh,{signal}),expected);
+  await source.release();source=undefined;
   const file=copy;
-  const snapshot:FileReadHandle={stat:controls=>file.stat(controls),async read(position,count,controls){
-   const bytes=new Uint8Array(Math.min(count,16384));
-   const length=await file.read(bytes,position,controls);
-   if(!Number.isSafeInteger(length)||length<0||length>bytes.length)throw new FsError('EIO',{path:temporary});
-   return bytes.slice(0,length);
-  },async close(){/* This scope owns the handle. */}};
+  const snapshot:SqliteReadHandle={stat:controls=>fs.getattr(file.ino,file.fh,controls),
+   read:(position,count,controls)=>fs.read(file.ino,file.fh,position,Math.min(count,16384),controls),
+   async close(){/* This scope owns the handle. */}};
   value=await operation({findRecord(rootPage,rowid,match='exact'){return run(async()=>{
    const record=await findSqliteRecord(snapshot,rootPage,rowid,signal,match);
    if(!record)return undefined;
@@ -59,8 +58,8 @@ export async function withSqliteEditSnapshot<T>(options:{fs:SqliteFileSystem;dir
  }catch(error){remember(error);}
  active=false;
  if(pending)try{await pending;}catch(error){remember(error);}
- for(const file of [source,copy])if(file)try{await file.close();}catch(error){remember(error);}
- if(created)try{await fs.unlink(temporary,{signal:new AbortController().signal});}catch(error){remember(error);}
+ for(const file of [source,copy])if(file)try{await file.release();}catch(error){remember(error);}
+ if(created)try{await removeFusePath(fs,temporary);}catch(error){remember(error);}
  if(errors.length===1)throw errors[0];
  if(errors.length)throw new AggregateError(errors,'SQLite edit snapshot and cleanup failed');
  return value;

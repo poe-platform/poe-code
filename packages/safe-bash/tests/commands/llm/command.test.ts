@@ -132,7 +132,7 @@ test("preflights all id, alias, and qualified-name collisions", () => {
 test("models help works through Shell with empty or configured providers", async () => {
   const fake = provider();
   for (const providers of [[], [fake]]) {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(llmCommands({ providers }));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(llmCommands({ providers }));
     try {
       const result = await shell.exec("llm models --help");
       assert.equal(result.exitCode, 0);
@@ -295,7 +295,7 @@ test("plugins preflight replacement and work in real Shell pipelines and binary 
   const fs = new MemoryFileSystem();
   const text = provider();
   const binary = { ...provider([Uint8Array.of(0, 255, 128)]), name: "binary", models: [{ id: "raw", outputType: "image/png" }] };
-  const shell = new Shell({ fs }).use(standardCommands()).use(byteCommands()).use(llmCommands({ providers: [text, binary], defaultModel: "text" }));
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(byteCommands()).use(llmCommands({ providers: [text, binary], defaultModel: "text" }));
   const result = await shell.exec("printf notes | llm summarize; llm -m raw picture > /picture.png");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "hello world\n");
@@ -306,7 +306,7 @@ test("plugins preflight replacement and work in real Shell pipelines and binary 
 });
 
 test("shell output and stdin budgets remain active", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), limits: { maxOutputBytes: 4, maxInputBytes: 4 } })
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxOutputBytes: 4, maxInputBytes: 4 } })
     .use(llmCommands({ providers: [provider()], defaultModel: "text" }));
   await assert.rejects(shell.exec("llm hello"), /maxOutputBytes/);
   await assert.rejects(shell.exec("llm", { stdin: "12345" }), /maxInputBytes/);
@@ -316,7 +316,7 @@ test("attachments obey the configured shell input budget before provider invocat
   const fs = new MemoryFileSystem();
   await fs.writeFile("/five", new TextEncoder().encode("12345"));
   const fake = { ...provider(), models: [{ id: "text", attachmentTypes: ["text/plain"] }] };
-  const shell = new Shell({ fs, limits: { maxInputBytes: 4 } }).use(llmCommands({ providers: [fake], defaultModel: "text" }));
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: 4 } }).use(llmCommands({ providers: [fake], defaultModel: "text" }));
   await assert.rejects(shell.exec("llm --at /five text/plain"), { name: "ShellLimitError", message: "Shell limit exceeded: maxInputBytes" });
   assert.equal(fake.requests.length, 0);
 });
@@ -325,7 +325,7 @@ test("zero shell input budget permits argv prompts and empty attachments", async
   const fs = new MemoryFileSystem();
   await fs.writeFile("/empty", new Uint8Array());
   const fake = { ...provider(), models: [{ id: "text", attachmentTypes: ["text/plain"] }] };
-  const shell = new Shell({ fs, limits: { maxInputBytes: 0 } }).use(llmCommands({ providers: [fake], defaultModel: "text" }));
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: 0 } }).use(llmCommands({ providers: [fake], defaultModel: "text" }));
   assert.equal((await shell.exec("llm 'an argument-only prompt'")).exitCode, 0);
   assert.equal((await shell.exec("llm --at /empty text/plain 'another prompt'")).exitCode, 0);
   assert.equal(fake.requests.length, 2);
@@ -335,7 +335,7 @@ test("shell input admission combines stdin and attachments without charging prom
   const fs = new MemoryFileSystem();
   await fs.writeFile("/three", new TextEncoder().encode("123"));
   const fake = { ...provider(), models: [{ id: "text", attachmentTypes: ["text/plain"] }] };
-  const shell = new Shell({ fs, limits: { maxInputBytes: 4 } }).use(llmCommands({ providers: [fake], defaultModel: "text" }));
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: 4 } }).use(llmCommands({ providers: [fake], defaultModel: "text" }));
   assert.equal((await shell.exec("llm --at /three text/plain 'summarize this'", { stdin: "a" })).exitCode, 0);
   assert.equal(fake.requests[0]!.prompt, "a summarize this");
   await assert.rejects(shell.exec("llm --at /three text/plain", { stdin: "ab" }), /maxInputBytes/);
@@ -345,7 +345,7 @@ test("shell input admission combines stdin and attachments without charging prom
 
 test("no configured default never silently selects the first model", async () => {
   const fake = provider();
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(llmCommands({ providers: [fake] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(llmCommands({ providers: [fake] }));
   const result = await shell.exec("llm question");
   assert.equal(result.exitCode, 1);
   assert.equal(result.stderr, "No model selected; use --model or configure defaultModel\n");

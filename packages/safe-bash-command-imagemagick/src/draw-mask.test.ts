@@ -25,11 +25,11 @@ it.each([
     const args = ["-size", "6x4", "xc:white", "-stroke", "none", "-fill", "black", "-draw", `push graphic-context\n${draw}\npop graphic-context`, "-depth", "8", "rgb:-"];
     const fs = new MemoryFileSystem(), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout.push(bytes); } },
         stderr: { write: async bytes => { stderr.push(bytes); } },
-    }) : await runConvertCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
+    }) : await runConvertCli(args, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
     expect("stderr" in result ? result.stderr : Buffer.concat(stderr).toString()).toBe("");
     expect(result.exitCode).toBe(0);
     const pixels = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(stdout);

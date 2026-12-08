@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -20,18 +21,15 @@ for (const source of ["/in.qoi", "pipe:0"]) {
         const volume = Volume.fromJSON({ "/in.qoi": input });
         const chunks: Buffer[] = [];
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-f", "qoi_pipe", "-i", source,
             ...(copy ? ["-c:v", "copy", "-f", "image2pipe"] : ["-pix_fmt", "rgba", "-f", "rawvideo"]), "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () { yield input; })(),
           stdout: { async write(bytes: Uint8Array) { chunks.push(Buffer.from(bytes)); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         assert.deepEqual(Buffer.concat(chunks), copy ? input : Buffer.concat(Array.from({ length: frames }, () => pixels)));
       });

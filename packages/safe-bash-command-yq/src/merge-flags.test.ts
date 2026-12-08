@@ -20,7 +20,7 @@ for (const [operator, expected] of [
     let stdout = "", stderr = "";
     const result = await createYqCommand().execute({
       command: "yq", ...createCommandArguments(["ea", `select(fi == 0) ${operator} select(fi == 1)`, "a.yml", "b.yml"]),
-      cwd: "/work", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/work", env: {}, fs: fs.fuse, signal: new AbortController().signal,
       stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -34,7 +34,7 @@ for (const item of cases) test(`yq merge flags: ${item.args.at(-1)}`, async () =
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

@@ -4,7 +4,7 @@ import { Shell, agentCommands, createMemoryFileSystem } from '../../src/index.js
 import { csvcutCommands } from '../../src/commands/csvcut/index.js';
 
 test('csvcut is installed by default and collision preflight preserves registration', async (t) => {
-  const fs = createMemoryFileSystem(), shell = new Shell({ fs }).use(agentCommands());
+  const fs = createMemoryFileSystem(), shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   t.after(() => shell.dispose()); await shell.exec('true');
   assert.equal(shell.commands.has('csvcut'), true);
   const before = shell.commands.list();
@@ -16,7 +16,7 @@ test('csvcut is installed by default and collision preflight preserves registrat
   assert.equal(result.exitCode, 0); assert.equal(result.stdout, 'b\ny\n'); assert.equal(result.stderr, '');
 });
 test('csvcut pipelines, redirects and byte argv use canonical contracts with no network', async (t) => {
-  const fs = createMemoryFileSystem(), shell = new Shell({ fs }).use(agentCommands()).use(csvcutCommands({ replace: true }));
+  const fs = createMemoryFileSystem(), shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(csvcutCommands({ replace: true }));
   t.after(() => shell.dispose());
   const fetch = t.mock.method(globalThis, 'fetch', () => { throw new Error('network forbidden'); });
   await fs.writeFile('/-input', new TextEncoder().encode('a,b\nx,y\n'));

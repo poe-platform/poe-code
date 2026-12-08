@@ -22,7 +22,7 @@ test("hexdump behavior works through the standalone portable factory", async () 
  let output = "";
  const result = await createHexdumpCommand().execute({
   command: "hexdump", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource("hello"),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource("hello"),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -40,7 +40,7 @@ for (const [format, input, expected] of [
  let output = '', errors = '';
  const result = await createHexdumpCommand().execute({
   command: 'hexdump', args: values.args, argumentValues: values, cwd: '/', env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(input),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -69,7 +69,7 @@ for (const [label, args, input, expected] of [
  let output = '', errors = '';
  const result = await createHexdumpCommand().execute({
   command: 'hexdump', args: values.args, argumentValues: values, cwd: '/', env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(input),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
   stdout: { async write(bytes) { output += Buffer.from(bytes).toString('latin1'); } },
   stderr: { async write(bytes) { errors += Buffer.from(bytes).toString('latin1'); } },
   signal: new AbortController().signal,
@@ -90,7 +90,7 @@ for (const [args, limits, diagnostic] of [
  let errors = '';
  const result = await createHexdumpCommand({ limits }).execute({
   command: 'hexdump', args: values.args, argumentValues: values, cwd: '/', env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource('abcdef'),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource('abcdef'),
   stdout: { async write() { assert.fail('invalid format must not produce output'); } },
   stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -115,7 +115,7 @@ for (const [format, number, expected] of [
  let output = '', errors = '';
  const result = await createHexdumpCommand().execute({
   command: 'hexdump', args: values.args, argumentValues: values, cwd: '/', env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(input),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -128,7 +128,7 @@ test('custom output capacity includes already-retained input and earlier output'
  const { formatCustom } = await import('./custom.js');
  const signal = new AbortController().signal;
  const budget = new Budget({
-  command: 'hexdump', args: [], cwd: '/', env: {}, fs: createMemoryFileSystem(),
+  command: 'hexdump', args: [], cwd: '/', env: {}, fs: createMemoryFileSystem().fuse!,
   stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write() {} }, signal,
  }, settings({ limits: { maxBufferedBytes: 1000 } }), signal, signal, { closed: false });
  budget.retain(900);
@@ -142,7 +142,7 @@ for (const format of ['1/8 "%.1000000000f"', '1/8 "%.1000000000d"', '1/8 "%10000
  let errors = '';
  const result = await createHexdumpCommand({ limits: { maxOutputBytes: 20 } }).execute({
   command: 'hexdump', args: values.args, argumentValues: values, cwd: '/', env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(new Uint8Array(8)),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(new Uint8Array(8)),
   stdout: { async write() { assert.fail('over-budget format must not write'); } },
   stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,

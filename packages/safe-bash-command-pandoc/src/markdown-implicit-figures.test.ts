@@ -14,7 +14,7 @@ for (const retained of [false, true]) {
     }
     let output = "";
     await convertToOutput([input], {from, to}, {
-      workingFiles: {fs: new MemoryFileSystem(), directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
     });
     return output;
@@ -86,12 +86,12 @@ it("preserves figure images and captions in MediaWiki", async () => {
 });
 
 it("hides duplicate captions through the public file-input command", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   await fs.writeFile("/input.md", new TextEncoder().encode("![A red square](image.png)\n"));
   let output = "", errors = "";
   const result = await createPandocCommand().execute({
     command: "pandoc", args: ["-f", "markdown", "-t", "html5", "/input.md"],
-    fs, cwd: "/", env: {}, signal: new AbortController().signal,
+    fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {errors += new TextDecoder().decode(bytes);}}

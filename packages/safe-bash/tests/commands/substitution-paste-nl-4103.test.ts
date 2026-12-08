@@ -7,7 +7,7 @@ import { createStandardCommands } from "../../src/commands/index.js";
 import { createPasteCommands } from "../../src/commands/paste/index.js";
 
 function shell() {
-  return new Shell({ fs: new MemoryFileSystem() }).use({ name: "regression", setup(host) {
+  return new Shell({ fs: (new MemoryFileSystem()).fuse! }).use({ name: "regression", setup(host) {
     for (const command of [...createStandardCommands(), ...createPasteCommands(), ...createStreamFormatCommands()]) host.commands.register(command);
   } });
 }

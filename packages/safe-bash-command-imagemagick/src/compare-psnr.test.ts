@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
             files.set(name, png);
             await filesystem.writeFile(`/${name}`, png);
         }
-        const input = retained ? { filesystem, cwd: "/" } : files;
+        const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         expect(await runCompareCli(["-metric", "PSNR", "a.png", "b.png", "null:"], input))
             .toMatchObject({ exitCode: 1, stdout: "", stderr: "7.44727 (0.0620606)" });
     });
@@ -24,7 +24,7 @@ for (const retained of [false, true]) {
         const files = new Map([["a.png", png]]);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/a.png", png);
-        const input = retained ? { filesystem, cwd: "/" } : files;
+        const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         // ImageMagick 7.1.2 Q16-HDRI reports a capped PSNR and status 1.
         expect(await runCompareCli(["-metric", "PSNR", "a.png", "a.png", "null:"], input))
             .toMatchObject({ exitCode: 1, stdout: "", stderr: "120 (1)" });

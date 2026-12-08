@@ -8,7 +8,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} readonly main per
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
     const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
   }
   try {
     const setup = await shell.exec("sqlite3 /db", {stdin: "CREATE TABLE t(v); INSERT INTO t VALUES(7); CREATE VIEW kept AS SELECT v FROM t; CREATE INDEX kept_ix ON t(v);"});

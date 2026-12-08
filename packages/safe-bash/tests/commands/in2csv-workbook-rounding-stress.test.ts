@@ -18,7 +18,7 @@ for (const profile of [reference, styleReference, sectionReference]) for (const 
   const filename = item.argv[item.argv.length - 1]!;
   const bytes = Uint8Array.from(Buffer.from(profile.binary, 'base64'));
   await fs.writeFile('/' + filename, bytes);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec(`in2csv ${item.argv.join(' ')}`);
     const effects: Record<string, string> = {};

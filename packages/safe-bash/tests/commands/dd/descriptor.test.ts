@@ -14,7 +14,7 @@ for (const operand of ["iflag=nofollow", "oflag=nofollow", "oflag=dsync", "oflag
     const input = bytes("abcdef\0\0gh\n");
     await fs.writeFile("/input", input);
     await fs.writeFile("/output", bytes("old output contents"));
-    const shell = new Shell({ fs }).use(ddCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
     try {
       const result = await shell.exec(`dd if=input of=output ${operand} status=none`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -34,7 +34,7 @@ for (const direction of ["input", "output"] as const) {
       await fs.writeFile("/target", bytes("target"));
       await fs.mkdir("/directory");
       await fs.symlink(target, "/link");
-      const shell = new Shell({ fs }).use(ddCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
       try {
         const command = direction === "input"
           ? "dd if=/link of=/output iflag=nofollow status=none"
@@ -80,7 +80,7 @@ for (const flag of ["dsync", "sync", "dsync,sync"]) {
       };
       return descriptor;
     };
-    const shell = new Shell({ fs }).use(ddCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
     try {
       const result = await shell.exec(`dd if=/input of=/output bs=3 oflag=${flag} status=none`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -142,7 +142,7 @@ for (const [name, operands, input, expected, records] of [
       descriptor.write = async (chunk, position, forwarded) => { positions.push(position); return write(chunk, position, forwarded); };
       return descriptor;
     };
-    const shell = new Shell({ fs }).use(ddCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
     try {
       const result = await shell.exec(["dd", "if=/input", "of=/output", "oflag=append", ...operands, "status=noxfer"].join(" "));
       assert.equal(result.exitCode, 0, result.stderr);
@@ -252,7 +252,7 @@ test("real Shell cancellation drains late canonical acquisition and preserves th
     return descriptor;
   };
   const controller = new AbortController();
-  const shell = new Shell({ fs }).use(ddCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
   let settled = false;
   const operation = shell.exec("dd if=/input of=/output conv=notrunc status=none", { signal: controller.signal });
   const rejected = assert.rejects(operation, reason => reason === false);
@@ -294,7 +294,7 @@ test("real Shell cancellation drains admitted partial writes without retry or pr
     return descriptor;
   };
   const controller = new AbortController();
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 3 } }).use(ddCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 3 } }).use(ddCommands());
   let settled = false;
   const operation = shell.exec("dd if=/input of=/output bs=3 status=none", { signal: controller.signal });
   const rejected = assert.rejects(operation, reason => reason === 0);
@@ -364,7 +364,7 @@ test("real Shell keeps output writes and sync on the retained inode after pathna
     };
     return descriptor;
   };
-  const shell = new Shell({ fs }).use(ddCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
   try {
     const result = await shell.exec("dd if=/input of=/output bs=1 seek=2 conv=nocreat,notrunc,fdatasync,fsync status=noxfer");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -401,7 +401,7 @@ test("real Shell sparse blocks cannot bypass the shared output budget", async ()
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", new Uint8Array(3));
   await fs.writeFile("/output", bytes("old"));
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 2 } }).use(ddCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 2 } }).use(ddCommands());
   try {
     await assert.rejects(shell.exec("dd if=/input of=/output bs=3 conv=sparse,notrunc status=none"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
     assert.deepEqual(await fs.readFile("/output"), bytes("old"));
@@ -412,7 +412,7 @@ test("sparse notrunc retains existing nonzero contents and counts the accepted z
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", new Uint8Array(3));
   await fs.writeFile("/output", bytes("old"));
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 3 } }).use(ddCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 3 } }).use(ddCommands());
   try {
     const result = await shell.exec("dd if=/input of=/output bs=3 conv=sparse,notrunc status=none");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -467,7 +467,7 @@ function partialFilesystem(count: (size: number) => number) {
 test("real Shell shares stdout and named descriptor output admission", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", bytes("abc"));
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 4 } }).use(ddCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 4 } }).use(ddCommands());
   try {
     const result = await shell.exec("dd if=/input bs=1 count=1 status=none; dd if=/input of=/output bs=3 conv=notrunc status=none");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -582,7 +582,7 @@ test("nofollow still rejects a symlink installed immediately before descriptor a
 test("nofollow plus exclusive creation preserves EEXIST for self-loop symlinks through Shell umask", async () => {
   const fs = createMemoryFileSystem();
   await fs.symlink("/link", "/link");
-  const shell = new Shell({ fs }).use(ddCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
   try {
     const result = await shell.exec("dd of=/link oflag=nofollow conv=excl count=0 status=none");
     assert.equal(result.exitCode, 1);

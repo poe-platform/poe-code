@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -26,20 +27,17 @@ for (const [format, color, sample] of [
         const errors: Uint8Array[] = [];
         const filter = mode === "clone" ? "tpad=start=1:stop=1:start_mode=clone:stop_mode=clone"
           : `tpad=${mode === "bounded" ? "stop=-1" : `${mode}=1`}:color=${color}${mode === "bounded" ? ",trim=end_frame=5" : ""}`;
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-f", "rawvideo", "-pixel_format", format, "-video_size", "2x1",
             "-framerate", "4", "-i", "/in.raw",
             ...(graph ? ["-filter_complex", `[0:v]${filter}[v]`, "-map", "[v]"] : ["-vf", filter]),
             "-fps_mode", "passthrough", "-pix_fmt", format, "-bitexact", "-f", "rawvideo", "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
           stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
         const bytes = Buffer.concat(output);
         const sourceOffset = mode === "start" || mode === "clone" ? frameBytes : 0;

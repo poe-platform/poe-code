@@ -3870,6 +3870,11 @@
       "workerd": "./dist/commands/printf/index.js",
       "browser": "./dist/commands/printf/index.js",
       "import": "./dist/commands/printf/index.js"
+    },
+    "./worker-filesystem": {
+      "types": "./dist/worker/filesystem.d.ts",
+      "poe-code-source": "./src/worker/filesystem.ts",
+      "import": "./dist/worker/filesystem.js"
     }
   },
   "sideEffects": [

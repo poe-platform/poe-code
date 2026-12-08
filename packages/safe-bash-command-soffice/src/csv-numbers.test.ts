@@ -17,7 +17,7 @@ for (const route of ["command", "async", "sync"]) it(`${route} imports CSV numbe
   const fs = new MemoryFileSystem(), files = new Map([["/input.csv", bytes]]);
   await fs.writeFile("/input.csv", bytes);
   const result = await (route === "command" ? createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} }
   }) : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));

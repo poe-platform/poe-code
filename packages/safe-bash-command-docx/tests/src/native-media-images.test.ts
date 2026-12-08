@@ -28,7 +28,7 @@ it(`${route} characterizes native image MIME with ${JSON.stringify(parameter)}; 
     await replaceDocumentImage(input, {operation: "images.replace", options: {image: 1, file: {kind: "bytes", base64: Buffer.from(replacement).toString("base64")}, output: "-"}}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: sink});
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement.png", replacement);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const read = await shell.exec("docx images list /input --json"); expect(read.exitCode, read.stderr).toBe(0);
     const data = JSON.parse(read.stdout); expect(data.data.items[0].details).toMatchObject({mime: "image/png", declaredMime: "image/png" + parameter}); expect(data.warnings.some((warning: {code: string}) => warning.code === "unrecognized-image-type")).toBe(false);
     const result = await shell.exec("docx images replace /input --image 1 --file /replacement.png --output - > /output");

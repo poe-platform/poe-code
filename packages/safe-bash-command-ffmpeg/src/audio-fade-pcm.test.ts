@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -19,12 +20,12 @@ for (const [float, filter, expected] of [
       channels: [Float64Array.from([1001, -1001, 1001, -1001, 1001, -1001], value => value / 32768)]
     }, float ? { bitsPerSample: 32, float: true } : {}));
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-i", "/in.wav", ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]), "-c:a", "pcm_s16le", "/out.wav"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async readFile(p: string) { return fs.readFileSync(p); }, async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); }, async stat(p: string) { return fs.statSync(p); } },
+
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(b: Uint8Array) { errors.push(b); } }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const audio = parseWav(fs.readFileSync("/out.wav") as Buffer).tracks[0]!.decodedAudio!;
     assert.deepEqual(Array.from(audio.channelData[0]!, value => value * 32768), expected);

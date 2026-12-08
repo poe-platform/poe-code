@@ -1,4 +1,4 @@
-import type { FileSystem } from "safe-bash-contracts/filesystem";
+import type { FuseFileSystem } from "safe-bash-contracts/filesystem";
 import { onlyKeys, record, stringValue, withSignal } from "./values.js";
 
 export interface ShellGuestOptions {
@@ -8,7 +8,7 @@ export interface ShellGuestOptions {
 }
 
 export interface ShellExecutionOptions extends ShellGuestOptions {
-  readonly fs: FileSystem;
+  readonly fs: FuseFileSystem;
   readonly signal: AbortSignal;
 }
 
@@ -38,7 +38,7 @@ export type DeclareShellHostOperation = (
 ) => ShellHostOperation;
 
 export interface SafeJsShellOptions {
-  readonly fs: FileSystem;
+  readonly fs: FuseFileSystem;
   readonly signal: AbortSignal;
   readonly replayPolicy: "read-side-effect";
   readonly declareHostOperation: DeclareShellHostOperation;

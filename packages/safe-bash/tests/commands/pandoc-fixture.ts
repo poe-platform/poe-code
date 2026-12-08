@@ -1,7 +1,8 @@
 import {Volume} from "memfs";
 import {Shell} from "../../src/shell/index.js";
 import {MemoryFileSystem} from "../../src/fs/memory/index.js";
-import {FsError, type FileSystem} from "../../src/contracts/index.js";
+import { FsError } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import {agentCommands} from "../../src/plugins/index.js";
 
 export function fixture() {
@@ -38,6 +39,6 @@ export function fixture() {
     const value: unknown = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
   }});
-  const shell = new Shell({fs, cwd: "/work"}).use(agentCommands());
+  const shell = new Shell({fs: fs.fuse!, cwd: "/work"}).use(agentCommands());
   return {volume, fs, shell};
 }

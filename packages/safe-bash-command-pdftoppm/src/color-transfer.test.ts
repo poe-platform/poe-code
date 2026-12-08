@@ -28,7 +28,7 @@ for (const route of ["retained", "async", "sync"]) {
           argumentValues,
           cwd: "/",
           env: {},
-          fs,
+          fs:fs.fuse!,
           signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write() {} },

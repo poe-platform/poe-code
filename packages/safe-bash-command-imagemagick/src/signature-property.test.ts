@@ -14,11 +14,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         if (mode === "buffered") return runMagickCli(args, files);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/a.ppm", input);
-        if (mode === "retained") return runMagickCli(args, { filesystem, cwd: "/" });
+        if (mode === "retained") return runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }

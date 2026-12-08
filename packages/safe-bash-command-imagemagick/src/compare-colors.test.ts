@@ -22,7 +22,7 @@ for (const { args, pixels } of cases) {
         const files = new Map([["a.png", a!], ["b.png", b!]]), fs = new MemoryFileSystem();
         for (const [name, bytes] of files)
             await fs.writeFile(`/${name}`, bytes);
-        for (const input of [files, { filesystem: fs, cwd: "/" }]) {
+        for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
             expect(await runCompareCli(["-metric", "AE", ...args, "a.png", "b.png", "diff.png"], input))
                 .toMatchObject({ exitCode: 1, stderr: "0.254902 (0.127451)" });
             expect([...decodeImage(input === files ? files.get("diff.png")! : await fs.readFile("/diff.png")).data]).toEqual(pixels);

@@ -35,12 +35,12 @@ it.each(cases)(`${mode}: writes computed Gradient samples ($name)`, async fixtur
     let stderr = "";
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
     expect(result.exitCode, stderr).toBe(0);
     expect(stderr).toBe("");

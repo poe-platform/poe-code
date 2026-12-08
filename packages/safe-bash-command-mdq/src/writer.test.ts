@@ -8,7 +8,7 @@ import { MdqWriter } from "./writer.js";
 
 function setup(width?: number, limits: LimitOptions = {}) {
   const caller = new AbortController();
-  const budget = new MdqBudget({ command: "mdq", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  const budget = new MdqBudget({ command: "mdq", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     signal: caller.signal, stdin: toByteSource(new Uint8Array()), stdout: { async write() {} }, stderr: { async write() {} }
   }, admitLimits(limits));
   return { writer: new MdqWriter(budget, width), caller, budget };

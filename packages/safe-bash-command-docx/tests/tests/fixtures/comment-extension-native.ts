@@ -31,7 +31,7 @@ for await (const raw of createInterface({ input: process.stdin })) {
     } else {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input", input);
-      const shell = new Shell({ fs, limits: { maxOutputBytes: 67108864 } }).use(docxCommands({
+      const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 67108864 } }).use(docxCommands({
         engine: api.createDocxInspectionCommandEngine({ limits: request.limits, documentLimits: { xmlDepth: 8192 } })
       }));
       try {

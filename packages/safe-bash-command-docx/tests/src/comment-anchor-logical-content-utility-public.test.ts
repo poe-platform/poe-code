@@ -38,7 +38,7 @@ it(`utility comment logical content preserves model parity; strict=${strict}; ki
     else await expect(pending).rejects.toMatchObject({ code: "usage" });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = new TextEncoder().encode("Retained destination"); await fs.writeFile("/destination", retained); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const command = route === "cli" ? `docx comments add /input --select '${select}' --author '' --timestamp 2026-03-04T05:06:07Z --text 'Added note'` : "docx batch /input --ops-file /operations";
       const result = await shell.exec(command + " --output /destination --force --json");

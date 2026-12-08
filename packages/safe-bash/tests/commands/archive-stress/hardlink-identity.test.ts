@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
-import type { FileSystem } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { archive, digest, member } from "./fixtures.js";
 import { absent, fixture, source, success, tar } from "./helpers.js";
 

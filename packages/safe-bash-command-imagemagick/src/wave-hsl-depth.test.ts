@@ -25,13 +25,13 @@ for (const format of ["rgb", "PNG48", "PNG64", "tiff"]) {
         let stdout = "", stderr = "";
         const result = mode === "command" ? {
             ...await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }), stdout, stderr,
         } : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
         if (format === "rgb") expect(Buffer.from(output).toString("hex")).toBe(expected);

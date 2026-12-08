@@ -14,7 +14,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
       await filesystem.writeFile("/in.gif", input);
       const args = ["in.gif", "-set", "delay", value, ...(later ? ["in.gif"] : []), "out.gif"];
       const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       const output = mode === "retained" ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
       expect(await sharp(output, { animated: true }).metadata()).toMatchObject({

@@ -20,7 +20,7 @@ for (const explicit of [false, true]) for (const route of ["command", "sdk"]) {
       const fs = new MemoryFileSystem();
       for (const [path, bytes] of files) await fs.writeFile(path, bytes);
       let stderr = "";
-      const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
       assert.equal(result.exitCode, 0, stderr);

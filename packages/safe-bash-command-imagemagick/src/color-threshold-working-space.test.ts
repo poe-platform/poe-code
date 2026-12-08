@@ -29,12 +29,12 @@ for (const mode of ["buffered", "sync", "retained", "command", "mogrify"] as con
         const chunks: Uint8Array[] = [];
         const result = mode === "command" ? await createMagickCommand().execute({
             command: "magick", args: createCommandArguments([...args.slice(0, -1), "rgb:-"]).args,
-            cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+            cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : mode === "mogrify" ? await runMogrifyCli([...operations, "input.png"], { filesystem: fs, cwd: "/" })
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : mode === "mogrify" ? await runMogrifyCli([...operations, "input.png"], { filesystem: fs.fuse!, cwd: "/" })
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = mode === "command" ? Buffer.concat(chunks)

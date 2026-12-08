@@ -10,7 +10,7 @@ async function run(args: string[], input: string, limits: Partial<MikeLimits> = 
   let stdout = "", stderr = "";
   const result = await createYqCommand({ limits }).execute({
     command: "yq", ...createCommandArguments(args), cwd: "/work", env: {},
-    fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse, signal: new AbortController().signal,
     stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } },

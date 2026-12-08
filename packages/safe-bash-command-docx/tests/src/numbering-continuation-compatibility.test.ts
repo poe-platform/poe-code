@@ -1,3 +1,4 @@
+import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
 import { Volume } from "memfs";
 import { expect, it } from "vitest";
@@ -79,10 +80,10 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     const engine = createDocxInspectionCommandEngine({ limits: textContext.limits });
     let result: { exitCode: number };
     if (route === "cli") result = await engine.execute({ args: args.map(word => new TextEncoder().encode(word)), cwd: "/", signal: textContext.signal,
-      filesystem: { readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }, stdin: { async *[Symbol.asyncIterator]() {} }, stdout, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } } });
+      filesystem: streamingFixture({ readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } } });
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine }));
       const execution = await shell.exec("docx " + args.map(arg => "'" + arg.split("'").join("'\\''") + "'").join(" ") + " > /saved");
       result = execution; volume.writeFileSync("/err", execution.stderr); volume.writeFileSync("/out", await fs.readFile("/saved"));
       expect(execution.stdout).toBe(""); expect(await fs.readFile("/input")).toEqual(input);
@@ -129,7 +130,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   if (route === "sdk") await editDocumentLists(input, { operation: "lists.add", options: { paragraph: 1, kind: "bullet", level: 1, text: "Nested", output: "-" } }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } });
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx lists add /input --paragraph 1 --kind bullet --level 1 --text Nested --output - > /out");
+    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx lists add /input --paragraph 1 --kind bullet --level 1 --text Nested --output - > /out");
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
     memory.writeFileSync("/out", await fs.readFile("/out"));
     expect(await fs.readFile("/input")).toEqual(input);

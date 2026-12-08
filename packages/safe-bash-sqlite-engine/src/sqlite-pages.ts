@@ -1,5 +1,6 @@
 import { readSqliteVarint } from './sqlite-varint.js';
-import { FsError, type ByteSource, type FileReadHandle } from 'safe-bash-contracts';
+import { FsError, type ByteSource } from 'safe-bash-contracts';
+import type { SqliteReadHandle } from './file-io.js';
 import { verifySqliteSnapshot } from './sqlite-snapshot.js';
 import { yieldTurn } from 'safe-bash-contracts/yield';
 
@@ -28,19 +29,20 @@ export interface SqliteStoredRecord extends SqliteRecordSource {
 /** Read a table-btree row from a retained, closed/checkpointed SQLite snapshot.
  * The caller owns the handle; no ambient filesystem, full-file read or page cache.
  * Returned streams remain tied to the original snapshot revision and signal. */
-export async function findSqliteRecord(file: FileReadHandle, rootPage: number, rowid: bigint, signal: AbortSignal, match: "exact" | "at-or-after" = "exact"): Promise<SqliteStoredRecord | undefined> {
+export async function findSqliteRecord(file: SqliteReadHandle, rootPage: number, rowid: bigint, signal: AbortSignal, match: "exact" | "at-or-after" = "exact"): Promise<SqliteStoredRecord | undefined> {
   signal.throwIfAborted();
   if (rowid < -(1n << 63n) || rowid >= 1n << 63n) throw new RangeError('SQLite rowid out of range');
   const expected = await file.stat({ signal });
   verifySqliteSnapshot(expected, expected);
-  if (!Number.isSafeInteger(expected.size) || expected.size < 100) return corrupt();
+  if (expected.size > BigInt(Number.MAX_SAFE_INTEGER) || expected.size < 100n) return corrupt();
+  const fileSize = Number(expected.size);
   const check = async (): Promise<void> => { signal.throwIfAborted(); verifySqliteSnapshot(await file.stat({ signal }), expected); };
   const read = async (position: number, count: number): Promise<Uint8Array> => {
     await check();
-    if (!Number.isSafeInteger(position) || position < 0 || count < 0 || count > 65536 || position + count > expected.size) return corrupt();
+    if (!Number.isSafeInteger(position) || position < 0 || count < 0 || count > 65536 || position + count > fileSize) return corrupt();
     const bytes = new Uint8Array(count);
     for (let offset = 0; offset < count;) {
-      const part = await file.read(position + offset, count - offset, { signal });
+      const part = await file.read(BigInt(position + offset), count - offset, { signal });
       if (!(part instanceof Uint8Array) || !part.length || part.length > count - offset) return corrupt();
       bytes.set(part, offset); offset += part.length;
     }
@@ -51,10 +53,10 @@ export async function findSqliteRecord(file: FileReadHandle, rootPage: number, r
   const magic = 'SQLite format 3\0';
   if ([...magic].some((character, index) => header[index] !== character.charCodeAt(0))) return corrupt();
   const encodedSize = u16(header, 16), pageSize = encodedSize === 1 ? 65536 : encodedSize;
-  if (pageSize < 512 || pageSize > 65536 || (pageSize & (pageSize - 1)) !== 0 || expected.size % pageSize) return corrupt();
+  if (pageSize < 512 || pageSize > 65536 || (pageSize & (pageSize - 1)) !== 0 || fileSize % pageSize) return corrupt();
   const usable = pageSize - header[20]!;
   if (usable < 480) return corrupt();
-  const pages = expected.size / pageSize;
+  const pages = fileSize / pageSize;
   const page = async (number: number, length = pageSize): Promise<Uint8Array> => {
     if (!Number.isSafeInteger(number) || number < 1 || number > pages) return corrupt();
     await yieldTurn(signal);

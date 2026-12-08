@@ -41,7 +41,7 @@ it(`${route} preserves quoted active attribute shells or rejects invalid charact
     else await pending;
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("sentinel")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx batch /input --ops-file /ops --output /output --force --json");
+    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx batch /input --ops-file /ops --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(invalid ? 1 : 0);
     if (invalid) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-xml" }] }); expect(await fs.readFile("/output")).toEqual(enc("sentinel")); }
     else memory.writeFileSync("/output", await fs.readFile("/output"));

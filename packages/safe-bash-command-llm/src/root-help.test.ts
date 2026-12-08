@@ -12,7 +12,7 @@ function stateless(text:string):string {
 }
 for(const row of reference.cases)test(`native stateless root help ${JSON.stringify(row.args)}`,async()=>{
  let stdout='',stderr='';
- const result=await createLlmCommand().execute({command:'llm',args:row.args,fs:new MemoryFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,
+ const result=await createLlmCommand().execute({command:'llm',args:row.args,fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,
  stdin:{[Symbol.asyncIterator](){return assert.fail('root help acquired stdin');}},
  stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
  assert.equal(result.exitCode,row.exitCode);

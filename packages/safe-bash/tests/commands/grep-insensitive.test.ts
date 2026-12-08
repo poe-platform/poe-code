@@ -26,7 +26,7 @@ const cases: readonly [string, string, string, number][] = [
   ["rg -Fi a", "é A\n", "é A\n", 0],
 ];
 for (const [source, input, output, status] of cases) test(`search ASCII folding: ${source}`, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec(source, { stdin: input });
     assert.equal(result.exitCode, status, result.stderr);
@@ -36,7 +36,7 @@ for (const [source, input, output, status] of cases) test(`search ASCII folding:
 });
 
 test("ASCII folding preserves UTF-8 literal case", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("grep -i é", { stdin: "é A\nÉ A\n" });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -46,7 +46,7 @@ test("ASCII folding preserves UTF-8 literal case", async () => {
 });
 
 for (const flags of ["-i", "-Fi", "-Eio"]) test(`ASCII folding ${flags} retains request match limits`, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands({ regexExecutor: createBoundedRegexProvider({ maxMatchesPerLine: 1 }) }));
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider({ maxMatchesPerLine: 1 }) }));
   try {
     const selected = await shell.exec(`grep ${flags} a`, { stdin: "A\n" });
     assert.equal(selected.exitCode, 0, selected.stderr);
@@ -59,7 +59,7 @@ for (const flags of ["-i", "-Fi", "-Eio"]) test(`ASCII folding ${flags} retains 
 
 for (const reason of [false, Object.freeze({ abort: "folded output" })]) test(`ASCII folding preserves ${typeof reason} cancellation`, async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   const controller = new AbortController();
   let writes = 0;
   const context: CommandContext = {
@@ -75,7 +75,7 @@ for (const reason of [false, Object.freeze({ abort: "folded output" })]) test(`A
 });
 
 test("ASCII folding preserves the shell output byte bound", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   let bytes = 0;
   try {
     await assert.rejects(shell.exec("grep -Fio a", {

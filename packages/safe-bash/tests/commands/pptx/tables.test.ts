@@ -6,7 +6,8 @@ import { SaxesParser } from "saxes";
 import * as pptx from "safe-bash-pptx-engine";
 import { createPresentation, createPptxCommandEngine } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { FsError, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { parseXmlPart, type XmlElement } from "../../../../safe-bash-presentation-engine/src/xml.js";
@@ -95,7 +96,7 @@ function fixture(engineContext = context) {
       throw new FsError("EFBIG");
     return bytes;
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
         context: engineContext,

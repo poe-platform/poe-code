@@ -1,3 +1,4 @@
+import { executeWithFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -16,21 +17,14 @@ for (const [maps, order] of [
   it(`AVI stream copy preserves mappings ${maps.join(", ")}`, async () => {
     const files = new Map<string, Uint8Array>([["/in.avi", input]]);
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithFiles(createFfmpegCommand(), {
       args: ["-i", "/in.avi", ...maps.flatMap(map => ["-map", map]), "-c", "copy", "/out.avi"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return files.get(path)!; },
-        async writeFile(path: string, bytes: Uint8Array) { files.set(path, bytes); },
-        async stat(path: string) {
-          if (!files.has(path)) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-          return { type: "file", size: files.get(path)!.length, mode: 0o644, mtimeMs: 0 };
-        }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, files);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const expected = parseAvi(input);
     const actual = parseAvi(files.get("/out.avi")!);
@@ -57,21 +51,14 @@ for (const [maps, order] of [
 it("MP4 to AVI copy preserves all five nonuniform packet times", async () => {
     const files = new Map<string, Uint8Array>([["/in.mp4", new Uint8Array(readFileSync(new URL("../../mp4-ast/src/fixtures/nonuniform.mp4", import.meta.url)))]]);
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithFiles(createFfmpegCommand(), {
       args: ["-i", "/in.mp4", "-map", "0", "-c", "copy", "/out.avi"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return files.get(path)!; },
-        async writeFile(path: string, bytes: Uint8Array) { files.set(path, bytes); },
-        async stat(path: string) {
-          if (!files.has(path)) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-          return { type: "file", size: files.get(path)!.length, mode: 0o644, mtimeMs: 0 };
-        }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, files);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const actual = parseAvi(files.get("/out.avi")!);
     const track = actual.tracks[0]!;
@@ -88,21 +75,14 @@ for (const [sarWidth, sarHeight, packedDar] of [[4, 3, 0x00100009], [1, 1, 0x000
     }] });
     const files = new Map<string, Uint8Array>([["/in.mp4", source]]);
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithFiles(createFfmpegCommand(), {
       args: ["-v", "error", "-i", "/in.mp4", "-map", "0:v", "-c", "copy", "/out.avi"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return files.get(path)!; },
-        async writeFile(path: string, bytes: Uint8Array) { files.set(path, bytes); },
-        async stat(path: string) {
-          if (!files.has(path)) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-          return { type: "file", size: files.get(path)!.length, mode: 0o644, mtimeMs: 0 };
-        }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, files);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const output = Buffer.from(files.get("/out.avi")!);
     const offset = output.indexOf("vprp");

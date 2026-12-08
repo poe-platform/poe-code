@@ -13,7 +13,7 @@ test('speculative search awaits a due yield before retrying', async () => {
  const controller = new AbortController();
  let output = '';
  const context = {
-  command: 'rg', args: values.args, argumentValues: values, cwd: '/', env: {}, fs,
+  command: 'rg', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs.fuse!,
   stdin: toByteSource(''), signal: controller.signal,
   _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
   stdout: {
@@ -54,7 +54,7 @@ for (const [args, input, expected] of replacementCases) test(`rg expands replace
  let stdout = "", stderr = "";
  const result = await createRgCommand().execute({
   command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(input),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -81,7 +81,7 @@ test("rg capture expansion enforces output byte limits and permits shrinking rep
   let stdout = "", stderr = "";
   const result = await createRgCommand({ maxOutputBytes: limit }).execute({
    command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {},
-   fs: createMemoryFileSystem(), stdin: toByteSource(input),
+   fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
    signal: new AbortController().signal,
@@ -98,7 +98,7 @@ test("rg help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createRgCommand().execute({
   command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -119,7 +119,7 @@ test("rg -a (--text) searches binary files containing NUL and non-UTF-8 bytes", 
  let stdout = "", stderr = "";
  const result = await createRgCommand().execute({
   command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: memFs, stdin: toByteSource(""),
+  fs: memFs.fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,

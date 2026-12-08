@@ -36,7 +36,7 @@ for (const backend of ["s3", "webdav"] as const) test(`csvlook zero-row named pr
       return readStream(path, options);
     }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec('csvlook --snifflimit 0 --no-inference --max-rows 0 --no-header-row "changed table.csv"');
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout: "||\n|  |\n", stderr: "" });
@@ -67,7 +67,7 @@ for (const synchronous of [false, true]) test(`csvlook probe ${synchronous ? "sy
     },
     readStream() { assert.fail("zero-row probe must not read file contents"); }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec(command, {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("named probe must not acquire borrowed stdin"); yield new Uint8Array(); } }
@@ -93,7 +93,7 @@ test("csvlook respects path-specific read capabilities and reports denied bounde
       async return() { closes++; return { done: true as const, value: undefined }; }
     }; } }; }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec(command);
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -118,7 +118,7 @@ test("csvlook cancellation drains a pending bounded probe and closes its iterato
       async return() { closes++; release(); return { done: true as const, value: undefined }; }
     }; } }; }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   const caller = new AbortController();
   const reason = new Error("cancel bounded probe");
   const execution = assert.rejects(shell.exec(command, { signal: caller.signal }), failure => failure === reason);
@@ -141,7 +141,7 @@ test("csvlook uses read access when a filesystem has neither descriptors nor str
     readFile() { assert.fail("access probe must not collect input"); },
     async access(...args: Parameters<typeof access>) { probes++; assert.equal(args[1], 4); await access(...args); }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec(command);
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout: "||\n|  |\n", stderr: "" });
@@ -172,7 +172,7 @@ test("csvlook cancellation drains an admitted probe and its failed close before 
       throw new Error("secondary canceled probe close failure");
     } };
   } });
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   const caller = new AbortController();
   const reason = new Error("cancel admitted probe");
   let settled = false;

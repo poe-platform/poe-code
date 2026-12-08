@@ -27,7 +27,7 @@ for (const retained of [false, true]) {
   it.each([[[]], [["-coalesce"]], [["-roll", "+2+2"]]])("preserves GIF frame geometry with %j (retained=" + retained + ")", async options => {
     const files = new Map([["in.gif", new Uint8Array(input)]]), fs = new MemoryFileSystem();
     await fs.writeFile("/in.gif", input);
-    const result = await runConvertCli(["in.gif", ...options, "out.gif"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["in.gif", ...options, "out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
     expect(rectangles(output)).toEqual([[3, 3, 0, 0], options.includes("-coalesce") ? [3, 3, 0, 0] : [1, 1, 1, 1]]);
@@ -41,7 +41,7 @@ for (const retained of [false, true]) {
   it.each([[[]], [["-coalesce"]]])("preserves transparency and disposal with %j (retained=" + retained + ")", async options => {
     const files = new Map([["in.gif", new Uint8Array(disposalInput)]]), fs = new MemoryFileSystem();
     await fs.writeFile("/in.gif", disposalInput);
-    expect(await runConvertCli(["in.gif", ...options, "out.gif"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runConvertCli(["in.gif", ...options, "out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
     expect(rectangles(output)).toEqual(options.length ? Array.from({ length: 4 }, () => [3, 3, 0, 0]) : [[3, 3, 0, 0], [2, 2, 1, 1], [1, 1, 0, 0], [1, 1, 2, 0]]);
     expect(decodeImage(output, { animated: true }).data).toEqual(decodeImage(disposalInput, { animated: true }).data);
@@ -50,7 +50,7 @@ for (const retained of [false, true]) {
   it("preserves a selected frame and its offset (retained=" + retained + ")", async () => {
     const files = new Map([["in.gif", new Uint8Array(input)]]), fs = new MemoryFileSystem();
     await fs.writeFile("/in.gif", input);
-    expect(await runConvertCli(["in.gif[1]", "out.gif"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runConvertCli(["in.gif[1]", "out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
     expect(rectangles(output)).toEqual([[1, 1, 1, 1]]);
     expect(decodeImage(output, { coalesce: false }).data).toEqual(new Uint8Array([0, 0, 255, 255]));
@@ -61,7 +61,7 @@ for (const retained of [false, true]) {
 for (const retained of [false, true]) it("reverses partial frames without expanding them (retained=" + retained + ")", async () => {
   const files = new Map([["in.gif", new Uint8Array(input)]]), fs = new MemoryFileSystem();
   await fs.writeFile("/in.gif", input);
-  expect(await runConvertCli(["in.gif", "-reverse", "out.gif"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+  expect(await runConvertCli(["in.gif", "-reverse", "out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
   const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
   expect(rectangles(output)).toEqual([[1, 1, 1, 1], [3, 3, 0, 0]]);
   expect(decodeImage(output, { animated: true }).delay).toEqual([200, 100]);

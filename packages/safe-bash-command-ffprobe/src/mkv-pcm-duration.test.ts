@@ -15,7 +15,7 @@ for (const route of ["file", "stdin"]) it(`uses the actual PCM sample count for 
       "-v", "error", "-of", "json", "-show_packets", "-show_streams", "-show_frames",
       "-show_entries", "packet=pts,duration,size:stream=bit_rate:frame=pts,nb_samples,sample_fmt,channels,duration,duration_time,pkt_duration,pkt_duration_time", route === "stdin" ? "-" : "/meeting.mka"
     ]),
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

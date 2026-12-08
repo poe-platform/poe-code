@@ -9,7 +9,7 @@ import { createEncodingCommands } from "../../src/commands/bytes/encoding/index.
 import { CommandRegistry } from "../../src/contracts/index.js";
 
 async function execute(source: string) {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createTacCommands(), ...createEncodingCommands()]) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createTacCommands(), ...createEncodingCommands()]) });
   try { return await shell.exec(source); } finally { await shell.dispose(); }
 }
 

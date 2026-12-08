@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -16,19 +17,16 @@ for (const format of ["framemd5", "framehash", "framecrc"]) {
         const frames = [Buffer.from([0, 1, 2, 3]), Buffer.from([4, 5, 6, 7])];
         const volume = Volume.fromJSON({ "/in.raw": Buffer.concat(frames) });
         let stdout = "", stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "gray", "-video_size", "2x2",
             "-framerate", frameRate!, "-i", "/in.raw", "-bitexact", ...(copy ? ["-c", "copy"] : []),
             "-f", format, "-"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         assert.equal(stderr, "");
         const hash = format === "framemd5" ? "md5" : "sha256";

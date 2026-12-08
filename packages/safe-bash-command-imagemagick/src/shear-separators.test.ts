@@ -11,11 +11,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         const args = ["-size", "6x4", "xc:red", "-background", "black", "-shear", geometry, "PNG24:/out.png"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
         expect.soft([output.width, output.height]).toEqual([7, geometry === "20" ? 6 : 5]);

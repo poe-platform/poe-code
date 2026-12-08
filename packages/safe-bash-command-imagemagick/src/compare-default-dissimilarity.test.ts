@@ -16,7 +16,7 @@ for (const threshold of [undefined, "0", "1"] as const) {
                 const filesystem = new MemoryFileSystem();
                 for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
                 const result = entry === "sync" ? runCompareCliSync(args, files)
-                    : await runCompareCli(args, entry === "async" ? files : { filesystem, cwd: "/" });
+                    : await runCompareCli(args, entry === "async" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
                 expect(result).toEqual({
                     exitCode: 0,
                     stdout: "",

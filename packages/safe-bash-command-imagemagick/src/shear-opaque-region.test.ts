@@ -24,11 +24,11 @@ for (const mode of ["command", "stdout", "retained", "buffered", "sync"] as cons
         const argv = ["-size", "3x2", "xc:red", ...options, "-depth", "8", `${format}:${mode === "stdout" ? "-" : "/out"}`];
         let stderr = "";
         const result = mode === "command" || mode === "stdout" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
         const bytes = mode === "stdout" ? Buffer.concat(stdout) : mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
         expect(Buffer.from(format === "PNG32" ? decodeImage(bytes).data : bytes).toString("hex")).toBe(hex);

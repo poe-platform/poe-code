@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem, createReadOnlyFileSystem } from "@poe-code/safe-fs";
-import { FsError, toByteSource, type FileSystem } from "safe-bash-contracts";
+import { FsError, toByteSource } from "safe-bash-contracts";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createFindCommand } from "./index.js";
-import { evalSyncFind } from "./find.js";
 
 for (const predicate of ["-regex", "-iregex"]) test(`find -regextype posix-extended supports ${predicate} alternation`, async () => {
   const fs = await fixture({ "a/b/g.txt": "", "a/b/gXtxt": "" });
@@ -13,13 +13,7 @@ for (const predicate of ["-regex", "-iregex"]) test(`find -regextype posix-exten
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "./a/b\n./a/b/g.txt\n");
-  assert.equal(evalSyncFind(args, "/work", path => {
-    if (path.startsWith("/work/a/b/")) return { type: "file", size: 0, mode: 0o644 };
-    const children = path === "/work" ? ["a"] : path === "/work/a" ? ["b"] : ["g.txt", "gXtxt"];
-    return { type: "directory", size: 0, mode: 0o755, children: children.map(name => ({
-      name, type: path === "/work/a/b" ? "file" : "directory", size: 0, mode: 0o644,
-    })) };
-  }), result.stdout);
+
 });
 
 for (const operand of [[], ["unknown"]]) test(`find validates -regextype ${operand.join(" ")} before actions`, async () => {
@@ -29,7 +23,6 @@ for (const operand of [[], ["unknown"]]) test(`find validates -regextype ${opera
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /-regextype/);
   assert.ok(await fs.lstat("/work/keep"));
-  assert.equal(evalSyncFind(["keep", "-regextype", ...operand], "/work", () => ({ type: "file", size: 0, mode: 0o644 })), undefined);
 });
 
 async function fixture(files: Record<string, string> = {}) {
@@ -46,7 +39,7 @@ async function fixture(files: Record<string, string> = {}) {
 async function run(command: string, args: readonly string[], options: { fs?: FileSystem } = {}) {
   let stdout = "", stderr = "";
   const result = await createFindCommand().execute({
-    command, args, cwd: "/work", env: {}, fs: options.fs ?? await fixture(),
+    command, args, cwd: "/work", env: {}, fs: (options.fs ?? await fixture()).fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -146,11 +139,10 @@ for (const [predicate, mode] of [["-readable", 0o400], ["-writable", 0o200], ["-
 
   test(`find ${predicate} short circuits and defers synchronous evaluation to filesystem access`, async context => {
     const fs = await fixture({ file: "" });
-    const access = context.mock.method(fs, "access", async () => { assert.fail("short-circuited access"); });
+    const access = context.mock.method(fs.fuse!, "access", async () => { assert.fail("short-circuited access"); });
     const result = await run("find", ["file", "-true", "-o", predicate], { fs });
     assert.deepEqual(result, { exitCode: 0, stdout: "file\n", stderr: "" });
     assert.equal(access.mock.callCount(), 0);
-    assert.equal(evalSyncFind(["file", predicate], "/work", () => ({ type: "file", mode: 0o777, size: 0 })), undefined);
   });
 }
 
@@ -163,7 +155,7 @@ test("find -writable respects read-only filesystem policy", async () => {
 
 test("find access predicates report filesystem failures other than denied access", async context => {
   const fs = await fixture({ file: "" });
-  context.mock.method(fs, "access", async () => { throw new FsError("EIO", { path: "/work/file" }); });
+  context.mock.method(fs.fuse!, "access", async () => { throw new FsError("EIO", { path: "/work/file" }); });
   const result = await run("find", ["file", "-readable"], { fs });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
@@ -173,8 +165,11 @@ test("find access predicates report filesystem failures other than denied access
 for (const [type, mode] of [["b", 0o060000], ["p", 0o010000], ["s", 0o140000]] as const) {
   test(`find -type ${type} inspects special-file mode bits`, async context => {
     const fs = await fixture({ special: "" });
-    const stat = await fs.lstat("/work/special");
-    context.mock.method(fs, "lstat", async () => ({ ...stat, mode: mode | 0o640 }));
+    const core = fs.fuse!, lookup = core.lookup.bind(core);
+    context.mock.method(core, "lookup", async (...args: Parameters<typeof core.lookup>) => {
+      const entry = await lookup(...args);
+      return new TextDecoder().decode(args[1]) === "special" ? { ...entry, attr: { ...entry.attr, type: type === "p" ? "fifo" : type === "s" ? "socket" : "file", mode: mode | 0o640 } } : entry;
+    });
     const result = await run("find", ["special", "-type", type], { fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "special\n");
@@ -183,8 +178,12 @@ for (const [type, mode] of [["b", 0o060000], ["p", 0o010000], ["s", 0o140000]] a
 
 test("find -links reports unavailable metadata instead of guessing", async context => {
   const fs = await fixture({ file: "" });
-  const { nlink: ignoredNlink, ...stat } = await fs.lstat("/work/file");
-  context.mock.method(fs, "lstat", async () => stat);
+  const core = fs.fuse!, lookup = core.lookup.bind(core);
+  context.mock.method(core, "lookup", async (...args: Parameters<typeof core.lookup>) => {
+    const entry = await lookup(...args);
+    const { nlink: ignoredNlink, ...attr } = entry.attr;
+    return { ...entry, attr };
+  });
   const result = await run("find", ["file", "-links", "1"], { fs });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");

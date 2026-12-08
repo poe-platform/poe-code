@@ -20,7 +20,7 @@ it(`malformed control identity cloning is atomic; strict=${strict}; kind=${kind}
     await expect(pending).rejects.toMatchObject({ code: "unsupported-edit" });
   } else {
     const fs = new MemoryFileSystem(), retained = new TextEncoder().encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/destination", retained);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec((route === "cli" ? `docx ${operation.split(".").join(" ")} /input ${operation === "controls.repeat" ? "--control 1 " : ""}--data-json '${JSON.stringify(records)}'` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`) + " --output /destination --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(1);

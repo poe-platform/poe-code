@@ -8,6 +8,29 @@ const bytes = (value: string) => new TextEncoder().encode(value);
 const text = (value: Uint8Array) => new TextDecoder().decode(value);
 const code = (expected: string) => (error: unknown) => (error as { code?: string })?.code === expected;
 const source = (path: string, core: FuseFileSystem, readOnly = false) => ({ path, core, readOnly });
+
+for (const operation of ["getattr", "create"] as const) test(`mount delegation rechecks cancellation after resolving ${operation}`, async () => {
+  const memory = new MemoryFileSystem(), backing = memory.fuse!;
+  const controller = new AbortController(), reason = new Error("backend getter cancelled");
+  let armed = false, dispatched = false;
+  const view = new Proxy(backing, { get(target, key) {
+    const value = Reflect.get(target, key, target);
+    if (key === operation && armed) {
+      controller.abort(reason);
+      return (...args: unknown[]) => { dispatched = true; return Reflect.apply(value, target, args); };
+    }
+    return value;
+  } });
+  const fs = createMountFuseFileSystem([source("/", view)]);
+  armed = true;
+  try {
+    await assert.rejects(operation === "getattr" ? fs.getattr(fs.root, undefined, { signal: controller.signal })
+      : fs.create!(fs.root, bytes("new"), { flag: "wx", signal: controller.signal }), error => error === reason);
+    assert.equal(dispatched, false);
+    assert.deepEqual(await memory.readdir("/"), []);
+  } finally { await fs.destroy(); await backing.destroy(); }
+});
+
 function deferred() { let resolve!: () => void; const promise = new Promise<void>(done => { resolve = done; }); return { promise, resolve }; }
 function instrument(core: FuseFileSystem, replacements: Partial<FuseFileSystem> = {}) {
   const calls = new Map<string, number>();

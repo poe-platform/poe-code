@@ -11,7 +11,7 @@ for (const command of ["bzip2", "bunzip2"]) {
       assert.equal(encoded.exitCode, 0, encoded.stderr);
       const fs = createMemoryFileSystem();
       await fs.writeFile(`/${name}`, encoded.stdout);
-      const result = await run(command, ["-dk", name], undefined, { fs });
+      const result = await run(command, ["-dk", name], undefined, { fs: fs.fuse! });
       assert.equal(result.exitCode, 0, result.stderr);
       const destination = name === "note.bz2" ? "/note" : `/${name}.out`;
       assert.deepEqual(Buffer.from(await fs.readFile(destination)), input);
@@ -31,7 +31,7 @@ for (const force of [false, true]) {
     await fs.writeFile("/nosuffix", encoded.stdout);
     const original = Buffer.from("existing output\n");
     await fs.writeFile("/nosuffix.out", original);
-    const result = await run("bzip2", [force ? "-dkf" : "-dk", "nosuffix"], undefined, { fs });
+    const result = await run("bzip2", [force ? "-dkf" : "-dk", "nosuffix"], undefined, { fs: fs.fuse! });
     assert.equal(result.exitCode, force ? 0 : 1, result.stderr);
     assert.deepEqual(Buffer.from(await fs.readFile("/nosuffix.out")), force ? input : original);
     assert.deepEqual(Buffer.from(await fs.readFile("/nosuffix")), encoded.stdout);

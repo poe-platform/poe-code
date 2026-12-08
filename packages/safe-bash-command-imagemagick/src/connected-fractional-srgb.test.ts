@@ -14,12 +14,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
   const fs = new MemoryFileSystem();
   let stdout = "", stderr = "";
   const commandResult = mode === "command" ? await createMagickCommand().execute({
-   command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+   command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
    stdin: (async function* () {})(), signal: new AbortController().signal,
    stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
    stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
   }) : undefined;
-  const result = commandResult ? { exitCode: commandResult.exitCode, stdout, stderr } : mode === "sync" ? runConvertCliSync(args, new Map()) : await runConvertCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
+  const result = commandResult ? { exitCode: commandResult.exitCode, stdout, stderr } : mode === "sync" ? runConvertCliSync(args, new Map()) : await runConvertCli(args, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
   expect(result).toEqual({ exitCode: 0, stderr: "", stdout: `Objects (id: bounding-box centroid area mean-color):\n  0: 2x1+0+0 0.5,0.0 2 ${expected}\n` });
  });
 }

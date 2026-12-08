@@ -43,7 +43,7 @@ function fixture(kind: "transport" | "fetch", policy: NetworkAuthorizer, redirec
       ? new Response(null, { status: 302, headers: { Location: redirect } })
       : new Response("allowed");
   } });
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(networkCommands({ authorize, transport }));
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(networkCommands({ authorize, transport }));
   return { shell, admitted, sent, disposed };
 }
 

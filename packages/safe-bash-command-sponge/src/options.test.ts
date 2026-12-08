@@ -28,7 +28,7 @@ for (const { args, invalid, stdout, target } of [
     let actualStderr = "";
     const values = createCommandArguments(args);
     const result = await createSpongeCommand().execute({
-      command: "sponge", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+      command: "sponge", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
       stdin: stdout === usage
         ? { [Symbol.asyncIterator]() { throw new Error("help must not read stdin"); } }
         : toByteSource("abc"),
@@ -64,7 +64,7 @@ test("sponge treats option-like filenames after -- literally", async () => {
   const values = createCommandArguments(["--", "--help"]);
   const bytes = new TextEncoder().encode("abc");
   const result = await createSpongeCommand().execute({
-    command: "sponge", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+    command: "sponge", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(bytes),
     stdout: { async write() { assert.fail("unexpected stdout"); } },
     stderr: { async write() { assert.fail("unexpected stderr"); } },

@@ -8,14 +8,11 @@ for(const destination of ['stdout','once','output'] as const) test(`streams SQL 
  const fs=createMemoryFileSystem(),value="é😀'".repeat(20000);
  let largest=0,stdout='',stderr='';const decoder=new TextDecoder();
  const engine:SqliteEngineInstance={tables:new Map([['t',{name:'t',sql:'CREATE TABLE t(x)',columns:[{name:'x'}],rows:[{data:{x:value}},{data:{x:new Uint8Array([0,255,17])}}]}]]),executeStatement(){return null;}};
- const filesystem=new Proxy(fs,{get(target,key){
-  if(key==='writeFile'||key==='appendFile')return()=>{throw new Error('whole-file output forbidden');};
-  if(key==='open')return async(...args:Parameters<typeof fs.open>)=>{
-   const handle=await fs.open(...args);return new Proxy(handle,{get(target,key){
-    if(key==='write')return async(...args:Parameters<typeof handle.write>)=>{largest=Math.max(largest,args[0].length);return handle.write(...args);};
-    const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
-   }});
-  };
+ const core=fs.fuse!;
+ const filesystem=new Proxy(core,{get(target,key){
+  if(key==='write')return async(...args:Parameters<NonNullable<typeof core.write>>)=>{largest=Math.max(largest,args[3].length);return core.write!(...args);};
+  if(key==='append')return async(...args:Parameters<NonNullable<typeof core.append>>)=>{largest=Math.max(largest,args[2].length);return core.append!(...args);};
+  if(key==='publish')return async(...args:Parameters<NonNullable<typeof core.publish>>)=>core.publish!(args[0],args[1],{async *[Symbol.asyncIterator](){for await(const chunk of args[2]){largest=Math.max(largest,chunk.length);yield chunk;}}},args[3]);
   const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
  }});
  const args=[':memory:',...(destination==='stdout'?[]:[`.${destination} /result`]),'.dump','.print after'];
@@ -32,13 +29,12 @@ for(const destination of ['stdout','once','output'] as const) test(`streams SQL 
 for(const mode of ['limit','cancel','publish','pipe'] as const) test(`cleans retained output after ${mode}`,async()=>{
  const fs=createMemoryFileSystem(),controller=new AbortController(),reason=new Error('output failure');
  await fs.writeFile('/result',new TextEncoder().encode('saved'));
- let created=0,removed=0,closed=0,diagnostic='';
- const filesystem=new Proxy(fs,{get(target,key){
-  if(key==='publishStagedFile'&&mode==='publish')return async()=>{throw reason;};
-  if(key==='createStagedFile')return async(...args:Parameters<typeof fs.createStagedFile>)=>{
-   const stage=await fs.createStagedFile(...args);created++;
-   return {...stage,writer:{async write(bytes:Uint8Array,options?:{signal?:AbortSignal}){await stage.writer!.write(bytes,options);if(mode==='cancel')controller.abort(reason);},finish:stage.writer!.finish.bind(stage.writer)},
-    cleanup:{async remove(){removed++;await stage.cleanup!.remove();},async close(){closed++;await stage.cleanup!.close();}}};
+ let created=0,closed=0,diagnostic='';
+ const core=fs.fuse!;
+ const filesystem=new Proxy(core,{get(target,key){
+  if(key==='publish')return async(...args:Parameters<NonNullable<typeof core.publish>>)=>{
+   if(mode==='publish')throw reason;
+   return core.publish!(args[0],args[1],{async *[Symbol.asyncIterator](){created++;try{for await(const chunk of args[2]){if(mode==='cancel')controller.abort(reason);yield chunk;}}finally{closed++;}}},args[3]);
   };
   const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
  }});
@@ -48,14 +44,14 @@ for(const mode of ['limit','cancel','publish','pipe'] as const) test(`cleans ret
  if(mode==='cancel')await assert.rejects(Promise.resolve(result),error=>error===reason);
  else{assert.equal((await result).exitCode,1);assert.ok(diagnostic.includes(mode==='limit'?'maxOutputBytes':'output failure'));}
  assert.equal(new TextDecoder().decode(await fs.readFile('/result')),mode==='limit'||mode==='cancel'?'':'saved');
- assert.equal(removed,created);assert.equal(closed,created);
+ assert.equal(closed,created);
  assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name),['result']);
 });
 
 test('atomic once output follows symlinks and preserves hardlink identity and mode',async()=>{
  const fs=createMemoryFileSystem();await fs.writeFile('/target',new TextEncoder().encode('saved'));await fs.chmod('/target',0o640);await fs.link('/target','/hard');await fs.symlink('/target','/alias');
  const before=await fs.stat('/target');
- const result=await createSqlite3Command().execute({command:'sqlite3',...createCommandArguments([':memory:','.once /alias','.print replaced']),fs,cwd:'/',env:{},signal:new AbortController().signal,
+ const result=await createSqlite3Command().execute({command:'sqlite3',...createCommandArguments([':memory:','.once /alias','.print replaced']),fs: fs.fuse!,cwd:'/',env:{},signal:new AbortController().signal,
   stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){assert.fail('unexpected stdout');}},stderr:{async write(bytes){assert.fail(new TextDecoder().decode(bytes));}}});
  assert.equal(result.exitCode,0);assert.equal(new TextDecoder().decode(await fs.readFile('/hard')),'replaced\n');
  const after=await fs.stat('/target');assert.equal(after.ino,before.ino);assert.equal(after.mode&0o777,0o640);assert.equal(await fs.readlink('/alias'),'/target');

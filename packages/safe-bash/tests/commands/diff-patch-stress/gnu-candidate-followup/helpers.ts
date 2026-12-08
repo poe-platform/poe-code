@@ -89,7 +89,7 @@ export async function probe(fixture: Fixture, mode: Mode) {
     const stderr: Uint8Array[] = [];
     const shellInput = `patch ${virtualArgs.map(arg => `'${arg.replaceAll("'", "'\\''")}'`).join(" ")} <<'CANDIDATE_PATCH'\n${fixture.input}CANDIDATE_PATCH\n`;
     const virtual = fixture.shell
-      ? await new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 65_536 } }).use(diffPatchCommands()).exec(shellInput, { signal: AbortSignal.timeout(3000) })
+      ? await new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 65_536 } }).use(diffPatchCommands()).exec(shellInput, { signal: AbortSignal.timeout(3000) })
       : await createDiffPatchCommands().find(command => command.name === "patch")!.execute({
         command: "patch", args: virtualArgs, fs, cwd: "/work", env: {}, signal: AbortSignal.timeout(3000),
         stdin: toByteSource(fixture.input), stdinIsDefault: false,

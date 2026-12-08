@@ -19,7 +19,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     await filesystem.writeFile("/in.png", png.stdout);
     const args = ["/in.png", ...options, "/out.pbm"];
     const commandArgs = createCommandArguments(args);
-    const result = mode === "command" ? await createMagickCommand().execute({command: "magick", args: commandArgs.args, argumentValues: commandArgs, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write() {}}}) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? {filesystem, cwd: "/"} : files);
+    const result = mode === "command" ? await createMagickCommand().execute({command: "magick", args: commandArgs.args, argumentValues: commandArgs, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write() {}}}) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? {filesystem:filesystem.fuse!, cwd: "/"} : files);
     expect(result).toMatchObject({exitCode: 0});
     for (const path of options.includes("-write") ? ["/copy.pbm", "/out.pbm"] : ["/out.pbm"]) {
       const output = mode === "retained" || mode === "command" ? await filesystem.readFile(path) : files.get(path)!;

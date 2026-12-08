@@ -1,3 +1,4 @@
+import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { crc32, createCompressionCodec } from "@poe-code/office-package";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -53,7 +54,7 @@ it("enforces lowered media capability bounds before excess collection and closes
 it("bounds actual command VFS PNG collection by the lowered media limit and closes on refusal", async () => {
   const input = await pictureFixture(); const png = await pixelPng(); let reads = 0, closed = false; const fs = Volume.fromJSON({ "/out": "", "/err": "" });
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: ["controls", "set", "/input", "--control", "1", "--file", "/pixel", "--output", "-", "--limit", `embeddedMediaBytes=${png.length + 5}`].map(value => new TextEncoder().encode(value)), cwd: "/", signal: textContext.signal,
-    filesystem: { async readFile() { return input; }, readStream(path) { return { async *[Symbol.asyncIterator]() { if (path === "/input") { yield input; return; } try { reads++; yield png; reads++; yield new Uint8Array(10); reads++; yield new Uint8Array(10); } finally { closed = true; } } }; } }, stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { fs.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { fs.appendFileSync("/err", bytes); } } });
+    filesystem: streamingFixture({ async readFile() { return input; }, readStream(path) { return { async *[Symbol.asyncIterator]() { if (path === "/input") { yield input; return; } try { reads++; yield png; reads++; yield new Uint8Array(10); reads++; yield new Uint8Array(10); } finally { closed = true; } } }; } }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { fs.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { fs.appendFileSync("/err", bytes); } } });
   expect(result.exitCode).not.toBe(0); expect(reads).toBe(2); expect(closed).toBe(true); expect(fs.readFileSync("/out").length).toBe(0);
 });
 it("replaces only an existing picture-control occurrence and retains shared media/geometry/crop/alt", async () => {

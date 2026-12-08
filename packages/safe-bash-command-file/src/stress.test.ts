@@ -1,69 +1,54 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, toByteSource, type ByteSource, type FileStat, type ReadStreamOptions } from "safe-bash-contracts";
+import { FsError, toByteSource, type ByteSource, type FsOptions } from "safe-bash-contracts";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { classify } from "./classify.js";
 import { fixtures } from "./fixtures.js";
 import { deferred, proxyFs, run } from "./helpers.js";
 
-test("bounded streaming closes at prefix, passes range/signal, avoids readFile and ignores metadata identity/size", async () => {
-  const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from("ignored"));
-  const stat = await memory.stat("/entry");
-  let reads = 0, returned = 0, options: ReadStreamOptions | undefined;
-  const fs = proxyFs(memory, {
-    async lstat() { return { ...stat, size: NaN, ino: undefined, dev: undefined, identityScope: undefined }; },
-    readFile() { throw new Error("whole read forbidden"); },
-    readStream(_path: string, supplied: ReadStreamOptions) {
-      options = supplied;
-      return { [Symbol.asyncIterator]() { return {
-        async next() { reads++; return { done: false, value: Buffer.from("hello") }; },
-        async return() { returned++; return { done: true, value: undefined }; },
-      }; } };
+test("bounded reads close retained authority at the prefix and ignore reported file size", async () => {
+  const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from("hello"));
+  const core = memory.fuse!;
+  let reads = 0, released = 0, offset: bigint | undefined, size: number | undefined, signal: AbortSignal | undefined;
+  const fs = proxyFs(core, {
+    async getattr(...args: Parameters<typeof core.getattr>) { return { ...await core.getattr(...args), size: 1n << 60n }; },
+    async read(...args: Parameters<typeof core.read>) {
+      reads++; offset = args[2]; size = args[3]; signal = args[4]?.signal;
+      return core.read(...args);
     },
+    async release(...args: Parameters<typeof core.release>) { released++; await core.release(...args); },
   });
   const result = await run(["-bi", "entry"], { limits: { maxSniffBytes: 5 } }, { fs });
-  assert.equal(result.stdout, "text/plain; charset=us-ascii\n"); assert.equal(reads, 1); assert.equal(returned, 1);
-  assert.equal(options!.start, 0); assert.equal(options!.endExclusive, 5); assert.equal(options!.chunkSize, 5);
-  assert.equal(options!.signal!.aborted, true);
+  assert.equal(result.stdout, "text/plain; charset=us-ascii\n");
+  assert.equal(reads, 1); assert.equal(released, 1);
+  assert.equal(offset, 0n); assert.equal(size, 5); assert.equal(signal!.aborted, true);
 });
 
-test("readFile-only fallback gates known size before read, passes maxBytes, and rejects unknown size", async () => {
+test("bounded file inspection reads through retained authority without a whole-file fallback", async () => {
   const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from('{"ok":1}'));
-  const stat = await memory.stat("/entry"); let reads = 0, claimedSize = stat.size;
-  const fs = proxyFs(memory, { readStream: undefined,
-    async lstat() { return { ...stat, size: claimedSize }; },
-    async readFile(path: string, options: { signal: AbortSignal; maxBytes: number }) {
-      reads++; assert.equal(options.signal.aborted, false); assert.equal(options.maxBytes, 16); return memory.readFile(path, options);
+  const core = memory.fuse!;
+  let reads = 0;
+  const fs = proxyFs(core, { async read(...args: Parameters<typeof core.read>) {
+    reads++; assert.ok(args[3] <= 4); return core.read(...args);
+  } });
+  assert.equal((await run(["-bi", "entry"], { limits: { maxChunkBytes: 4 } }, { fs })).stdout,
+    "application/json; charset=us-ascii\n");
+  assert.ok(reads > 1);
+});
+
+test("prefix cancellation reaches the core before handle release", async () => {
+  const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from("hello"));
+  const core = memory.fuse!;
+  let released = false, signal: AbortSignal | undefined;
+  const fs = proxyFs(core, {
+    async read(...args: Parameters<typeof core.read>) { signal = args[4]?.signal; return core.read(...args); },
+    async release(...args: Parameters<typeof core.release>) {
+      assert.equal(signal!.aborted, true);
+      await core.release(...args); released = true; throw signal!.reason;
     },
   });
-  const config = { limits: { maxReadFileBytes: 16 } };
-  assert.equal((await run(["-bi", "entry"], config, { fs })).stdout, "application/json; charset=us-ascii\n");
-  for (const size of [17, 100000000000]) {
-    claimedSize = size; const result = await run(["entry"], config, { fs });
-    assert.equal(result.exitCode, 1); assert.match(result.stderr, /readFile limit/);
-  }
-  for (const size of [NaN, -1, Infinity, undefined]) {
-    claimedSize = size as number; const result = await run(["entry"], config, { fs });
-    assert.equal(result.exitCode, 1); assert.match(result.stderr, /readStream or a known size/);
-  }
-  assert.equal(reads, 1);
-});
-
-test("prefix cancellation reaches VFS before awaiting signal-dependent return cleanup", async () => {
-  const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from("hello"));
-  let returned = false;
-  const fs = proxyFs(memory, { readStream(_path: string, options: ReadStreamOptions) {
-    return { [Symbol.asyncIterator]() { return {
-      async next() { return { done: false, value: Buffer.from("hello") }; },
-      async return() {
-        if (!options.signal!.aborted) await new Promise<void>(resolve => options.signal!.addEventListener("abort", () => resolve(), { once: true }));
-        returned = true;
-        throw options.signal!.reason;
-      },
-    }; } };
-  } });
   const result = await run(["-bi", "entry"], { limits: { maxSniffBytes: 5, maxDurationMs: 100 } }, { fs });
-  assert.equal(result.exitCode, 0); assert.equal(result.stdout, "text/plain; charset=us-ascii\n"); assert.equal(returned, true);
+  assert.equal(result.exitCode, 0); assert.equal(result.stdout, "text/plain; charset=us-ascii\n"); assert.equal(released, true);
 });
 
 test("limit-error diagnostics still honor the active deadline", async () => {
@@ -72,17 +57,17 @@ test("limit-error diagnostics still honor the active deadline", async () => {
   } } }), /time limit exceeded/);
 });
 
-test("readFile gate is not a lease: oversized returned bytes fail after backend allocation", async () => {
+test("oversized core read results fail before classification", async () => {
   const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from("x"));
   let allocated = false;
-  const fs = proxyFs(memory, { readStream: undefined, async readFile() { allocated = true; return new Uint8Array(100); } });
-  const result = await run(["entry"], { limits: { maxReadFileBytes: 8 } }, { fs });
-  assert.equal(allocated, true); assert.equal(result.exitCode, 1); assert.match(result.stderr, /readFile limit/); assert.equal(result.stdout, "");
+  const fs = proxyFs(memory.fuse!, { async read() { allocated = true; return new Uint8Array(100); } });
+  const result = await run(["entry"], { limits: { maxSniffBytes: 8 } }, { fs });
+  assert.equal(allocated, true); assert.equal(result.exitCode, 1); assert.match(result.stderr, /EIO/); assert.equal(result.stdout, "");
 });
 
 test("metadata size zero does not suppress permission or stream errors", async () => {
   const memory = createMemoryFileSystem(); await memory.writeFile("/entry", new Uint8Array());
-  const fs = proxyFs(memory, { readStream() { throw new FsError("EACCES", { path: "/entry" }); } });
+  const fs = proxyFs(memory.fuse!, { async read() { throw new FsError("EACCES", { path: "/entry" }); } });
   const result = await run(["entry"], {}, { fs });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, ""); assert.match(result.stderr, /permission denied/);
 });
@@ -147,7 +132,7 @@ test("signature truncation, invalid PNG dimensions, invalid tar checksum and ove
 test("stream late read and return failures are not mistaken for EOF success", async () => {
   const denied = new FsError("EACCES", { path: "/entry", message: "late stream permission denied" });
   const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from("x"));
-  const fs = proxyFs(memory, { readStream() { return (async function* () { yield Buffer.from("hello"); throw denied; })(); } });
+  const fs = proxyFs(memory.fuse!, { async read(_ino: unknown, _fh: unknown, offset: bigint) { if (offset === 0n) return Buffer.from("hello"); throw denied; } });
   const result = await run(["entry"], {}, { fs });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, ""); assert.match(result.stderr, /late stream permission denied/);
   const reason = new Error("return failed");
@@ -159,7 +144,7 @@ test("stream late read and return failures are not mistaken for EOF success", as
 
 test("entry and argument preflight happen before filesystem access", async () => {
   let reads = 0;
-  const fs = proxyFs(createMemoryFileSystem(), { async lstat() { reads++; throw new Error("unexpected"); } });
+  const fs = proxyFs(createMemoryFileSystem().fuse!, { async lookup() { reads++; throw new Error("unexpected"); } });
   for (const limits of [{ maxEntries: 1 }, { maxArgumentBytes: 2 }]) {
     const result = await run(["one", "two"], { limits }, { fs });
     assert.equal(result.exitCode, 1); assert.match(result.stderr, /entry|argument/);
@@ -171,20 +156,18 @@ test("ENOENT after a successful lookup remains a processing failure", async () =
   const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from("hello"));
   const failure = new FsError("ENOENT", { message: "processing failed" });
   for (const overrides of [
-    { async capabilitiesFor() { throw failure; } },
-    { readStream() { return (async function* () { yield Buffer.from("x"); throw failure; })(); } },
-    { readStream() { return { [Symbol.asyncIterator]() { return {
-      async next() { return { done: false, value: Buffer.from("1234") }; }, async return() { throw failure; },
-    }; } }; } },
+    { async open() { throw failure; } },
+    { async read(_ino: unknown, _fh: unknown, offset: bigint) { if (offset === 0n) return Buffer.from("x"); throw failure; } },
+    { async release(...args: Parameters<NonNullable<typeof memory.fuse>["release"]>) { await memory.fuse!.release(...args); throw failure; } },
   ]) {
-    const result = await run(["-b", "entry"], { limits: { maxSniffBytes: 4 } }, { fs: proxyFs(memory, overrides) });
+    const result = await run(["-b", "entry"], { limits: { maxSniffBytes: 4 } }, { fs: proxyFs(memory.fuse!, overrides) });
     assert.equal(result.exitCode, 1); assert.equal(result.stdout, "");
     assert.equal(result.stderr, "file: entry: ENOENT: processing failed\n");
   }
 });
 
 test("shared input/output/chunk/step limits include multiple operands and bounded diagnostics", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/one", Buffer.from("hello")); await fs.writeFile("/two", Buffer.from("world"));
+  const backing = createMemoryFileSystem(); const fs = backing.fuse!; await backing.writeFile("/one", Buffer.from("hello")); await backing.writeFile("/two", Buffer.from("world"));
   const input = await run(["-b", "one", "two"], { limits: { maxInputBytes: 9 } }, { fs });
   assert.equal(input.exitCode, 1); assert.equal(input.stdout, "ASCII text\n"); assert.match(input.stderr, /input limit/);
   for (const limits of [{ maxChunkBytes: 4 }, { maxSteps: 1 }]) {
@@ -222,13 +205,14 @@ test("abort during pending stream read returns upstream and observes late reject
   assert.equal(returned, true);
 });
 
-test("pending metadata and whole-file reads propagate signal and observe late rejections", async () => {
-  for (const method of ["lstat", "readFile"] as const) {
+test("pending lookup and retained reads propagate signal and observe late rejections", async () => {
+  for (const method of ["lookup", "read"] as const) {
     const memory = createMemoryFileSystem(); await memory.writeFile("/entry", Buffer.from("hello"));
     const started = deferred(), controller = new AbortController(), reason = new FsError("ENOENT", { message: "cancel host" });
     let rejectHost!: (reason: unknown) => void, suppliedSignal: AbortSignal | undefined;
-    const fs = proxyFs(memory, { readStream: undefined, [method](_path: string, options: { signal: AbortSignal }) {
-      suppliedSignal = options.signal; started.resolve(); return new Promise<FileStat | Uint8Array>((_resolve, reject) => { rejectHost = reject; });
+    const fs = proxyFs(memory.fuse!, { [method](...args: unknown[]) {
+      suppliedSignal = (args.at(-1) as FsOptions).signal;
+      started.resolve(); return new Promise((_resolve, reject) => { rejectHost = reject; });
     } });
     const running = run(["entry"], {}, { fs, signal: controller.signal });
     const check = assert.rejects(running, error => error === reason);
@@ -239,7 +223,7 @@ test("pending metadata and whole-file reads propagate signal and observe late re
 });
 
 test("family deadline interrupts uncooperative host operations without claiming to stop their effects", async () => {
-  const fs = proxyFs(createMemoryFileSystem(), { lstat() { return new Promise(() => {}); } });
+  const fs = proxyFs(createMemoryFileSystem().fuse!, { lookup() { return new Promise(() => {}); } });
   await assert.rejects(run(["entry"], { limits: { maxDurationMs: 5 } }, { fs }), /time limit exceeded/);
 });
 
@@ -263,10 +247,10 @@ test("deadline does not retry a blocked diagnostic sink after timeout", async co
 });
 
 test("sink backpressure blocks next operand; rejection and abort retain their identities", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/one", Buffer.from("hello")); await fs.writeFile("/two", Buffer.from("world"));
+  const backing = createMemoryFileSystem(); const fs = backing.fuse!; await backing.writeFile("/one", Buffer.from("hello")); await backing.writeFile("/two", Buffer.from("world"));
   const started = deferred(), controller = new AbortController(), reason = new FsError("EIO", { message: "abort sink" });
   let inspected = 0, rejectWrite!: (reason: unknown) => void;
-  const proxy = proxyFs(fs, { async lstat(path: string) { inspected++; return fs.lstat(path); } });
+  const proxy = proxyFs(fs, { async open(...args: Parameters<typeof fs.open>) { inspected++; return fs.open(...args); } });
   const running = run(["one", "two"], {}, { fs: proxy, signal: controller.signal, stdout: { write() {
     started.resolve(); return new Promise((_resolve, reject) => { rejectWrite = reject; });
   } } });

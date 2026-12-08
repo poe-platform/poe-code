@@ -10,7 +10,7 @@ for (const item of cases) test(`yq sort_keys: ${item.args.join(" ")} on ${JSON.s
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: "env" in item ? item.env : {}, fs: createMemoryFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: "env" in item ? item.env : {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -21,7 +21,7 @@ for (const limits of [{maxSteps: 100}, {maxOutputBytes: 8}, {maxNodes: 100}]) te
   let stderr = "";
   const result = await createYqCommand({limits}).execute({
     command: "yq", ...createCommandArguments(["sort_keys(..)"]),
-    cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse,
     stdin: toByteSource(JSON.stringify(Object.fromEntries(Array.from({length: 64}, (_, i) => [`key${64 - i}`, {z: 2, a: 1}])))),
     signal: new AbortController().signal,
     stdout: {async write() {}},
@@ -37,7 +37,7 @@ test("yq sort_keys charges comparisons of long keys", async () => {
     let stderr = "";
     const result = await createYqCommand({limits: {maxSteps: 23000}}).execute({
       command: "yq", ...createCommandArguments([expression]),
-      cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(input), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(input), signal: new AbortController().signal,
       stdout: {async write() {}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
     });

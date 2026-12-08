@@ -26,7 +26,7 @@ for (const command of ["convert", "magick"] as const) {
         it(`${command} lists canonical virtual-pixel methods without input in ${mode}`, async () => {
             const args = ["-list", "virtual-pixel"];
             const files = new Map<string, Uint8Array>();
-            const input = mode === "retained" ? { filesystem: new MemoryFileSystem(), cwd: "/" } : files;
+            const input = mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : files;
             const result = mode === "sync"
                 ? (command === "convert" ? runConvertCliSync : runMagickCliSync)(args, files)
                 : await (command === "convert" ? runConvertCli : runMagickCli)(args, input);

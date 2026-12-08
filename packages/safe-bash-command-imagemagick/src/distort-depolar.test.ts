@@ -22,7 +22,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             const argumentValues = createCommandArguments(args), output: Uint8Array[] = [];
             let stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { output.push(chunk.slice()); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -32,7 +32,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             expect(Buffer.concat(output)).toEqual(Buffer.concat([Buffer.from(geometry!), Buffer.from(pixels!, "hex")]));
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result).toEqual({ exitCode: 0, stdout: geometry, stderr: "" });
             expect(Buffer.from(mode === "retained" ? await fs.readFile("/out") : files.get("/out")!).toString("hex")).toBe(pixels);
         }
@@ -51,7 +51,7 @@ for (const retained of [false, true]) {
     ] as [string, string[], string, string][])(`honors %s with DePolar (retained=${retained})`, async (_name, options, geometry, pixels) => {
         const files = new Map([["/in.ppm", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.ppm", input);
-        const result = await runMagickCli(["/in.ppm", "-virtual-pixel", "black", ...options, "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", "rgb:/out"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.ppm", "-virtual-pixel", "black", ...options, "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", "rgb:/out"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: geometry, stderr: "" });
         expect(Buffer.from(retained ? await fs.readFile("/out") : files.get("/out")!).toString("hex")).toBe(pixels);
     });
@@ -71,7 +71,7 @@ it.each([
         const files = new Map([["/in.ppm", input], ["/out", original]]);
         await fs.writeFile("/in.ppm", input);
         await fs.writeFile("/out", original);
-        const result = await runMagickCli(["/in.ppm", operator, "DePolar", coefficients!, "rgb:/out"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.ppm", operator, "DePolar", coefficients!, "rgb:/out"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(diagnostic);
         expect(retained ? await fs.readFile("/out") : files.get("/out")).toEqual(original);

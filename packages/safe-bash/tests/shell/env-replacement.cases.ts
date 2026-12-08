@@ -8,7 +8,7 @@ async function setup() {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
   await fs.mkdir("/other");
-  const shell = new Shell({ fs, cwd: "/work", env: { PUBLIC: "parent", A: "ancestor" } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { PUBLIC: "parent", A: "ancestor" } }).use(agentCommands());
   shell.register({ name: "report", async execute(context) {
     await writeText(context.stdout, JSON.stringify({ env: context.env, cwd: context.cwd, origin: context.stdinIsDefault, args: context.args }) + "\n");
     return { exitCode: 0 };
@@ -22,7 +22,7 @@ for (const [source, stdout] of [
   ["env -i A=1 B=2 env -u A env", "B=2\n"],
   ["TEMP=prefix env -i env", ""],
   ["env -i", ""],
-  ["env -i EMPTY= VALUE=a=b env", "VALUE=a=b\nEMPTY=\n"],
+  ["env -i EMPTY= VALUE=a=b env", "EMPTY=\nVALUE=a=b\n"],
 ] as const) test(`real agent pipeline: ${source}`, async () => {
   const { shell } = await setup();
   try {
@@ -32,7 +32,7 @@ for (const [source, stdout] of [
 });
 
 for (const [source, env, cwd] of [
-  ["env -u PUBLIC report", { A: "ancestor", PWD: "/work" }, "/work"],
+  ["env -u PUBLIC report", { A: "ancestor", PWD: "/work", SHLVL: "1" }, "/work"],
   ["env -i report", {}, "/work"],
   ["env -i -C /other PWD=caller report", { PWD: "caller" }, "/other"],
   ["env -i -C /other report", {}, "/other"],
@@ -62,7 +62,7 @@ for (const replaceEnv of [undefined, false, true]) for (const supplied of [false
     shell.register({ name: "forward", execute: context => context.invoke!("report", ["", "a b", "$PUBLIC"], options) });
     try {
       const result = await shell.exec("SECRET=private; forward");
-      const expected = replaceEnv ? (supplied ? env : {}) : { PUBLIC: "parent", A: "ancestor", ...(supplied ? { ADDED: "yes" } : {}), PWD: "/work" };
+      const expected = replaceEnv ? (supplied ? env : {}) : { PUBLIC: "parent", A: "ancestor", ...(supplied ? { ADDED: "yes" } : {}), PWD: "/work", SHLVL: "1" };
       assert.deepEqual(JSON.parse(result.stdout), { env: expected, cwd: "/work", origin: true, args: ["", "a b", "$PUBLIC"] });
       assert.deepEqual(env, { ADDED: "yes", PWD: "caller" });
     } finally { await shell.dispose(); }
@@ -106,7 +106,7 @@ test("parent function locals, exports, cwd survive replacement and child status"
     const result = await shell.exec("SECRET=outer; child() { . /work/lib; }; outer() { local SECRET=local; forward; printf '%s|%s|%s|%s\\n' \"$?\" \"$SECRET\" \"$PUBLIC\" \"$PWD\"; }; outer; printf '%s|%s|%s\\n' \"$SECRET\" \"$PUBLIC\" \"$PWD\"; report");
     const lines = result.stdout.trimEnd().split("\n");
     assert.equal(lines[0], "1|local|parent|/work"); assert.equal(lines[1], "outer|parent|/work");
-    assert.deepEqual(JSON.parse(lines[2]!).env, { PUBLIC: "parent", A: "ancestor", PWD: "/work" });
+    assert.deepEqual(JSON.parse(lines[2]!).env, { PUBLIC: "parent", A: "ancestor", PWD: "/work", SHLVL: "1" });
     assert.equal(result.stderr, ""); assert.equal(result.exitCode, 0);
   } finally { await shell.dispose(); }
 });

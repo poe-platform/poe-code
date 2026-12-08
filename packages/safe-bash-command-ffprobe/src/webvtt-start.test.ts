@@ -17,7 +17,7 @@ for (const mode of [undefined, "-show_packets", "-show_frames", "-count_packets"
       await fs.writeFile("/voices.vtt", bytes);
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { if (target === "-") yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

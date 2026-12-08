@@ -23,11 +23,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             const args = [...operands, "b.png"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(1);
             expect("stderr" in result ? result.stderr : stderr).toContain("missing.png");
             const read = (path: string) => mode === "retained" || mode === "command" ? filesystem.readFile(`/${path}`) : files.get(path);

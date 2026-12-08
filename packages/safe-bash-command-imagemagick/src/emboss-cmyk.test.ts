@@ -26,11 +26,11 @@ it.each(cases)(`matches native $name (${mode})`, async ({ operations, format, ex
     const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
     const args = ["xc:#305060", "xc:#507080", "xc:#908050", "+append", ...operations, "-depth", "8", `${format}:/out.raw`];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const output = mode === "buffered" || mode === "sync" ? files.get("/out.raw")! : await fs.readFile("/out.raw");
     expect(Buffer.from(output).toString("hex")).toBe(expected);

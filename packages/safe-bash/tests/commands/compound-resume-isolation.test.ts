@@ -39,7 +39,7 @@ cases.push(
   { name: "if substitution isolates expanded arithmetic", script: 'a=0; expr="a=99"; out=$(if true; then (( $expr )); echo "$a"; fi); echo "out=$out a=$a"', expected: "out=99 a=0\n" },
 );
 for (const entry of cases) test(entry.name, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(entry.script);

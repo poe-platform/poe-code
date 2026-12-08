@@ -26,7 +26,7 @@ it(`${mode}: ${operation} consumes the image list, extra=${extra}`, async () => 
     for (const [path, data] of files) await filesystem.writeFile(path, data);
     const args = ["/0.png", "/1.png", ...(extra ? ["/2.png"] : []), operation, "+append", "/out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
     expect([output.width, output.height]).toEqual([1, 1]);

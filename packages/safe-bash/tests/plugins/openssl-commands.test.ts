@@ -8,7 +8,7 @@ test("openssl public command is registered once and runs VFS pipelines", async (
   assert.equal(createOpensslCommand, subpathFactory);
   assert.equal(createAgentCommands().filter(command => command.name === "openssl").length, 1);
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(opensslCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(opensslCommands());
   try {
     const encoded = await shell.exec("openssl base64 -A | openssl base64 -d -A > /payload", { stdin: Uint8Array.of(0, 255, 65, 10) });
     assert.equal(encoded.exitCode, 0, encoded.stderr);
@@ -26,7 +26,7 @@ test("openssl public command is registered once and runs VFS pipelines", async (
 
 test("openssl certificate workflow preserves key identity and propagates checkend status", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(opensslCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(opensslCommands());
   try {
     for (const command of [
       "openssl ecparam -name prime256v1 -genkey -out /key",

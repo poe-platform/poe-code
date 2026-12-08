@@ -35,7 +35,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   if (route.includes("shell")) {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement); await fs.writeFile("/sentinel", encode("keep"));
     const command = route === "inspect-shell" ? "inspect /input --json" : route === "settings-shell" ? "settings list /input --json" : route === "shell-edit" ? "text replace /input --find Harbor --with Coastal --first --output - > /output" : "xml set /input --part /reports/body.xml --file /replacement --output - > /output";
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx " + command);
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx " + command);
     const reading = route === "inspect-shell" || route === "settings-shell";
     expect(result.exitCode, result.stderr).toBe(!reading && active ? 1 : 0);
     if (reading) data = JSON.parse(result.stdout).data;

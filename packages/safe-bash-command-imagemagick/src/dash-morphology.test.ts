@@ -20,10 +20,10 @@ it(`accepts dash as an ignored ${method} kernel cell (${mode})`, async () => {
     for (const spelling of ["nan", "-"]) {
         const args = ["/in.png", "-morphology", method, kernel.replaceAll("-", spelling), "/out.png"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         outputs.push(decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png")).data);
     }

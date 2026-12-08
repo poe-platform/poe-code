@@ -36,11 +36,11 @@ it.each(cases)(`honors adaptive ${operation} channels and edge response (${mode}
         `-adaptive-${operation}`, "1x1", "+channel", "-colorspace", "sRGB", "-depth", depth, "rgba:/out"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;

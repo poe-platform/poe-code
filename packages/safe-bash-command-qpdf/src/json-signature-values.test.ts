@@ -37,7 +37,7 @@ for (const fixture of ["input", "clean", "uncompressed", "inherited", ...Object.
   let stdout = "", stderr = "", exitCode: number;
   if (route === "command") {
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
       signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });

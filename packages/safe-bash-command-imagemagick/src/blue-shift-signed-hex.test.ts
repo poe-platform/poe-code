@@ -24,12 +24,12 @@ describe.each(["command", "retained", "buffered", "sync"] as const)("signed hexa
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, fs, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(argv).args, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(argv, new Map())
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array

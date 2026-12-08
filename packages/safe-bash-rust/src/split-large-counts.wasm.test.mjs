@@ -8,7 +8,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
     test(`${runtime}: split ${option}${count} uses actual input size`, {skip: !WebAssembly.Suspending}, async () => {
       const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
       const fs = createMemoryFileSystem();
-      const shell = runtime === "TypeScript" ? new Shell({fs, cwd: "/"}).use(agentCommands()) : new RustWasmBash({fs, cwd: "/", forceNative: true});
+      const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse, cwd: "/"}).use(agentCommands()) : new RustWasmBash({fs, cwd: "/", forceNative: true});
       try {
         for (const input of ["", "a\nb\nc"]) {
           const result = await shell.exec(`split ${option}${count}`, {stdin: input, limits: {commandLimits: {split: {maxFiles: 1}}}});
@@ -26,7 +26,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
       const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
       const fs = createMemoryFileSystem();
       await fs.writeFile("/xaa", Buffer.from("KEEP"));
-      const shell = runtime === "TypeScript" ? new Shell({fs, cwd: "/"}).use(agentCommands()) : new RustWasmBash({fs, cwd: "/", forceNative: true});
+      const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse, cwd: "/"}).use(agentCommands()) : new RustWasmBash({fs, cwd: "/", forceNative: true});
       try {
         const result = await shell.exec(`split ${option}`, {stdin: "abc", limits: {commandLimits: {split: {maxFiles: 1}}}});
         assert.equal(result.exitCode, 1);

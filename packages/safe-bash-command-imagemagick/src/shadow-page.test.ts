@@ -19,7 +19,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const input = encodeImage({ width: 5, height: 4, data, format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
         const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", input);
-        const backend = mode === "retained" ? { filesystem, cwd: "/" } : files;
+        const backend = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         const args = ["/input.png", "-background", "blue", "-shadow", `60x0${offset}`, "/shadow.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, backend);
         expect(result.exitCode, result.stderr).toBe(0);

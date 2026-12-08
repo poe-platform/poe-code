@@ -20,7 +20,7 @@ for (const [edges, width, height, x, hash] of [
         const args = ["/tilt.pgm", "-define", "deskew:auto-crop=1",
             ...(edges ? ["-define", "trim:edges=north"] : []), "-deskew", "40%", "miff:-"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(result.stdoutBytes!);
         expect([output.width, output.height, output.virtualCanvas]).toEqual([width, height, { width: 36, height: 29, x, y: 3 }]);

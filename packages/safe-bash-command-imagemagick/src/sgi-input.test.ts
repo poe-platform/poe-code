@@ -16,11 +16,11 @@ for (const mode of ["sync", "buffered", "stored", "command"] as const) {
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-          : await runConvertCli(args, mode === "stored" ? { filesystem: fs, cwd: "/" } : files);
+          : await runConvertCli(args, mode === "stored" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const output = mode === "command" ? Buffer.concat(chunks) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : undefined;
@@ -28,7 +28,7 @@ for (const mode of ["sync", "buffered", "stored", "command"] as const) {
         expect(Buffer.from(output).toString("hex")).toBe(fixture.rgb);
         const infoArgs = [prefix + path, "-format", "%n %w %h", "info:"];
         const info = mode === "sync" ? runConvertCliSync(infoArgs, files)
-          : await runConvertCli(infoArgs, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+          : await runConvertCli(infoArgs, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(info).toEqual({ exitCode: 0, stderr: "", stdout: name.startsWith("stripes") ? "1 8 4" : "1 3 2" });
       });
     }

@@ -26,12 +26,12 @@ for (const mode of ["command", "sync", "buffered", "retained"] as const) {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const result = mode === "command" ? { ...await (command === "magick" ? createMagickCommand() : createIdentifyCommand()).execute({
-        command, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }), stdout, stderr } : mode === "sync" ? (command === "magick" ? runMagickCliSync : runIdentifyCliSync)(args, files)
-        : await (command === "magick" ? runMagickCli : runIdentifyCli)(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await (command === "magick" ? runMagickCli : runIdentifyCli)(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       expect(result).toEqual({ exitCode: 0, stdout: fixtures.map(([, expected]) => expected + "\n").join(""), stderr: "" });
       for (const [name, bytes] of files) {
         expect(bytes).toEqual(originals.get(name));
@@ -61,7 +61,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     for (const [name, value] of files) await filesystem.writeFile(name, value);
     for (const args of [["identify", "-ping", "-format", "%[mean]", "/input.avif"], ["/input.avif", "/out.png"]]) {
       const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe("");
       expect(result.stderr).toContain("no HEVC/AV1 decode delegate");

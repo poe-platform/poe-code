@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import {sourceBytes} from "./request-source.js";
 import {commandArguments} from "./command-arguments.js";
 import { validateModelOptions } from "./model-options.js";
@@ -49,7 +50,7 @@ export async function configurationCommand(
     if (sub === "list") {
       const path = `${configuration.directory}/keys.json`;
       let exists = true;
-      try { await context.fs.lstat(path, { signal: context.signal }); }
+      try { await statFusePath(context.fs, path, { signal: context.signal }); }
       catch { exists = false; }
       if (!exists) {
         await output("No keys found\n");

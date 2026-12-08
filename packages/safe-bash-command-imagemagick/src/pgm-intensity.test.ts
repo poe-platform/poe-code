@@ -11,7 +11,7 @@ for (const depth of [8, 16]) it.each(["buffered", "retained", "sync"] as const)(
   await filesystem.writeFile("/in.png", png);
   const args = ["in.png", "-depth", String(depth), "out.pgm"];
   const result = execution === "sync" ? runMagickCliSync(args, files)
-    : await runMagickCli(args, execution === "retained" ? {filesystem, cwd: "/"} : files);
+    : await runMagickCli(args, execution === "retained" ? {filesystem:filesystem.fuse!, cwd: "/"} : files);
   expect(result.exitCode).toBe(0);
   expect(result.stderr).toBe("");
   const output = execution === "retained" ? await filesystem.readFile("/out.pgm") : files.get("out.pgm")!;

@@ -15,7 +15,7 @@ for (const fixture of [...fixtures, ...renderFixtures]) test(`mdq v0.10.0: ${fix
   }
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await mdq({
-    command: "mdq", args: fixture.argv, cwd: "/", env: {}, fs,
+    command: "mdq", args: fixture.argv, cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(encoder.encode(fixture.stdin)),
     stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
     stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } }

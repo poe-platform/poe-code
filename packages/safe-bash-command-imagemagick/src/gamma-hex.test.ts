@@ -14,7 +14,7 @@ it.each(["2", "0x2", "0x1p+1"])("handles gamma %s through the public command wit
     const args = createCommandArguments(["in.png", "-gamma", gamma, "PNG64:out.png"]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
@@ -46,7 +46,7 @@ for (const operator of ["-gamma", "+gamma"]) {
             const output: Uint8Array[] = [];
             let stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { output.push(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

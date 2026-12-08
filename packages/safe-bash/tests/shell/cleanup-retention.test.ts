@@ -267,12 +267,12 @@ for (const completion of [{ kind: "normal" }, { kind: "abort", reason: false }, 
     const entered = deferred();
     const release = deferred();
     let settled = false;
-    const writeStream = fs.writeStream.bind(fs);
-    Object.assign(fs, { capabilitiesFor: async () => ({ ...fs.capabilities, open: false, randomAccessWrite: false }) });
-    context.mock.method(fs, "writeStream", async (...args: Parameters<typeof fs.writeStream>) => {
-      await writeStream(...args);
+    const core = fs.fuse!, write = core.write!;
+    context.mock.method(core, "write", async (...args: Parameters<typeof write>) => {
+      const count = await write(...args);
       entered.resolve();
       await release.promise;
+      return count;
     });
     const execution = shell.exec("say payload >out", { signal: caller.signal });
     const checked = execution.then(result => {
@@ -331,7 +331,7 @@ for (const reason of [false, null]) {
 }
 
 for (const outcome of ["promise", "reject", "throw", "signal"] as const) test(`fast single command releases context after ${outcome}`, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   const commands = shell.commands;
   let captured: CommandContext | undefined;
   const execute = (command: CommandContext) => {
@@ -357,7 +357,7 @@ for (const outcome of ["promise", "reject", "throw", "signal"] as const) test(`f
 });
 
 test("cancelled fast command keeps its context until late command work settles", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   const caller = new AbortController();
   const entered = deferred(), release = deferred();
   let captured: CommandContext | undefined;

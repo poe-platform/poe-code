@@ -7,12 +7,12 @@ import { serializeCosNodeBytes } from "./writer.js";
 import { QpdfJsonValues } from "./qpdf-json-values.js";
 
 async function fixture(input: string | AsyncIterable<string>, run: (values: QpdfJsonValues, root: number, tree: BackedJson) => Promise<void>, signal = new AbortController().signal) {
-  const fs = createMemoryFileSystem(); const context = { fs, cwd: "/", env: {}, signal };
+  const fs = createMemoryFileSystem(); const context = { fs:fs.fuse!, cwd: "/", env: {}, signal };
   const tape = new PagedStorage(context, 1), scratch = new PagedStorage(context, 1);
   const tree = new BackedJson(tape, async () => {}); let values: QpdfJsonValues | undefined;
   try {
     await parseBackedJson(typeof input === "string" ? (async function* () { for (let at = 0; at < input.length; at += 7) yield input.slice(at, at + 7); })() : input, tree, scratch, async () => {}, (_at, message) => { throw new Error(message); }, undefined, true);
-    values = await QpdfJsonValues.open(tree, { fs, directory: "/" }, { signal });
+    values = await QpdfJsonValues.open(tree, { fs: fs.fuse!, directory: "/" }, { signal });
     await run(values, tree.rootPosition, tree);
   } finally { await values?.close(); await tape.close(); await scratch.close(); }
   expect(await fs.readdir("/")).toEqual([]);

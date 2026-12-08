@@ -30,7 +30,7 @@ for (const strict of [false, true]) for (const [caseIndex, transition] of cases.
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { const bytes = reader.get(part), chunk = new Uint8Array(8192); for (let p = 0; p < bytes.length; p += chunk.length) { const count = Math.min(chunk.length, bytes.length - p); chunk.set(bytes.subarray(p, p + count)); yield chunk.subarray(0, count); chunk.fill(255); } } };
   let expected, error;
   try { expected = await readTransitions(bytes, options, context); } catch (failure) { error = failure; }
-  const result = openRetainedTransitions(archive, fingerprint, options, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const result = openRetainedTransitions(archive, fingerprint, options, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   if (error) await expect(result).rejects.toMatchObject({ message: (error as Error).message });
   else { const value = await result, records = []; for await (const record of value.records()) records.push(record); expect(records).toEqual(expected); expect(value.count).toBe(expected!.length); await value.close(); }
   expect(await fs.readdir('/')).toEqual([]);

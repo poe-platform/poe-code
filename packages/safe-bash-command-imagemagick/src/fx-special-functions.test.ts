@@ -27,7 +27,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   it.each(cases)(`${mode}: formats native FX %s`, async (expression, stdout) => {
     const args = ["xc:gray", "-format", `%[fx:${expression}]`, "info:"];
     const result = mode === "sync" ? runConvertCliSync(args, new Map())
-      : await runConvertCli(args, mode === "retained" ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+      : await runConvertCli(args, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
     expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout });
   });
 
@@ -47,7 +47,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     const files = new Map<string, Uint8Array>();
     const filesystem = new MemoryFileSystem();
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
     expect(Array.from(decodeImage(output).data)).toEqual(values.flatMap(value => [value, value, value, 255]));

@@ -18,7 +18,7 @@ for (const input of ["f32le", "f64le"]) {
       const result = await createFfmpegCommand().execute({
         args: ["-v", "error", "-y", "-f", input, "-ar", "8000", "-ac", "1", "-i", "/in.raw",
           ...(output === "copy" ? ["-c:a", "copy"] : []), "-f", output === "copy" ? input : output, "/out.raw"],
-        command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });

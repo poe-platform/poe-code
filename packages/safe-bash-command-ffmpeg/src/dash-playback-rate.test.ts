@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -8,18 +9,13 @@ async function run(flags: string[]) {
   const volume = Volume.fromJSON({ "/out.mpd": "existing manifest" });
   volume.writeFileSync("/in.mp4", createSyntheticMp4({ width: 16, height: 16, fps: 2, frameCount: 4, includeAudio: false }));
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-y", "-i", "/in.mp4", "-map", "0", "-c", "copy", "-f", "dash", "-seg_duration", "1", ...flags, "/out.mpd"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); },
-      async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { result, stderr, volume, manifest: volume.readFileSync("/out.mpd", "utf8") as string };
 }
 

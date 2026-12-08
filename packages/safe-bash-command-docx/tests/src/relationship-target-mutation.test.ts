@@ -55,7 +55,7 @@ it.each(cases)(`${route} validates external Target %s during ${method} in ${owne
     if (valid) await result; else await expect(result).rejects.toMatchObject({ code: "invalid-package" });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("sentinel")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(valid ? 0 : 1);
     if (valid) memory.writeFileSync("/output", await fs.readFile("/output"));
@@ -85,7 +85,7 @@ it.each(cases)(`${route} validates raw XML Target %s in ${owner}/${codec}; ${kin
     if (valid) await result; else await expect(result).rejects.toMatchObject({ code: "invalid-package" });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement); await fs.writeFile("/output", enc("sentinel"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const result = await shell.exec(`docx xml set /input --part /${name} --file /replacement --output /output --force --json`);
     expect(result.exitCode, result.stdout + result.stderr).toBe(valid ? 0 : 1);
     if (valid) memory.writeFileSync("/output", await fs.readFile("/output"));

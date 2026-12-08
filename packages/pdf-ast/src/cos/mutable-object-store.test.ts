@@ -5,7 +5,7 @@ import { PdfMutableObjectStore } from "./mutable-object-store.js";
 
 it("reserves cyclic references, replaces objects and replays sorted owned values", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const store = new PdfMutableObjectStore({ fs, directory: "/scratch" });
+  const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" });
   try {
     const first = await store.allocate(), second = await store.allocate();
     const value = cosDict({ Next: second, Value: cosString("saved") });
@@ -26,7 +26,7 @@ it("reserves cyclic references, replaces objects and replays sorted owned values
 });
 
 it("retains reused stream chunks and leaves the old value intact after a bad replacement", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs, directory: "/scratch" });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" });
   try {
     await store.set({ objectNumber: 9, generationNumber: 3, value: cosDict({}), stream: { length: 70000, chunks: (async function* () {
       const scratch = new Uint8Array(1000); for (let i = 0; i < 70; i++) { scratch.fill(i); yield scratch; }
@@ -43,7 +43,7 @@ it("retains reused stream chunks and leaves the old value intact after a bad rep
 it("admits backing before consuming a stream and preserves cancellation", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let consumed = false;
   const controller = new AbortController(), reason = new Error("stop edits");
-  const store = new PdfMutableObjectStore({ fs, directory: "/scratch" }, { maxStagingBytes: 16, signal: controller.signal });
+  const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" }, { maxStagingBytes: 16, signal: controller.signal });
   try {
     await expect(store.set({ objectNumber: 1, generationNumber: 0, value: cosDict({}), stream: { length: 100,
       chunks: (async function* () { consumed = true; yield new Uint8Array(100); })() } })).rejects.toThrow();
@@ -54,7 +54,7 @@ it("admits backing before consuming a stream and preserves cancellation", async 
 
 it("yields to timer cancellation while accepting reused payload chunks", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const controller = new AbortController(), reason = new Error("cancel append");
-  const store = new PdfMutableObjectStore({ fs, directory: "/scratch" }, { signal: controller.signal }); let consumed = 0;
+  const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" }, { signal: controller.signal }); let consumed = 0;
   const timer = setTimeout(() => controller.abort(reason), 0);
   try {
     await expect(store.set({ objectNumber: 1, generationNumber: 0, value: cosDict({}), stream: { length: 2000 * 1024,
@@ -66,7 +66,7 @@ it("yields to timer cancellation while accepting reused payload chunks", async (
 
 it("preserves explicit hexadecimal string serialization through replacement snapshots", async () => {
   const { serializeCosNodeBytes } = await import("./writer.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs, directory: "/scratch" });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" });
   const value = cosDict({ Hex: { kind: "string", format: "hex", bytes: Uint8Array.of(0, 65, 255) }, Literal: cosString("text") });
   try { const ref = await store.allocate(value); expect(serializeCosNodeBytes((await store.get(ref.objectNumber))!.value)).toEqual(serializeCosNodeBytes(value)); }
   finally { await store.close(); }
@@ -77,7 +77,7 @@ it("serializes stored structural values and stream dictionaries without reparsin
   const { serializeRetainedCosDocumentChunks } = await import("./retained-writer.js");
   const { cosArray, cosRef } = await import("../ast.js");
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const storage = { fs, directory: "/scratch" }, store = new PdfMutableObjectStore(storage, { maxNodes: 1 });
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, store = new PdfMutableObjectStore(storage, { maxNodes: 1 });
   const objects = [
     { objectNumber: 1, generationNumber: 0, value: cosArray(Array.from({ length: 40000 }, (_, i) => cosNumber(i))) },
     { objectNumber: 2, generationNumber: 3, value: cosDict({ Length: cosNumber(99), Names: cosArray([cosString("a"), cosString("b")]) }), stream: { length: 3, chunks: [Uint8Array.of(1, 2, 3)] } },
@@ -95,7 +95,7 @@ it("serializes stored structural values and stream dictionaries without reparsin
 
 it("preserves output snapshots and cancels traversal of many small records", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const controller = new AbortController(), reason = new Error("cancel output traversal");
-  const store = new PdfMutableObjectStore({ fs, directory: "/scratch" }, { signal: controller.signal });
+  const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" }, { signal: controller.signal });
   try {
     await store.allocate(cosString("before"));
     const iterator = store.outputObjects(), saved = (await iterator.next()).value!;
@@ -112,7 +112,7 @@ it("preserves output snapshots and cancels traversal of many small records", asy
 });
 
 it("replays a captured stream snapshot after replacing its object", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs, directory: "/scratch" });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" });
   try {
     await store.set({ objectNumber: 1, generationNumber: 0, value: cosDict({}), stream: { length: 3, chunks: [Uint8Array.of(1, 2, 3)] } });
     const snapshot = (await store.get(1))!.stream!;
@@ -123,7 +123,7 @@ it("replays a captured stream snapshot after replacing its object", async () => 
 });
 
 it("stores serialized structural values without materializing their members", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs, directory: "/scratch" }, { maxNodes: 1 });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" }, { maxNodes: 1 });
   const encoder = new TextEncoder(), count = 40000;
   async function* chunks() { yield encoder.encode("[ "); const value = encoder.encode("1 "); for (let i = 0; i < count; i++) yield value; yield encoder.encode("]"); }
   try {
@@ -137,7 +137,7 @@ it("stores serialized structural values without materializing their members", as
 });
 
 it("admits serialized values before consumption and leaves failed replacements uncommitted", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs, directory: "/scratch" }, { maxStagingBytes: 8192 });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" }, { maxStagingBytes: 8192 });
   try {
     await store.set({ objectNumber: 1, generationNumber: 0, value: cosNumber(7) }); let consumed = false;
     await expect(store.setSerializedValue({ objectNumber: 1, generationNumber: 0, body: { length: 8192, chunks: (async function* () { consumed = true; yield new Uint8Array(8192); })() } })).rejects.toThrow();
@@ -150,7 +150,7 @@ it("admits serialized values before consumption and leaves failed replacements u
 
 
 it("records completed decoding without marking a replacement of the same identity", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs, directory: "/scratch" });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" });
   const object = { objectNumber: 1, generationNumber: 0, value: cosDict(), stream: { length: 1, chunks: [Uint8Array.of(1)] } };
   try {
     await store.set(object); const old = (await store.get(1))!;
@@ -164,7 +164,7 @@ it("records completed decoding without marking a replacement of the same identit
 
 it("deletes live identities without reading their values and never reuses an allocated identity", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const store = new PdfMutableObjectStore({ fs, directory: "/scratch" }, { maxNodes: 1 });
+  const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" }, { maxNodes: 1 });
   try {
     await store.set({ objectNumber: 7, generationNumber: 2, value: cosDict({ A: cosNumber(1), B: cosNumber(2) }) });
     await expect(store.get(7)).rejects.toThrow();
@@ -184,7 +184,7 @@ it("deletes live identities without reading their values and never reuses an all
 });
 
 it("keeps stream and serialized snapshots readable across deletion and reinsertion", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs, directory: "/scratch" });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" });
   try {
     await store.set({ objectNumber: 3, generationNumber: 2, value: cosDict({}), stream: { length: 3, chunks: [Uint8Array.of(1, 2, 3)] } });
     const before = (await store.get(3))!, outputs = store.outputObjects(), serialized = (await outputs.next()).value!;
@@ -203,7 +203,7 @@ it("keeps stream and serialized snapshots readable across deletion and reinserti
 });
 
 it("queues deletion after an outstanding stream replacement", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs, directory: "/scratch" });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" });
   let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
   try {
     const replacing = store.set({ objectNumber: 1, generationNumber: 0, value: cosDict({}), stream: { length: 1, chunks: (async function* () { await gate; yield Uint8Array.of(4); })() } });
@@ -215,7 +215,7 @@ it("queues deletion after an outstanding stream replacement", async () => {
 
 for (const method of ["objects", "identities", "outputObjects"] as const) it(`cancels ${method} traversal of deleted identities`, async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const controller = new AbortController(), reason = new Error("cancel deleted traversal");
-  const store = new PdfMutableObjectStore({ fs, directory: "/scratch" }, { signal: controller.signal });
+  const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" }, { signal: controller.signal });
   try {
     for (let i = 1; i <= 64; i++) { await store.set({ objectNumber: i, generationNumber: 0, value: cosNumber(i) }); await store.delete(i); }
     const timer = setTimeout(() => controller.abort(reason), 0);
@@ -226,7 +226,7 @@ for (const method of ["objects", "identities", "outputObjects"] as const) it(`ca
 
 it("validates deletion identities and preserves cancellation", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const controller = new AbortController();
-  const store = new PdfMutableObjectStore({ fs, directory: "/scratch" }, { signal: controller.signal });
+  const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" }, { signal: controller.signal });
   try {
     for (const number of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) await expect(store.delete(number)).rejects.toThrow(RangeError);
     const reason = new Error("cancel deletion"); controller.abort(reason); await expect(store.delete(1)).rejects.toBe(reason);
@@ -235,7 +235,7 @@ it("validates deletion identities and preserves cancellation", async () => {
 });
 
 it("persists deletion markers beyond the identity cache and restores sparse objects", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs, directory: "/scratch" });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" });
   try {
     // IntegerTable retains at most 4096 identities. Both live and deleted keys
     // below must be replayed from caller backing after cache eviction.
@@ -252,7 +252,7 @@ it("persists deletion markers beyond the identity cache and restores sparse obje
 it("serializes deletion holes exactly like a document containing only surviving objects", async () => {
   const { serializeRetainedCosDocumentChunks } = await import("./retained-writer.js");
   const { cosArray, cosName, cosRef } = await import("../ast.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs, directory: "/scratch" }, store = new PdfMutableObjectStore(storage);
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" }, store = new PdfMutableObjectStore(storage);
   const survivors = [
     { objectNumber: 1, generationNumber: 0, value: cosDict({ Type: cosName("Catalog"), Pages: cosRef(3) }) },
     { objectNumber: 3, generationNumber: 0, value: cosDict({ Type: cosName("Pages"), Kids: cosArray([]), Count: cosNumber(0) }) }

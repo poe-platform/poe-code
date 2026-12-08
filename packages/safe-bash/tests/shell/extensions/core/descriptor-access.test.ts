@@ -8,7 +8,7 @@ import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>) {
   const fs = createMemoryFileSystem();
-  return { fs, shell: new Shell({ fs, extensions: [{ name: "descriptor-review", create: () => ({ builtins: [{ name: "inspectfd", execute }] }) }] }) };
+  return { fs, shell: new Shell({ fs: fs.fuse!, extensions: [{ name: "descriptor-review", create: () => ({ builtins: [{ name: "inspectfd", execute }] }) }] }) };
 }
 
 function openValidation(input: ShellExtensionContext["input"]): (descriptor: number) => void {

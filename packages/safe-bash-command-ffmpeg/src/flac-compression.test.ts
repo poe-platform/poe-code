@@ -1,3 +1,4 @@
+import { executeWithVolume, observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -24,15 +25,13 @@ for (const sync of [false, true]) {
           path => volume.existsSync(path) ? volume.readFileSync(path) as Buffer : undefined,
           (path, bytes) => { volume.writeFileSync(path, bytes); return true; });
         let stdout = "", stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: [...args, ...output], cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: { async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); } },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         assert.equal(stderr, "");
         return stdout;
@@ -69,14 +68,12 @@ for (const bits of [16, 24] as const) for (const sync of [false, true]) {
           (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), "");
       } else {
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args, cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: { async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); } },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
       }
       const output = volume.readFileSync("/out.flac") as Buffer;
@@ -97,14 +94,13 @@ for (const level of [-2, 13, 1.5, NaN]) {
     const volume = Volume.fromJSON({});
     volume.writeFileSync("/in.wav", input);
     let stderr = "", wrote = false;
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-i", "/in.wav", "-compression_level", String(level), "/out.flac"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async readFile() { return input; }, async stat(path: string) { return volume.statSync(path); },
-        async writeFile() { wrote = true; } },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume, memory => observeFiles(memory, { write() { wrote = true; } }));
     assert.notEqual(result.exitCode, 0);
     assert.match(stderr, /compression_level/);
     assert.equal(wrote, false);

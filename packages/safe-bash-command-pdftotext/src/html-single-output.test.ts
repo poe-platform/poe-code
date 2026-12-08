@@ -30,7 +30,7 @@ for (const route of ["retained", "async", "sync"]) for (const { output, flags, n
       const fs = createMemoryFileSystem(); await fs.writeFile("/two.pdf", input); await fs.mkdir("/sub");
       const carrier = createCommandArguments(args), chunks: Uint8Array[] = [];
       const result = await createPdftohtmlCommand().execute({
-        command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } }

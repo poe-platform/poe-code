@@ -18,7 +18,7 @@ for (const retained of [false, true]) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/grid.ppm", input);
         const result = await runConvertCli(["/grid.ppm", "-sample", "256x128!",
-          ...(write ? ["-write", output, "/out.png"] : [output])], retained ? { filesystem, cwd: "/" } : files);
+          ...(write ? ["-write", output, "/out.png"] : [output])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const path = output.startsWith("SIXEL:") ? output.slice(6) : output;
         const bytes = retained ? await filesystem.readFile(path) : files.get(path)!;

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { settings } from "../../src/commands/archive/internal.js";
 import { makeZipEntry, readZipArchive, writeZipArchive } from "../../src/commands/archive/zip-format.js";
-import type { ByteSource, FileSystem, ReadStreamOptions } from "../../src/contracts/index.js";
+import type { ByteSource, ReadStreamOptions } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { archiveBytes, execute, fixture, modified } from "./zip-standard-flags.helpers.js";
 import { archiveCommands, Shell } from "../../src/index.js";
 

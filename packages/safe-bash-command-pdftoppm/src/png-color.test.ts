@@ -16,7 +16,7 @@ for (const mode of ["gray", "mono"] as const) {
       await fs.mkdir("/tmp");
       await fs.writeFile("/in.pdf", doc.save());
       const args = createCommandArguments(argv);
-      const result = await createPdftocairoCommand().execute({ command: "pdftocairo", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+      const result = await createPdftocairoCommand().execute({ command: "pdftocairo", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
       expect(result.exitCode).toBe(0);
       output = await fs.readFile("/out.png");
     } else {

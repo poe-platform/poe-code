@@ -11,7 +11,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
         const args = ["/in.png", "-define", `tiff:endian=${endian}`, "-define", "tiff:rows-per-strip=7", "-write", "/copy.tif", "/out.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
             const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
@@ -36,7 +36,7 @@ it.each([1, 2, 3, 4])("preserves %i-channel samples and linked directories in bi
     if (channels % 2 === 1) image = image.removeAlpha();
     const png = image.png().toBufferSync(), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.png", png);
-    const result = await runConvertCli(["/in.png", "/in.png", "-define", "tiff:endian=msb", "-define", "tiff:tile-geometry=32x16", "/out.tif"], { filesystem, cwd: "/" });
+    const result = await runConvertCli(["/in.png", "/in.png", "-define", "tiff:endian=msb", "-define", "tiff:tile-geometry=32x16", "/out.tif"], { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const bytes = await filesystem.readFile("/out.tif");
     expect(Array.from(bytes.subarray(0, 2))).toEqual([77, 77]);

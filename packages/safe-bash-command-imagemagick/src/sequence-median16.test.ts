@@ -33,10 +33,10 @@ for (const mode of ["map", "sync", "filesystem", "command"] as const) {
         const args = [...pixels.map((_, index) => `/in${index}.png`), "-evaluate-sequence", "Median", "PNG64:/out.png"];
         const commandArgs = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: commandArgs.args, argumentValues: commandArgs,
-            cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
             : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+            : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "filesystem" || mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([width, 1]);
@@ -66,11 +66,11 @@ it.each([
     const argv = [...inputs, ...(median ? ["-evaluate-sequence", "Median"] : []), ...after, "-depth", "8", "rgba:/out"];
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        : await runConvertCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const output = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
     expect(Buffer.from(output).toString("hex")).toBe(expected);

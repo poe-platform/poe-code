@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem, S3FileSystem, MockS3Client, createS3Transport, WebDavFileSystem } from "@poe-code/safe-fs";
-import { collectBytes, createCommandArguments, toByteSource, type CommandDefinition, type FileSystem } from "safe-bash-contracts";
+import { collectBytes, createCommandArguments, toByteSource, type CommandDefinition, type FuseFileSystem } from "safe-bash-contracts";
 import { readZipArchive, decodeZipEntry } from "safe-bash-zip-engine/zip-format";
 import { settings } from "safe-bash-io-engine/commands/archive/internal";
 import { createZipCommand, createZipCommands, zipCommands } from "./index.js";
@@ -22,12 +22,12 @@ test("zip reads WebDAV sources without retained identity", async () => {
         + '</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>', { status: 207 });
     },
   });
-  const result = await run(createZipCommand(), ["-0", "-", "hello.txt"], "", fs);
+  const result = await run(createZipCommand(), ["-0", "-", "hello.txt"], "", fs.fuse!);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(result.stdout.includes("hello"));
 });
 
-async function run(command: CommandDefinition, args: string[], input = "", fs: FileSystem = createMemoryFileSystem()) {
+async function run(command: CommandDefinition, args: string[], input = "", fs: FuseFileSystem = createMemoryFileSystem().fuse!) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
   const chunks: Uint8Array[] = [];
@@ -58,7 +58,7 @@ for (const recursive of [false, true]) {
           const result = await run(createZipCommand(), [
             ...(recursive ? ["-r"] : []), ...(junkPaths ? ["-j"] : []), "a.zip",
             ...(recursive ? ["sub"] : ["sub/README.md", "sub/keep.txt"]), option, pattern,
-          ], "", fs);
+          ], "", fs.fuse!);
           assert.equal(result.exitCode, 0, result.stderr);
           const archive = await readZipArchive(await fs.readFile("/a.zip"), settings({}), new AbortController().signal);
           assert.deepEqual(archive.entries.map(entry => entry.name), expected);
@@ -80,7 +80,7 @@ test("standalone zip works with only portable filesystem and command contracts",
 for (const destination of ["-", "/new.zip"]) test(`zip creates ${destination} from S3 sources`, async () => {
   const fs = new S3FileSystem({ bucket: "test", transport: createS3Transport(new MockS3Client({ buckets: ["test"] }), { conditionalPut: true, streamingRead: true }) });
   await fs.writeFile("/hello.txt", new TextEncoder().encode("hello"));
-  const result = await run(createZipCommand(), ["-0", destination, "hello.txt"], "", fs);
+  const result = await run(createZipCommand(), ["-0", destination, "hello.txt"], "", fs.fuse!);
   assert.equal(result.exitCode, 0, result.stderr);
   const signal = new AbortController().signal;
   const limits = settings({});
@@ -95,20 +95,12 @@ for (const encrypted of [false, true]) test(`zip streams file creation and updat
   await fs.writeFile("/a", new Uint8Array(300000).fill(65));
   await fs.writeFile("/b", new Uint8Array(300000).fill(66));
   let largest = 0;
-  const view = new Proxy(fs, { get(target, property) {
-    if (property === "readFile") return () => { throw new Error("whole-file input"); };
-    if (property === "createStagedFile") return async (...args: Parameters<NonNullable<FileSystem["createStagedFile"]>>) => {
-      const stage = await fs.createStagedFile!(...args);
-      assert.ok(stage.writer);
-      return { ...stage, writer: { ...stage.writer, async write(...args: Parameters<typeof stage.writer.write>) {
-        largest = Math.max(largest, args[0].length);
-        await Promise.resolve();
-        return stage.writer!.write(...args);
-      } } };
-    };
-    const value: unknown = Reflect.get(target, property);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  const view: FuseFileSystem = { ...core, async write(...args) {
+    largest = Math.max(largest, args[3].length);
+    await Promise.resolve();
+    return core.write!(...args);
+  } };
   const command = createZipCommand({ limits: { maxInputMemoryBytes: 1024, maxBufferedFileBytes: 1024 }, zipHost: { entropy: async size => new Uint8Array(size).fill(7) } });
   const flags = encrypted ? ["--encryption=aes-256-ae2", "-P", "secret"] : [];
   for (const file of ["a", "b"]) {
@@ -124,21 +116,13 @@ test("recursive ZIP spills member metadata without archiving invocation scratch"
   const fs = createMemoryFileSystem();
   for (let index = 0; index < 140; index++) await fs.writeFile(`/file-${String(index).padStart(3, "0")}`, Uint8Array.of(index));
   let largest = 0, active = 0, maximum = 0, registrations = 0;
-  const view = new Proxy(fs, { get(target, property) {
-    if (property === "readdir") return () => { throw new Error("unbounded directory listing"); };
-    if (property === "readFile") return () => { throw new Error("whole-file input"); };
-    if (property === "openReadFile") return async (...args: Parameters<NonNullable<FileSystem["openReadFile"]>>) => {
-      const handle = await fs.openReadFile!(...args);
-      active++; maximum = Math.max(maximum, active);
-      let closed = false;
-      return { ...handle, async read(offset: number, length: number, options?: Parameters<typeof handle.read>[2]) {
-        largest = Math.max(largest, length);
-        return handle.read(offset, length, options);
-      }, async close() { if (!closed) { closed = true; active--; } await handle.close(); } };
-    };
-    const value: unknown = Reflect.get(target, property);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  const sourceHandles = new Set<Awaited<ReturnType<FuseFileSystem["open"]>>>();
+  const view: FuseFileSystem = { ...core,
+    async open(...args) { const handle = await core.open(...args); sourceHandles.add(handle); active++; maximum = Math.max(maximum, active); return handle; },
+    async read(...args) { largest = Math.max(largest, args[3]); return core.read(...args); },
+    async release(...args) { await core.release(...args); if (sourceHandles.delete(args[1])) active--; },
+  };
   const command = createZipCommand({ limits: { chunkSize: 1024, maxBufferedFileBytes: 1024 } });
   for (let pass = 0; pass < 2; pass++) {
     const values = createCommandArguments(["-qr", "archive.zip", "."]);
@@ -165,7 +149,7 @@ for (const flags of [[], ["-X"], ["-X-"], ["-0"], ["--encryption=aes-256-ae2", "
     await fs.writeFile("/guide.md", new TextEncoder().encode("guide"));
     await fs.utimes!("/guide.md", 1900000123000, 1700000001000);
     const command = createZipCommand({ zipHost: { entropy: async size => new Uint8Array(size).fill(7) } });
-    const result = await run(command, ["-q", ...flags, "a.zip", "guide.md"], "", fs);
+    const result = await run(command, ["-q", ...flags, "a.zip", "guide.md"], "", fs.fuse!);
     assert.equal(result.exitCode, 0, result.stderr);
     const archive = await readZipArchive(await fs.readFile("/a.zip"), settings({}), new AbortController().signal);
     const entry = archive.entries[0]!;
@@ -195,16 +179,16 @@ for (const flags of [[], ["-X"], ["-X-"], ["-0"], ["--encryption=aes-256-ae2", "
     test(`zip records only virtual owner IDs (${JSON.stringify(owner)}, ${flags.join(" ")})`, async () => {
       const fs = createMemoryFileSystem();
       await fs.writeFile("/guide.md", new TextEncoder().encode("guide"));
-      const view = new Proxy(fs, { get(target, property) {
-        if (property === "stat") return async (...args: Parameters<typeof fs.stat>) => {
-          const stat = { ...await fs.stat(...args) };
-          delete stat.uid;
-          delete stat.gid;
-          return { ...stat, ...owner };
-        };
-        const value = Reflect.get(target, property);
-        return typeof value === "function" ? value.bind(target) : value;
-      } });
+      const core = fs.fuse!;
+      const attributes = (stat: Awaited<ReturnType<FuseFileSystem["getattr"]>>) => {
+        const result = { ...stat };
+        delete result.uid; delete result.gid;
+        return { ...result, ...owner };
+      };
+      const view: FuseFileSystem = { ...core,
+        async lookup(...args) { const entry = await core.lookup(...args); return { ...entry, attr: attributes(entry.attr) }; },
+        async getattr(...args) { return attributes(await core.getattr(...args)); },
+      };
       const command = createZipCommand({ zipHost: { entropy: async size => new Uint8Array(size).fill(7) } });
       const result = await run(command, ["-q", ...flags, "a.zip", "guide.md"], "", view);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -225,7 +209,7 @@ for (const flags of [[], ["-X"], ["-X-"], ["-0"], ["--encryption=aes-256-ae2", "
           assert.equal(field[1], 4);
           assert.equal(field[6], 4);
           const ids = new DataView(field.buffer, field.byteOffset, field.byteLength);
-          const stat = await view.stat("/guide.md");
+          const stat = owner;
           assert.equal(ids.getUint32(2, true), stat.uid);
           assert.equal(ids.getUint32(7, true), stat.gid);
         }

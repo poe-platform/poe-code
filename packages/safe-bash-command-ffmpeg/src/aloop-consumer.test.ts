@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -22,20 +23,16 @@ for (const graph of [false, true]) {
       const filter = `asetnsamples=n=3:p=0,aloop=loop=-1:size=4,${consumer}`;
       const stdout: Uint8Array[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-hide_banner", "-nostats", "-v", "info", "-y",
           "-f", "s16le", "-ar", "1000", "-ac", "1", "-i", "/in.raw",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-f", "s16le", graph || gain === null ? "/out.raw" : "-"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (gain === null) {
         assert.equal(result.exitCode, 1);
         assert.ok(stderr.includes("aloop: a finite consumer limit is required"), stderr);

@@ -37,7 +37,7 @@ for (const mode of ["async", "sync", "injected"]) {
     try {
       const result = await createSqlite3Command(options).execute({
         command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-        fs: createMemoryFileSystem(), stdin: toByteSource(item.sql), signal: new AbortController().signal,
+        fs: createMemoryFileSystem().fuse!, stdin: toByteSource(item.sql), signal: new AbortController().signal,
         stdout: {async write(chunk) {stdout += new TextDecoder().decode(chunk);}},
         stderr: {async write(chunk) {stderr += new TextDecoder().decode(chunk);}},
       });

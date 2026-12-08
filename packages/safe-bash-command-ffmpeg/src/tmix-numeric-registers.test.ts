@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -23,18 +24,14 @@ for (const options of [
       "-framerate", "1", "-i", "/in.raw", "-vf", `tmix=${options}`,
       "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"
     ]);
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       command: "ffmpeg", args: argumentValues.args, argumentValues,
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
     assert.equal(Buffer.concat(stderr).toString(), "");
     assert.equal(Buffer.concat(stdout).toString("hex"), "1160affe2f7ecd9c6bba8958a7764594");

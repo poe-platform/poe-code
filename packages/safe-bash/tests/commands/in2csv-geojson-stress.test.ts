@@ -25,7 +25,7 @@ for (const [index, item] of observations.entries()) {
     const fs = new MemoryFileSystem();
     const bytes = new TextEncoder().encode(item.stdin);
     await fs.writeFile('/input.geojson', bytes);
-    const shell = new Shell({ fs }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
     const expected = { stdout: item.stdout, stderr: item.stderr, status: item.status };
     try {
       const stdin = { async *[Symbol.asyncIterator]() {

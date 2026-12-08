@@ -30,7 +30,7 @@ for (const [short, long] of [["f", "skip-fields"], ["s", "skip-chars"], ["w", "c
 
   test(`uniq -${short} accepts oversized counts with named input and output`, async () => {
     const fs = await fixture({ in: "A x\nB x\nC y", out: "KEEP", "-": "DASH", "+1": "named\n" });
-    const result = await run("uniq", [`--${long}=${counts.at(-1)!}`, "in", "out"], { commands, fs, env: { LC_ALL: "C" } });
+    const result = await run("uniq", [`--${long}=${counts.at(-1)!}`, "in", "out"], { commands, fs: fs, env: { LC_ALL: "C" } });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "");

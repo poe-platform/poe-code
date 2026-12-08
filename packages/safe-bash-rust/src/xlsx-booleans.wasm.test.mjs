@@ -16,7 +16,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const [options, rows, heading
 ]) test(`${runtime} in2csv XLSX column inference ${options}`, {skip: !WebAssembly.Suspending}, async () => {
   const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-  const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+  const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
   try {
     const fs = memory ?? shell.fs;
     await fs.writeFile("/input.xlsx", readFileSync(new URL("../tests/fixtures/boolean-inference.xlsx", import.meta.url)));
@@ -32,7 +32,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
     test(`${runtime} ${command} formats XLSX booleans without changing literal strings`, {skip: !WebAssembly.Suspending}, async () => {
       const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
       const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-      const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+      const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
       const fs = memory ?? shell.fs;
       try {
         await fs.writeFile("/input.xlsx", readFileSync(new URL("../tests/fixtures/typed-booleans.xlsx", import.meta.url)));

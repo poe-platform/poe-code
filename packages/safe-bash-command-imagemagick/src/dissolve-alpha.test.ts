@@ -19,11 +19,11 @@ for (const route of ["command", "buffered", "retained", "sync"] as const) {
                 ...(format ? ["-format", "%[channels]", "info:/out"] : ["-depth", "8", "rgba:/out"])];
             const args = createCommandArguments(argv);
             const result = route === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             }) : route === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runMagickCli(argv, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const output = route === "command" || route === "retained" ? await fs.readFile("/out") : files.get("/out")!;
             expect(Buffer.from(output).toString(format ? "utf8" : "hex")).toBe(format ? channels : hex);

@@ -37,7 +37,7 @@ for (const mode of ["async", "sync", "injected"]) {
             } }
           } : {}).execute({
             command: "sqlite3", ...createCommandArguments([mode === "injected" ? ":memory:" : "/source.db"]),
-            fs, cwd: "/", env: {}, signal: new AbortController().signal,
+            fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
             stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode(".dump\n"); } },
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

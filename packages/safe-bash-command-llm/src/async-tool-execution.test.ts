@@ -6,7 +6,7 @@ import { executeLlmToolCalls, LlmCancelToolCall, type LlmExecutableTool } from "
 import { streamLlmToolChain } from "./tool-chain.js";
 import fixtures from "./fixtures/async-tool-execution-0.27.1.json" with {type: "json"};
 
-const context = () => ({fs: new MemoryFileSystem(), cwd: "/", signal: new AbortController().signal});
+const context = () => ({fs: new MemoryFileSystem().fuse!, cwd: "/", signal: new AbortController().signal});
 function deferred<T = void>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
   const promise = new Promise<T>(done => {resolve = done;});

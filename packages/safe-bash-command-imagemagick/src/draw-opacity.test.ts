@@ -28,9 +28,9 @@ for (const mode of ["map", "filesystem", "command"]) {
         const argumentValues = createCommandArguments(args);
         const context = {
             command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
-            stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs: filesystem,
+            stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs: filesystem.fuse!,
         } as unknown as CommandContext;
-        const result = mode === "command" ? await createMagickCommand().execute(context) : await runConvertCli(args, mode === "filesystem" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "command" ? await createMagickCommand().execute(context) : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         const output = mode === "map" ? files.get("out.png")! : await filesystem.readFile("/out.png");
         if (!pixel) {
             expect(result.exitCode).not.toBe(0);

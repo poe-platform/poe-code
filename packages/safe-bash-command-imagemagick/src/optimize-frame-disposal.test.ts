@@ -14,11 +14,11 @@ for (const mode of ["buffered", "retained", "command", "sync"]) {
     const filesystem = new MemoryFileSystem();
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async chunk => { stdout += new TextDecoder().decode(chunk); } },
       stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
-    }) : mode === "sync" ? runConvertCliSync(args, new Map()) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : new Map());
+    }) : mode === "sync" ? runConvertCliSync(args, new Map()) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect("stdout" in result ? result.stdout : stdout).toBe(`1x1 1x1+0+0 ${disposal};1x1 1x1+0+0 ${options.length ? disposal : inputDisposal ?? disposal};`);
@@ -28,7 +28,7 @@ for (const mode of ["buffered", "retained", "command", "sync"]) {
 for (const mode of ["buffered", "retained"]) {
   it.each(["OptimizeFrame", "Optimize"])(`preserves opaque pixels (${mode}, %s)`, async operation => {
     const result = await runConvertCli(["xc:red", "xc:blue", "-layers", operation, "-depth", "8", "rgba:-"],
-      mode === "retained" ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+      mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     expect(result.stdoutBytes).toEqual(new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255]));
@@ -48,11 +48,11 @@ for (const mode of ["buffered", "retained", "command", "sync"]) {
     const filesystem = new MemoryFileSystem();
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async chunk => { stdout += new TextDecoder().decode(chunk); } },
       stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
-    }) : mode === "sync" ? runConvertCliSync(args, new Map()) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : new Map());
+    }) : mode === "sync" ? runConvertCliSync(args, new Map()) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect("stdout" in result ? result.stdout : stdout).toBe(`${firstSize} 3x2+0+0 ${disposal};${secondSize} 3x2+${secondSize === "1x1" ? offset : 0}+0 ${disposal};`);

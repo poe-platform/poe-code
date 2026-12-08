@@ -8,7 +8,7 @@ Numbering styles for `-b`, `-h`, and `-f` follow GNU `nl`: values beginning with
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { nlCommands } from "@poe-platform/safe-bash/commands/nl";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(nlCommands());
 const result = await shell.exec("nl --help");
 ```

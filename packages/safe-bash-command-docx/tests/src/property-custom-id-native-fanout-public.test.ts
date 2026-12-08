@@ -31,7 +31,7 @@ it(`custom property ID allocation preserves admitted physical fanout; strict=${s
     expect(result).toMatchObject({ changed: true, changes: [{ kind: "add" }] });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retained destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
     try { const result = await shell.exec("docx properties set /input --name custom:Fresh --type boolean --value false --output /destination --force --json"); expect(Buffer.compare(Buffer.from(await fs.readFile("/input")), Buffer.from(input))).toBe(0); if (result.exitCode !== 0) expect(await fs.readFile("/destination")).toEqual(enc("Retained destination")); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, affected: 1, errors: [] }); memory.writeFileSync("/output", await fs.readFile("/destination")); } finally { await shell.dispose(); }
   }
   const saved = readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer), limits);

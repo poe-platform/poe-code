@@ -1,4 +1,4 @@
-import { readFileStream } from '@poe-code/safe-fs/core';
+import { readFuseFileStream, statFusePath, accessFusePath } from '@poe-code/safe-fs/runtime-core';
 import { getCommandArguments } from 'safe-bash-contracts/command';
 import type { CommandContext, CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
@@ -39,8 +39,8 @@ function mediaShims(options: MediaCommandsOptions) {
             async accessible(bytes) {
               try {
                 const name = path(bytes);
-                if ((await context.fs.stat(name, { signal: context.signal })).type !== 'file') return false;
-                await context.fs.access(name, 0, { signal: context.signal });
+                if ((await statFusePath(context.fs, name, { signal: context.signal })).type !== 'file') return false;
+                await accessFusePath(context.fs, name, 0, { signal: context.signal });
                 return true;
               } catch (cause) {
                 if (cause && typeof cause === 'object' && 'code' in cause && ['ENOENT', 'ENOTDIR', 'EACCES'].includes(String(cause.code))) return false;
@@ -48,14 +48,14 @@ function mediaShims(options: MediaCommandsOptions) {
               }
             },
             async exists(bytes) {
-              try { await context.fs.stat(path(bytes), { signal: context.signal }); return true; }
+              try { await statFusePath(context.fs, path(bytes), { signal: context.signal }); return true; }
               catch (cause) {
                 if (cause && typeof cause === 'object' && 'code' in cause && ['ENOENT', 'ENOTDIR'].includes(String(cause.code))) return false;
                 return undefined;
               }
             },
             readStream(bytes) {
-              return readFileStream(context.fs, path(bytes), { signal: context.signal, chunkSize: 65536 });
+              return readFuseFileStream(context.fs, path(bytes), { signal: context.signal, chunkSize: 65536 });
             },
           };
         },

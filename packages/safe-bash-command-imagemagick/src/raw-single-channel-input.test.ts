@@ -31,7 +31,7 @@ for (const mode of ["file", "stream", "sync"] as const) {
         const args = createCommandArguments(argv), stdout: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal,
             stdin: (async function* () { if (mode === "stream") for (const byte of bytes) yield Uint8Array.of(byte); })(),
             stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
@@ -60,7 +60,7 @@ for (const mode of ["file", "sync"] as const) {
         } else {
             const filesystem = new MemoryFileSystem();
             for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
-            const result = await runConvertCli(argv, { filesystem, cwd: "/" });
+            const result = await runConvertCli(argv, { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode).toBe(1);
             expect(result.stderr).toContain(error);
             expect(Buffer.from(await filesystem.readFile("/out")).toString()).toBe("KEEP");

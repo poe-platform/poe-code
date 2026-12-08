@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -17,19 +18,15 @@ for (const truncate of [undefined, "0", "1"]) {
         fs.writeFileSync("/in.png", png);
         if (seedSize) fs.writeFileSync("/out.png", Buffer.alloc(seedSize, 83));
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-y", ...(copy ? ["-i", "/in.png", "-c:v", "copy"] :
             ["-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", "2x2", "-framerate", "3", "-i", "/in.raw", "-c:v", "png"]),
           "-f", "image2", "-frames:v", "1", ...(truncate === undefined ? [] : ["-protocol_opts", `truncate=${truncate}`]), "/out.png"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return fs.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-            async stat(path: string) { return fs.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += Buffer.from(bytes).toString(); } }
-        } as never);
+        } as never, fs);
         assert.equal(result.exitCode, 0, stderr);
         const output = fs.readFileSync("/out.png") as Buffer;
         assert.deepEqual([...decodeImage(output).data.slice(0, 4)], [32, 0, 0, 255]);

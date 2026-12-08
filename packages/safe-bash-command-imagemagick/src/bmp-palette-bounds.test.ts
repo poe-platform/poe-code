@@ -21,7 +21,7 @@ for (const bpp of [1, 4, 8]) for (const rle of bpp === 1 ? [false] : [false, tru
             await fs.writeFile("/out.png", keep);
             const args = ["/in.bmp", "/out.png"];
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async () => {} }
             }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);

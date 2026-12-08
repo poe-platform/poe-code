@@ -17,7 +17,7 @@ for (const path of ["sync", "buffered", "streaming"]) for (const mode of ["selec
     if (path === "streaming") {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
       const chunks: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
       stdout = Buffer.concat(chunks).toString();

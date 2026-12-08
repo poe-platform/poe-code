@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -11,15 +12,15 @@ for (const maxSize of [undefined, 0, 1024, 2049]) {
       fs.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000,
         channels: [Float64Array.from({ length: 2048 }, (_, i) => i / 32768)] }));
       let stdout = "", stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", ...(maxSize === undefined ? [] : ["-max_size", String(maxSize)]),
           "-i", "/in.wav", "-i", "/in.wav", "-map", `${selected}:a`, "-c:a", "copy", "-f", "framecrc", "-"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: { async readFile(path: string) { return fs.readFileSync(path); }, async stat(path: string) { return fs.statSync(path); } },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       const rows = stdout.split("\n").filter(line => line && !line.startsWith("#")).map(row => row.split(",").map(field => field.trim()));
       const large = maxSize === 2049 && selected === 0;

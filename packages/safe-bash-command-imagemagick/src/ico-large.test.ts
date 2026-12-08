@@ -6,7 +6,7 @@ import { runConvertCli, runConvertCliSync } from "./index.js";
 it.each(["sync", "buffered", "retained"] as const)("writes and reads ICO bitmap dimensions above 256 (%s)", async mode => {
     for (const [width, height] of [[256, 16], [257, 16], [300, 16], [16, 257], [512, 512]] as const) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(await run(["-size", `${width}x${height}`, "xc:red", "large.ico"])).toMatchObject({ exitCode: 0, stderr: "" });
         const bytes = mode === "retained" ? await filesystem.readFile("/large.ico") : files.get("large.ico")!;
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), offset = view.getUint32(18, true);
@@ -24,7 +24,7 @@ it.each(["sync", "buffered", "retained"] as const)("writes and reads ICO bitmap 
 
 it.each(["sync", "buffered", "retained"] as const)("auto-resizes ICO entries above 256 in requested order (%s)", async mode => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-    const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+    const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(await run(["-size", "32x32", "xc:red", "-define", "icon:auto-resize=257,300,512,16", "large.ico"])).toMatchObject({ exitCode: 0, stderr: "" });
     expect(await run(["large.ico", "readback-%d.png"])).toMatchObject({ exitCode: 0, stderr: "" });
     for (const [index, size] of [257, 300, 512, 16].entries()) {
@@ -40,7 +40,7 @@ it.each(["sync", "buffered", "retained"] as const)("rejects ICO dimensions above
         const original = Uint8Array.of(1, 2, 3), files = new Map([["large.ico", original]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/large.ico", original);
         const args = ["-size", dimensions, "xc:red", "large.ico"];
-        if (mode === "retained") await expect(runConvertCli(args, { filesystem, cwd: "/" })).rejects.toThrow("ICO dimensions");
+        if (mode === "retained") await expect(runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).rejects.toThrow("ICO dimensions");
         else expect((mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files)).exitCode).toBe(1);
         expect(mode === "retained" ? await filesystem.readFile("/large.ico") : files.get("large.ico")).toEqual(original);
     }

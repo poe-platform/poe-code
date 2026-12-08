@@ -110,7 +110,7 @@ test("wget zero timeout and unlimited tries reach transport in SDK and shell", a
       if (calls < 8) throw Object.assign(new Error("retry"), { code: "ETIMEDOUT" });
       return { status: 200, statusText: "OK", headers: [], body: toByteSource("done"), async dispose() {} };
     } };
-    const shell = new Shell({ fs }).use(networkCommands(options));
+    const shell = new Shell({ fs: fs.fuse! }).use(networkCommands(options));
     let result;
     if (mode === "shell") result = shell.exec("wget -q -O - --timeout=0 --tries=0 https://offline.invalid");
     else result = createWgetCommand(options).execute({ command: "wget", args: ["-q", "-O", "-", "--timeout=0", "--tries=0", "https://offline.invalid"],

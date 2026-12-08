@@ -197,10 +197,10 @@ it.each(["pdf-button-icons", "pdf-icon-resources-page", "pdf-icon-resources-tree
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
     await fs.writeFile("/input.pdf", source);
-    const storage = { fs, directory: "/scratch" },
-      fileSource = await PdfFileSource.open(fs, "/input.pdf");
+    const storage = { fs: fs.fuse!, directory: "/scratch" },
+      fileSource = await PdfFileSource.open(fs.fuse!, "/input.pdf");
     const backing = new PagedStorage(
-      { fs, cwd: "/scratch", env: {}, signal: new AbortController().signal },
+      { fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal },
       1
     );
     const doc = await PdfRetainedDocument.open(

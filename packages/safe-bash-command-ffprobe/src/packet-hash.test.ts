@@ -47,7 +47,7 @@ for (const route of ["file", "stdin", "explicit", "sync"]) {
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -76,7 +76,7 @@ it("rejects unsupported algorithms before reading input", async () => {
   const fs = new MemoryFileSystem();
   let error = "";
   const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(["-show_data_hash", "invalid", "/missing.wav"]), cwd: "/", env: {}, fs,
+    command: "ffprobe", ...createCommandArguments(["-show_data_hash", "invalid", "/missing.wav"]), cwd: "/", env: {}, fs:fs.fuse!,
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} },
     stderr: { async write(chunk) { error += new TextDecoder().decode(chunk); } }

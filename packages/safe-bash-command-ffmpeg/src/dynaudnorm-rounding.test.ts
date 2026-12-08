@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -24,12 +25,12 @@ for (const [fractional, integer] of [
   for (const [name, options] of [["fractional", fractional], ["integer", integer]]) {
     const filter = `dynaudnorm=${options}`;
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-i", "/in.wav", ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]), "-f", "s16le", `/${name}.pcm`],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async readFile(p: string) { return fs.readFileSync(p); }, async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); }, async stat(p: string) { return fs.statSync(p); } },
+
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(b: Uint8Array) { stderr += new TextDecoder().decode(b); } }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, 0, stderr);
   }
   assert.equal(fs.statSync("/fractional.pcm").size, samples.length * 2);
@@ -41,12 +42,12 @@ for (const options of ["f=9.9", "framelen=8000.1", "g=2.9", "gausssize=301.1"]) 
     const fs = Volume.fromJSON({ "/out.wav": "keep" });
     fs.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array([0.25])] }));
     const filter = `dynaudnorm=${options}`;
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-i", "/in.wav", ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]), "/out.wav"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async readFile(p: string) { return fs.readFileSync(p); }, async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); }, async stat(p: string) { return fs.statSync(p); } },
+
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, 1);
     assert.equal(fs.readFileSync("/out.wav", "utf8"), "keep");
   });

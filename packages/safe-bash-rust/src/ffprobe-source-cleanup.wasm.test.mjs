@@ -6,7 +6,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} ffprobe retires failed stdin and can probe again`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, FsError} = await import("@poe-platform/safe-bash");
     const {ffprobeCommands} = await import("safe-bash-command-ffprobe");
-    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem(), cwd: "/"}).use(ffprobeCommands())
+    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem().fuse, cwd: "/"}).use(ffprobeCommands())
       : new RustWasmBash({cwd: "/", forceNative: true});
     const bytes = Buffer.from("524946464e00000057415645666d74201000000001000100401f0000803e0000020010004c49535412000000494e464f494e414d060000005469746c6500646174611000000000000000000000000000000000000000", "hex");
     let closed = 0, reads = 0;

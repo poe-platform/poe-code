@@ -28,7 +28,7 @@ function packets(serial: number, values: Uint8Array[]) {
 }
 function setup(bytes: Uint8Array) {
   const fs = new MemoryFileSystem(), controller = new AbortController(), borrowed = new Uint8Array(16384); let reads = 0;
-  const index = new OggIndex({size: bytes.length,async read(offset,length){expect(length).toBeLessThanOrEqual(16384);reads++;borrowed.set(bytes.subarray(offset,offset+length));return borrowed.subarray(0,length);}}, {fs, cwd:"/",env:{},signal:controller.signal});
+  const index = new OggIndex({size: bytes.length,async read(offset,length){expect(length).toBeLessThanOrEqual(16384);reads++;borrowed.set(bytes.subarray(offset,offset+length));return borrowed.subarray(0,length);}}, {fs:fs.fuse!, cwd:"/",env:{},signal:controller.signal});
   return {index,fs,controller,reads:()=>reads};
 }
 async function materialize(source: {size:number;read(offset:number,length:number):Promise<Uint8Array>}) {

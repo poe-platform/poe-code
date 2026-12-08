@@ -37,7 +37,7 @@ for (const name of fixtures) for (const check of [false, true]) for (const warni
     }
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
     const stderr: Uint8Array[] = [], stdout: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
     assert.equal(result.exitCode, warningExit0 ? 0 : 3, Buffer.concat(stderr).toString());
     if (noWarn) assert.equal(Buffer.concat(stderr).toString(), "");

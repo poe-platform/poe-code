@@ -13,7 +13,7 @@ async function run(extra: string[], directives = "duration 1") {
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-v", "error", "-f", "concat", ...extra, "-show_packets", "-show_entries", "packet=pts,duration,size:packet_tags", "-of", "json", "/list.ffconcat"]),
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

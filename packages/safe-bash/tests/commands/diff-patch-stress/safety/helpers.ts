@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { posix } from "node:path";
 import { setImmediate } from "node:timers/promises";
-import {
-  toByteSource, type ByteSink, type ByteSource, type FileSystem, type FsOptions,
-} from "../../../../src/contracts/index.js";
+import { toByteSource, type ByteSink, type ByteSource, type FsOptions } from "../../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem, type MemoryFileSystemOptions } from "../../../../src/fs/memory/index.js";
 import { createDiffPatchCommands, type DiffPatchOptions } from "../../../../src/commands/diff-patch/index.js";
 

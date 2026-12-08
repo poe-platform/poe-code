@@ -38,7 +38,7 @@ it(`${route} clones with ${role} MIME ${JSON.stringify(parameter)} and ${carrier
     const pending = editDocumentControlRepeats(input, {control: 1, data: [{values: []}, {values: []}], output: "-"}, {...chartContext, encoding: {order: "input", compression: "store"}, stdout: {async write(bytes) {memory.appendFileSync("/output", bytes);}}});
     if (rejected) await expect(pending).rejects.toMatchObject({code: "unsupported-edit", message: "Modern comments cannot be cloned."}); else expect((await pending).changed).toBe(true);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
     const result = await shell.exec('docx controls repeat /input --control 1 --data-json \'[{"values":[]},{"values":[]}]\' --output - > /output'); expect(result.exitCode, result.stderr).toBe(rejected ? 1 : 0); if (rejected) expect(result.stderr).toContain("unsupported-edit"); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer);

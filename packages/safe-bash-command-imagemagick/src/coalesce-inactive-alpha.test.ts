@@ -18,7 +18,7 @@ it(`${mode} ${format}: ${operators.join(" ") || "no coalesce"}, alpha ${inactive
     const argumentValues = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
     }) : mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, files);

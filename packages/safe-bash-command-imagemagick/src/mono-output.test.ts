@@ -18,7 +18,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       await filesystem.writeFile("/in.pbm", input);
       const args = ["/in.pbm", ...(write ? ["-write", output, "null:"] : [output])];
       const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result.exitCode, result.stderr).toBe(0);
       const path = output === "/out.mono" ? output : "/out.bin";
       const bytes = output === "mono:-" ? result.stdoutBytes! : mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
@@ -37,7 +37,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const input = Buffer.from("P1\n3 1\n0 1 0\n"), files = new Map([["/in.pbm", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.pbm", input);
     const args = ["/in.pbm", "/out.mono"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     expect(Buffer.from(mode === "retained" ? await filesystem.readFile("/out.mono") : files.get("/out.mono")!)).toEqual(Buffer.from("02", "hex"));
   });
@@ -46,7 +46,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.ppm", input);
     const args = ["/in.ppm", "-endian", endian!, "-depth", "16", "mono:-"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(expected);
   });

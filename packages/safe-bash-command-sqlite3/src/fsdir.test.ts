@@ -17,7 +17,7 @@ async function run(sql: string, limits: Partial<Sqlite3Limits> = {}) {
   await fs.symlink("absent", "/work/data/dangling");
   let stdout = "", stderr = "";
   const result = await createSqlite3Command({limits}).execute({
-    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/work", env: {}, fs,
+    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/work", env: {}, fs: fs.fuse!,
     stdin: toByteSource(sql), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}

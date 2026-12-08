@@ -22,7 +22,7 @@ for (const [name, base64, rgb] of fixtures) {
         expect(await readImageMetadataFromSource(source, signal)).toEqual(metadata);
         const buffered = decodeImage(bytes);
         expect(Buffer.from(buffered.data.filter((_, index) => index % 4 !== 3)).toString("hex")).toBe(rgb);
-        const storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal });
+        const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal });
         try {
             const stored = await decodeImageToStorage(source, storage, signal);
             expect(await storage.read(stored.position, stored.width * stored.height * 4)).toEqual(buffered.data);
@@ -40,7 +40,7 @@ it("retains DIB-relative V5 profiles and rejects truncated profile ranges", asyn
     const signal = new AbortController().signal;
     expect(Array.from(readImageMetadata(bytes).icc!)).toEqual(Array.from(profile));
     expect((await readImageMetadataFromSource(source, signal)).icc).toEqual(profile);
-    const storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal });
+    const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal });
     try {
         expect((await decodeImageToStorage(source, storage, signal)).icc).toEqual(profile);
         expect(Array.from(decodeImage(bytes).icc!)).toEqual(Array.from(profile));

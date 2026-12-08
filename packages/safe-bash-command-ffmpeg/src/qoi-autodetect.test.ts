@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -21,24 +22,20 @@ for (const source of ["/input.qoi", "/input", "pipe:0"]) {
       const volume = Volume.fromJSON({ [source]: input });
       const stdout: Uint8Array[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand({ limits: mode === "limited" ? { maxFrames: 1 } : undefined }).execute({
+      const result = await executeWithVolume(createFfmpegCommand({ limits: mode === "limited" ? { maxFrames: 1 } : undefined }), {
         args: ["-v", "error", ...(mode === "explicit" ? ["-f", "image2pipe", "-c:v", "qoi"] : []),
           ...(mode === "trimmed" ? ["-framerate", "2"] : []), "-i", source,
           ...(mode === "trimmed" ? ["-ss", "0.5", "-t", "0.5"] : []),
           ...(mode === "copy" ? ["-c:v", "copy"] : ["-pix_fmt", "rgba"]),
           ...(mode === "images" ? ["/out%d.png"] : ["-f", mode === "copy" ? "framecrc" : "rawvideo", "pipe:1"])],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {
           for (let offset = 0; offset < input.length; offset += 7) yield input.subarray(offset, offset + 7);
         })(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (mode === "limited" || mode === "truncated") {
         assert.notEqual(result.exitCode, 0);
         assert.ok(stderr.includes(mode === "limited" ? "maxFrames" : "Invalid or truncated image2pipe qoi frame"), stderr);

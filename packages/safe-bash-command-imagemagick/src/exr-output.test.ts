@@ -14,7 +14,7 @@ for (const sync of [false, true]) for (const destination of ["out.exr", "EXR:out
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input", input);
         const args = ["input", ...(write ? ["-write", destination, "null:"] : [destination])];
-        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const path = destination === "out.exr" ? "out.exr" : "out.bin";

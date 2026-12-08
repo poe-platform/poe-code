@@ -10,7 +10,7 @@ for (const retained of [false, true]) {
     it(`cycles GIF palette indexes by ${amount} (retained=${retained})`, async () => {
       const files = new Map([["in.gif", opaque]]), filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/in.gif", opaque);
-      expect(await runConvertCli(["in.gif", "-cycle", String(amount), "out.gif"], retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+      expect(await runConvertCli(["in.gif", "-cycle", String(amount), "out.gif"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
       const result = decodeImage(retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!);
       const source = decodeImage(opaque);
       const expected = source.data.slice();
@@ -27,7 +27,7 @@ for (const retained of [false, true]) {
   it(`preserves palette order across pixel reordering and repeated cycles (retained=${retained})`, async () => {
     const files = new Map([["in.gif", opaque]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.gif", opaque);
-    const backend = retained ? { filesystem, cwd: "/" } : files;
+    const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     expect(await runConvertCli(["in.gif", "-flop", "-cycle", "1", "-cycle", "-1", "out.gif"], backend)).toMatchObject({ exitCode: 0 });
     expect(await runConvertCli(["in.gif", "-flop", "expected.gif"], backend)).toMatchObject({ exitCode: 0 });
     const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
@@ -45,7 +45,7 @@ for (const retained of [false, true]) {
     input.set(opaque.subarray(25), 33);
     const files = new Map([["in.gif", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.gif", input);
-    expect(await runConvertCli(["in.gif", "-cycle", "1", "out.png"], retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    expect(await runConvertCli(["in.gif", "-cycle", "1", "out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
     expect(Array.from(output.data.subarray(0, 16))).toEqual([255, 0, 0, 0, 0, 200, 0, 255, 0, 0, 220, 255, 17, 33, 49, 255]);
   });

@@ -43,7 +43,7 @@ it(`${route} ${method} respects owner references ${attribute} in ${carrier}; ${k
     else { await expect(action).rejects.toMatchObject({ code: "unsupported-edit" }); expect(memory.readFileSync("/output", "utf8")).toBe(""); }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify(batch))); await fs.writeFile("/output", enc("retained"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json");
       if (carrier === "foreign-control") { expect(response.exitCode, response.stdout + response.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); }

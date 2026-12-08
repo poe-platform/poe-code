@@ -14,7 +14,7 @@ for (const [fixture, padding] of [
     let output = '', diagnostic = '';
     const result = await createFfprobeCommand().execute({
       command: 'ffprobe', ...createCommandArguments(['-v', 'error', ...(selected ? ['-show_entries', 'stream=index,initial_padding'] : ['-show_streams']), '-of', 'json', '/clip.mp4']),
-      cwd: '/', env: {}, fs, signal: new AbortController().signal,
+      cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

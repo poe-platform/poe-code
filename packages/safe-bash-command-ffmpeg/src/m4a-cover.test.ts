@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -18,18 +19,14 @@ it("attaches a separate PNG as M4A cover metadata without changing encoded packe
   volume.writeFileSync("/plain.m4a", plain);
   volume.writeFileSync("/cover.png", art);
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-i", "/plain.m4a", "-i", "/cover.png",
       "-map", "0:a", "-map", "1:v", "-c", "copy", "-disposition:v:0", "attached_pic", "/out.m4a"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, stderr);
   const output = mp4Ast().parse(volume.readFileSync("/out.m4a") as Buffer);
   assert.equal(output.tracks.length, 2);
@@ -49,17 +46,13 @@ it("extracts the original PNG packet through the first video stream map", async 
   const volume = Volume.fromJSON({});
   volume.writeFileSync("/art.m4a", input);
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-y", "-i", "/art.m4a", "-map", "0:v:0", "-c:v", "copy", "/out.png"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, stderr);
   const png = volume.readFileSync("/out.png") as Buffer;
   assert.equal(png.length, 219);
@@ -73,16 +66,12 @@ for (const [source, selection, keep] of [[input, [], true], [input, ["-map", "0"
     volume.writeFileSync("/in.m4a", source);
     const args = ["-v", "error", "-i", "/in.m4a", ...selection, "-c", "copy", "/out.m4a"];
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args, cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const bytes = volume.readFileSync("/out.m4a") as Buffer;
     const resultDoc = mp4Ast().parse(bytes);

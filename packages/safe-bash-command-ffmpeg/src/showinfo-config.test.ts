@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -18,19 +19,16 @@ for (const [rate, filter, timeBase, frameRate, selected] of [
       const volume = Volume.fromJSON({ "/in.raw": input });
       const output: Uint8Array[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-hide_banner", "-loglevel", "info", "-f", "rawvideo", "-pix_fmt", "gray", "-s", "2x2", "-r", rate, "-i", "/in.raw",
           ...(graph ? ["-filter_complex", `[0:v]${filter}[out]`, "-map", "[out]"] : ["-vf", filter]),
           "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.deepEqual(Buffer.concat(output), Buffer.concat(selected.map(i => input.subarray(i * 4, i * 4 + 4))));
       assert.deepEqual(volume.readFileSync("/in.raw"), input);
@@ -52,17 +50,14 @@ for (const level of ["quiet", "error", "warning"]) {
   it(`suppresses showinfo configuration at ${level} log level`, async () => {
     const volume = Volume.fromJSON({ "/in.raw": Buffer.alloc(4, 13) });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", level, "-f", "rawvideo", "-pix_fmt", "gray", "-s", "2x2", "-r", "6", "-i", "/in.raw",
         "-vf", "showinfo", "-f", "rawvideo", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(stderr, "");
   });

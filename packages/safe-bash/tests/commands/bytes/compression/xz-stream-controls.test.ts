@@ -65,7 +65,7 @@ for (const command of ['xz', 'unxz', 'xzcat']) {
 test('XZ single-stream applies to virtual file output and test mode', async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile('/input.xz', Buffer.concat([first, second]));
-  const shell = new Shell({ fs, commands: new CommandRegistry(createCompressionCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createCompressionCommands()) });
   const result = await shell.exec('unxz --single-stream -k /input.xz');
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(Buffer.from(await fs.readFile('/input')), payload);

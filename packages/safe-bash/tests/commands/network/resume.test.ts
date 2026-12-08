@@ -19,7 +19,7 @@ test("curl resume suffix matches native curl over HTTP", async () => {
   const address = server.address();
   assert.ok(address && typeof address !== "string");
   const url = `http://127.0.0.1:${address.port}/file`;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).register(createCurlCommand({ authorize: () => true }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).register(createCurlCommand({ authorize: () => true }));
   try {
     for (const options of [["-C", "12"], ["-C12"], ["--continue-at", "12"]]) {
       const native = await promisify(execFile)("curl", ["-q", "--noproxy", "*", "-sS", ...options, url]);
@@ -36,7 +36,7 @@ test("curl resume suffix matches native curl over HTTP", async () => {
 
 test("curl rejects invalid resume offsets before network authorization", async () => {
   let authorized = false;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).register(createCurlCommand({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).register(createCurlCommand({
     authorize() { authorized = true; return true; },
   }));
   try {
@@ -56,7 +56,7 @@ for (const option of ["-C 12", "-C12", "--continue-at 12", "--continue-at=12", "
       assert.deepEqual(request.headers.find(([name]) => name === "Range"), ["Range", "bytes=12-"]);
       return { status: 206, statusText: "Partial Content", headers: [["Content-Range", "bytes 12-17/18"], ["Content-Length", "6"]], body: toByteSource("owned\n"), async dispose() {} };
     };
-    const shell = new Shell({ fs }).register(createCurlCommand({ authorize: () => true, transport }));
+    const shell = new Shell({ fs: fs.fuse! }).register(createCurlCommand({ authorize: () => true, transport }));
     try {
       const result = await shell.exec(`curl -sS ${option} -o /restored http://example.test/file`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -74,7 +74,7 @@ for (const [status, range, code] of [[200, undefined, 33], [206, "bytes 11-17/18
   test(`curl resume protects output for HTTP ${status} ${range}`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/restored", Buffer.from("Independent "));
-    const shell = new Shell({ fs }).register(createCurlCommand({ authorize: () => true, transport: async () => ({
+    const shell = new Shell({ fs: fs.fuse! }).register(createCurlCommand({ authorize: () => true, transport: async () => ({
       status, statusText: "Response", headers: range ? [["Content-Range", range]] : [], body: toByteSource("wrong"), async dispose() {},
     }) }));
     try {

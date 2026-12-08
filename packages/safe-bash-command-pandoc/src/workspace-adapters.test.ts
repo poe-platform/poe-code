@@ -13,7 +13,7 @@ it("converts markdown with the default standalone VFS adapter", async () => {
   const output: Uint8Array[] = [], errors: Uint8Array[] = [];
   const result = await createPandocCommand({}).execute({
     command: "pandoc", args: ["-f", "markdown", "-t", "html"], cwd: "/", env: {},
-    fs: new MemoryFileSystem(), signal: new AbortController().signal,
+    fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: (async function* () { yield new TextEncoder().encode("hello"); })(),
     stdout: { write: async bytes => { output.push(bytes); } },
     stderr: { write: async bytes => { errors.push(bytes); } }
@@ -23,21 +23,11 @@ it("converts markdown with the default standalone VFS adapter", async () => {
   expect(new TextDecoder().decode(Buffer.concat(output))).toBe("<p>hello</p>\n");
 });
 
-it("publishes -o output on filesystems with trustedOwnedStaging", async () => {
+it("refuses -o before publication when native atomic output is unavailable", async () => {
   const backing = new MemoryFileSystem();
   await backing.writeFile("/input.md", new TextEncoder().encode("# Hello\n"));
-  const fs = new Proxy(backing, {
-    get(target, prop, receiver) {
-      if (prop === "capabilities") {
-        return { ...target.capabilities, atomicFileMutation: false, trustedOwnedStaging: true };
-      }
-      if (prop === "capabilitiesFor") {
-        return async () => ({ ...target.capabilities, atomicFileMutation: false, trustedOwnedStaging: true });
-      }
-      const val = Reflect.get(target, prop, receiver);
-      return typeof val === "function" ? val.bind(target) : val;
-    }
-  });
+  const fs = {...backing.fuse!};
+  delete fs.publish;
   const errors: Uint8Array[] = [];
   const result = await createPandocCommand({}).execute({
     command: "pandoc", args: ["/input.md", "-o", "/output.html"], cwd: "/", env: {},
@@ -46,7 +36,7 @@ it("publishes -o output on filesystems with trustedOwnedStaging", async () => {
     stdout: { write: async () => {} },
     stderr: { write: async bytes => { errors.push(bytes); } }
   });
-  expect(result).toEqual({ exitCode: 0 });
-  expect(errors).toEqual([]);
-  expect(new TextDecoder().decode(await backing.readFile("/output.html"))).toBe("<h1 id=\"hello\">Hello</h1>\n");
+  expect(result).toEqual({ exitCode: 3 });
+  expect(new TextDecoder().decode(Buffer.concat(errors))).toContain("E_CAPABILITY");
+  await expect(backing.stat("/output.html")).rejects.toMatchObject({code: "ENOENT"});
 });

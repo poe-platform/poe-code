@@ -42,7 +42,7 @@ it(`${route} retains all style font flags and inherited toggles; ${type} ${carri
   } else if (route === "sdk") await api.editDocumentStyles(input, options, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: sink });
   else if (route === "sdk-model-batch") await api.executeDocumentBatch(input, batch, { output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: sink });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "shell" ? `docx styles set /input --name 'Original Selected' ${flags.map(([, key]) => "--" + [...key].map(c => c >= "A" && c <= "Z" ? "-" + c.toLowerCase() : c).join("") + " " + String(value)).join(" ")} --output - > /out` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output - > /out`;
       const result = await shell.exec(command); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(result.stdout).toBe(""); expect(await fs.readFile("/input")).toEqual(input); volume.writeFileSync("/out", await fs.readFile("/out"));

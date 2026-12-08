@@ -1,5 +1,5 @@
 /** Node-only media deployment owner. No portable export imports this module. */
-import {RealFileSystem} from '@poe-code/safe-fs';
+import {openRealFuseFileSystem} from '@poe-code/safe-fs';
 import {equalInventory} from './inventory-equality.js';
 import{createMediaServer,type MediaServerOptions,type MediaTool}from'@poe-code/remote-execution/server';
 import type{Build}from'@poe-code/remote-execution/wire';
@@ -51,7 +51,6 @@ export function createMediaDeployment(options:MediaDeploymentOptions,assets:Pick
  if(maxAssetBytes!==Infinity&&(!Number.isSafeInteger(maxAssetBytes)||maxAssetBytes<1))throw new TypeError('Invalid asset byte bound');
  // Storage adapters may keep authority in their receiver or prototype. Retain
  // selected methods before yielding without discarding either ownership facet.
- const fs=assets.fs??new RealFileSystem('/');
  const assetStorage={open:assets.open?.bind(assets),type:assets.type?.bind(assets),readlink:assets.readlink?.bind(assets)};
  const supported=new Set([...Object.keys(nativeReference.executables),...Object.entries(imageMagickReference.executables).filter(([,entry])=>entry.kind==='media').map(([name])=>name)]);
  const tools:MediaTool[]=Object.entries(executables).map(([id,executable])=>{
@@ -59,7 +58,14 @@ export function createMediaDeployment(options:MediaDeploymentOptions,assets:Pick
   return {id,executable,buildDigest:build.digest,requiredFeatures:['live-files'],requiresFrontendContract:true};
  });
  if(!tools.length)throw new TypeError('No configured media tools');
- return verifyMediaExecutableAssets({executablePaths:executables,expectedExecutableDigests:Object.fromEntries(tools.map(tool=>[tool.id,build.executables[tool.id]])),maxExecutableBytes,fs,open:assetStorage.open})
-  .then(()=>verifyMediaDeploymentAssets({build,inventory,maxAssetBytes,fs,assets:assetStorage}))
-  .then(()=>createMediaServer({...server,builds:[build],tools}));
+ const filesystem=assets.fs?Promise.resolve(assets.fs):openRealFuseFileSystem('/');
+ return filesystem.then(async fs=>{
+  let failed=false;
+  try {
+   await verifyMediaExecutableAssets({executablePaths:executables,expectedExecutableDigests:Object.fromEntries(tools.map(tool=>[tool.id,build.executables[tool.id]])),maxExecutableBytes,fs,open:assetStorage.open});
+   await verifyMediaDeploymentAssets({build,inventory,maxAssetBytes,fs,assets:assetStorage});
+   return createMediaServer({...server,builds:[build],tools});
+  } catch(error){failed=true;throw error;}
+  finally { if(!assets.fs)await fs.destroy().catch(error=>{if(!failed)throw error;}); }
+ });
 }

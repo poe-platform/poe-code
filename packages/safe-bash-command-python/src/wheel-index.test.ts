@@ -5,13 +5,13 @@ import {createPythonPackageEnvironment} from './provisioning.js';
 
 test('native wheel indexes spill to caller storage and preserve duplicate names and reversed stable header ordering',async()=>{
  const fs=new MemoryFileSystem(),signal=new AbortController().signal;
- const environment=createPythonPackageEnvironment(),context={fs,cwd:'/',signal};
+ const environment=createPythonPackageEnvironment(),context={fs:fs.fuse!,cwd:'/',signal};
  const start=await environment.prepare(context);
  const call=(operation:string,...args:unknown[])=>environment.dispatch('package-index',[start.session,operation,...args],context);
  try{
   await call('start');
   for(let i=0;i<130;i++)await call('append',i===129?'file-0':'file-'+i,String(i%65),JSON.stringify({ordinal:i}));
-  assert.ok((await fs.readdir('/')).some(item=>item.name.startsWith('.zip-metadata-')));
+  assert.deepEqual(await fs.readdir('/'),[],'scratch remains anonymous during use');
   await call('seal','100');
   assert.deepEqual(JSON.parse(await call('get',0,0) as string),['{"ordinal":0}','0']);
   assert.deepEqual(JSON.parse(await call('get',65,0) as string),['{"ordinal":65}','1']);
@@ -25,7 +25,7 @@ test('native wheel indexes spill to caller storage and preserve duplicate names 
 
 for(const retire of ['finish','abort','dispose'])test('native wheel index retires caller scratch on '+retire,async()=>{
  const fs=new MemoryFileSystem(),controller=new AbortController();
- const environment=createPythonPackageEnvironment(),context={fs,cwd:'/',signal:controller.signal};
+ const environment=createPythonPackageEnvironment(),context={fs:fs.fuse!,cwd:'/',signal:controller.signal};
  const start=await environment.prepare(context);
  await environment.dispatch('package-index',[start.session,'start'],context);
  await environment.dispatch('package-index',[start.session,'append','name','0','payload'],context);
@@ -37,7 +37,7 @@ for(const retire of ['finish','abort','dispose'])test('native wheel index retire
 
 test('native wheel index response chunks preserve large metadata and reject weak scratch capabilities',async()=>{
  const fs=new MemoryFileSystem(),signal=new AbortController().signal,environment=createPythonPackageEnvironment();
- const context={fs,cwd:'/',signal},start=await environment.prepare(context);
+ const context={fs:fs.fuse!,cwd:'/',signal},start=await environment.prepare(context);
  const call=(operation:string,...args:unknown[])=>environment.dispatch('package-index',[start.session,operation,...args],context);
  try{
   await call('start');
@@ -48,9 +48,9 @@ test('native wheel index response chunks preserve large metadata and reject weak
   assert.deepEqual(JSON.parse(output),[payload,'1']);
  }finally{await environment.finish(start);await environment.dispose();}
  assert.deepEqual(await fs.readdir('/'),[]);
- const weak=new Proxy(fs,{get(target,key){if(key==='capabilitiesFor')return async()=>({...target.capabilities,retainedStagingCleanup:false});const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
+ const weak=new Proxy(fs.fuse!,{get(target,key){if(key==='createAnonymous')return undefined;const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
  const other=createPythonPackageEnvironment(),weakContext={...context,fs:weak},next=await other.prepare(weakContext);
- try{await other.dispatch('package-index',[next.session,'start'],weakContext);await assert.rejects(other.dispatch('package-index',[next.session,'append','name','0','payload'],weakContext),/retained streaming scratch/);}
+ try{await other.dispatch('package-index',[next.session,'start'],weakContext);await assert.rejects(other.dispatch('package-index',[next.session,'append','name','0','payload'],weakContext),/anonymous|scratch|ENOTSUP/);}
  finally{await other.finish(next);await other.dispose();}
  assert.deepEqual(await fs.readdir('/'),[]);
 });
@@ -58,7 +58,7 @@ test('native wheel index response chunks preserve large metadata and reject weak
 test('native wheel scratch uses the explicitly selected cache filesystem location',async()=>{
  const backing=new MemoryFileSystem(),signal=new AbortController().signal;
  await backing.mkdir('/cache');await backing.mkdir('/readonly');
- const fs=new Proxy(backing,{get(target,key){if(key==='createStagedFile')return (...args:Parameters<typeof target.createStagedFile>)=>{assert.ok(args[0].startsWith('/cache/'),'scratch must use caller-selected writable storage');return target.createStagedFile(...args);};const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
+ const fs=new Proxy(backing.fuse!,{get(target,key){if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const name=await target.getpath!(args[0]);assert.equal(new TextDecoder().decode(name.bytes()),'/cache','scratch must use caller-selected writable storage');return target.createAnonymous!(...args);};const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
  const environment=createPythonPackageEnvironment({cacheDirectory:'/cache'}),context={fs,cwd:'/readonly',signal};
  const start=await environment.prepare(context);
  try{
@@ -71,10 +71,7 @@ test('native wheel scratch uses the explicitly selected cache filesystem locatio
 for(const mode of ['failure','cancel'])test('native wheel index drains scratch after '+mode+' during writes',async()=>{
  const backing=new MemoryFileSystem(),controller=new AbortController(),failure=new Error('index storage interrupted');
  let interrupt=false;
- const fs=new Proxy(backing,{get(target,key){if(key==='createStagedFile')return async(...args:Parameters<typeof target.createStagedFile>)=>{
-  const stage=await target.createStagedFile(...args),writer=stage.writer;assert.ok(writer);
-  return {...stage,writer:{...writer,async write(...values:Parameters<typeof writer.write>){if(interrupt){if(mode==='cancel')controller.abort(failure);throw failure;}return writer.write(...values);}}};
- };const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
+ const fs=new Proxy(backing.fuse!,{get(target,key){if(key==='write')return async(...args:Parameters<NonNullable<typeof target.write>>)=>{if(interrupt){if(mode==='cancel')controller.abort(failure);throw failure;}return target.write!(...args);};const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
  const environment=createPythonPackageEnvironment(),context={fs,cwd:'/',signal:controller.signal},start=await environment.prepare(context);
  const call=(operation:string,...args:unknown[])=>environment.dispatch('package-index',[start.session,operation,...args],context);
  await call('start');await call('append','name','0','payload');interrupt=true;
@@ -87,17 +84,14 @@ for(const mode of ['failure','cancel'])test('native wheel index drains scratch a
  test('native wheel indexes coalesce small scratch writes',async()=>{
  const backing=new MemoryFileSystem(),signal=new AbortController().signal;
  let writes=0;
- const fs=new Proxy(backing,{get(target,key){if(key==='createStagedFile')return async(...args:Parameters<typeof target.createStagedFile>)=>{
-  const stage=await target.createStagedFile(...args),writer=stage.writer;assert.ok(writer);
-  return {...stage,writer:{...writer,async write(...values:Parameters<typeof writer.write>){writes++;return writer.write(...values);}}};
- };const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
+ const fs=new Proxy(backing.fuse!,{get(target,key){if(key==='write')return async(...args:Parameters<NonNullable<typeof target.write>>)=>{writes++;return target.write!(...args);};const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
  const environment=createPythonPackageEnvironment(),context={fs,cwd:'/',signal},start=await environment.prepare(context);
  const call=(operation:string,...args:unknown[])=>environment.dispatch('package-index',[start.session,operation,...args],context);
  try{
   await call('start');
   for(let i=0;i<130;i++)await call('append','file-'+i,String(i),'{}');
   await call('seal','200');
-  assert.ok(writes<200,'scratch writes: '+writes);
+  assert.ok(writes>0&&writes<200,'scratch writes: '+writes);
  }finally{await environment.finish(start);await environment.dispose();}
  assert.deepEqual(await backing.readdir('/'),[]);
 });

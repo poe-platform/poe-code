@@ -73,7 +73,7 @@ describe("real safe-bash browser kernel", () => {
   async function fixture() {
     const fs = kernel.createMemoryFileSystem();
     await fs.mkdir("/home");
-    const shell = new kernel.Shell({ fs, cwd: "/home", limits: kernel.browserLimits }).use(
+    const shell = new kernel.Shell({ fs: fs.fuse!, cwd: "/home", limits: kernel.browserLimits }).use(
       kernel.browserCommands()
     );
     return { fs, shell };
@@ -379,7 +379,7 @@ describe("real safe-bash browser kernel", () => {
   ])("observes current callbacks across fresh and warmed execution: $name", async ({ source }) => {
     const fs = kernel.createMemoryFileSystem();
     await fs.mkdir("/home/sub", { recursive: true });
-    const shell = new kernel.Shell({ fs, cwd: "/home" });
+    const shell = new kernel.Shell({ fs: fs.fuse!, cwd: "/home" });
     const earlier: unknown[] = [];
     try {
       const freshRoots: unknown[] = [], freshPaths: string[] = [];
@@ -429,7 +429,7 @@ describe("real safe-bash browser kernel", () => {
   it.each(["onCwd", "onRootState"] as const)("observes warmed calls with only %s", async (observer) => {
     const fs = kernel.createMemoryFileSystem();
     await fs.mkdir("/home");
-    const shell = new kernel.Shell({ fs, cwd: "/home" });
+    const shell = new kernel.Shell({ fs: fs.fuse!, cwd: "/home" });
     const events: unknown[] = [];
     try {
       await shell.exec("");

@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -21,7 +22,8 @@ for (const mode of ["single", "group", "padded", "escaped", "stdin", "encrypted"
     `--split-pages=${mode === "group" || mode.startsWith("fixture") ? 2 : mode === "large-group" ? 100000000 : 1}`, ...((mode === "rotate" || mode === "fixture-rotate" || mode === "page-info-rotate" || mode === "selection-rotate") ? ["--rotate=+90:1-z"] : []), ...((mode === "root-info" || mode === "page-info-rotate") ? ["--remove-info"] : []), ...(mode.includes("remove-") ? [`--${mode.replace("fixture-", "").replace("selection-", "")}`] : []), ...(mode === "collate-split" ? ["--collate", "--pages", ".", "1-z", ".", "z-1", "--"] : selected ? ["--pages", ".", "z-1", "--"] : []), target];
   const files = new Map([[name, input]]), expected = await runQpdfCli(args, files);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); if (name !== "-") await fs.writeFile(`/${name}`, input);
-  const guarded = new Proxy(fs, { get(owner, key) {
+
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file split I/O forbidden"); };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
@@ -45,18 +47,16 @@ for (const mode of ["read", "cancel", "budget", "publish"]) for (const editing o
   const old = new Uint8Array([9]); await fs.writeFile("/out-1.pdf", old); await fs.writeFile("/out-2.pdf", old);
   const args = ["in.pdf", "--split-pages", ...(editing ? ["--remove-info"] : []), "out.pdf"], files = new Map([["in.pdf", input]]); await runQpdfCli(args, files);
   const controller = new AbortController(), reason = new Error("injected split failure"); let reads = 0, closes = 0, published = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
+  const paths = new Map<unknown,string>(), observed = new Set<unknown>();
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file split I/O forbidden"); };
-    if (key === "openReadFile") return async (...params: Parameters<NonNullable<typeof fs.openReadFile>>) => {
-      const handle = await fs.openReadFile!(...params); if (params[0] !== "/in.pdf") return handle;
-      return { ...handle, async read(...range: Parameters<typeof handle.read>) {
-        reads++; if (reads === 2 && mode === "read") throw reason; if (reads === 2 && mode === "cancel") controller.abort(reason);
-        return handle.read(...range);
-      }, async close() { closes++; await handle.close(); } };
-    };
-    if (key === "publishStagedFile") return async (...params: Parameters<NonNullable<typeof fs.publishStagedFile>>) => {
+    if (key === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry=await fs.fuse!.lookup(...args); paths.set(entry.ino,"/"+new TextDecoder().decode(args[1])); return entry; };
+if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle=await fs.fuse!.open(...args); const path=paths.get(args[0]); if (path === "/in.pdf") { observed.add(handle);  } return handle; };
+if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { if(observed.has(args[1])) { const path=paths.get(args[0]); void path; reads++; if(reads===2 && mode === "read") throw reason; if(reads===2 && mode === "cancel") controller.abort(reason); } return fs.fuse!.read(...args); };
+if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { if(observed.delete(args[1])) { closes++; } await fs.fuse!.release(...args); };
+    if (key === "publish") return async (...params: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
       published++; if (mode === "publish" && published === 2) throw Object.assign(new Error("missing destination"), { code: "ENOENT" });
-      return fs.publishStagedFile!(...params);
+      return fs.fuse!.publish!(...params);
     };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });

@@ -26,7 +26,7 @@ for (const fixture of ["rsa-large-exponent", "rsa-multiprime", "ec-attributes", 
     const run = async (args: string[]) => {
       let error = "";
       const result = await createOpensslCommand().execute({
-        args: ["dgst", "-sha256", ...args], cwd: "/", env: {}, fs,
+        args: ["dgst", "-sha256", ...args], cwd: "/", env: {}, fs: fs.fuse,
         signal: new AbortController().signal,
         stdin: (async function* () { yield message; })(),
         stdout: {async write() {}},
@@ -61,10 +61,12 @@ for (const stage of ["read", "sign", "verify", "jwk-export", "jwk-import", "der-
       const started = new Promise<void>(resolve => { entered = resolve; });
       const held = new Promise<void>(resolve => { release = resolve; });
       if (stage === "read") {
-        const read = fs.readFile.bind(fs);
-        t.mock.method(fs, "readFile", async (path: string) => {
-          if (path === "/message") { entered(); await held; }
-          return read(path);
+        const entry = await fs.fuse!.lookup(fs.fuse!.root, new TextEncoder().encode("message"));
+        t.after(() => fs.fuse!.forget(entry.ino, 1));
+        const read = fs.fuse!.read;
+        t.mock.method(fs.fuse!, "read", async (...args: Parameters<typeof read>) => {
+          if (args[0] === entry.ino) { entered(); await held; }
+          return read(...args);
         });
       } else if (stage === "sign") {
         t.mock.method(crypto.subtle, "sign", async () => { entered(); await held; return new ArrayBuffer(128); });
@@ -83,7 +85,7 @@ for (const stage of ["read", "sign", "verify", "jwk-export", "jwk-import", "der-
       let stderr = "", written = 0;
       const result = createOpensslCommand().execute({
         args: ["pkeyutl", ...(stage === "verify" ? ["-verify", "-pubin", "-sigfile", "/signature"] : ["-sign"]), "-inkey", "/key", "-in", "/message"],
-        cwd: "/", env: {}, fs, signal: controller.signal,
+        cwd: "/", env: {}, fs: fs.fuse, signal: controller.signal,
         registerCleanup(callback: () => void) { cleanup = callback; },
         stdin: (async function* () {})(),
         stdout: {async write(bytes: Uint8Array) { written += bytes.length; }},

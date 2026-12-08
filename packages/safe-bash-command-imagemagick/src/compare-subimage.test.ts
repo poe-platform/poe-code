@@ -15,7 +15,7 @@ for (const [blue, expected, status] of [[255, "0 (0) @ 1,1 [0]", 0], [240, "0.11
         const result = { exitCode: status, stdout: "", stderr: expected };
         expect(runCompareCliSync(args, files)).toMatchObject(result);
         expect(await runCompareCli(args, files)).toMatchObject(result);
-        expect(await runCompareCli(args, { filesystem, cwd: "/" })).toMatchObject(result);
+        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject(result);
         const diff = await sharp(files.get("diff-0.png")!).ensureAlpha().raw().toBuffer();
         expect([...diff.subarray(0, 4)]).toEqual([255, 204, 204, 255]);
         expect([...diff.subarray(16, 20)]).toEqual(blue === 255 ? [204, 204, 255, 255] : [193, 0, 75, 255]);
@@ -77,7 +77,7 @@ for (const mode of ["sync", "async", "filesystem"] as const) {
             const filesystem = new MemoryFileSystem();
             for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
             const args = ["-metric", "RMSE", "-subimage-search", "a.png", "b.png", output];
-            const result = mode === "sync" ? runCompareCliSync(args, files) : await runCompareCli(args, mode === "filesystem" ? { filesystem, cwd: "/" } : files);
+            const result = mode === "sync" ? runCompareCliSync(args, files) : await runCompareCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "0 (0) @ 1,0 [0]" });
             const read = async (name: string) => mode === "filesystem" ? filesystem.readFile(`/${name}`) : files.get(name)!;
             if (output.endsWith("png")) {
@@ -139,7 +139,7 @@ it("keeps ordinary output singular and writes both search images to stdout", asy
         const files = new Map([["a.png", a]]);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/a.png", a);
-        const input = retained ? { filesystem, cwd: "/" } : files;
+        const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         expect(await runCompareCli(["a.png", "a.png", "o.png"], input)).toMatchObject({ exitCode: 0 });
         expect(retained ? (await filesystem.readdir("/")).map(entry => entry.name) : [...files.keys()]).toEqual(["a.png", "o.png"]);
         const result = await runCompareCli(["-metric", "RMSE", "-subimage-search", "a.png", "a.png", "rgba:-"], input);

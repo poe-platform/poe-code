@@ -1,3 +1,4 @@
+import { nativeSource } from './test-filesystem.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCommandArguments, commandRuntimeIdentity, type CommandContext } from 'safe-bash-contracts/command';
@@ -112,10 +113,10 @@ test('runtime CSV failures use status one with deterministic stderr', async () =
 test('literal VFS stream receives invocation cancellation; SDK uses the same capability', async () => {
   for (const sdk of [false, true]) {
     const run = fixture(sdk ? [] : ['--', '-literal'], '');
-    const context = { ...run.context, fs: { readStream(path: string, options: { signal: AbortSignal }) {
+    const context = { ...run.context, fs: await nativeSource(['/data/-literal'], (path, options) => {
       assert.equal(path, '/data/-literal'); assert.ok(run.cleanups.length); options.signal.throwIfAborted();
       return (async function* () { yield encoder.encode('a,b\nx,y\n'); })();
-    } } } as unknown as CommandContext;
+    }) } as unknown as CommandContext;
     assert.equal((await (sdk ? csvcut(context, { filePath: '-literal' }) : csvcutCommand.execute(context))).exitCode, 0);
     assert.equal(run.output(), 'a,b\nx,y\n');
   }
@@ -124,9 +125,9 @@ test('cancellation preserves falsey reasons and cleanup retires a pending cooper
   const run = fixture([], ''), controller = new AbortController();
   let started!: () => void; const ready = new Promise<void>(resolve => { started = resolve; });
   let returned = 0;
-  const context = { ...run.context, signal: controller.signal, fs: { readStream(_path: string, { signal }: { signal: AbortSignal }) {
+  const context = { ...run.context, signal: controller.signal, fs: await nativeSource(['/data/file'], (_path, { signal }) => {
     return { [Symbol.asyncIterator]() { return { next() { started(); return new Promise<IteratorResult<Uint8Array>>((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })); }, async return() { returned++; return { done: true, value: undefined }; } }; } };
-  } } } as unknown as CommandContext;
+  }) } as unknown as CommandContext;
   const pending = csvcut(context, { filePath: 'file' }); await ready; controller.abort(0);
   await assert.rejects(pending, reason => reason === 0); assert.equal(returned, 1);
   await Promise.all(run.cleanups.map(fn => fn()));
@@ -144,12 +145,12 @@ test('SDK snapshots options before asynchronous resource acquisition', async () 
   const pending = csvcut(run.context, options); options.include = '1'; options.dialect.delimiter = ',';
   assert.equal((await pending).exitCode, 0); assert.equal(run.output(), 'b\ny\n');
 });
-test('output limits admit no partial ordinary CSV and fallback VFS reads are bounded', async () => {
+test('output limits admit no partial ordinary CSV and native VFS reads are bounded', async () => {
   const run = fixture([], 'a\nx\n');
   assert.equal((await csvcut(run.context, {}, { limits: { outputBytes: 3 } })).exitCode, 1);
   assert.equal(run.output(), '');
   const fallback = fixture([], '');
-  const context = { ...fallback.context, fs: retainedFixture(async (path, options) => {
+  const context = { ...fallback.context, fs: await retainedFixture(async (path, options) => {
     assert.equal(path, '/data/file'); assert.equal(options.maxBytes, 2); options.signal.throwIfAborted();
     return encoder.encode('a\n');
   }) } as unknown as CommandContext;
@@ -181,12 +182,12 @@ test('input iterator next is captured once and invoked with its original receive
 test('registered invocation cleanup cancels cooperative reads and shares its completion', async () => {
   const run = fixture([], ''); let started!: () => void;
   const ready = new Promise<void>(resolve => { started = resolve; }); let retired = 0;
-  const context = { ...run.context, fs: { readStream(_path: string, { signal }: { signal: AbortSignal }) {
+  const context = { ...run.context, fs: await nativeSource(['/data/file'], (_path, { signal }) => {
     return { [Symbol.asyncIterator]() { return {
       next() { started(); return new Promise<IteratorResult<Uint8Array>>((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })); },
       async return() { retired++; return { done: true, value: undefined }; }
     }; } };
-  } } } as unknown as CommandContext;
+  }) } as unknown as CommandContext;
   const pending = csvcut(context, { filePath: 'file' }); const rejected = assert.rejects(pending, { code: 'INPUT', message: 'csvcut invocation closed' });
   await ready; const closing = run.cleanups[0]!(); assert.equal(run.cleanups[0]!(), closing);
   await closing; await rejected; assert.equal(retired, 1); assert.equal(run.output(), '');
@@ -284,11 +285,11 @@ test('csvcut yields under a frozen clock', async () => {
   finally { clearInterval(timer); }
 });
 
-test("retained fallback uses a finite window even with unlimited transfer limits", async () => {
+test("native input uses a finite window even with unlimited transfer limits", async () => {
   for (const limits of [{}, { inputBytes: Infinity, retainedBytes: Infinity }, { inputBytes: 1000 }, { retainedBytes: 1000 }]) {
     const run = fixture(['data.csv'], '');
     let reads = 0;
-    const context = { ...run.context, fs: retainedFixture(async (_path, options) => {
+    const context = { ...run.context, fs: await retainedFixture(async (_path, options) => {
       reads++;
       assert.ok(options.signal instanceof AbortSignal);
       assert.ok(options.maxBytes > 0 && options.maxBytes <= 65536);
@@ -302,16 +303,8 @@ test("retained fallback uses a finite window even with unlimited transfer limits
   }
 });
 
-function retainedFixture(load: (path: string, options: { signal: AbortSignal; maxBytes: number }) => Promise<Uint8Array>): CommandContext['fs'] {
-  return { capabilities: { read: true, retainedRead: true },
-    async openReadFile(path: string, options: { signal: AbortSignal }) {
-      let data: Uint8Array | undefined;
-      return { async read(position: number, maximum: number) {
-        data ??= await load(path, { signal: options.signal, maxBytes: maximum });
-        if (position >= data.length) return new Uint8Array();
-        return position === 0 && data.length <= maximum ? data : data.subarray(position, position + maximum);
-      }, async close() { data = undefined; } };
-    },
-    async readFile() { throw new Error('whole-file fallback must not run'); },
-  } as unknown as CommandContext['fs'];
+async function retainedFixture(load: (path: string, options: { signal: AbortSignal; maxBytes: number }) => Promise<Uint8Array>): Promise<CommandContext['fs']> {
+  return nativeSource(['/data/file', '/data/data.csv'], (path, options) => (async function* () {
+    yield await load(path, options);
+  })());
 }

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ACCESS_MODES } from "../../../src/contracts/filesystem.js";
-import type { FileSystem, FileSystemFactory } from "../../../src/contracts/filesystem.js";
+import type { FileSystemFactory } from "../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { isFsError } from "../../../src/contracts/errors.js";
 import type { ErrnoCode } from "../../../src/contracts/errors.js";
 import { collectBytes, toByteSource } from "../../../src/contracts/io.js";

@@ -1,3 +1,4 @@
+import { executeWithVolume, observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -8,21 +9,16 @@ async function run(options: string[], includeAudio = false) {
   const volume = Volume.fromJSON({ "/in.mp4": Buffer.from(createSyntheticMp4({ width: 32, height: 24, frameCount: 48, fps: 4, includeAudio })) });
   const manifests: string[] = [];
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-y", "-i", "/in.mp4", "-map", "0", "-c", "copy", "-f", "dash", "-seg_duration", "0.5", ...options, "/out.mpd"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) {
-        if (path === "/out.mpd") manifests.push(new TextDecoder().decode(bytes));
-        volume.writeFileSync(path, bytes);
-      },
-      async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume, memory => observeFiles(memory, { write(path, bytes) {
+        if (path === "/out.mpd") manifests.push(new TextDecoder().decode(bytes));
+
+      } }));
   return { ...result, stderr, manifests };
 }
 

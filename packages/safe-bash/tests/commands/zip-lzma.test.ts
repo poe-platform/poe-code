@@ -93,7 +93,7 @@ for (const flags of [["-Zlzma"], ["--compression-method=lzma"], ["-Zl"], ["-Zlzm
 test("LZMA SDK creation default and CLI override use actual Shell", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/data", Buffer.alloc(4096, 65));
-  const shell = new Shell({ fs }).use(archiveCommands({ zip: { compression: "lzma" } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands({ zip: { compression: "lzma" } }));
   try {
     const result = await shell.exec("zip -q a.zip data; unzip -p a.zip");
     assert.equal(result.exitCode, 0, result.stderr);

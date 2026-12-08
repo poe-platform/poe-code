@@ -1,5 +1,5 @@
+import {rangeFileSystem} from '../../testing/fuse.js';
 import { describe, expect, it, vi } from "vitest";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
 import { PdfFileSource } from "../source.js";
 import { scanCosRangeObjects } from "./range-repair.js";
 
@@ -7,9 +7,7 @@ async function fixture(text: string, chunkBytes = 7) {
   const bytes = new TextEncoder().encode(text);
   const read = vi.fn(async (at: number, length: number) => bytes.slice(at, at + length));
   const close = vi.fn(async () => {});
-  const fs = { capabilities: { retainedRead: true }, openReadFile: async () => ({
-    stat: async () => ({ type: "file", size: bytes.length }), read, close,
-  }) } as unknown as FileSystem;
+  const fs = rangeFileSystem(()=>(bytes.length),read,close);
   const source = await PdfFileSource.open(fs, "/input", { chunkBytes, cacheBytes: chunkBytes * 2 });
   return { source, read, close };
 }
@@ -51,14 +49,11 @@ describe("retained repair discovery", () => {
 
   it.each([65, 513])("discovers %i generated objects without a resident payload", async count => {
     const record = new TextEncoder().encode("1 0 obj true endobj\n"); let peak = 0;
-    const fs = { capabilities: { retainedRead: true }, openReadFile: async () => ({
-      stat: async () => ({ type: "file", size: count * record.length }), close: async () => {},
-      read: async (at: number, length: number) => {
+    const fs = rangeFileSystem(()=>(count * record.length),async (at: number, length: number) => {
         peak = Math.max(peak, length); const result = new Uint8Array(Math.min(length, count * record.length - at));
         for (let i = 0; i < result.length; i++) result[i] = record[(at + i) % record.length]!;
         return result;
-      },
-    }) } as unknown as FileSystem;
+      },async () => {});
     const source = await PdfFileSource.open(fs, "/generated", { chunkBytes: 64, cacheBytes: 128 });
     let seen = 0; for await (const event of scanCosRangeObjects(source)) { expect(event).toMatchObject({ kind: "object", object: { objectNumber: 1 } }); seen++; }
     expect(seen).toBe(count); expect(peak).toBeLessThanOrEqual(64); await source.close();

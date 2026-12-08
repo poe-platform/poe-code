@@ -25,7 +25,7 @@ it(`clone identity census includes active control property carriers; strict=${st
     else await api.applyDocumentTemplate(input, { data: records, output: "-" }, context);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec((route === "cli" ? `docx ${operation.split(".").join(" ")} /input ${operation === "controls.repeat" ? "--control 1 " : ""}--data-json '${JSON.stringify(records)}'` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`) + " --output /destination --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/destination")); expect(await fs.readFile("/input")).toEqual(input);

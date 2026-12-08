@@ -9,6 +9,6 @@ for (const fixture of cases) test(`${unicodePolicy[fixture.name] ? "Unicode poli
   const fs = new MemoryFileSystem();
   for (const [name, hex] of Object.entries(fixtures)) await fs.writeFile(`/${name}`, Buffer.from(hex, "hex"));
   await fs.mkdir("/directory");
-  const result = await run([...fixture.args], Buffer.from(fixture.inputHex, "hex"), {}, { fs, env: { LC_ALL: fixture.locale } });
+  const result = await run([...fixture.args], Buffer.from(fixture.inputHex, "hex"), {}, { fs: fs.fuse!, env: { LC_ALL: fixture.locale } });
   assert.deepEqual(result, unicodePolicy[fixture.name] ?? { exitCode: fixture.status, stdoutHex: fixture.stdoutHex, stderrHex: fixture.portableStderrHex });
 });

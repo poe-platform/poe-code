@@ -13,7 +13,7 @@ it.each(["be", "le"])("decodes the libtiff float64 LZW regression (%s)", async e
     expect(decodeTiffImage(bytes).data).toEqual(new Uint8Array(20 * 20 * 4).fill(255));
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.tif", bytes);
-    expect(await sharp("/in.tif", { filesystem }).raw().toBuffer()).toEqual(new Uint8Array(20 * 20).fill(255));
+    expect(await sharp("/in.tif", { filesystem: filesystem.fuse! }).raw().toBuffer()).toEqual(new Uint8Array(20 * 20).fill(255));
 });
 
 function fixture(le: boolean, tiled: boolean, planar: boolean, bits = 64, predictor = 2) {
@@ -57,7 +57,7 @@ for (const le of [false, true]) for (const tiled of [false, true]) for (const pl
         expect(image.data.filter((_, i) => i % 4 !== 3)).toEqual(expected);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.tif", bytes);
-        expect(await sharp("/in.tif", { filesystem }).raw().toBuffer()).toEqual(expected);
+        expect(await sharp("/in.tif", { filesystem: filesystem.fuse! }).raw().toBuffer()).toEqual(expected);
     });
 }
 
@@ -66,5 +66,5 @@ it.each([[12, 2], [24, 2], [64, 3], [64, 9]])("rejects unsupported %i-bit predic
     expect(() => decodeTiffImage(bytes)).toThrow("Unsupported TIFF predictor");
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.tif", bytes);
-    await expect(sharp("/in.tif", { filesystem }).raw().toBuffer()).rejects.toThrow("Unsupported TIFF predictor");
+    await expect(sharp("/in.tif", { filesystem: filesystem.fuse! }).raw().toBuffer()).rejects.toThrow("Unsupported TIFF predictor");
 });

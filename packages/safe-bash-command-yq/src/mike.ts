@@ -6,7 +6,7 @@ import { mikeCommandMode, mikeFormat, mikeHelp, mikeUsage, mikeEvalHelp, mikeAll
 import { compileExpression } from "./expression.js";
 import { Evaluator } from "./evaluate.js";
 import { decodeDocuments, dereference, loadYaml, nodeTag, root, type Candidate, type NativeDocument, type YamlModule } from "./nodes.js";
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream, statFusePath, mkdirFusePath } from "safe-bash-contracts/filesystem";
 import { encodeNative } from "./native-encoder.js";
 import { MikeError, NativeWork } from "./native-work.js";
 import { limitsFor, type MikeLimits } from "./native-limits.js";
@@ -78,7 +78,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
     if (expression === undefined && operands.length && operands[0] !== "-") {
       let exists = false;
       if (!options.nullInput && !options.inplace && operands.length === 1) {
-        try { exists = (await work.track(context.fs.stat(pathOf(context, operands[0]!), { signal: work.signal }))).type !== "directory"; }
+        try { exists = (await work.track(statFusePath(context.fs, pathOf(context, operands[0]!), { signal: work.signal }))).type !== "directory"; }
         catch (error) { work.assertOpen(); if (!(error instanceof FsError)) throw error; }
       }
       if (!exists) expression = operands.shift();
@@ -134,7 +134,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
           const name = first && work.emptyMapLiterals.has(first.node) ? "{}" : first && yaml.isScalar(first.node) ? first.node.source ?? String(first.node.value) : "";
           const path = pathOf(context, `${name}.${output === "yaml" ? "yml" : output}`);
           const parent = path.slice(0, path.lastIndexOf("/")) || "/";
-          await work.track(context.fs.mkdir(parent, { recursive: true, signal: work.signal }));
+          await work.track(mkdirFusePath(context.fs, parent, { recursive: true, signal: work.signal }));
           work.assertOpen();
           await work.writeFile(path, text);
           work.assertOpen();
@@ -164,10 +164,10 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
           else await print(await evaluator.run(program, [root(document)]));
         };
         if (format === "json" && !(options.frontMatter !== undefined && fileIndex === 0)) {
-          const path = fileIndex === 0 && original ? original.path : pathOf(context, filename);
+          const path = pathOf(context, filename);
           const source = work.decode(async function* () {
             if (filename === "-") { yield* context.stdin; return; }
-            try { yield* readFileStream(context.fs, path, { signal: work.signal }); }
+            try { yield* (fileIndex === 0 && original ? original.source : readFuseFileStream(context.fs, path, { signal: work.signal })); }
             catch (error) { inputError(error, filename, work); }
           }, filename);
           await decodeDocuments(source, filename, fileIndex, "json", yaml, work, accept);
@@ -176,9 +176,9 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
         let bytes: Uint8Array;
         if (filename === "-") bytes = await work.collect(() => context.stdin);
         else {
-          const path = fileIndex === 0 && original ? original.path : pathOf(context, filename);
+          const path = pathOf(context, filename);
           try {
-            bytes = await work.readFile(path);
+            bytes = fileIndex === 0 && original ? await work.collect(() => original.source) : await work.readFile(path);
           } catch (error) {
             inputError(error, filename, work);
           }

@@ -6,7 +6,7 @@ import { Shell, ShellLimitError } from "../../src/shell/index.js";
 
 const fs = new MemoryFileSystem();
 const commands = new CommandRegistry(basicCommands());
-const shell = new Shell({ fs, commands });
+const shell = new Shell({ fs: fs.fuse!, commands });
 let checks = 0;
 async function limited(source: string, options: Parameters<Shell["exec"]>[1], name: string) {
   await assert.rejects(shell.exec(source, options), error => error instanceof ShellLimitError && error.limit === name);

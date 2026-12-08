@@ -25,7 +25,7 @@ const encode = (text: string) => new TextEncoder().encode(text);
 await fs.writeFile("/ours", encode("ours\n"));
 await fs.writeFile("/base", encode("base\n"));
 await fs.writeFile("/theirs", encode("theirs\n"));
-const shell = new Shell({ fs }).use(diff3Commands());
+const shell = new Shell({ fs: fs.fuse! }).use(diff3Commands());
 const result = await shell.exec("diff3 -m /ours /base /theirs");
 console.log(result.stdout); // conflict markers and all three versions
 await shell.dispose();

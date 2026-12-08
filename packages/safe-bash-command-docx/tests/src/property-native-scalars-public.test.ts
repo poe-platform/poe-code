@@ -48,7 +48,7 @@ it(`native property scalar; strict=${strict}; kind=${kind}; group=${field.group}
     else await expect(pending).rejects.toMatchObject({ code: field.cached ? "usage" : "unsupported-edit" });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = enc("Retained destination"); await fs.writeFile("/destination", retained);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const read = await shell.exec(`docx properties get /input --name ${key} --json`); expect(read.exitCode, read.stdout + read.stderr).toBe(0); expect(JSON.parse(read.stdout).data.item.properties[0].value).toBe(expected);
       const result = await shell.exec(`docx properties set /input --name ${key} --value ${assigned} --output /destination --force --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(valid && !field.cached ? 0 : field.cached ? 2 : 1);

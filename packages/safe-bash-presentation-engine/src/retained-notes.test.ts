@@ -16,7 +16,7 @@ for (const mode of ['plain', 'compatibility', 'foreign', 'null', 'empty', 'id-pa
   const volume = fixture({ 'notes.xml': xml('notes', tree('2', content)) }), reader = read(volume);
   const bytes = storedArchive(Object.entries(volume.toJSON()).map(([path, value]) => ({ name: path.slice(6), bytes: new TextEncoder().encode(value!) }))), context = resourceContext({});
   const index = await readSelectionIndex(bytes, context), fs = createMemoryFileSystem();
-  const view = await openRetainedNotes({ async *parts() { yield* reader.names; }, async has(part) { return reader.has(part); }, async byteLength(part) { return reader.get(part).length; }, async *read(part) { yield reader.get(part); } }, index.fingerprint, { selection: { token: index.slides[0]!.token } }, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const view = await openRetainedNotes({ async *parts() { yield* reader.names; }, async has(part) { return reader.has(part); }, async byteLength(part) { return reader.get(part).length; }, async *read(part) { yield reader.get(part); } }, index.fingerprint, { selection: { token: index.slides[0]!.token } }, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   expect(JSON.parse(await collect(streamJson(view.records())))).toEqual(await readNotes(bytes, {}, context));
   expect(view.count).toBe(1); const record = (await view.records().next()).value!;
   if (record.text) expect(await collect(record.text())).toBe((await readNotes(bytes, {}, context))[0]!.text);

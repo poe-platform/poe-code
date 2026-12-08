@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -10,17 +11,13 @@ async function copy(maps: string[], target = "/out.mov", maxOutputBytes?: number
   const volume = Volume.fromJSON({ "/in.mp4": input });
   let stderr = "";
   const stdout: Uint8Array[] = [];
-  const result = await createFfmpegCommand({ limits: { maxOutputBytes } }).execute({
+  const result = await executeWithVolume(createFfmpegCommand({ limits: { maxOutputBytes } }), {
     args: ["-v", "error", "-y", "-i", "/in.mp4", ...maps.flatMap(map => ["-map", map]), "-c", "copy", "-f", "data", target],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { result, stderr, volume, input, stdout: Buffer.concat(stdout) };
 }
 

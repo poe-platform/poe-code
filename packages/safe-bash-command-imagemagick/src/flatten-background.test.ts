@@ -15,11 +15,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             for (const [name, bytes] of files) await fs.writeFile(name, bytes);
             const args = ["/in.png", ...(background ? ["-background", background] : []), ...operation, "-depth", "8", "rgba:/out"];
             const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-                args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async () => {} } })
                 : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const output = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
             expect(Buffer.from(output).toString("hex")).toBe(background === "white" ? "97b7d7ff97b7d7ff" : "286870ff286870ff");

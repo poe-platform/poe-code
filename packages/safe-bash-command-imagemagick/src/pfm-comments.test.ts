@@ -19,7 +19,7 @@ for (const sync of [false, true]) for (const format of ["pfm", "phm"]) for (cons
         let stderr = "";
         const syncResult = sync ? runMagickCliSync(args.args, new Map([["in.pfm", input]])) : undefined;
         const result = syncResult ?? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { it } from "node:test";
@@ -13,18 +14,14 @@ for (const rate of [8000, 44100]) for (const channels of [1, 2]) {
       for (let i = 0; i < count * channels; i++) input.writeInt16LE((i * 331) % 60001 - 30000, i * 2);
       const volume = Volume.fromJSON({ "/in.pcm": input });
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", "error", "-f", "s16le", "-ar", String(rate), "-ac", String(channels),
           "-i", "/in.pcm", "-c:a", "adpcm_ima_wav", "-frames:a", String(limit), "/out.wav"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const output = volume.readFileSync("/out.wav") as Buffer;
       const chunks = new Map<string, Buffer>();

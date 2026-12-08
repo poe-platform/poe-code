@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { FsError, toByteSource, writeText } from "../../src/contracts/index.js";
 import type { ByteSource } from "../../src/contracts/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
@@ -207,8 +208,8 @@ test("PATH lookup is middleware-authorized and accepts cwd/environment overlays"
     return next();
   });
   let calls = 0;
-  const stat = fs.stat.bind(fs);
-  fs.stat = async (...args) => { calls++; return stat(...args); };
+  const lookup = fs.fuse!.lookup.bind(fs.fuse!);
+  fs.fuse!.lookup = async (...args) => { calls++; return lookup(...args); };
   assert.equal((await shell.exec("deny")).exitCode, 42);
   assert.equal(calls, 0);
   const result = await shell.exec("tool; pwd");
@@ -216,11 +217,11 @@ test("PATH lookup is middleware-authorized and accepts cwd/environment overlays"
   assert.equal(result.exitCode, 0, result.stderr);
 });
 
-test("PATH rejects unknown permission capability and never probes host fallback", async () => {
+test("PATH rejects unsupported native access and never probes host fallback", async () => {
   const { fs, commands } = setup();
   await fs.writeFile("/tool", Buffer.from("#!/bin/bash\nsay bad"), { mode: 0o755 });
-  const backend = new Proxy(fs, { get(target, property) {
-    if (property === "capabilities") return { ...target.capabilities, permissions: false };
+  const backend = new Proxy(fs.fuse!, { get(target, property) {
+    if (property === "access") return async () => { throw new FsError("ENOSYS", { message: "execution permissions are not supported" }); };
     const value: unknown = Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
   } });
@@ -236,12 +237,14 @@ test("PATH propagates backend denials and does not try a second readable interpr
   await fs.mkdir("/first");
   await fs.mkdir("/second");
   for (const path of ["/first/tool", "/second/tool"]) await fs.writeFile(path, Buffer.from("#!/bin/bash\nsay bad"), { mode: 0o755 });
-  const access = fs.access.bind(fs);
-  fs.access = async (path, mode, options) => {
-    if (path === "/first/tool" && mode === 5) throw new FsError("EACCES", { path });
-    return access(path, mode, options);
+  const first = await resolveFusePath(fs.fuse!, "/first/tool");
+  const access = fs.fuse!.access.bind(fs.fuse!);
+  fs.fuse!.access = async (ino, mode, options) => {
+    if (ino === first.ino && mode === 5) throw new FsError("EACCES");
+    return access(ino, mode, options);
   };
   const result = await shell.exec("PATH=/first:/second; tool");
+  await first.forget();
   assert.equal(result.exitCode, 126, result.stderr);
   assert.equal(result.stdout, "");
 });

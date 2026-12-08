@@ -21,7 +21,7 @@ for (const [name, source, stdout] of [
   ["return keeps writes after unset", 'x=old; f() { unset x; echo "$x"; x=changed; return 3; }; x=temp f; echo "$?:$x"', "old\n3:changed\n"],
 ] as const) {
   test(`function prefix unset: ${name}`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(source);
     assert.equal(result.stdout, stdout);

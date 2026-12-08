@@ -1,6 +1,7 @@
+import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
+import {rangeFileSystem} from '../../testing/fuse.js';
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createByteCodec } from "@poe-code/compression";
 import { PdfDocument } from "../document.js";
@@ -16,18 +17,12 @@ async function fixture(bytes: Uint8Array, chunkBytes = 7) {
   await fs.mkdir("/scratch");
   const readFile = vi.fn(async () => { throw new Error("whole read forbidden"); });
   const scratch = new Uint8Array(chunkBytes);
-  const input = {
-    capabilities: { retainedRead: true }, readFile,
-    openReadFile: async () => ({
-      stat: async () => ({ type: "file", size: bytes.length }), close: async () => {},
-      read: async (offset: number, length: number) => {
+  const input = rangeFileSystem(()=>(bytes.length),async (offset: number, length: number) => {
         const slice = bytes.subarray(offset, offset + length);
         scratch.set(slice); return scratch.subarray(0, slice.length);
-      },
-    }),
-  } as unknown as FileSystem;
+      },async () => {});
   const source = await PdfFileSource.open(input, "/input.pdf", { chunkBytes, cacheBytes: chunkBytes * 2 });
-  return { source, storage: { fs, directory: "/scratch" }, readFile };
+  return { source, storage: { fs: fs.fuse!, directory: "/scratch" }, readFile };
 }
 function revisions() {
   const head = "%PDF-1.7\n";
@@ -50,7 +45,7 @@ describe("retained document cross-reference index", () => {
     for (const [key, entry] of expected.revisions[0]!.entries) expect(await result.index.get(key)).toEqual(entry);
     expect(readFile).not.toHaveBeenCalled();
     await result.index.close();
-    expect(await storage.fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(storage.fs,"/scratch")).toEqual([]);
     expect((await source.read(0, 1))[0]).toBe(37);
     await source.close();
   });
@@ -66,7 +61,7 @@ describe("retained document cross-reference index", () => {
     expect(result.idArray?.items).toHaveLength(2);
     expect(dictGet(result.trailer, "Prev")).toBeDefined();
     await result.index.close();
-    expect(await storage.fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(storage.fs,"/scratch")).toEqual([]);
     await source.close();
   });
 
@@ -77,7 +72,7 @@ describe("retained document cross-reference index", () => {
     const result = await openPdfCrossReference(source, storage, { index: indexOptions, maxRevisions: 1 });
     expect(result.revisionCount).toBe(1);
     await result.index.close();
-    expect(await storage.fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(storage.fs,"/scratch")).toEqual([]);
     await source.close();
   });
 
@@ -85,7 +80,7 @@ describe("retained document cross-reference index", () => {
     for (const bytes of [revisions(), text("%PDF-1.7\nxref\n1 1\n9 0 n\ntrailer << /Prev 1 >>\nstartxref\n9\n%%EOF")]) {
       const { source, storage } = await fixture(bytes);
       await expect(openPdfCrossReference(source, storage, { index: indexOptions, maxRevisions: 1 })).rejects.toBeDefined();
-      expect(await storage.fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(storage.fs,"/scratch")).toEqual([]);
       await source.close();
     }
   });
@@ -107,7 +102,7 @@ describe("retained document cross-reference index", () => {
     });
     for (const [key, entry] of expected.revisions[0]!.entries) expect(await result.index.get(key)).toEqual(entry);
     await result.index.close();
-    expect(await storage.fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(storage.fs,"/scratch")).toEqual([]);
     await source.close();
   });
 
@@ -141,7 +136,7 @@ describe("retained document cross-reference index", () => {
     await expect(operation).rejects.toThrow("cancel xref");
     await vi.waitFor(async () => {
       expect(returned).toHaveBeenCalledOnce();
-      expect(await storage.fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(storage.fs,"/scratch")).toEqual([]);
     });
     await source.close();
   });
@@ -154,7 +149,7 @@ describe("retained document cross-reference index", () => {
     const result = await openPdfCrossReference(source, storage, { index: indexOptions });
     for (const [key, entry] of expected.revisions[0]!.entries) expect(await result.index.get(key)).toEqual(entry);
     await result.index.close();
-    expect(await storage.fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(storage.fs,"/scratch")).toEqual([]);
     await source.close();
   });
 
@@ -171,7 +166,7 @@ it("keeps numeric spellings bounded through startxref, table rows and trailer pa
   opened=await openPdfCrossReference(f.source,f.storage,{compactNumbers:true});
   expect(opened.xrefOffset).toBe(body.length);expect(await opened.index.get(1)).toMatchObject({offset:9});
   expect(longest).toBeLessThanOrEqual(2048);
- }finally{spy.mockRestore();await opened?.index.close();await f.source.close();expect(await f.storage.fs.readdir("/scratch")).toEqual([]);}
+ }finally{spy.mockRestore();await opened?.index.close();await f.source.close();expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual([]);}
 });
 
 for (const historical of [false, true]) {
@@ -191,7 +186,7 @@ for (const historical of [false, true]) {
       if (!historical) expect(await result.index.get(69)).toEqual({ type: "uncompressed", objectNumber: 69, generationNumber: 0, offset: 31807 });
       await result.index.close();
       expect(retained).toEqual(expected);
-      expect(await storage.fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(storage.fs,"/scratch")).toEqual([]);
     } finally { await source.close(); }
   });
 }

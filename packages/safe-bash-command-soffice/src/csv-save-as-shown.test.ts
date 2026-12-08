@@ -22,7 +22,7 @@ for (const extension of ["ods", "xlsx"] as const) for (const route of ["bytes", 
       await filesystem.writeFile(input, bytes);
       const args = ["--convert-to", selector === undefined && !shown ? "csv" : `csv:Text - txt - csv (StarCalc):44,34,65535,1,,0,true,true,${shown},false,false,${selector ?? 0}`, "--outdir", "/out", input];
       const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args,
-        { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+        { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "conversion failed");
       const names = selector === -1 ? ["book-First.csv", "book-Second.csv"] : selector === 2 ? ["book-Second.csv"] : ["book.csv"];
       assert.deepEqual(route === "bytes" ? [...files.keys()].filter(path => path.startsWith("/out/")).map(path => path.slice(5)).sort()

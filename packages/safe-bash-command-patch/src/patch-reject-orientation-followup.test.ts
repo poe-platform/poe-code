@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileSystem } from "safe-bash-contracts";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { contents, replacement, run, type Files } from "./helpers.test.js";
 
 const formats = {

@@ -15,7 +15,7 @@ async function fixture(options: Partial<NetworkCommandsOptions> = {}) {
     requests.push(request.url);
     return { status: 200, statusText: 'OK', headers: [], body: toByteSource(Uint8Array.of(0, 255, 97)), async dispose() {} };
   };
-  const shell = new Shell({ fs, cwd: '/work' }).use(networkCommands({ authorize: () => true, transport, ...options }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' }).use(networkCommands({ authorize: () => true, transport, ...options }));
   return { shell, fs, requests };
 }
 
@@ -406,7 +406,7 @@ test('wget reauthorizes redirects before transport', async () => {
 });
 
 test('network plugin preflights wget conflicts without partially installing curl', async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   shell.register({ name: 'wget', execute() { return { exitCode: 0 }; } });
   try {
     await assert.rejects(async () => networkCommands({ authorize: () => true }).setup(shell), /already registered/u);

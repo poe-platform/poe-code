@@ -89,7 +89,7 @@ it("preserves first-match priority for multiple rules on each range", async () =
 it.each(["is-true-formula", "formula-is"])("imports %s conditions through caller-backed streamed storage", async spelling => {
   const input = await fixture(`${spelling}(COUNTIF([.$F$4:.$F$10];[.F2])&gt;1)`, "'Quoted Sheet'.F2");
   const expected = await readOdf(input, context);
-  const engine = createEngine({ workingFiles: { fs: createMemoryFileSystem(), directory: "/", cacheBytes: 16384 },
+  const engine = createEngine({ workingFiles: { fs: createMemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384 },
     codecs: [{ id: "ods", description: "ODS", extensions: [], async readSource(input, ctx) {
       const source = await readOdf(input, ctx, true);
       if (!source || !("metadata" in source)) throw new Error("Expected streamed ODS source");

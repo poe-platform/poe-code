@@ -43,7 +43,7 @@ it(`native comment integer; strict=${strict}; kind=${kind}; raw=${sample.raw}; r
       } else { if (route === "sdk-batch") { const result = await api.executeDocumentBatch(input, { version: 1, operations: [{ operation: "comments.get", arguments: { comment: 1 } }] }, { dryRun: true }, context); expect(result.results[0]!.affected).toBe(0); } memory.writeFileSync("/output", input); }
     } else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = enc("Retained destination"); await fs.writeFile("/destination", retained);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits, }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits, }) }));
       try {
         const command = route === "model-cli" ? `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations: modelOps })}'` : route === "cli-batch" ? `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations: [{ operation, arguments: arguments_ }] })}'` : action === "read" ? "docx comments get /input --comment 1" : action === "edit" ? "docx comments set /input --comment 1 --text Edited" : `docx comments add /input --select ${select} --text 'Fresh note' --author Reviewer --timestamp 2026-03-04T05:06:07Z`;
         const result = await shell.exec(command + (action === "read" ? route === "cli" ? "" : " --dry-run" : " --output /destination --force") + (route === "model-cli" && action === "allocate" ? " --timestamp 2026-03-04T05:06:07Z" : "") + " --json");

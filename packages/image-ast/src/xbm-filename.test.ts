@@ -20,10 +20,10 @@ it.each([undefined, "/icons/app-icon.xbm"])("names both XBM encoders from %s", a
   expect(decodeImage(expected).data).toEqual(image.data);
 });
 
-it.each([true, false])("uses the file name without leaking it into buffer output (retained=%s)", async retained => {
+it("uses the file name without leaking it into buffer output", async () => {
   const filesystem = new MemoryFileSystem();
   const output = sharp(encodeImage(image, { format: "xbm" }).data, {
-    filesystem: retained ? filesystem : { readFile: filesystem.readFile.bind(filesystem), writeFile: filesystem.writeFile.bind(filesystem) }
+    filesystem: filesystem.fuse!
   });
   await output.toFile("/app-icon.xbm");
   expect(new TextDecoder().decode(await filesystem.readFile("/app-icon.xbm"))).toContain("static char app_icon_bits[]");

@@ -11,11 +11,11 @@ it.each(["buffered", "sync", "retained", "command"] as const)("requires a separa
         const args = ["r.png", option, "mid.png", ...tail];
         let stdout = "", stderr = "";
         const result = mode === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(tail.length ? 0 : 11);
         expect(result.stdout).toBe("");
         expect(result.stderr).toBe(tail.length ? "" : `magick: missing argument '${option}' at CLI arg 2\n`);

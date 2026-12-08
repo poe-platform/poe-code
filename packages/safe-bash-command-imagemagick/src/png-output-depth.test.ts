@@ -22,7 +22,7 @@ for (const retained of [false, true]) {
       const result = await runConvertCli([
         "xc:#123456789abc", ...(output.includes("frames") ? ["xc:#123456789abc"] : []),
         ...args, "-define", "png:color-type=2", ...destination,
-      ], retained ? { filesystem: fs, cwd: "/" } : files);
+      ], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
       expect(result.exitCode).toBe(0);
       expect(result.stderr).toBe("");
       for (const path of output.includes("frames") ? ["/out-0.png", "/out-1.png"] : ["/out.png"]) {
@@ -39,7 +39,7 @@ it("public magick command writes 8-bit RGB PNG after reducing a 16-bit pixel", a
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createMagickCommand().execute({
     command: "magick", args: createCommandArguments(["xc:#123456789abc", "-depth", "8", "-define", "png:color-type=2", "png:-"]).args,
-    cwd: "/", env: {}, fs: new MemoryFileSystem(), stdin: (async function* () {})(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout.push(bytes); } }, stderr: { async write(bytes) { stderr.push(bytes); } },
   });
   expect(result.exitCode).toBe(0);

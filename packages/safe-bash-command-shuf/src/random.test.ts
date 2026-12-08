@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -5,7 +6,7 @@ import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { RandomIntegers } from "./random.js";
 
 function context(): CommandContext {
-  return { command: "shuf", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  return { command: "shuf", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} } };
 }
@@ -52,7 +53,7 @@ test("default entropy refills securely and clears its owned buffer on close", as
 test("explicit entropy uses only the supplied VFS and never Web Crypto", async t => {
   t.mock.method(globalThis.crypto, "getRandomValues", () => { throw new Error("ambient entropy accessed"); });
   const ctx = context();
-  await ctx.fs.writeFile("/entropy", Uint8Array.of(255, 7));
+  await writeFuseFile(ctx.fs, "/entropy", Uint8Array.of(255, 7));
   const random = new RandomIntegers(ctx, "/entropy");
   await random.open();
   assert.equal(await random.choose(10n), 7n);

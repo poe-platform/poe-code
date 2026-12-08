@@ -23,7 +23,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) for (const strip o
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.bmp", input);
     const args = ["/in.bmp", ...(strip ? ["-strip"] : []), "/out.png"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
     expect(readImageMetadata(output).icc).toEqual(strip ? undefined : new Uint8Array(profile));

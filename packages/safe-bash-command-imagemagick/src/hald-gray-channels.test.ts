@@ -16,12 +16,12 @@ it(`${mode}: Gray Hald with ${channel} selected before lookup, negate=${negate}`
     const files = new Map<string, Uint8Array>();
     let stdout = "", stderr = "";
     const result = mode === "command" ? { ...await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }), stdout, stderr } : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: `Gray|graya 2.0|graya(${negate ? 189 : 66},${channel === "A" ? 1 : "0.513725"})`, stderr: "" });
     const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
     expect(Buffer.from(bytes).toString("hex")).toBe((negate ? "bdbdbd" : "424242") + (channel === "A" ? "ff" : "83"));

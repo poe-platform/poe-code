@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -29,21 +30,17 @@ for (const [layout, channels, left, right] of [
         const stdout: Buffer[] = [];
         let stderr = "";
         const filter = `channelsplit=channel_layout=stereo:channels=${speaker}`;
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", ...(conversion ? [] : ["-noauto_conversion_filters"]), "-f", "s16le", "-ar", "8000", "-ac", String(channels),
             "-channel_layout", layout, "-i", "pipe:0", ...(graph
               ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"]
               : ["-af", filter]), "-f", "s16le", "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () { yield input; })(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(Buffer.from(bytes)); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, conversion ? 0 : 234, stderr);
         if (conversion) assert.equal(stderr, "");
         else assert.ok(stderr.includes("common format"), stderr);

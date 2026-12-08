@@ -18,7 +18,7 @@ import { ddCommands } from "@poe-platform/safe-bash/dd";
 
 const fs = createMemoryFileSystem();
 await fs.writeFile("/input", new TextEncoder().encode("hello world"));
-const shell = new Shell({ fs }).use(ddCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
 const res = await shell.exec("dd if=/input bs=1 skip=6 count=5 status=none");
 console.log(res.stdout); // world
 await shell.dispose();

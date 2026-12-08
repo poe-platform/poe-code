@@ -20,14 +20,14 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       const argv = ["/in.png", ...options, output];
       if (mode !== "command") {
         const result = mode === "sync" ? runConvertCliSync(argv, files)
-          : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+          : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         return output.endsWith(".txt") ? new TextDecoder().decode(mode === "retained" ? await fs.readFile(output) : files.get(output)) : result.stdout;
       }
       let stdout = "", stderr = "";
       const args = createCommandArguments(argv);
       const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

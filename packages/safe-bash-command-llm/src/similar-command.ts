@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import {FsError} from 'safe-bash-contracts';
 import {pathOf} from 'safe-bash-contracts/path';
 import type {LlmCollectionCommands} from './collections-command-types.js';
@@ -41,13 +42,13 @@ export async function similarCommand(invocation:Parameters<LlmCollectionCommands
  const number=Number(integer);
  if(!digits||Array.from(digits).some(char=>char<'0'||char>'9')||!Number.isSafeInteger(number))return fail(`Invalid value for '-n' / '--number': '${values.number}' is not a valid integer.`,2,true);
  if(values.input&&values.input!=='-'){
-  try{await context.fs.stat(pathOf(context,values.input),{signal:context.signal});}
+  try{await statFusePath(context.fs, pathOf(context,values.input),{signal:context.signal});}
   catch(error){if(error instanceof FsError&&error.code==='ENOENT')return fail(`Invalid value for '-i' / '--input': Path '${values.input}' does not exist.`,2,true);throw error;}
  }
  const id=operands[1];if(!id&&!values.content&&!values.input)return fail('Must provide content or an ID for the comparison');
  const config=createLlmConfiguration(context,maxConfigurationBytes),display=values.database||context.env.LLM_EMBEDDINGS_DB||config.directory+'/embeddings.db',path=pathOf(context,display);
  try{
-  const stat=await context.fs.stat(path,{signal:context.signal});
+  const stat=await statFusePath(context.fs, path,{signal:context.signal});
   if(stat.type==='directory')return fail(`Invalid value for '-d' / '--database': File '${display}' is a directory.`,2,true);
  }catch(error){if(error instanceof FsError&&error.code==='ENOENT')return fail('No embeddings table found in database');throw error;}
  let input:LlmInputSource|undefined,found=false;

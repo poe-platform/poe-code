@@ -22,12 +22,12 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
         const fs = createMemoryFileSystem(), stdout: Uint8Array[] = [];
         const args = ["xc:#010203", "xc:#305010", "-poly", terms, "-depth", "8", "rgb:-"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write() {} },
         }) : mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         const bytes = mode === "command" ? Buffer.concat(stdout)
             : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
@@ -50,12 +50,12 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
         const fs = createMemoryFileSystem(), stdout: Uint8Array[] = [];
         const args = ["xc:#20406080", "-poly", terms, "-depth", "8", "rgba:-"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write() {} },
         }) : mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(expected ? 0 : 1);
         const bytes = mode === "command" ? Buffer.concat(stdout)
             : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();

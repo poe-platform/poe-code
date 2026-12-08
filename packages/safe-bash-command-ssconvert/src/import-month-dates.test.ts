@@ -28,7 +28,7 @@ it.each(["csv", "html"])("imports named and month-only %s dates and round-trips 
   const cleanups: (() => void | Promise<void>)[] = [], errors: string[] = [];
   try {
     for (const args of [["dates." + extension, "dates.xlsx"], ["dates.xlsx", "back.csv"]]) {
-      const result = await command.execute({ command: "ssconvert", cwd: "/", env: {}, fs,
+      const result = await command.execute({ command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
         ...createCommandArguments(args), signal: context.signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
         registerCleanup(cleanup) { cleanups.push(cleanup); }

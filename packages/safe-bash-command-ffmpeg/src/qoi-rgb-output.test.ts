@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -25,19 +26,15 @@ for (const fixture of [
     it(`QOI ${fixture.name} (${target})`, async () => {
       const volume = Volume.fromJSON({ "/in.qoi": Buffer.from(fixture.input, "hex") });
       let stdout = Buffer.alloc(0), stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", "error", "-i", "/in.qoi", ...fixture.options,
           ...(target === "pipe:1" ? ["-c:v", "qoi", "-f", "image2pipe"] : target === "/out.bin" ? ["-c:v", "qoi", "-f", "image2"] : []), target],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout = Buffer.concat([stdout, bytes]); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const output = target === "pipe:1" ? stdout : volume.readFileSync(target.replace("%d", "1")) as Buffer;
       assert.equal(output[12], Buffer.from(fixture.output, "hex")[12], "QOI channel header");

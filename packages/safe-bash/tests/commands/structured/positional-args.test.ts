@@ -48,7 +48,7 @@ test("jq positional arguments work through Shell with virtual filters, files, pi
   await fs.mkdir("/work");
   await fs.writeFile("/work/filter.jq", Buffer.from("[$ARGS.positional,.]"));
   await fs.writeFile("/work/input", Buffer.from("7"));
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     for (const [command, output] of [
       ["jq -n '$ARGS.positional' --args one two", '[\n  "one",\n  "two"\n]\n'],

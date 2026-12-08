@@ -12,10 +12,11 @@ it(`rejects large unknown images with bounded memory via ${entry}, failure=${fai
     const fs = new MemoryFileSystem(), Native = Uint8Array, size = 1048593, controller = new AbortController(), failure = new Error("late malformed read failure");
     await fs.writeFile("/input", Native.of(255));
     let opened = 0, closed = 0, maxAllocation = 0, readBytes = 0;
-    const stat = async () => ({ ...await fs.stat("/input"), size });
-    const filesystem = new Proxy(fs, { get(target, key) {
-        if (key === "openReadFile") return async () => { opened++; return { stat, async read(position: number, length: number) { readBytes += length; if (position >= 16384 && failureMode !== "none") { if (failureMode === "cancel") controller.abort(failure); else throw failure; } return new Native(length).fill(255); }, async close() { closed++; } }; };
-        if (key === "stat" || key === "lstat") return async (...args: Parameters<typeof fs.stat>) => args[0] === "/input" ? stat() : fs[key](...args);
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        if(key==="open")return async(...args:Parameters<typeof target.open>)=>{opened++;return target.open(...args);};
+        if(key==="getattr")return async(...args:Parameters<typeof target.getattr>)=>{const attr=await target.getattr(...args);return attr.type==="file"?{...attr,size:BigInt(size)}:attr;};
+        if(key==="read")return async(...args:Parameters<typeof target.read>)=>{const [, ,position,length]=args;readBytes+=length;if(position>=16384n&&failureMode!=="none"){if(failureMode==="cancel")controller.abort(failure);else throw failure;}return new Native(length).fill(255);};
+        if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file malformed input forbidden"); };
         const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
     } });

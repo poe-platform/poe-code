@@ -133,7 +133,7 @@ for (const streaming of [false, true]) for (const command of ["cp --remove-desti
       return typeof member === "function" ? member.bind(backing) : member;
     } });
     const fs = createMountFileSystem({ root: await fixture(), mounts: { "/source": source, "/destination": view } });
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(`${command} /source/work/source /destination/work/target`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -210,7 +210,7 @@ test("recursive copy resolves missing descendants through a parent symlink withi
     return typeof member === "function" ? member.bind(backing) : member;
   } });
   const fs = createMountFileSystem({ root: view, mounts: { "/source": source, "/destination": destination } });
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("cp -r /source/work/tree /destination/bridge/new");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -312,7 +312,7 @@ for (const command of ["cp -r", "mv"]) test(`${command} publishes a tree through
     return typeof member === "function" ? member.bind(backing) : member;
   } });
   const fs = createMountFileSystem({ root: await fixture(), mounts: { "/source": source, "/destination": target } });
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec(`${command} /source/work/tree /destination/work/tree`);
     assert.equal(result.exitCode, 0, result.stderr);

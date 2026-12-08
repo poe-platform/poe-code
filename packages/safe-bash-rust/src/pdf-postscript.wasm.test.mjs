@@ -25,7 +25,7 @@ function pages(text) {
 for (const runtime of ["TypeScript", "Rust"]) {
   for (const format of ["ps", "eps"]) test(`${runtime} Cairo ${format} paints selected images and rotated pages`, {skip: !WebAssembly.Suspending}, async () => {
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       await fs.mkdir("/scratch", {recursive: true}); await fs.writeFile("/in.pdf", input());
@@ -63,7 +63,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   });
   for (const format of ["ps", "eps"]) test(`${runtime} Cairo ${format} preserves output on failures and derives file names`, {skip: !WebAssembly.Suspending}, async () => {
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     const kept = new TextEncoder().encode("existing output");
     try {

@@ -23,7 +23,7 @@ for (const mode of ["command", "sync"] as const) {
             stderr = result.stderr;
         } else {
             const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

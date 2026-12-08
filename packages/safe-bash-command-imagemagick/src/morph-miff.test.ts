@@ -18,11 +18,11 @@ it.each([undefined, 16, 8])(`preserves interpolated MIFF samples (${mode}, inter
     const stdout: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs,
+        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, stderr).toBe(0);
     const output = mode === "command" ? Buffer.concat(stdout) : mode === "filesystem" ? await fs.readFile("/out.miff") : files.get("/out.miff")!;
     const header = new TextDecoder().decode(output.subarray(0, output.indexOf(26)));

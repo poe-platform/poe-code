@@ -12,7 +12,7 @@ for (const mode of ["sync", "memory", "retained"] as const) {
             const files = new Map([["a.png", a], ["b.png", b]]);
             const filesystem = new MemoryFileSystem();
             for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-            const run = (args: string[]) => mode === "sync" ? runCompareCliSync(args, files) : runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            const run = (args: string[]) => mode === "sync" ? runCompareCliSync(args, files) : runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             const control = await run(["a.png", "b.png", "control.png"]);
             const formatted = await run(["-format", "%f %wx%h %[distortion]\\n", "a.png", "b.png", "formatted.png"]);
             const expected = identical ? "0" : "0.110919";
@@ -40,7 +40,7 @@ for (const magick of [false, true]) {
             const args = createCommandArguments([...(magick ? ["compare"] : []), "-metric", "AE", "-format", "distortion=%[distortion]", "a.png", "a.png", output]);
             const chunks: Uint8Array[] = [];
             let stderr = "";
-            const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+            const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
             expect(result).toEqual({ exitCode: 0 });
             expect(stderr).toBe("0 (0)");
             expect(new TextDecoder().decode(chunks.at(-1))).toBe("distortion=0");

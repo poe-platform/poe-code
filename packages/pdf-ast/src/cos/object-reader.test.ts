@@ -1,5 +1,6 @@
+import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
+import {rangeFileSystem,anonymousFileSystem,trackAnonymousFiles} from '../../testing/fuse.js';
 import { describe, expect, it, vi } from "vitest";
-import type { FileStat, FileSystem } from "@poe-code/safe-fs/contracts";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { dictGet, type PdfXRefEntry } from "../ast.js";
 import { PdfError } from "../errors.js";
@@ -18,15 +19,13 @@ async function fixture(text: string, entries: PdfXRefEntry[], options = {}) {
   const readFile = vi.fn(async () => { throw new Error("whole read forbidden"); });
   const bytes = encode(text);
   const scratch = new Uint8Array(7);
-  const input = { capabilities: { retainedRead: true }, readFile, openReadFile: async () => ({
-    stat: async () => ({ type: "file", size: bytes.length }), close: async () => {},
-    read: async (offset: number, length: number) => { const part = bytes.subarray(offset, offset + length); scratch.set(part); return scratch.subarray(0, part.length); },
-  }) } as unknown as FileSystem;
+  const input = rangeFileSystem(()=>(bytes.length),async (offset: number, length: number) => { const part = bytes.subarray(offset, offset + length); scratch.set(part); return scratch.subarray(0, part.length); },async () => {});
   const source = await PdfFileSource.open(input, "/input", { chunkBytes: 7, cacheBytes: 14 });
-  const storage = { fs, directory: "/scratch" };
+  const live = trackAnonymousFiles(fs.fuse!);
+  const storage = { fs: fs.fuse!, directory: "/scratch" };
   const index = await PdfObjectIndex.build(entries, storage, { chunkBytes: 32, cacheBytes: 32, runEntries: 2 });
   const reader = new PdfObjectReader(source, index, storage, { chunkBytes: 16, cacheBytes: 32, ...options });
-  return { fs, source, index, reader, readFile, async close() { await reader.close(); await index.close(); await source.close(); expect(await fs.readdir("/scratch")).toEqual([]); } };
+  return { fs:fs.fuse!, live, source, index, reader, readFile, async close() { await reader.close(); await index.close(); await source.close(); expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]); } };
 }
 const plain = (objectNumber: number, offset = 0): PdfXRefEntry => ({ objectNumber, type: "uncompressed", offset });
 const compressed = (objectNumber: number, indexInStream: number): PdfXRefEntry => ({ objectNumber, type: "compressed", objectStreamNumber: 10, indexInStream });
@@ -105,7 +104,7 @@ describe("range-backed PDF object reader", () => {
     const xref = text.length;
     text += `xref\n0 3\n0000000000 65535 f \n${offsets.map(offset => `${String(offset).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 3 /Root 1 0 R ${location === "trailer" ? "/Widths [500]" : ""} >>\nstartxref\n${xref}\n%%EOF`;
     await fs.writeFile("/input", encode(text));
-    const source = await PdfFileSource.open(fs, "/input");
+    const source = await PdfFileSource.open(fs.fuse!, "/input");
     const failure = new PdfError("E_PARSE", "caller metadata backing unavailable");
     let failed = false, end = 0;
     const bytes = new Uint8Array(4096);
@@ -122,11 +121,11 @@ describe("range-backed PDF object reader", () => {
     try {
       let opened: Awaited<ReturnType<typeof openPdfObjectReader>> | undefined;
       try {
-        await expect(openPdfObjectReader(source, { fs, directory: "/scratch" }, options).then(value => { opened = value; })).rejects.toBe(failure);
+        await expect(openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" }, options).then(value => { opened = value; })).rejects.toBe(failure);
       } finally { await opened?.close(); }
       expect(await fs.readdir("/scratch")).toEqual([]);
       // A separate caller retry can succeed; recovery must not retry a failed capability itself.
-      opened = await openPdfObjectReader(source, { fs, directory: "/scratch" }, options);
+      opened = await openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" }, options);
       await opened.close();
       expect(await fs.readdir("/scratch")).toEqual([]);
     } finally { await source.close(); }
@@ -168,8 +167,8 @@ describe("range-backed PDF object reader", () => {
     const bytes = doc.save({ objectStreams: "generate" });
     const expected = PdfDocument.load(bytes).cos;
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-    const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 31, cacheBytes: 62 });
-    const storage = { fs, directory: "/scratch" };
+    const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 31, cacheBytes: 62 });
+    const storage = { fs: fs.fuse!, directory: "/scratch" };
     const xref = await openPdfCrossReference(source, storage);
     const reader = new PdfObjectReader(source, xref.index, storage);
     const root = await reader.get(xref.rootRef.objectNumber);
@@ -188,9 +187,9 @@ describe("range-backed PDF object reader", () => {
     ["1 0 <<>>", 2, 4],
   ])("cleans malformed object-stream header staging (%s)", async (body, count, first) => {
     const f = await fixture(objectStream(body, count, first), [plain(10), compressed(1, 0)]);
-    const before = await f.fs.readdir("/scratch");
+    const before = await readFuseDirectory(f.fs,"/scratch");
     await expect(f.reader.get(1)).rejects.toBeDefined();
-    expect(await f.fs.readdir("/scratch")).toEqual(before);
+    expect(await readFuseDirectory(f.fs,"/scratch")).toEqual(before);
     await f.close();
   });
 
@@ -202,9 +201,9 @@ describe("range-backed PDF object reader", () => {
 
   it("charges combined decoded data and header storage before writes", async () => {
     const f = await fixture(objectStream(), [plain(10), compressed(1, 0)], { maxStagingBytes: 40 });
-    const before = await f.fs.readdir("/scratch");
+    const before = await readFuseDirectory(f.fs,"/scratch");
     await expect(f.reader.get(1)).rejects.toThrow("limit");
-    expect(await f.fs.readdir("/scratch")).toEqual(before);
+    expect(await readFuseDirectory(f.fs,"/scratch")).toEqual(before);
     await f.close();
   });
 
@@ -248,18 +247,16 @@ describe("range-backed PDF object reader", () => {
     }
     const f = await fixture(text, entries, { maxRecursionDepth: mode === "depth" ? 100 : Infinity,
       maxTraversalStagingBytes: mode === "staging" ? 0 : Infinity, recovery: mode === "write" ? "repair" : "strict", signal: abort.signal });
-    const before = await f.fs.readdir("/scratch"), failure = new PdfError("E_PARSE", "caller length backing failed");
-    const create = f.fs.createStagedFile!.bind(f.fs);
-    const spy = vi.spyOn(f.fs, "createStagedFile").mockImplementation(async (...args) => {
-      const staged = await create(...args);
-      if (mode === "write") return { ...staged, writer: { ...staged.writer!, write: async () => { throw failure; } } };
-      if (mode === "cancel") abort.abort(failure);
-      return staged;
+    const before = await readFuseDirectory(f.fs,"/scratch"), failure = new PdfError("E_PARSE", "caller length backing failed");
+    const write = f.fs.write!.bind(f.fs);
+    const spy = vi.spyOn(f.fs, "write").mockImplementation(async (...args) => {
+      if (mode === "write") throw failure;
+      const count=await write(...args);if(mode==="cancel")abort.abort(failure);return count;
     });
     try {
       if (mode === "write" || mode === "cancel") await expect(f.reader.get(1)).rejects.toBe(failure);
       else await expect(f.reader.get(1)).rejects.toThrow(mode === "staging" ? "limit" : mode);
-      expect(await f.fs.readdir("/scratch")).toEqual(before);
+      expect(await readFuseDirectory(f.fs,"/scratch")).toEqual(before);
       if (mode === "write") {
         spy.mockRestore();
         // A new caller operation must not inherit a failed traversal's active path.
@@ -276,21 +273,18 @@ describe("range-backed PDF object reader", () => {
       text += `${number} 0 obj << /Length ${number+1} 0 R >>\nstream\nx\nendstream\nendobj\n`;
     }
     const f = await fixture(text,entries,{maxRecursionDepth:Infinity,signal:abort.signal});
-    const failure = new Error("cancel length staging"), create = f.fs.createStagedFile!.bind(f.fs);
+    const failure = new Error("cancel length staging"), write = f.fs.write!.bind(f.fs), close=f.fs.release.bind(f.fs);
     let release!: () => void, entered!: () => void, settled = false;
     const held = new Promise<void>(resolve => { release = resolve; });
     const cleaning = new Promise<void>(resolve => { entered = resolve; });
-    const spy = vi.spyOn(f.fs,"createStagedFile").mockImplementation(async (...args) => {
-      const staged = await create(...args);
-      return {...staged, writer:{...staged.writer!,write:async bytes => {await staged.writer!.write(bytes);abort.abort(failure);}},
-        cleanup:{...staged.cleanup!,remove:async (...removeArgs) => {entered();await held;return staged.cleanup!.remove(...removeArgs);}}};
-    });
+    const spy=vi.spyOn(f.fs,"write").mockImplementation(async(...args)=>{const count=await write(...args);abort.abort(failure);return count;});
+    const cleanup=vi.spyOn(f.fs,"release").mockImplementation(async(...args)=>{entered();await held;return close(...args);});
     const pending = f.reader.get(1).finally(() => {settled=true;}).catch(error => error);
     try {
       await cleaning;
       await new Promise(resolve => setTimeout(resolve,0));
       expect(settled).toBe(false);
-    } finally { release(); expect(await pending).toBe(failure); spy.mockRestore(); await f.close(); }
+    } finally { release(); expect(await pending).toBe(failure); spy.mockRestore(); cleanup.mockRestore(); await f.close(); }
   });
 
   it("detects a discarded length ancestor reached through a compressed member", async () => {
@@ -319,11 +313,11 @@ describe("range-backed PDF object reader", () => {
     const one = await f.reader.get(1);
     if (one?.value.kind === "dict") one.value.entries.push({ key: { kind: "name", decoded: "Mutated", rawBytes: encode("Mutated") }, value: { kind: "null" } });
     expect((await f.reader.get(1))?.value).toMatchObject({ entries: [] });
-    const before = await f.fs.readdir("/scratch");
+    const before = [...f.live];
     await f.reader.get(3);
-    const after = await f.fs.readdir("/scratch");
+    const after = [...f.live];
     expect(after).toHaveLength(before.length);
-    expect(after.filter(entry => before.some(previous => previous.name === entry.name))).toHaveLength(1); // Caller-owned xref only.
+    expect(after.filter(entry => before.includes(entry))).toHaveLength(1); // Caller-owned xref only.
     expect((await f.reader.get(1))?.value).toMatchObject({ entries: [] });
     await f.close();
   });
@@ -337,7 +331,7 @@ describe("range-backed PDF object reader", () => {
       text += objectStream(`${member} 0 <<>>`, 1, 4).replace("10 0 obj", `${container} 0 obj`) + "\n";
     }
     const f = await fixture(text, entries);
-    const create = vi.spyOn(f.fs, "createStagedFile");
+    const create = vi.spyOn(f.fs, "createAnonymous");
     try {
       for (let pass = 0; pass < 3; pass++) for (let member = 1; member <= 8; member++) {
         expect((await f.reader.get(member))?.value).toMatchObject({ kind: "dict", entries: [] });
@@ -348,21 +342,17 @@ describe("range-backed PDF object reader", () => {
 
   it("cleans partial header writes while preserving the storage error", async () => {
     const f = await fixture(objectStream(), [plain(10), compressed(1, 0)]);
-    const before = await f.fs.readdir("/scratch");
-    const create = f.fs.createStagedFile!.bind(f.fs);
-    const failure = new Error("write failed");
-    let calls = 0;
-    vi.spyOn(f.fs, "createStagedFile").mockImplementation(async (...args) => {
-      const staged = await create(...args);
-      return ++calls === 2 ? { ...staged, writer: { ...staged.writer!, write: async () => { throw failure; } } } : staged;
-    });
+    const before = await readFuseDirectory(f.fs,"/scratch");
+    const create=f.fs.createAnonymous!.bind(f.fs),write=f.fs.write!.bind(f.fs);
+    const failure = new Error("write failed");let calls=0,failing:unknown;
+    vi.spyOn(f.fs,"createAnonymous").mockImplementation(async(...args)=>{const file=await create(...args);if(++calls===2)failing=file.fh;return file;});
+    vi.spyOn(f.fs,"write").mockImplementation(async(...args)=>{if(args[1]===failing)throw failure;return write(...args);});
     await expect(f.reader.get(1)).rejects.toBe(failure);
-    expect(await f.fs.readdir("/scratch")).toEqual(before);
+    expect(await readFuseDirectory(f.fs,"/scratch")).toEqual(before);
     await f.close();
   });
 
   it.each([65, 513])("reads %i compressed members with generated external storage and bounded writes", async count => {
-    const scope = {};
     const first = count * 20;
     const dataSize = first + count * 5;
     const head = `${count + 1} 0 obj << /Type /ObjStm /N ${count} /First ${first} /Length ${dataSize} >>\nstream\n`;
@@ -380,47 +370,26 @@ describe("range-backed PDF object reader", () => {
       view.setFloat64(0, ordinal + 1); view.setFloat64(8, ordinal * 5);
       return row[offset % 16]!;
     };
-    const live = new Map<string, { size: number; revision: number; tape: boolean; identity: string }>();
-    const stat = (state: { size: number; revision: number; identity: string }): FileStat => ({
-      type: "file", size: state.size, identityScope: scope, opaqueIdentity: state.identity, revision: state.revision,
-      mode: 0o600, mtimeMs: state.revision, ctimeMs: state.revision, atimeMs: 0,
+    const live = new Set<{size:number;tape:boolean}>();
+    let created=0,outstanding=0,peakWrite=0;
+    const fs=anonymousFileSystem({
+      create(){const state={size:0,tape:created++%2===1};live.add(state);return state;},size:state=>state.size,
+      async write(state,offset,bytes){
+        expect(offset).toBe(state.size);outstanding+=bytes.byteLength;peakWrite=Math.max(peakWrite,outstanding);
+        expect(bytes.buffer.byteLength).toBeLessThanOrEqual(64);await Promise.resolve();
+        for(let i=0;i<bytes.length;i++)expect(bytes[i]).toBe((state.tape?tapeByte:dataByte)(state.size+i));
+        state.size+=bytes.length;outstanding-=bytes.byteLength;
+      },
+      async read(state,position,length){
+        expect(length).toBeLessThanOrEqual(64);return Uint8Array.from({length:Math.min(length,state.size-position)},(_,i)=>(state.tape?tapeByte:dataByte)(position+i));
+      },async release(state){live.delete(state);},
     });
-    let created = 0;
-    let outstanding = 0;
-    let peakWrite = 0;
-    const fs = {
-      capabilities: { retainedRead: true, retainedStagingWrite: true, retainedStagingCleanup: true },
-      stat: async () => ({ type: "directory", size: 0 }),
-      async createStagedFile(path: string) {
-        const state = { size: 0, revision: 0, tape: created++ % 2 === 1, identity: path };
-        live.set(path, state);
-        return { file: { path, stat: stat(state) }, cleanup: { remove: async () => { live.delete(path); }, close: async () => {} },
-          writer: { async write(bytes: Uint8Array) {
-            outstanding += bytes.byteLength;
-            peakWrite = Math.max(peakWrite, outstanding);
-            expect(bytes.buffer.byteLength).toBeLessThanOrEqual(64);
-            await Promise.resolve(); // A pending sink must prevent the next write.
-            for (let i = 0; i < bytes.length; i++) expect(bytes[i]).toBe((state.tape ? tapeByte : dataByte)(state.size + i));
-            state.size += bytes.length; state.revision++;
-            outstanding -= bytes.byteLength;
-          }, finish: async () => stat(state) } };
-      },
-      async openReadFile(path: string) {
-        const state = live.get(path);
-        return { stat: async () => state ? stat(state) : { type: "file", size }, close: async () => {},
-          async read(position: number, length: number) {
-            expect(length).toBeLessThanOrEqual(64);
-            const bytes = new Uint8Array(Math.min(length, (state?.size ?? size) - position));
-            for (let i = 0; i < bytes.length; i++) {
-              const at = position + i;
-              bytes[i] = state ? (state.tape ? tapeByte : dataByte)(at) : at < head.length ? head.charCodeAt(at) : at < head.length + dataSize ? dataByte(at - head.length) : tail.charCodeAt(at - head.length - dataSize);
-            }
-            return bytes;
-          } };
-      },
-      readFile() { throw new Error("whole read forbidden"); }, writeFile() { throw new Error("whole write forbidden"); },
-    } as unknown as FileSystem;
-    const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 64, cacheBytes: 128 });
+    const input=rangeFileSystem(()=>size,async(position,length)=>{
+      expect(length).toBeLessThanOrEqual(64);return Uint8Array.from({length:Math.min(length,size-position)},(_,i)=>{
+        const at=position+i;return at<head.length?head.charCodeAt(at):at<head.length+dataSize?dataByte(at-head.length):tail.charCodeAt(at-head.length-dataSize);
+      });
+    },async()=>{});
+    const source=await PdfFileSource.open(input,"/input",{chunkBytes:64,cacheBytes:128});
     const index = { async get(number: number): Promise<PdfXRefEntry | undefined> {
       return number === count + 1 ? plain(number) : number > 0 && number <= count ? { objectNumber: number, type: "compressed", objectStreamNumber: count + 1, indexInStream: number - 1 } : undefined;
     } };
@@ -446,17 +415,14 @@ describe("range-backed PDF object reader", () => {
   it("cancels staged decoding and closes accepted concurrent reads before cleanup", async () => {
     const abort = new AbortController();
     const f = await fixture(objectStream(), [plain(10), compressed(1, 0), compressed(2, 1)], { signal: abort.signal });
-    const before = await f.fs.readdir("/scratch");
-    const create = f.fs.createStagedFile!.bind(f.fs);
+    const before = await readFuseDirectory(f.fs,"/scratch");
+    const write=f.fs.write!.bind(f.fs);
     const failure = new Error("cancel staged decode");
-    vi.spyOn(f.fs, "createStagedFile").mockImplementation(async (...args) => {
-      const staged = await create(...args);
-      return { ...staged, writer: { ...staged.writer!, write: async (bytes, options) => { await staged.writer!.write(bytes, options); abort.abort(failure); } } };
-    });
+    vi.spyOn(f.fs,"write").mockImplementation(async(...args)=>{const count=await write(...args);abort.abort(failure);return count;});
     const results = Promise.allSettled([f.reader.get(1), f.reader.get(2)]);
     await f.reader.close();
     for (const result of await results) expect(result).toMatchObject({ status: "rejected", reason: failure });
-    expect(await f.fs.readdir("/scratch")).toEqual(before);
+    expect(await readFuseDirectory(f.fs,"/scratch")).toEqual(before);
     await f.close();
   });
 
@@ -465,8 +431,8 @@ describe("range-backed PDF object reader", () => {
     const bytes = doc.save({ objectStreams: "generate", encrypt: { userPassword: "secret", revision } });
     const expected = PdfDocument.load(bytes, { password: "secret" }).cos;
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-    const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 31, cacheBytes: 62 });
-    const opened = await openPdfObjectReader(source, { fs, directory: "/scratch" }, { password: "secret", chunkBytes: 31, cacheBytes: 62 });
+    const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 31, cacheBytes: 62 });
+    const opened = await openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" }, { password: "secret", chunkBytes: 31, cacheBytes: 62 });
     expect(opened.encryption?.revision).toBe(revision);
     for (const object of expected.objects.values()) {
       if (object.value.kind !== "stream") continue;
@@ -488,8 +454,8 @@ describe("range-backed PDF object reader", () => {
     const bytes = new Uint8Array(readFileSync(new URL(`../fixtures/${file}`, import.meta.url)));
     const expected = PdfDocument.load(bytes, { password }).cos;
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-    const source = await PdfFileSource.open(fs, "/input");
-    const opened = await openPdfObjectReader(source, { fs, directory: "/scratch" }, { password });
+    const source = await PdfFileSource.open(fs.fuse!, "/input");
+    const opened = await openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" }, { password });
     for await (const entry of opened.crossReference.index.entries()) {
       if (entry.type === "free") continue;
       const object = expected.objects.get(entry.objectNumber);
@@ -505,16 +471,16 @@ describe("range-backed PDF object reader", () => {
     const doc = PdfDocument.create(); doc.addPage();
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
     await fs.writeFile("/input", doc.save({ encrypt: { userPassword: "secret", revision: 3 } }));
-    const source = await PdfFileSource.open(fs, "/input");
-    await expect(openPdfObjectReader(source, { fs, directory: "/scratch" }, { password: "wrong" })).rejects.toThrow();
+    const source = await PdfFileSource.open(fs.fuse!, "/input");
+    await expect(openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" }, { password: "wrong" })).rejects.toThrow();
     expect(await fs.readdir("/scratch")).toEqual([]); await source.close();
   });
 
   it("finishes accepted reads before closing its owned index", async () => {
     const doc = PdfDocument.create(); doc.addPage();
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-    const source = await PdfFileSource.open(fs, "/input");
-    const opened = await openPdfObjectReader(source, { fs, directory: "/scratch" });
+    const source = await PdfFileSource.open(fs.fuse!, "/input");
+    const opened = await openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" });
     const pending = opened.reader.get(opened.crossReference.rootRef.objectNumber);
     const closing = opened.close();
     expect((await pending)?.value).toMatchObject({ kind: "dict" });
@@ -524,8 +490,8 @@ describe("range-backed PDF object reader", () => {
   it("cleans discovered indexes when reader configuration is invalid", async () => {
     const doc = PdfDocument.create(); doc.addPage();
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-    const source = await PdfFileSource.open(fs, "/input");
-    await expect(openPdfObjectReader(source, { fs, directory: "/scratch" }, { objectStreamCacheEntries: 0 })).rejects.toThrow();
+    const source = await PdfFileSource.open(fs.fuse!, "/input");
+    await expect(openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" }, { objectStreamCacheEntries: 0 })).rejects.toThrow();
     expect(await fs.readdir("/scratch")).toEqual([]); await source.close();
   });
 
@@ -535,8 +501,8 @@ it("repairs an intact xref whose trailer root resolves to an Info dictionary", a
   const bytes = new Uint8Array(readFileSync(new URL("../fixtures/pdfjs-issue9418.pdf", import.meta.url)));
   const expected = PdfDocument.load(bytes).cos.rootRef;
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs, "/input");
-  const opened = await openPdfObjectReader(source, { fs, directory: "/scratch" }, { recovery: "repair" });
+  const source = await PdfFileSource.open(fs.fuse!, "/input");
+  const opened = await openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" }, { recovery: "repair" });
   try {
     expect(opened.crossReference.rootRef.objectNumber).toBe(expected.objectNumber);
     const root = await opened.reader.get(expected.objectNumber, expected.generationNumber);
@@ -579,18 +545,16 @@ it.each(["cycle", "depth", "nodes", "staging", "write", "cancel"])("cleans filte
   const f = await fixture(text, entries, { maxRecursionDepth: mode === "depth" ? 100 : Infinity,
     maxNodes: mode === "nodes" ? 100 : Infinity, maxTraversalStagingBytes: mode === "staging" ? 0 : Infinity,
     signal: abort.signal, recovery: "repair" });
-  const before = await f.fs.readdir("/scratch"), failure = new PdfError("E_PARSE", "caller filter backing failed");
-  const create = f.fs.createStagedFile!.bind(f.fs);
-  const spy = vi.spyOn(f.fs, "createStagedFile").mockImplementation(async (...args) => {
-    const staged = await create(...args);
-    if (mode === "write") return { ...staged, writer: { ...staged.writer!, write: async () => { throw failure; } } };
-    if (mode === "cancel") abort.abort(failure);
-    return staged;
+  const before = await readFuseDirectory(f.fs,"/scratch"), failure = new PdfError("E_PARSE", "caller filter backing failed");
+  const write = f.fs.write!.bind(f.fs);
+  const spy = vi.spyOn(f.fs, "write").mockImplementation(async (...args) => {
+    if (mode === "write") throw failure;
+    const count=await write(...args);if(mode==="cancel")abort.abort(failure);return count;
   });
   try {
     if (mode === "write" || mode === "cancel") await expect(f.reader.decodeStream(1).next()).rejects.toBe(failure);
     else await expect(f.reader.decodeStream(1).next()).rejects.toThrow(mode === "cycle" ? "cycle" : "limit");
-    expect(await f.fs.readdir("/scratch")).toEqual(before);
+    expect(await readFuseDirectory(f.fs,"/scratch")).toEqual(before);
     if (mode !== "cancel") await expect(f.reader.get(999)).resolves.toBeUndefined();
   } finally { spy.mockRestore(); await f.close(); }
 });

@@ -26,7 +26,7 @@ for (const option of ["--linearise", "--bogus", "--bogus=value", "-x"]) {
         await fs.writeFile("/existing.pdf", original);
         const carrier = createCommandArguments(args), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
         const result = await createQpdfCommand().execute({
-          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
           stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } }

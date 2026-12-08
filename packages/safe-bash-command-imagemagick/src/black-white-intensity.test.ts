@@ -38,11 +38,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                 const argv = ["in.png", ...args, operator, "50%", `PNG${depth * 4}:out.png`];
                 const arguments_ = createCommandArguments(argv);
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs,
+                    command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write() {} }
                 }) : mode === "sync" ? runConvertCliSync(argv, files)
-                    : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                    : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
                 expect(result.exitCode).toBe(0);
                 const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
                 const black = operator === "-black-threshold";
@@ -59,11 +59,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         const argv = ["xc:#2578cb1e", "-intensity", "Brightness", "-channel", "RGB", operator, "50%", "PNG32:out.png"];
         const arguments_ = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs,
+            command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
         expect([...output.data]).toEqual(operator === "-black-threshold" ? [0, 0, 203, 30] : [37, 120, 255, 30]);

@@ -54,11 +54,11 @@ for (const cancellation of [undefined, null, false, 0, ""]) {
     let outputSignal: AbortSignal | undefined;
     let settled = false;
     let consumed = false;
-    Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false, randomAccessWrite: false } });
-    const writeStream = fs.writeStream.bind(fs);
-    context.mock.method(fs, "writeStream", async (...args: Parameters<typeof writeStream>) => {
+    const core = fs.fuse!;
+    const flush = core.flush!.bind(core);
+    context.mock.method(core, "flush", async (...args: Parameters<typeof flush>) => {
       outputSignal = args[2]?.signal;
-      try { await writeStream(...args); consumed = true; }
+      try { await flush(...args); consumed = true; }
       finally { finishing.resolve(); await release.promise; }
     });
     const execution = shell.exec("cat >out <<EOF\nx\nEOF\nsay after", { signal: controller.signal });

@@ -15,7 +15,7 @@ for (const options of [["-bogus"], ["-channel", "bogus"]]) {
         const args = [...options, "a.png", "b.png", "diff.png"];
         for (const result of [
             await runCompareCli(args, files),
-            await runCompareCli(args, { filesystem, cwd: "/" }),
+            await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" }),
             runCompareCliSync(args, files),
             await runMagickCli(["compare", ...args], files)
         ]) {

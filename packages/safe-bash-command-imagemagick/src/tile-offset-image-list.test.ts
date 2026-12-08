@@ -28,12 +28,12 @@ it.each([
     const argumentValues = createCommandArguments(args);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
     const pixels = mode === "command" || mode === "retained" ? await fs.readFile("/pixels") : files.get("/pixels")!;
     const control = new Map([["/in.ppm", input]]);
@@ -57,7 +57,7 @@ it(`preserves the destination when tile-offset expansion is invalid: ${offset}`,
     await fs.writeFile("/pixels", original);
     const args = ["/in.ppm", "+clone", "-set", "option:bad", "invalid", "-tile-offset", offset,
         "-size", "5x4", "tile:/in.ppm", "-delete", "0,1", "rgb:/pixels"];
-    const result = await runMagickCli(args, { filesystem: fs, cwd: "/" });
+    const result = await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).not.toBe("");
     expect(await fs.readFile("/pixels")).toEqual(original);

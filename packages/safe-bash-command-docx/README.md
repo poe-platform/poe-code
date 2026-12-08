@@ -8,7 +8,7 @@ import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 shell.use(docxCommands());
 ```
 
-The engine receives invocation arguments and cancellation signals. File access and output stay within the virtual shell.
+The engine receives invocation arguments, cancellation signals, and the shell's native `FuseFileSystem`. File access and output stay within the virtual shell.
 
 Set `limits.maxArgumentBytes` to bound the bytes admitted before the engine runs. The engine controls document input and output budgets. Both single-command and command-list factories are available for custom registration.
 

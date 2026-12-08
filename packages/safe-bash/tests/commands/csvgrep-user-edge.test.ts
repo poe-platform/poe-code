@@ -14,7 +14,7 @@ const options: CsvkitCommandsOptions = {
 
 test("csvgrep user repeated file options acquire every handle but read only the last", async () => {
   const events: string[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
     async openMatchFile(path) {
       events.push(`open:${path}`);
       return { async *lines() { events.push(`read:${path}`); yield path; }, async close() { events.push(`close:${path}`); } };
@@ -29,7 +29,7 @@ test("csvgrep user repeated file options acquire every handle but read only the 
 
 test("csvgrep user truthy regex wins over file and string while empty regex falls through", async () => {
   const events: string[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
     async openMatchFile() {
       events.push("open");
       return { async *lines() { events.push("read"); yield "file"; }, async close() { events.push("close"); } };
@@ -51,7 +51,7 @@ test("csvgrep user truthy regex wins over file and string while empty regex fall
 
 test("csvgrep user help and version short circuit later opens but preserve earlier opens", async () => {
   const events: string[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
     async openMatchFile() {
       events.push("open");
       return { async *lines() { assert.fail("early exit read match file"); yield ""; }, async close() { events.push("close"); } };
@@ -70,7 +70,7 @@ test("csvgrep user help and version short circuit later opens but preserve earli
 });
 
 test("csvgrep user missing cells match regex empty anchors and selected column duplicates collapse", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     for (const [flags, expected] of [
       ["-c b,b -r '^$'", "a,b\nx\nw,\n"],
@@ -86,7 +86,7 @@ test("csvgrep user missing cells match regex empty anchors and selected column d
 
 test("csvgrep user names eager failure reports parser error without acquiring stdin", async () => {
   let acquired = false;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
     async openMatchFile() { throw new Error("denied"); }
   }));
   try {
@@ -108,7 +108,7 @@ test("csvgrep user cancellation during admitted match-file acquisition awaits ha
   const closing = new Promise<void>(resolve => { finishClose = resolve; });
   let closeEntered!: () => void;
   const closeStarted = new Promise<void>(resolve => { closeEntered = resolve; });
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
     async openMatchFile(_path, settings) {
       events.push("open");
       const aborted = new Promise<void>(resolve => { settings.signal.addEventListener("abort", () => { resolve(); }, { once: true }); });

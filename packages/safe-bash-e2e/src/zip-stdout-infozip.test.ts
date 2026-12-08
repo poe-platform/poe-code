@@ -27,7 +27,7 @@ test("zip to a pipe agrees with Info-ZIP 3.0 and extracts with UnZip 6.0", async
     return { status, stdout, stderr };
   };
   const fs = new MemoryFileSystem();
-  const js = new Shell({ fs, cwd: "/" }).use(archiveCommands());
+  const js = new Shell({ fs: fs.fuse!, cwd: "/" }).use(archiveCommands());
   const rust = new RustWasmBash({ cwd: "/" });
   try {
     assert.match((await native("zip", ["-v"])).stdout.toString(), /Zip 3\.0\b/);

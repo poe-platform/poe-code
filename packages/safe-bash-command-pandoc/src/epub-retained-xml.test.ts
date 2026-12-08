@@ -8,7 +8,7 @@ const encode = (value: string) => new TextEncoder().encode(value);
 async function* bytes(value: string) {yield encode(value);}
 
 it.each([1, 7, 256])("retains EPUB XML through reused %i-byte input windows", async size => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("read", {workingFiles: {fs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("read", {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole reads forbidden"));
   const input = encode('<html xmlns="http://www.w3.org/1999/xhtml"><body><p title="é&amp;😀">a\r\nb<![CDATA[ c]]></p></body></html>');
   const window = new Uint8Array(size); let closed = 0;
@@ -24,22 +24,22 @@ it.each([1, 7, 256])("retains EPUB XML through reused %i-byte input windows", as
 });
 
 it.each(['<!DOCTYPE html><html/>', '<html>&missing;</html>', '<html></wrong>', '<?xml version="1.0" encoding="UTF-16"?><html/>'])("preserves XML policy rejection and cleanup: %s", async source => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("read", {workingFiles: {fs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("read", {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
   try {await expect(openEpubXml(bytes(source), "bad.xml", context)).rejects.toMatchObject({code: "E_PARSE", format: "epub", location: "bad.xml"});}
   finally {await context.close();}
   expect(await fs.readdir("/")).toEqual([]);
 });
 
 it.each(["text", "xmlNodes", "xmlDepth", "attributes"] as const)("enforces the EPUB %s budget", async budget => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("read", {workingFiles: {fs, directory: "/", cacheBytes: 16384}, limits: {[budget]: 0}, yield: async () => {}});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("read", {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, limits: {[budget]: 0}, yield: async () => {}});
   try {await expect(openEpubXml(bytes('<html xmlns="urn:test"/>'), "chapter.xml", context)).rejects.toMatchObject({code: "E_LIMIT"});}
   finally {await context.close();}
   expect(await fs.readdir("/")).toEqual([]);
 });
 
 it("owns an iterator created by a factory that cancels", async () => {
-  const fs = new MemoryFileSystem(), controller = new AbortController();
-  const context = new ExecutionContext("read", {signal: controller.signal, workingFiles: {fs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController();
+  const context = new ExecutionContext("read", {signal: controller.signal, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
   const next = vi.fn(async () => ({done: false as const, value: encode("<html/>")})), close = vi.fn(async () => ({done: true as const, value: undefined}));
   try {await expect(openEpubXml({[Symbol.asyncIterator]() {controller.abort(); return {next, return: close};}}, "chapter.xml", context)).rejects.toMatchObject({code: "E_CANCELLED"});}
   finally {await context.close();}
@@ -47,7 +47,7 @@ it("owns an iterator created by a factory that cancels", async () => {
 });
 
 it("preserves producer failure over iterator retirement failure", async () => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("read", {workingFiles: {fs, directory: "/", cacheBytes: 16384}, yield: async () => {}}), failure = new Error("producer failed");
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("read", {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, yield: async () => {}}), failure = new Error("producer failed");
   const close = vi.fn(async () => {throw new Error("retirement failed");});
   try {await expect(openEpubXml({[Symbol.asyncIterator]() {return {next: async () => {throw failure;}, return: close};}}, "chapter.xml", context)).rejects.toBe(failure);}
   finally {await context.close();}
@@ -55,7 +55,7 @@ it("preserves producer failure over iterator retirement failure", async () => {
 });
 
 it.each(['<html>text<![CDATA[more]]><p a="1"/></html>', '<?xml version="1.0"?> \n<html/> \n', '<!--before--> \n<html><!--inside-->text</html> \n<!--after-->'])("matches semantic XML accounting for %s", async source => {
-  const fs = new MemoryFileSystem(), original = new ExecutionContext("read", {yield: async () => {}}), retained = new ExecutionContext("read", {workingFiles: {fs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, original = new ExecutionContext("read", {yield: async () => {}}), retained = new ExecutionContext("read", {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
   const oldCharges = vi.spyOn(original, "charge"), newCharges = vi.spyOn(retained, "charge");
   try {
     await parseEpubXml(bytes(source), "chapter.xml", original);
@@ -70,15 +70,18 @@ it.each(['<html>text<![CDATA[more]]><p a="1"/></html>', '<?xml version="1.0"?> \
 });
 
 it("keeps large text and attributes backed and retires them with the execution", async () => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("read", {workingFiles: {fs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("read", {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole reads forbidden"));
   let handles = 0, opened = 0;
-  const open = fs.open!.bind(fs);
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args); handles++; opened++;
-    const close = handle.close.bind(handle); vi.spyOn(handle, "close").mockImplementation(async () => {try {await close();} finally {handles--;}});
+  const open = nativeFs.createAnonymous!.bind(nativeFs);
+  const nativeClose = nativeFs.release.bind(nativeFs);
+  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+    const handle = await open(...args);
+    handles++;
+    opened++;
     return handle;
   });
+  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => {try {await nativeClose(...args);} finally {handles--;}});
   const chunk = encode("x".repeat(4096));
   const source = (async function* () {yield encode('<html title="'); for (let i = 0; i < 16; i++) yield chunk; yield encode('">'); for (let i = 0; i < 16; i++) yield chunk; yield encode('</html>');})();
   const xml = await openEpubXml(source, "large.xml", context);
@@ -91,7 +94,7 @@ it("keeps large text and attributes backed and retires them with the execution",
 });
 
 it.each([[0xe2, 0x82], [0xc0, 0xaf], [0xed, 0xa0, 0x80]])("rejects invalid UTF-8 %j without changing its error category", async (...sequence) => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("read", {workingFiles: {fs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("read", {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
   const source = (async function* () {yield encode('<html>'); yield Uint8Array.from(sequence);})();
   try {await expect(openEpubXml(source, "bad.xml", context)).rejects.toMatchObject({code: "E_ENCODING"});}
   finally {await context.close();}
@@ -99,7 +102,7 @@ it.each([[0xe2, 0x82], [0xc0, 0xaf], [0xed, 0xa0, 0x80]])("rejects invalid UTF-8
 });
 
 it("retires acquisition when execution closes during a pending source pull", async () => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("read", {workingFiles: {fs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("read", {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
   let entered!: () => void, finish!: (value: IteratorResult<Uint8Array>) => void;
   const started = new Promise<void>(resolve => {entered = resolve;}), pending = new Promise<IteratorResult<Uint8Array>>(resolve => {finish = resolve;});
   const close = vi.fn(async () => {finish({done: true, value: undefined}); return {done: true as const, value: undefined};});
@@ -110,21 +113,24 @@ it("retires acquisition when execution closes during a pending source pull", asy
 });
 
 it("closes XML backing acquired after execution retirement starts", async () => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("read", {workingFiles: {fs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("read", {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
   let handles = 0;
-  const open = fs.open!.bind(fs);
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args); handles++;
-    const close = handle.close.bind(handle); vi.spyOn(handle, "close").mockImplementation(async () => {try {await close();} finally {handles--;}});
-    void context.close(); return handle;
+  const open = nativeFs.createAnonymous!.bind(nativeFs);
+  const nativeClose = nativeFs.release.bind(nativeFs);
+  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {
+    const handle = await open(...args);
+    handles++;
+    void context.close();
+    return handle;
   });
+  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => {try {await nativeClose(...args);} finally {handles--;}});
   await expect(openEpubXml(bytes('<html>' + '<p/>' .repeat(100) + '</html>'), "chapter.xml", context)).rejects.toMatchObject({code: "E_IO"});
   await context.close(); expect(handles).toBe(0); expect(await fs.readdir("/")).toEqual([]);
 });
 
 it("maps backing failures to the Pandoc I/O category", async () => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("read", {workingFiles: {fs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
-  vi.spyOn(fs, "open").mockRejectedValue(new Error("storage offline"));
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("read", {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, yield: async () => {}});
+  vi.spyOn(nativeFs, "createAnonymous").mockRejectedValue(new Error("storage offline"));
   try {await expect(openEpubXml(bytes('<html>' + '<p/>'.repeat(100) + '</html>'), "chapter.xml", context)).rejects.toMatchObject({code: "E_IO"});}
   finally {await context.close();}
   expect(await fs.readdir("/")).toEqual([]);

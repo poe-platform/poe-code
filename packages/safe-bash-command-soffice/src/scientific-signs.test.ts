@@ -22,7 +22,7 @@ for (const route of ["sync", "async", "command"] as const) for (const target of 
     if (route === "command") {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input.xlsx", source);
-      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
       assert.equal(result.exitCode, 0);

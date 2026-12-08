@@ -12,8 +12,8 @@ test("optional capwords shares command/SDK bytes and preserves namespace through
   const config = { codecs: [], environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 100000, outputBytes: 100000, cells: 1000, sheets: 10, operations: 10000 },
     runtimeFunctions: pythonSampleFunctions };
-  const shell = new Shell({ fs }).use(ssconvertCommands(config));
-  const absent = new Shell({ fs }).use(ssconvertCommands({ ...config, runtimeFunctions: {} }));
+  const shell = new Shell({ fs: fs.fuse! }).use(ssconvertCommands(config));
+  const absent = new Shell({ fs: fs.fuse! }).use(ssconvertCommands({ ...config, runtimeFunctions: {} }));
   const engine = createEngine(config);
   try {
     const command = await shell.exec("ssconvert -T Gnumeric_stf:stf_csv /input.xml fd://1");

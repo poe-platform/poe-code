@@ -22,7 +22,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const input of ["stdin", "fil
   for (const [xml, query, expected] of cases) {
     test(`${runtime} ${input}: ${xml} ${query}`, { skip: !WebAssembly.Suspending }, async () => {
       const fs = createMemoryFileSystem();
-      const shell = runtime === "TypeScript" ? new Shell({ fs }).use(agentCommands())
+      const shell = runtime === "TypeScript" ? new Shell({ fs: fs.fuse }).use(agentCommands())
         : new RustWasmBash({ fs, forceNative: true });
       try {
         await fs.writeFile("/document.xml", new TextEncoder().encode(xml));

@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { FsError } from "safe-bash-contracts/errors";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -25,11 +26,11 @@ function encoded(text: string, encoding: string) {
 async function fixture(input: Uint8Array, args: readonly string[], stdin = false) {
   const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input); await fs.writeFile("/output.txt", new TextEncoder().encode("old output"));
   let wholeReads = 0, payloadWrites = 0, published = 0; const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const guarded = new Proxy(Object.create(fs) as typeof fs, { get(_target, key) {
+  const guarded = new Proxy(fs.fuse!, { get(_target, key) {
     if (key === "readFile") return async () => { wholeReads++; throw new Error("whole reads forbidden"); };
     if (key === "writeFile") return async () => { payloadWrites++; throw new Error("whole writes forbidden"); };
-    if (key === "publishStagedFile") return async (...values: Parameters<NonNullable<typeof fs.publishStagedFile>>) => { published++; return fs.publishStagedFile!(...values); };
-    const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
+    if (key === "publish") return async (...values: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result = await fs.fuse!.publish!(...values); published++; return result; };
+    const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
   } });
   const carrier = createCommandArguments(args); const controller = new AbortController();
   const context = { command: "pdftotext", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
@@ -94,12 +95,10 @@ for (const quiet of [false, true]) {
 test("retained raw preserves the destination after a partially accepted staging write fails", async () => {
   const f = await fixture(pdf(), ["-raw", "input.pdf", "output.txt"]); const base = f.context.fs;
   f.context.fs = new Proxy(Object.create(base) as typeof base, { get(_target, key) {
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof base.createStagedFile>>) => {
-      const staged = await base.createStagedFile!(...args);
-      if (args[1] !== "output") return staged;
-      return { ...staged, writer: { finish: staged.writer!.finish.bind(staged.writer), async write(...writeArgs: Parameters<NonNullable<typeof staged.writer>["write"]>) {
-        await staged.writer!.write(...writeArgs); throw new FsError("EIO", { path: args[0] });
-      } } };
+    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
+      const source = args[2];
+      args[2] = (async function* () { for await (const bytes of source) { yield bytes; throw new FsError("EIO", { path: "/output.txt" }); } })();
+      return base.publish!(...args);
     };
     const value = Reflect.get(base, key); return typeof value === "function" ? value.bind(base) : value;
   } });
@@ -147,11 +146,8 @@ for (const failure of [{ reason: "backend unavailable" }, new Error("backend pas
   test(`retained raw preserves backend read failures and cleanup: ${String(failure)}`, async () => {
     const f = await fixture(pdf(), ["-raw", "input.pdf", "output.txt"]); const base = f.context.fs; let closed = false;
     f.context.fs = new Proxy(Object.create(base) as typeof base, { get(_target, key) {
-      if (key === "openReadFile") return async (...args: Parameters<NonNullable<typeof base.openReadFile>>) => {
-        const handle = await base.openReadFile!(...args);
-        if (args[0] !== "/input.pdf") return handle;
-        return { ...handle, stat: handle.stat.bind(handle), async read() { throw failure; }, async close() { closed = true; await handle.close(); throw new Error("secondary close failure"); } };
-      };
+      if (key === "read") return async () => { throw failure; };
+      if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closed = true; await base.release(...args); throw new Error("secondary close failure"); };
       const value = Reflect.get(base, key); return typeof value === "function" ? value.bind(base) : value;
     } });
     await assert.rejects(async () => createPdftotextCommand().execute(f.context), error => error === failure);

@@ -13,7 +13,7 @@ import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(extensions: readonly ShellExtension[] = [arraysExtension()]) {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, env: { LC_ALL: "C" }, extensions });
+  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" }, extensions });
   for (const command of basicCommands()) shell.register(command);
   shell.register({ name: "emit", async execute(context) {
     for await (const chunk of readBytes(context.stdin, context.signal)) await context.stdout.write(chunk);

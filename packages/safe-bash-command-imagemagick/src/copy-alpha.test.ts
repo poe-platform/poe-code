@@ -22,7 +22,7 @@ it.each([
     for (const [name, bytes] of files) await filesystem.writeFile("/" + name, bytes);
     const args = ["dst.png", "src.png", "-compose", operator, "-composite", "out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
     expect(Array.from(output.data)).toEqual(destination.map((value, i) => i % 4 === 3 ? alpha[Math.floor(i / 4)] : value));

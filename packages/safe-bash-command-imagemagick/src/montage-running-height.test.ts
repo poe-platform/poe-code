@@ -39,7 +39,7 @@ it.each([
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }, registerCleanup() {}
@@ -48,7 +48,7 @@ it.each([
     output = Buffer.concat(chunks);
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }

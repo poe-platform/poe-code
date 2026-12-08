@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,20 +16,16 @@ for (const options of [
       const volume = Volume.fromJSON({ "/in.raw": input });
       const output: Uint8Array[] = [];
       const errors: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "gray", "-video_size", "4x4",
           "-framerate", "2", "-i", "/in.raw", "-vf", `drawbox=${geometry}${options}`,
           "-fps_mode", "passthrough", "-pix_fmt", "gray", "-bitexact", "-f", "rawvideo", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
       assert.equal(Buffer.concat(errors).toString(), "");
       // FFmpeg 7.0.2: one white pixel at (1, 1), all other gray samples unchanged.
@@ -44,19 +41,15 @@ for (const option of ["threads=-1", "threads=2147483648", "threads=bogus", "thre
     const volume = Volume.fromJSON({ "/in.raw": Buffer.alloc(16), "/out.raw": "KEEP" });
     const before = volume.toJSON();
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "gray", "-video_size", "4x4",
         "-i", "/in.raw", "-vf", `drawbox=x=1:y=1:w=1:h=1:t=fill:c=white:${option}`,
         "-pix_fmt", "gray", "-f", "rawvideo", "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.notEqual(result.exitCode, 0);
     assert.ok(Buffer.concat(errors).toString().includes("drawbox:"));
     assert.deepEqual(volume.toJSON(), before);

@@ -5,6 +5,8 @@ import { dirname, normalizePath, validatePath } from '../../contracts/virtual-pa
 import { withObjectFileDescriptors, type ObjectFileVersion, type ObjectFileDescriptorOptions } from '../object-publication/index.js';
 import type { S3Transport } from './transport.js';
 import { admitManifest } from './manifest-admission.js';
+import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseRevision, FuseStat, FuseDirectoryEntry, FuseMutationOptions, FuseTreeCleanup } from '../../contracts/fuse.js';
+import { BytePath, fileOffset } from '../../contracts/object.js';
 
 export interface S3NamespaceOptions extends ObjectFileDescriptorOptions {
   readonly client: S3Transport;
@@ -115,7 +117,6 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
     forwarded.signal?.throwIfAborted();
     try {
       await client.putObject({ ...object, Body: body, ...(etag === undefined ? { IfNoneMatch: '*' as const } : { IfMatch: etag }) }, forwarded.signal ? { abortSignal: forwarded.signal } : {});
-      forwarded.signal?.throwIfAborted();
       return true;
     } catch (error) {
       forwarded.signal?.throwIfAborted();
@@ -221,6 +222,473 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
   const observe = async (input: string, forwarded: FsOptions = {}) => {
     const { value } = await read(forwarded);
     return stat(entry(value, resolveName(value, input)));
+  };
+  interface Retained {
+    token: FuseInode; snapshot: NamespaceNode; linked: boolean; references: number; opens: number;
+    pending: Set<Promise<unknown>>;
+  }
+  interface Opened { node: Retained; access: 'read' | 'write' | 'readwrite'; pending: Set<Promise<unknown>> }
+  const root = Object.freeze({}) as FuseInode;
+  const retained = new Map<FuseInode, Retained>([[root, { token: root,
+    snapshot: { ino: 1, revision: 1, type: 'directory', mode: 0o755, time: 0, bytes: [] },
+    linked: true, references: 0, opens: 0, pending: new Set() }]]);
+  const identities = new Map<number, Retained>([[1, retained.get(root)!]]);
+  const handles = new Map<FuseFileHandle, Opened>();
+  const directories = new Map<FuseDirectoryHandle, { node: Retained; entries: FuseDirectoryEntry[]; pending: Set<Promise<unknown>> }>();
+  const revisions = new WeakMap<FuseRevision, { ino: number; revision: number }>();
+  const currentRevisions = new WeakMap<Retained, FuseRevision>();
+  const cleanups = new WeakMap<FuseTreeCleanup, { ino: number; active: boolean }>();
+  let nextAnonymous = -1;
+  const pending = new Set<Promise<unknown>>();
+  let closed = false, openings = 0;
+  let destruction: Promise<void> | undefined;
+  let mutations = Promise.resolve();
+  const maxFileBytes = Math.min(maxBytes, options.maxFileBytes ?? Infinity);
+  const check = () => { if (closed) throw new FsError('EBADF'); };
+  const inode = (ino: FuseInode): Retained => {
+    check(); const node = retained.get(ino);
+    if (!node) throw new FsError('EBADF');
+    return node;
+  };
+  const handle = (ino: FuseInode, fh: FuseFileHandle): Opened => {
+    const node = inode(ino), held = handles.get(fh);
+    if (!held || held.node !== node) throw new FsError('EBADF');
+    return held;
+  };
+  const retire = (node: Retained) => {
+    if (node.token !== root && !node.references && !node.opens && !node.pending.size) {
+      retained.delete(node.token); identities.delete(node.snapshot.ino);
+    }
+  };
+  const run = <Value>(node: Retained, forwarded: FsOptions, action: () => Promise<Value>, held?: { pending: Set<Promise<unknown>> }, receipt = false,
+    cleanup?: (value: Value) => void): Promise<Value> => {
+    check(); forwarded.signal?.throwIfAborted();
+    const result = Promise.resolve().then(action).then(value => {
+      if (!receipt && forwarded.signal?.aborted) { cleanup?.(value); forwarded.signal.throwIfAborted(); }
+      return value;
+    });
+    pending.add(result); node.pending.add(result); held?.pending.add(result);
+    const done = () => { pending.delete(result); node.pending.delete(result); held?.pending.delete(result); retire(node); };
+    void result.then(done, done);
+    return result;
+  };
+  const component = (value: Uint8Array): string => {
+    if (!(value instanceof Uint8Array) || !value.length || value.includes(0) || value.includes(47)) throw new FsError('EINVAL');
+    let name: string;
+    try { name = new TextDecoder('utf-8', { fatal: true }).decode(value); } catch { throw new FsError('ENOTSUP'); }
+    if (name === '.' || name === '..') throw new FsError('EINVAL');
+    return name;
+  };
+  const nativeStat = (node: Retained): FuseStat => {
+    const value = node.snapshot;
+    let revision = currentRevisions.get(node);
+    if (!revision || revisions.get(revision)?.revision !== value.revision) {
+      revision = Object.freeze({}) as FuseRevision;
+      revisions.set(revision, { ino: value.ino, revision: value.revision }); currentRevisions.set(node, revision);
+    }
+    const time = BigInt(Math.trunc(value.time)) * 1000000n + BigInt(Math.round(value.time % 1 * 1000000));
+    return { type: value.type, size: BigInt(value.bytes.length), identityDomain: scope, permissions: false, mode: (value.type === 'file' ? 0o100000 : 0o040000) | value.mode,
+      treeRemoval: value.type === 'directory', treeCleanup: value.type === 'directory', anonymousFiles: value.type === 'directory',
+      atomicPublication: true, preserveIdentityPublication: true,
+      dev: value.ino < 0 ? 1n : 0n, ino: BigInt(Math.abs(value.ino)), nlink: node.linked ? 1n : 0n, revision, atimeNs: time, mtimeNs: time, ctimeNs: time };
+  };
+  const retain = (value: NamespaceNode) => {
+    let node = identities.get(value.ino);
+    if (!node) {
+      node = { token: Object.freeze({}) as FuseInode, snapshot: value, linked: true, references: 0, opens: 0, pending: new Set() };
+      retained.set(node.token, node); identities.set(value.ino, node);
+    }
+    node.snapshot = value; node.linked = true; node.references++;
+    return { ino: node.token, attr: nativeStat(node) };
+  };
+  const synchronize = (value: Namespace) => {
+    const nodes = new Map(Object.values(value.nodes).map(node => [node.ino, node]));
+    for (const held of retained.values()) {
+      const current = nodes.get(held.snapshot.ino);
+      held.linked = current !== undefined;
+      if (current) held.snapshot = current;
+    }
+  };
+  const refresh = async (node: Retained, forwarded: FsOptions) => {
+    if (node.snapshot.ino < 0) return node.snapshot;
+    const { value } = await read(forwarded);
+    synchronize(value);
+    return node.snapshot;
+  };
+  const parentName = (value: Namespace, parent: Retained): string => {
+    const found = Object.entries(value.nodes).find(([, node]) => node.ino === parent.snapshot.ino);
+    if (!found) throw new FsError('ENOENT');
+    if (found[1].type !== 'directory') throw new FsError('ENOTDIR');
+    return found[0];
+  };
+  const childName = (value: Namespace, parent: Retained, name: string): string => {
+    const base = parentName(value, parent);
+    return (base === '/' ? '' : base) + '/' + name;
+  };
+  const admitGuards = (forwarded: FuseMutationOptions) => {
+    const ancestors = forwarded.ancestors?.map(binding => ({ parent: inode(binding.parent), name: component(binding.name), node: inode(binding.ino) }));
+    const entries = forwarded.entries?.map(binding => ({ parent: inode(binding.parent), name: component(binding.name), receipt: binding.expected }));
+    return (value: Namespace) => {
+        for (const binding of ancestors ?? []) {
+          let path: string;
+          try { path = childName(value, binding.parent, binding.name); } catch { throw new FsError('EAGAIN'); }
+          if (value.nodes[path]?.ino !== binding.node.snapshot.ino) throw new FsError('EAGAIN');
+        }
+        for (const binding of entries ?? []) {
+          const prior = value.nodes[childName(value, binding.parent, binding.name)];
+          if (binding.receipt === null) { if (prior) throw new FsError('EAGAIN'); }
+          else { if (!prior) throw new FsError('EAGAIN'); expected(binding.receipt, prior); }
+        }
+    };
+  };
+  const nativeMutate = <Value>(forwarded: FuseMutationOptions, action: (value: Namespace) => Value): Promise<Value> => {
+    const assertGuards = admitGuards(forwarded);
+    const result = mutations.then(async () => {
+      forwarded.signal?.throwIfAborted();
+      const committed = await mutate(forwarded, value => { assertGuards(value); return { value, result: action(value) }; });
+      synchronize(committed.value);
+      return committed.result;
+    });
+    mutations = result.then(() => {}, () => {});
+    return result;
+  };
+  const mode = (value: number | undefined, fallback: number): number => {
+    if (value === undefined) return fallback;
+    if (!Number.isInteger(value) || value < 0 || value > 0o7777) throw new FsError('EINVAL');
+    return value;
+  };
+  const admitOpen = () => {
+    if (handles.size + openings >= (options.maxOpenFiles ?? Infinity)) throw new FsError('EMFILE');
+    openings++;
+  };
+  const opened = (node: Retained, access: Opened['access']) => {
+    const fh = Object.freeze({}) as FuseFileHandle;
+    handles.set(fh, { node, access, pending: new Set() }); node.opens++;
+    return fh;
+  };
+  const expected = (receipt: FuseRevision | undefined, node: NamespaceNode) => {
+    if (receipt === undefined) return;
+    const previous = revisions.get(receipt);
+    if (!previous || previous.ino !== node.ino || previous.revision !== node.revision) throw new FsError('EAGAIN');
+  };
+  const updateFile = async (held: Opened, forwarded: FsOptions, change: (node: NamespaceNode) => void) => {
+    if (held.access === 'read') throw new FsError('EBADF');
+    if (held.node.snapshot.ino < 0) {
+      forwarded.signal?.throwIfAborted();
+      const node = { ...held.node.snapshot, bytes: [...held.node.snapshot.bytes] };
+      change(node);
+      if (node.bytes.length > maxFileBytes) throw new FsError('EFBIG');
+      node.revision++; node.time = Date.now(); held.node.snapshot = node;
+      return node;
+    }
+    const result = await nativeMutate(forwarded, value => {
+      const node = Object.values(value.nodes).find(node => node.ino === held.node.snapshot.ino)
+        ?? { ...held.node.snapshot, bytes: [...held.node.snapshot.bytes] };
+      change(node);
+      if (node.bytes.length > maxFileBytes) throw new FsError('EFBIG');
+      node.revision++; node.time = Date.now();
+      return node;
+    });
+    held.node.snapshot = result;
+    return result;
+  };
+  const cleanup = (parent: Retained, name: string, ino: number): FuseTreeCleanup => {
+    const state = { ino, active: true };
+    let completion: Promise<void> | undefined;
+    const lease: FuseTreeCleanup = {
+      remove(forwarded = {}) {
+        if (completion) return completion;
+        if (!state.active) return Promise.reject(new FsError('EBADF'));
+        state.active = false;
+        return completion = nativeMutate(forwarded, value => {
+          let path: string;
+          try { path = childName(value, parent, name); } catch { throw new FsError('EAGAIN'); }
+          if (value.nodes[path]?.ino !== ino) throw new FsError('EAGAIN');
+          remove(value, path, true, 'directory');
+        });
+      },
+      close() { state.active = false; return completion ??= Promise.resolve(); },
+    };
+    cleanups.set(lease, state); return lease;
+  };
+  const fuse: FuseFileSystem = {
+    root,
+    destroy() {
+      if (destruction) return destruction;
+      closed = true;
+      return destruction = Promise.resolve().then(async () => {
+        await Promise.allSettled([...pending]);
+        handles.clear(); directories.clear(); retained.clear(); identities.clear();
+      });
+    },
+    async lookup(parent, bytes, forwarded = {}) {
+      const node = inode(parent), name = component(bytes);
+      return run(node, forwarded, async () => {
+        const { value } = await read(forwarded);
+        const found = entry(value, childName(value, node, name));
+        forwarded.signal?.throwIfAborted();
+        synchronize(value);
+        return retain(found);
+      }, undefined, false, acquired => { const held = retained.get(acquired.ino)!; held.references--; retire(held); });
+    },
+    async forget(ino, count) {
+      const node = inode(ino);
+      if (!Number.isSafeInteger(count) || count < 0 || count > node.references) throw new FsError('EINVAL');
+      node.references -= count; retire(node);
+    },
+    async getpath(ino, forwarded = {}) {
+      const node = inode(ino);
+      return run(node, forwarded, async () => new BytePath(new TextEncoder().encode(parentName((await read(forwarded)).value, node))));
+    },
+    async getattr(ino, fh, forwarded = {}) {
+      const node = fh === undefined ? inode(ino) : handle(ino, fh).node;
+      return run(node, forwarded, async () => { await refresh(node, forwarded); return nativeStat(node); }, fh === undefined ? undefined : handles.get(fh));
+    },
+    async access(ino, mask, forwarded = {}) {
+      const node = inode(ino);
+      if (!Number.isInteger(mask) || mask < 0 || mask > 7) throw new FsError('EINVAL');
+      await run(node, forwarded, async () => { await refresh(node, forwarded); });
+    },
+    async open(ino, forwarded = {}) {
+      const node = inode(ino), access = forwarded.access ?? 'read';
+      if (!['read', 'write', 'readwrite'].includes(access)) throw new FsError('EINVAL');
+      admitOpen();
+      try { return await run(node, forwarded, async () => {
+        const current = await refresh(node, forwarded);
+        if (current.type !== 'file') throw new FsError('EISDIR');
+        forwarded.signal?.throwIfAborted();
+        return opened(node, access);
+      }, undefined, false, fh => { handles.delete(fh); node.opens--; retire(node); }); } finally { openings--; }
+    },
+    async create(parent, bytes, forwarded) {
+      forwarded = { ...forwarded };
+      if (forwarded.ownCleanup || forwarded.expected !== undefined) throw new FsError('ENOTSUP');
+      const node = inode(parent), name = component(bytes), access = forwarded.access ?? 'write';
+      const permissions = mode(forwarded.mode, 0o666);
+      if (!['w', 'wx', 'a', 'ax'].includes(forwarded.flag) || !['read', 'write', 'readwrite'].includes(access)) throw new FsError('EINVAL');
+      admitOpen();
+      try { return await run(node, forwarded, async () => {
+        const result = await nativeMutate(forwarded, value => {
+          const path = childName(value, node, name), prior = value.nodes[path];
+          if (prior && (forwarded.flag === 'wx' || forwarded.flag === 'ax')) throw new FsError('EEXIST');
+          if (prior && prior.type !== 'file') throw new FsError('EISDIR');
+          const creation = !prior ? 'created' as const : forwarded.flag === 'w' ? 'truncated' as const : 'opened' as const;
+          const current = creation === 'opened' ? prior! : write(value, path, new Uint8Array(), false, permissions);
+          return { current, creation };
+        });
+        const acquired = retain(result.current);
+        return { ...acquired, fh: opened(retained.get(acquired.ino)!, access), creation: result.creation };
+      }, undefined, true); } finally { openings--; }
+    },
+    async createAnonymous(parent, permissions, forwarded = {}) {
+      const directory = inode(parent), selected = mode(permissions, 0o600);
+      admitOpen();
+      try { return await run(directory, forwarded, async () => {
+        parentName((await read(forwarded)).value, directory);
+        forwarded.signal?.throwIfAborted();
+        const entry = retain({ ino: nextAnonymous--, revision: 1, type: 'file', mode: selected, time: Date.now(), bytes: [] });
+        const node = retained.get(entry.ino)!; node.linked = false;
+        return { ...entry, attr: nativeStat(node), fh: opened(node, 'readwrite'), creation: 'created' as const };
+      }, undefined, true); } finally { openings--; }
+    },
+    async fileInfo(ino, fh, forwarded = {}) {
+      const held = handle(ino, fh);
+      return run(held.node, forwarded, async () => ({ seekable: true, appendPosition: true }), held);
+    },
+    async probeRead(ino, fh, forwarded = {}) {
+      const held = handle(ino, fh);
+      return run(held.node, forwarded, async () => 'ready' as const, held);
+    },
+    async seekEnd(ino, fh, forwarded = {}) {
+      const held = handle(ino, fh);
+      return run(held.node, forwarded, async () => BigInt((await refresh(held.node, forwarded)).bytes.length), held);
+    },
+    async read(ino, fh, offset, size, forwarded = {}) {
+      const held = handle(ino, fh);
+      if (held.access === 'write') throw new FsError('EBADF');
+      if (typeof offset !== 'bigint' || !Number.isSafeInteger(size) || size < 0) throw new FsError('EINVAL');
+      fileOffset(offset);
+      return run(held.node, forwarded, async () => {
+        const current = await refresh(held.node, forwarded);
+        if (offset >= BigInt(current.bytes.length) || !size) return new Uint8Array();
+        const start = Number(offset);
+        return Uint8Array.from(current.bytes.slice(start, start + Math.min(size, options.chunkBytes ?? 65536)));
+      }, held);
+    },
+    async write(ino, fh, offset, input, forwarded = {}) {
+      const held = handle(ino, fh);
+      if (typeof offset !== 'bigint' || !(input instanceof Uint8Array)) throw new FsError('EINVAL');
+      fileOffset(offset);
+      if (held.access === 'read') throw new FsError('EBADF');
+      if (!input.length) return run(held.node, forwarded, async () => 0, held);
+      if (offset + BigInt(input.length) > BigInt(Math.min(maxFileBytes, Number.MAX_SAFE_INTEGER))) throw new FsError('EFBIG');
+      const bytes = new Uint8Array(input);
+      return run(held.node, forwarded, async () => {
+        await updateFile(held, forwarded, current => {
+          const start = Number(offset), size = Math.max(current.bytes.length, start + bytes.length);
+          while (current.bytes.length < size) current.bytes.push(0);
+          for (let index = 0; index < bytes.length; index++) current.bytes[start + index] = bytes[index]!;
+        });
+        return bytes.length;
+      }, held, true);
+    },
+    async append(ino, fh, input, forwarded = {}) {
+      const held = handle(ino, fh);
+      if (!(input instanceof Uint8Array)) throw new FsError('EINVAL');
+      const bytes = new Uint8Array(input);
+      return run(held.node, forwarded, async () => {
+        const current = await updateFile(held, forwarded, node => {
+          if (node.bytes.length + bytes.length > maxFileBytes) throw new FsError('EFBIG');
+          for (const byte of bytes) node.bytes.push(byte);
+        });
+        return { count: bytes.length, position: BigInt(current.bytes.length) };
+      }, held, true);
+    },
+    async setattr(ino, changes, fh, forwarded = {}) {
+      const node = inode(ino);
+      const held = fh === undefined ? { node, access: 'readwrite' as const, pending: new Set<Promise<unknown>>() } : handle(ino, fh);
+      if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new FsError('EINVAL');
+      if (Object.keys(changes).some(key => key !== 'size')) throw new FsError('ENOTSUP');
+      const size = changes.size;
+      if (size !== undefined && typeof size !== 'bigint') throw new FsError('EINVAL');
+      if (size !== undefined) fileOffset(size);
+      if (size !== undefined && size > BigInt(Math.min(maxFileBytes, Number.MAX_SAFE_INTEGER))) throw new FsError('EFBIG');
+      if (node.snapshot.type !== 'file' && size !== undefined) throw new FsError('EISDIR');
+      return run(node, forwarded, async () => {
+        if (size !== undefined) await updateFile(held, forwarded, current => {
+          current.bytes.length = Math.min(current.bytes.length, Number(size));
+          while (current.bytes.length < Number(size)) current.bytes.push(0);
+        });
+        return nativeStat(node);
+      }, fh === undefined ? undefined : held, true);
+    },
+    async flush(ino, fh, forwarded = {}) { const held = handle(ino, fh); await run(held.node, forwarded, async () => {}, held); },
+    async fsync(ino, fh, _dataOnly, forwarded = {}) { const held = handle(ino, fh); await run(held.node, forwarded, async () => {}, held); },
+    async release(ino, fh) {
+      const held = handle(ino, fh); handles.delete(fh);
+      await run(held.node, {}, async () => { await Promise.allSettled([...held.pending]); held.node.opens--; });
+      retire(held.node);
+    },
+    async readlink(ino, forwarded = {}) { inode(ino); forwarded.signal?.throwIfAborted(); throw new FsError('EINVAL'); },
+    async mkdir(parent, bytes, permissions, forwarded = {}) {
+      forwarded = { ...forwarded };
+      const node = inode(parent), name = component(bytes), selected = mode(permissions, 0o777);
+      return run(node, forwarded, async () => {
+        const created = await nativeMutate(forwarded, value => {
+        const path = childName(value, node, name), prior = value.nodes[path];
+        if (forwarded.expected !== undefined) {
+          if (forwarded.expected === null) { if (prior) throw new FsError('EAGAIN'); }
+          else { if (!prior) throw new FsError('EAGAIN'); expected(forwarded.expected, prior); }
+        }
+        return create(value, path, 'directory', selected);
+      });
+        return { ...retain(created), ...(forwarded.ownCleanup ? { cleanup: cleanup(node, name, created.ino) } : {}) };
+      }, undefined, true);
+    },
+    async prepareTreeCleanup(parent, bytes, ino, forwarded = {}) {
+      const node = inode(parent), target = inode(ino), name = component(bytes);
+      return run(node, forwarded, async () => {
+        const { value } = await read(forwarded);
+        if (entry(value, childName(value, node, name)).ino !== target.snapshot.ino) throw new FsError('EAGAIN');
+        if (target.snapshot.type !== 'directory') throw new FsError('ENOTDIR');
+        return cleanup(node, name, target.snapshot.ino);
+      }, undefined, false, lease => lease.close());
+    },
+    async checkTreeCleanup(lease, ino, forwarded = {}) {
+      const node = inode(ino), state = cleanups.get(lease);
+      await run(node, forwarded, async () => { if (!state?.active || state.ino !== node.snapshot.ino) throw new FsError('EAGAIN'); });
+    },
+    async checkEntries(forwarded) {
+      const node = inode(root), assertGuards = admitGuards(forwarded);
+      await run(node, forwarded, async () => { assertGuards((await read(forwarded)).value); });
+    },
+    async unlink(parent, bytes, forwarded = {}) {
+      forwarded = { ...forwarded };
+      if (forwarded.returnReceipt) throw new FsError('ENOTSUP');
+      const node = inode(parent), name = component(bytes);
+      await run(node, forwarded, () => nativeMutate(forwarded, value => {
+        const path = childName(value, node, name); expected(forwarded.expected, entry(value, path)); remove(value, path, false, 'file');
+      }), undefined, true);
+    },
+    async rmdir(parent, bytes, forwarded = {}) {
+      forwarded = { ...forwarded };
+      if (forwarded.returnReceipt) throw new FsError('ENOTSUP');
+      const node = inode(parent), name = component(bytes);
+      await run(node, forwarded, () => nativeMutate(forwarded, value => {
+        const path = childName(value, node, name); expected(forwarded.expected, entry(value, path)); remove(value, path, false, 'directory');
+      }), undefined, true);
+    },
+    async removeTree(parent, bytes, forwarded) {
+      forwarded = { ...forwarded };
+      const node = inode(parent), name = component(bytes);
+      await run(node, forwarded, () => nativeMutate(forwarded, value => {
+        const path = childName(value, node, name); expected(forwarded.expected, entry(value, path)); remove(value, path, true, 'directory');
+      }), undefined, true);
+    },
+    async rename(parent, bytes, destination, target, forwarded = {}) {
+      forwarded = { ...forwarded };
+      const node = inode(parent), other = inode(destination), name = component(bytes), newName = component(target);
+      await run(node, forwarded, () => run(other, forwarded, () => nativeMutate(forwarded, value => {
+        const from = childName(value, node, name), to = childName(value, other, newName), current = entry(value, from);
+        if (from === to) return;
+        if (to.startsWith(from + '/')) throw new FsError('EINVAL');
+        if (value.nodes[to]) { if (forwarded.noReplace) throw new FsError('EEXIST'); remove(value, to, false, current.type); }
+        for (const path of Object.keys(value.nodes).filter(path => path === from || path.startsWith(from + '/'))) {
+          value.nodes[to + path.slice(from.length)] = value.nodes[path]!; delete value.nodes[path];
+        }
+      }), undefined, true), undefined, true);
+    },
+    async publish(parent, bytes, source, forwarded) {
+      forwarded = { ...forwarded };
+      if (forwarded.backup || forwarded.atimeNs !== undefined || forwarded.mtimeNs !== undefined || forwarded.ownCleanup) throw new FsError('ENOTSUP');
+      const removals = forwarded.remove?.map(binding => ({ parent: inode(binding.parent), name: component(binding.name), receipt: binding.expected }));
+      const node = inode(parent), name = component(bytes), permissions = mode(forwarded.mode, 0o666);
+      if (forwarded.expected !== null && !revisions.has(forwarded.expected)) throw new FsError('EAGAIN');
+      return run(node, forwarded, async () => {
+        const data = await collectBytes(source, { ...forwarded, maxBytes: Math.min(maxFileBytes, options.maxStagedBytes ?? Infinity, forwarded.maxBytes ?? Infinity) });
+        return retain(await nativeMutate(forwarded, value => {
+          const path = childName(value, node, name), prior = value.nodes[path];
+          if (forwarded.expected === null) { if (prior) throw new FsError('EAGAIN'); }
+          else { if (!prior) throw new FsError('EAGAIN'); expected(forwarded.expected, prior); }
+          for (const removal of removals ?? []) {
+            const target = childName(value, removal.parent, removal.name), current = value.nodes[target];
+            if (target === path) throw new FsError('EINVAL');
+            if (removal.receipt === null) { if (current) throw new FsError('EAGAIN'); }
+            else { if (!current) throw new FsError('EAGAIN'); expected(removal.receipt, current); remove(value, target, false, 'file'); }
+          }
+          if (prior) { if (prior.type !== 'file') throw new FsError('EISDIR'); if (!forwarded.preserveIdentity) delete value.nodes[path]; }
+          else if (forwarded.preserveIdentity) throw new FsError('EINVAL');
+          return write(value, path, data, !forwarded.preserveIdentity, permissions);
+        }));
+      }, undefined, true);
+    },
+    async opendir(ino, forwarded = {}) {
+      const node = inode(ino);
+      return run(node, forwarded, async () => {
+        const { value } = await read(forwarded), name = parentName(value, node);
+        const entries = Object.entries(value.nodes).filter(([path]) => path !== '/' && dirname(path) === name)
+          .map(([path, entry], index) => ({ name: new TextEncoder().encode(path.slice(path.lastIndexOf('/') + 1)), type: entry.type, nextOffset: BigInt(index + 1) }));
+        forwarded.signal?.throwIfAborted();
+        const dh = Object.freeze({}) as FuseDirectoryHandle;
+        directories.set(dh, { node, entries, pending: new Set() }); node.opens++;
+        return dh;
+      }, undefined, false, dh => { directories.delete(dh); node.opens--; retire(node); });
+    },
+    async readdir(ino, dh, offset, maximum, forwarded = {}) {
+      const node = inode(ino), held = directories.get(dh);
+      if (!held || held.node !== node) throw new FsError('EBADF');
+      if (typeof offset !== 'bigint' || offset < 0n || offset > 0xffffffffffffffffn || !Number.isSafeInteger(maximum) || maximum < 0) throw new FsError('EINVAL');
+      if (offset > BigInt(held.entries.length)) throw new FsError('EINVAL');
+      return run(node, forwarded, async () => ({ entries: maximum ? held.entries.slice(Number(offset), Number(offset) + maximum)
+        .map(entry => ({ ...entry, name: new Uint8Array(entry.name) })) : [], eof: maximum > 0 && offset + BigInt(maximum) >= BigInt(held.entries.length) }), held);
+    },
+    async releasedir(ino, dh) {
+      const node = inode(ino), held = directories.get(dh);
+      if (!held || held.node !== node) throw new FsError('EBADF');
+      directories.delete(dh);
+      await run(node, {}, async () => { await Promise.allSettled([...held.pending]); node.opens--; });
+      retire(node);
+    },
   };
   const filesystem: FileSystem = {
     capabilities: Object.freeze({ read: true, write: true, append: true, stat: true, readdir: true, realpath: true, access: true,
@@ -330,7 +798,7 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
       async close() { closed = true; },
     };
   };
-  return withObjectFileDescriptors(filesystem, {
+  const descriptors = withObjectFileDescriptors(filesystem, {
     async acquire(input, forwarded) {
       const { value } = await read(forwarded);
       const node = value.nodes[resolveName(value, input, true)];
@@ -349,4 +817,5 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
       return version(published);
     },
   }, descriptorOptions);
+  return Object.assign(Object.create(descriptors) as FileSystem, { fuse });
 }

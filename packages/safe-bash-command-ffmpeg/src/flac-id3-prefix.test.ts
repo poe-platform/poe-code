@@ -17,7 +17,7 @@ for (const name of ["base", "bare", "v3", "v4", "id3only"]) for (const sync of [
     if (sync) assert.equal(evalSyncFfmpeg(args, undefined, () => bytes, (_path, data) => { output = data; return true; }), "");
     else {
       let diagnostic = "";
-      const result = await createFfmpegCommand().execute({ args, cwd: "/", env: {}, fs,
+      const result = await createFfmpegCommand().execute({ args, cwd: "/", env: {}, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write(chunk: Uint8Array) { diagnostic += new TextDecoder().decode(chunk); } }

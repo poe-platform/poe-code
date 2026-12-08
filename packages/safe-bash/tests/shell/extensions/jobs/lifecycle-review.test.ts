@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import type { CommandContext } from "../../../../src/contracts/command.js";
-import type { FileSystem } from "../../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -46,7 +46,7 @@ function subject(context: TestContext, fs: FileSystem = createMemoryFileSystem()
     assert.equal(active, 0, "all admitted gate owners released");
     assert.equal(released, acquired);
   });
-  const shell = owned.shell = new Shell({ fs, extensions: [jobsExtension()], limits: {
+  const shell = owned.shell = new Shell({ fs: fs.fuse!, extensions: [jobsExtension()], limits: {
     maxWallClockMs: 2000, maxOutputBytes: 65536, pipeHighWaterMark: 8,
   } });
   for (const command of basicCommands()) shell.register(command);

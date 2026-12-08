@@ -35,7 +35,7 @@ it.each(cases.flatMap(test => [false, true].map(retained => ({ ...test, retained
         const input = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
         const files = new Map([["input", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input", input);
-        const result = await runConvertCli(["input", "-background", "black", op, method, args, "out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["input", "-background", "black", op, method, args, "out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
         const values = new Map(expected.map(([index, value]) => [index!, value!]));
@@ -54,7 +54,7 @@ it.each([false, true])("filters colors with alpha, retained=%s", async retained 
     const input = await sharp(pixels, { raw: { width: 9, height: 7, channels: 4 } }).png().toBuffer();
     const files = new Map([["input", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input", input);
-    expect((await runConvertCli(["input", "-distort", "SRT", "45", "out.png"], retained ? { filesystem, cwd: "/" } : files)).exitCode).toBe(0);
+    expect((await runConvertCli(["input", "-distort", "SRT", "45", "out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
     const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
     const expected = Buffer.from("000000000000000000000000f03c140a00000000000000000000000000000000000000000000000000000000f03c1411f03c147af03c14510000000000000000000000000000000000000000f03c140af03c147af03c1484f03c1488f03c144d0000000000000000000000000000000000000000f03c1451f03c1488f03c1480f03c1488f03c14510000000000000000000000000000000000000000f03c144df03c1488f03c1484f03c147af03c140a0000000000000000000000000000000000000000f03c1451f03c147af03c141100000000000000000000000000000000000000000000000000000000f03c140a000000000000000000000000", "hex");
     for (let i = 0; i < expected.length; i++) {
@@ -67,7 +67,7 @@ it.each([false, true])("filters colors with alpha, retained=%s", async retained 
 it.each([false, true].flatMap(retained => ["0.000001,45", "4,3,1,0,1e30,1e30"].map(args => ({ retained, args }))))("rejects unbounded sampling $args before replacing output, retained=$retained", async ({ retained, args }) => {
     const original = new Uint8Array([1, 2, 3]), files = new Map([["out.png", original]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/out.png", original);
-    const result = await runConvertCli(["-size", "9x7", "xc:black", "-distort", "SRT", args, "out.png"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runConvertCli(["-size", "9x7", "xc:black", "-distort", "SRT", args, "out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain("Distortion sampling area exceeds limit");
     expect(retained ? await filesystem.readFile("/out.png") : files.get("out.png")).toEqual(original);
@@ -76,7 +76,7 @@ it.each([false, true].flatMap(retained => ["0.000001,45", "4,3,1,0,1e30,1e30"].m
 it.each([false, true].flatMap(retained => ["0,0", "0,0,0,1,2,3,4", "NaN,0,0"].map(args => ({ retained, args }))))("rejects invalid BarrelInverse arguments $args without replacing output, retained=$retained", async ({ retained, args }) => {
     const original = new Uint8Array([1, 2, 3]), files = new Map([["out.png", original]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/out.png", original);
-    const result = await runConvertCli(["-size", "9x7", "xc:black", "-distort", "BarrelInverse", args, "out.png"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runConvertCli(["-size", "9x7", "xc:black", "-distort", "BarrelInverse", args, "out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain(args.includes("NaN") ? "invalid list of numbers" : "Invalid BarrelInverse arguments");
     expect(retained ? await filesystem.readFile("/out.png") : files.get("out.png")).toEqual(original);

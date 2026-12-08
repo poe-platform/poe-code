@@ -1,41 +1,57 @@
 import {bytesToHex} from 'safe-bash-io-engine/byte-encoding';
 import {yieldTurn} from 'safe-bash-contracts/yield';
 import {sha256} from 'safe-bash-checksum-engine/sha256';
-import {compareIdentity,compareFileVersion} from '@poe-code/safe-fs/runtime-core';
-import type {FileStat} from 'safe-bash-contracts';
+import {openFuseFile,type FuseFileSystem,type FuseFileHandle,type FuseInode,type FuseStat} from '@poe-code/safe-fs/runtime-core';
+import {stagePythonPackage} from './package-download.js';
 import type {PythonPackageContext} from './provisioning.js';
 
-/** Retain canonical identity and authenticate without materializing the artifact. */
-export async function openPythonPackageFile({fs,signal}:PythonPackageContext,path:string,maxBytes:number,expected?:FileStat) {
- const settings={signal};
- const capabilities=await fs.capabilitiesFor?.(path,settings)??fs.capabilities;
- if(!capabilities.retainedRead||!fs.openReadFile)return undefined;
- const file=await fs.openReadFile(path,settings);
+/** Authenticate a retained artifact without materializing it. Ownership transfers to the returned artifact. */
+export async function readPythonPackageFile(fs:FuseFileSystem,file:{ino:FuseInode;fh:FuseFileHandle;release():Promise<void>},signal:AbortSignal,maxBytes:number,expected?:FuseStat) {
  try {
   signal.throwIfAborted();
-  const state={...await file.stat(settings)};
-  if(expected&&(compareIdentity(expected,state)!=='same'||!compareFileVersion(expected,state)))throw new Error('Canonical Python wheel changed');
-  if(state.type!=='file'||!Number.isSafeInteger(state.size)||state.size<0)throw new Error('Invalid canonical Python wheel');
-  if(state.size>maxBytes)throw new Error('Canonical package exceeds maxDownloadBytes');
+  const state=await fs.getattr(file.ino,file.fh,{signal});
+  if(expected&&expected.revision!==state.revision)throw new Error('Canonical Python wheel changed');
+  if(state.type!=='file'||state.size<0n||state.size>BigInt(Number.MAX_SAFE_INTEGER))throw new Error('Invalid canonical Python wheel');
+  const size=Number(state.size);
+  if(size>maxBytes)throw new Error('Canonical package exceeds maxDownloadBytes');
   const check=async()=>{
    signal.throwIfAborted();
-   const current=await file.stat(settings);
-   if(compareIdentity(state,current)!=='same'||!compareFileVersion(state,current))throw new Error('Canonical Python wheel changed');
+   const current=await fs.getattr(file.ino,file.fh,{signal});
+   if(state.revision!==current.revision||state.size!==current.size||state.mtimeNs!==current.mtimeNs||state.ctimeNs!==current.ctimeNs)throw new Error('Canonical Python wheel changed');
   };
   const read=async(offset:number,length:number)=>{
    await check();
-   const count=Math.min(length,Math.max(0,state.size-offset));
+   if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(length)||length<0)throw new RangeError('Invalid canonical package read');
+   const count=Math.min(length,Math.max(0,size-offset));
    if(!count)return new Uint8Array(0);
-   const bytes=Uint8Array.from(await file.read(offset,count,settings));
+   const bytes=Uint8Array.from(await fs.read(file.ino,file.fh,BigInt(offset),count,{signal}));
    if(!bytes.length||bytes.length>count)throw new Error('Invalid canonical package read');
-   await check();
-   return bytes;
+   await check();return bytes;
   };
   const hash=sha256.create();
   try {
-   for(let offset=0,pulls=0;offset<state.size;){if(++pulls%16===0)await yieldTurn(signal);const bytes=await read(offset,65536);hash.update(bytes);offset+=bytes.length;}
-   await check();
-   return {key:bytesToHex(hash.digest()),size:state.size,read,close:()=>file.close()};
+   for(let offset=0,pulls=0;offset<size;){if(++pulls%16===0)await yieldTurn(signal);const bytes=await read(offset,65536);hash.update(bytes);offset+=bytes.length;}
+   await check();return {key:bytesToHex(hash.digest()),size,read,close:()=>file.release()};
   }finally{hash.destroy();}
- }catch(error){await file.close();throw error;}
+ }catch(error){try{await file.release();}catch(cleanup){if(cleanup!==error)throw new AggregateError([error,cleanup],'Python artifact admission cleanup failed');}throw error;}
+}
+
+/** Open canonical identity once; all reads and observations use that handle. */
+export async function openPythonPackageFile(context:PythonPackageContext,path:string,maxBytes:number,expected?:FuseStat):Promise<Awaited<ReturnType<typeof readPythonPackageFile>>> {
+ const {fs,signal}=context;
+ const file=await openFuseFile(fs,path,{flag:'r',signal});
+ try{
+  if((await fs.fileInfo?.(file.ino,file.fh,{signal}))?.seekable===false){
+   const before=await fs.getattr(file.ino,file.fh,{signal});
+   if(expected&&expected.revision!==before.revision)throw new Error('Canonical Python wheel changed');
+   if(before.type!=='file'||before.size<0n||before.size>BigInt(Number.MAX_SAFE_INTEGER)||Number(before.size)>maxBytes)throw new Error('Invalid canonical Python wheel');
+   const body=(async function*(){
+    for(let offset=0n;offset<before.size;){const bytes=await fs.read(file.ino,file.fh,offset,Number(before.size-offset>65536n?65536n:before.size-offset),{signal});if(!bytes.length)throw new Error('Truncated canonical Python wheel');offset+=BigInt(bytes.length);yield bytes;}
+    const after=await fs.getattr(file.ino,file.fh,{signal});
+    if(before.revision!==after.revision||before.size!==after.size)throw new Error('Canonical Python wheel changed');
+   })();
+   try{return await stagePythonPackage(context,context.cwd,body,maxBytes);}finally{try{await body.return(undefined);}finally{await file.release();}}
+  }
+ }catch(error){try{await file.release();}catch(cleanup){if(cleanup!==error)throw new AggregateError([error,cleanup],'Python artifact admission cleanup failed');}throw error;}
+ return readPythonPackageFile(fs,file,signal,maxBytes,expected);
 }

@@ -19,7 +19,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.bmp", core);
         const args = ["/in.bmp", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
         expect(decodeImage(output).data).toEqual(decodeImage(rgb).data);
@@ -37,7 +37,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.bmp", input);
         const args = ["/in.bmp", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
         expect(Array.from(decodeImage(output).data)).toEqual([
@@ -74,7 +74,7 @@ for (const dibSize of [40, 52, 56, 108, 124]) {
         expect(metadata.hasAlpha).toBe(dibSize >= 56);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.bmp", input);
-        expect(await runConvertCli(["/in.bmp", "/out.png"], { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(await runConvertCli(["/in.bmp", "/out.png"], { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
         expect(Array.from(decodeImage(await filesystem.readFile("/out.png")).data)).toEqual(expected);
     });
 }

@@ -33,13 +33,13 @@ for (const mode of ["command", "retained", "buffered", "sync", "mogrify-command"
         let stderr = "";
         const args = createCommandArguments(mode === "mogrify-command" ? ["mogrify", ...argv] : argv);
         const result = mode === "command" || mode === "mogrify-command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
             : mode === "mogrify-sync" ? runMogrifyCliSync(argv, files)
-            : mode === "mogrify-retained" ? await runMogrifyCli(argv, { filesystem: fs, cwd: "/" })
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : mode === "mogrify-retained" ? await runMogrifyCli(argv, { filesystem: fs.fuse!, cwd: "/" })
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         const bytes = mode === "buffered" || mode.endsWith("sync") ? files.get("/out.png")! : await fs.readFile("/out.png");
         if (expected === undefined) {
             expect(result.exitCode).toBe(1);

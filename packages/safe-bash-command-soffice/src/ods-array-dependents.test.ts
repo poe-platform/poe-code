@@ -21,7 +21,7 @@ for (const route of ["buffered", "command"]) for (const cached of ["all", "membe
     await fs.writeFile("/input.ods", source);
     const args = ["--convert-to", format, "/input.ods"];
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "command failed");

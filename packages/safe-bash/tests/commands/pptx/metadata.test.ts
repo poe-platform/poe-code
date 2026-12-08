@@ -41,7 +41,7 @@ for (const security of [
     const fs = new MemoryFileSystem();
     fs.capabilitiesFor = async () => ({ ...fs.capabilities, retainedRead: false });
     fs.readStream = async function* (path, options) { options?.signal?.throwIfAborted(); yield new Uint8Array(volume.readFileSync(path) as Buffer); };
-    const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 262144 }) }));
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 262144 }) }));
     try {
       const result = await shell.exec("pptx properties set 'orchard deck.pptx' --name title --value Changed --output - --force");
       assert.equal(result.exitCode, 1, result.stderr);
@@ -67,7 +67,7 @@ test("pptx properties and tags retain SDK values through shell quoting, schemas 
   const fs = new MemoryFileSystem();
   fs.capabilitiesFor = async () => ({ ...fs.capabilities, retainedRead: false });
   fs.readStream = async function* (path, options) { options?.signal?.throwIfAborted(); yield new Uint8Array(volume.readFileSync(path) as Buffer); };
-  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 262144 }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 262144 }) }));
   try {
     const title = await shell.exec("pptx properties get 'field deck.pptx' --name title --json");
     assert.equal(title.exitCode, 0, title.stderr + title.stdout);

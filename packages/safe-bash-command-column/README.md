@@ -6,7 +6,7 @@ Run `column` against your Safe Bash virtual filesystem, with streaming I/O and c
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { columnCommands } from "@poe-platform/safe-bash/commands/column";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(columnCommands());
 const result = await shell.exec("column --help");
 ```

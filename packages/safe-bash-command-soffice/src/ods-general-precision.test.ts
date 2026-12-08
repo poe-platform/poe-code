@@ -39,7 +39,7 @@ for (const precision of [0, 2, 4, undefined]) for (const formulas of [false, tru
       await fs.writeFile("/input.ods", input);
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.ods"];
       const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "");

@@ -7,12 +7,11 @@ export interface ResourceLimits {
   readonly maxArguments?: number;
   readonly maxFiles?: number;
   readonly maxArgfileDepth?: number;
-  readonly maxStagingAttempts?: number;
 }
 export const exiftoolLimits: Required<ResourceLimits> = Object.freeze({
   maxInputBytes: Infinity, maxDecodedBytes: Infinity,
   maxRetainedBytes: Infinity, maxOutputBytes: Infinity, maxWork: Infinity,
-  maxArguments: Infinity, maxFiles: Infinity, maxArgfileDepth: Infinity, maxStagingAttempts: Infinity,
+  maxArguments: Infinity, maxFiles: Infinity, maxArgfileDepth: Infinity,
 });
 export type EngineOptions = Partial<ResourceLimits> & { readonly signal: AbortSignal };
 

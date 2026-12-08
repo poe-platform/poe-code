@@ -22,7 +22,7 @@ for (const depth of [8, 16] as const) {
       original.subarray(33, -12), ...(variant === "late-srgb" ? [srgb] : []), original.subarray(-12)]);
     const signal = new AbortController().signal;
     const source = { size: bytes.length, async read(position: number, length: number) { return bytes.subarray(position, position + length); } };
-    const storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal }, 1);
+    const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, 1);
     try {
       const decoded = decodePngImage(bytes);
       const stored = await decodePngToStorage(source, storage, signal);

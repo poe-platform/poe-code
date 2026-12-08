@@ -15,7 +15,7 @@ for (const [flags, setup, ending] of [
     const input = `${setup}${output}${sql}\n.output stdout\n.print done\n`;
     let stdout = "", stderr = "";
     const result = await createSqlite3Command().execute({
-      command: "sqlite3", ...createCommandArguments([...flags, ":memory:"]), cwd: "/", env: {}, fs,
+      command: "sqlite3", ...createCommandArguments([...flags, ":memory:"]), cwd: "/", env: {}, fs: fs.fuse!,
       stdin: toByteSource(input), signal: new AbortController().signal,
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

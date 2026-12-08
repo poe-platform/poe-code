@@ -401,7 +401,7 @@ it.each(["png", "ppm", "pgm", "pbm", "bmp", "tiff", "gif", "jpeg"] as const)(
         .toFormat(format)
         .toBufferSync();
     await fs.writeFile("/in", bytes);
-    const guarded = new Proxy(fs, {
+    const guarded = new Proxy(fs.fuse!, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {

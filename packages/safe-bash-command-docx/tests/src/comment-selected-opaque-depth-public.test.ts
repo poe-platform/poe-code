@@ -28,7 +28,7 @@ it(`selected comment opaque depth refuses atomically; strict=${strict}; kind=${k
     await expect(pending).rejects.toMatchObject({ code: "unsupported-edit" }); expect(memory.statSync("/output").size).toBe(0);
   } else {
     const fs = new MemoryFileSystem(), destination = enc("Retained destination"); await fs.writeFile("/source", input); await fs.writeFile("/destination", destination); await fs.writeFile("/operations", enc(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
     try { const result = await shell.exec((route === "cli" ? `docx comments ${action} /source --comment 1${action === "set" ? " --text Changed" : ""}` : "docx batch /source --ops-file /operations") + " --output /destination --force --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await fs.readFile("/source")).toEqual(original); expect(await fs.readFile("/destination")).toEqual(destination); } finally { await shell.dispose(); }
   }
   expect(input).toEqual(original); expect(readPackage(input, limits)).toEqual(before); expect(before.get("word/comments.xml")).toEqual(enc(comments));

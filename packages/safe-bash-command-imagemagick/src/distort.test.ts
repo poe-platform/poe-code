@@ -13,7 +13,7 @@ it.each([
 ] as const)("uses the input canvas for %s %s, reset=%s", async (page, operator, reset, geometry) => {
     for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         const input = ["-size", "6x4", "gradient:red-blue", "-filter", "point"];
         const distortion = [operator, "PerspectiveProjection", "1,0,0,0,1,0,0,0"];
         expect((await runMagickCli([...input, ...distortion, "/baseline.png"], backend)).exitCode).toBe(0);
@@ -32,7 +32,7 @@ it.each([false, true])("samples the top-left pixel for an all-zero PerspectivePr
     const files = new Map([["/in.png", input], ["/out.png", original]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.png", input);
     await filesystem.writeFile("/out.png", original);
-    const result = await runMagickCli(["/in.png", "-filter", "point", "-distort", "PerspectiveProjection", "0,0,0,0,0,0,0,0", "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runMagickCli(["/in.png", "-filter", "point", "-distort", "PerspectiveProjection", "0,0,0,0,0,0,0,0", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
     expect([output.width, output.height]).toEqual([10, 8]);
@@ -51,7 +51,7 @@ it.each([
         const original = new TextEncoder().encode("KEEP");
         const files = new Map([["/out.png", original]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/out.png", original);
-        const result = await runMagickCli(["-size", "10x8", "xc:red", "-filter", "point", operator, method!, args!, "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(["-size", "10x8", "xc:red", "-filter", "point", operator, method!, args!, "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(method);
         expect(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(original);
@@ -67,7 +67,7 @@ it.each([
 ])("accepts complete %s identity arguments %s", async (method, args) => {
     for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         await runMagickCli(["-size", "10x8", "gradient:red-blue", "/in.png"], backend);
         const result = await runMagickCli(["/in.png", "-filter", "point", "-distort", method!, args!, "/out.png"], backend);
         expect(result.exitCode).toBe(0);
@@ -79,7 +79,7 @@ it.each([
 
 it.each([false, true])("applies forward PerspectiveProjection coefficients, retained=%s", async retained => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-    const backend = retained ? { filesystem, cwd: "/" } : files;
+    const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     for (const [tx, ty] of [[2, 1], [-2, -1]] as const) {
         const result = await runMagickCli(["-size", "15x13", "xc:black", "-fill", "white", "-draw", "rectangle 4,3 6,5", "-background", "black", "-distort", "PerspectiveProjection", `1,0,${tx},0,1,${ty},0,0`, "/out.png"], backend);
         expect(result.exitCode).toBe(0);
@@ -97,7 +97,7 @@ it.each([false, true])("applies forward PerspectiveProjection coefficients, reta
 
 it.each([false, true])("matches Perspective control points for a forward projective transform, retained=%s", async retained => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-    const backend = retained ? { filesystem, cwd: "/" } : files;
+    const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     const points = [[0, 0], [14, 0], [0, 12], [14, 12]].flatMap(([x, y]) => {
         const denominator = 0.01 * x! + 0.02 * y! + 1;
         return [x, y, (x! + 0.1 * y! + 2) / denominator, (0.2 * x! + y! - 1) / denominator];
@@ -122,7 +122,7 @@ it.each([
 ] as const)("preserves SRT geometry for %s %s", async (operator, args, page, width, height) => {
     for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         const result = await runMagickCli(["-size", "9x7", "xc:black", "-fill", "white", "-draw", "rectangle 2,2 6,4", operator, "SRT", args, "/out.png"], backend);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
@@ -139,7 +139,7 @@ it.each([
 it.each([["-distort", "45"], ["+distort", "45"], ["+distort", "0"]])("samples default virtual pixels for %s %s", async (operator, angle) => {
     for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const result = await runMagickCli(["-size", "9x7", "xc:black", "-fill", "white", "-draw", "rectangle 2,2 6,4", "-background", "red", operator!, "SRT", angle!, "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(["-size", "9x7", "xc:black", "-fill", "white", "-draw", "rectangle 2,2 6,4", "-background", "red", operator!, "SRT", angle!, "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([...output.data.slice(0, 4)]).toEqual([0, 0, 0, 255]);
@@ -154,7 +154,7 @@ it.each([
 ] as const)("honors virtual-pixel %s in both backends", async (method, expected) => {
     for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const result = await runMagickCli(["-size", "9x7", "xc:black", "-fill", "white", "-draw", "point 8,6", "-background", "red", "-virtual-pixel", method, "+distort", "SRT", "0", "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(["-size", "9x7", "xc:black", "-fill", "white", "-draw", "point 8,6", "-background", "red", "-virtual-pixel", method, "+distort", "SRT", "0", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([...output.data.slice(0, 4)]).toEqual(expected);
@@ -164,7 +164,7 @@ it.each([
 it("captures and resets virtual-pixel settings in pipeline order", async () => {
     for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         expect((await runMagickCli(["-size", "9x7", "xc:black", "-background", "red", "-virtual-pixel", "BACKGROUND", "+distort", "SRT", "0", "-write", "/background.png", "+virtual-pixel", "-background", "blue", "+distort", "SRT", "0", "/edge.png"], backend)).exitCode).toBe(0);
         for (const path of ["/background.png", "/edge.png"]) {
             const output = decodeImage(retained ? await filesystem.readFile(path) : files.get(path)!);
@@ -178,7 +178,7 @@ it("rejects unsupported virtual pixels before replacing output", async () => {
         const original = new Uint8Array([1, 2, 3]);
         const files = new Map([["/out.png", original]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/out.png", original);
-        const result = await runMagickCli(["-size", "9x7", "xc:black", "-virtual-pixel", "unknown", "+distort", "SRT", "0", "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(["-size", "9x7", "xc:black", "-virtual-pixel", "unknown", "+distort", "SRT", "0", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).not.toBe(0);
         expect(result.stderr).toContain("Unsupported virtual-pixel method");
         expect(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(original);
@@ -197,7 +197,7 @@ it.each([
 ] as const)("expands %s %s and preserves its page", async (method, args, width, height, offset) => {
     for (const retained of [false, true]) for (const operator of ["+distort", "-distort"]) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         const result = await runMagickCli(["-size", "15x13", "xc:black", "-fill", "white", "-draw", "rectangle 4,3 6,5", operator, method, args, "/out.png"], backend);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);

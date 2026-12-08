@@ -17,7 +17,7 @@ browser/workerd engines and checkpoint/replay execution remain unqualified.
 import { Shell, agentCommands, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { csvcutCommands } from "@poe-platform/safe-bash/commands/csvcut";
 
-const shell = new Shell({ fs: createMemoryFileSystem() })
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! })
   .use(agentCommands()).use(csvcutCommands());
 try {
   const result = await shell.exec("printf 'a,b\\nx,y\\n' | csvcut -c2,1,2");

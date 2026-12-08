@@ -58,7 +58,7 @@ for (const retained of [false, true]) {
   it(`decodes explicit APNG frames and delays (retained=${retained})`, async () => {
     const bytes = await animation(), files = new Map([["input.apng", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.apng", bytes);
-    const input = retained ? { filesystem: fs, cwd: "/" } : files;
+    const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
     const read = (name: string) => retained ? fs.readFile("/" + name) : files.get(name)!;
     expect(await runIdentifyCli(["-format", "%n %T %[fx:p{0,0}.r],%[fx:p{0,0}.g],%[fx:p{0,0}.b];", "APNG:input.apng"], input)).toEqual({ exitCode: 0, stdout: "3 20 1,0,0;3 40 0,1,0;3 20 0,0,1;", stderr: "" });
     expect(await runConvertCli(["APNG:input.apng", "out.gif"], input)).toMatchObject({ exitCode: 0, stderr: "" });
@@ -80,7 +80,7 @@ for (const highDepth of [false, true]) for (const retained of [false, true]) for
   it(`composes partial frames, restores previous canvas and skips the default image (retained=${retained}, disposal=${disposal}, coalesce=${coalesce}, highDepth=${highDepth})`, async () => {
     const bytes = await animation(true, true, disposal, highDepth), files = new Map<string, Uint8Array>([["input.png", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", bytes);
-    const result = await runConvertCli([...(coalesce ? ["apng:input.png", "-coalesce", "-delete", "0,1"] : ["apng:input.png[2]"]), ...(highDepth ? ["-depth", "16", "PNG64:out.png"] : ["out.png"])], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli([...(coalesce ? ["apng:input.png", "-coalesce", "-delete", "0,1"] : ["apng:input.png[2]"]), ...(highDepth ? ["-depth", "16", "PNG64:out.png"] : ["out.png"])], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const image = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(image).toMatchObject({ width: 16, height: 16 });
@@ -109,10 +109,10 @@ it.each(["sync", "buffered", "retained", "command"] as const)("preserves 16-bit 
     const argumentValues = createCommandArguments(args);
     let stderr = "";
     const result = mode === "command" ? { ...await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }), stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    }), stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const image = decodeImage(mode === "retained" || mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(image.data16).toBeDefined();

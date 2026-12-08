@@ -15,11 +15,11 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       await fs.writeFile("/input.tif", data);
       const args = ["/input.tif", "/output.png"];
       const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } })
         : mode === "sync" ? runConvertCliSync(args, files)
-          : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+          : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
       const output = mode === "retained" || mode === "command" ? await fs.readFile("/output.png") : files.get("/output.png")!;
       const png = new DataView(output.buffer, output.byteOffset, output.byteLength);
@@ -54,7 +54,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const files = new Map([["/input.tif", data]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.tif", data);
     const args = ["/input.tif", "/output.png"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!;
     const chunks: string[] = [], png = new DataView(output.buffer, output.byteOffset, output.byteLength);
     for (let offset = 8; offset < output.length; offset += 12 + png.getUint32(offset)) {

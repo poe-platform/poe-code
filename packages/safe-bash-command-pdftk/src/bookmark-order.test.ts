@@ -41,7 +41,7 @@ it.each(["async", "sync", "command"])("preserves complete bookmark trees through
         await fs.writeFile("/other.pdf", bytes);
         const carrier = createCommandArguments(argv);
         const result = await createPdftkCommand().execute({
-          command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+          command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() {} }, stderr: { async write() {} },
         });

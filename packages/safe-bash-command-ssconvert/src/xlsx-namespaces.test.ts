@@ -41,7 +41,7 @@ async function convert(input: Uint8Array, output = "saved.xlsx") {
   await fs.writeFile("/existing.xlsx", new TextEncoder().encode("existing workbook"));
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
       ...createCommandArguments(["invoices.xlsx", output]), signal: context.signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }

@@ -25,11 +25,11 @@ for (const mode of ["sync", "map", "filesystem", "command"] as const) {
         const argumentValues = createCommandArguments([...order.map(index => `/${index}.png`), direction, "/out.png"]);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+          command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argumentValues.args, files)
-          : await runMagickCli(argumentValues.args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+          : await runMagickCli(argumentValues.args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "sync" || mode === "map" ? files.get("/out.png")! : await fs.readFile("/out.png"));

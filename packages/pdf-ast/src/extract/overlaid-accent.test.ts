@@ -21,7 +21,7 @@ for (const spaced of [false, true]) for (const mode of ["logical", "layout", "ra
     expect(formatExtractedPageText(page, { mode }).trim()).toBe(expected);
     if (!spaced) expect(page.blocks[0]!.lines[0]!.words[0]!.bbox).toEqual([200, 398.56, 233.71280000000002, 405.76]);
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-    const storage = { fs, directory: "/scratch" };
+    const storage = { fs: fs.fuse!, directory: "/scratch" };
     const index = await PdfRawTextIndex.create(display.glyphs, storage, { mode });
     try {
       const words: string[] = [];

@@ -12,7 +12,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         await fs.writeFile("/font.ttf", font);
         const argv = ["-font", "font.ttf", "-pointsize", "12", ...args, "-write", "out.png", "-format", "%wx%h|%f|%[label]|%[caption]|%[caption:lines]", "info:"];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         return { image: decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!), info: result.stdout };
     }

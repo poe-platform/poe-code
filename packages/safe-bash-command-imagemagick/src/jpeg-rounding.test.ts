@@ -16,7 +16,7 @@ for (const variant of ["0", "1"]) {
         const args = createCommandArguments(["/in.jpg", "/out.png"]);
         let stderr = "";
         const result = await createConvertCommand().execute({
-            command: "convert", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "convert", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

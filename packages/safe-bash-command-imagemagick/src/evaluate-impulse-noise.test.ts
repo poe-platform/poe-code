@@ -19,7 +19,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         if (mode === "retained") await filesystem.writeFile("/input.png", input);
         const args = ["/input.png", "-seed", String(seed), ...channels, "-evaluate", "ImpulseNoise", value, "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         for (const [index, value] of Object.entries(changes)) pixels[Number(index)] = value;
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
@@ -34,7 +34,7 @@ it("continues seeded noise across retained chunks and resets for each image", as
     await filesystem.writeFile("/input.png", input);
     const args = ["/input.png", "/input.png", "-seed", "123", "-evaluate", "ImpulseNoise", "2", "/out-%d.png"];
     expect((await runConvertCli(args, files)).exitCode).toBe(0);
-    expect((await runConvertCli(args, { filesystem, cwd: "/" })).exitCode).toBe(0);
+    expect((await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).exitCode).toBe(0);
     const expected = decodeImage(files.get("/out-0.png")!).data;
     expect(decodeImage(files.get("/out-1.png")!).data).toEqual(expected);
     for (const index of [0, 1]) expect(decodeImage(await filesystem.readFile(`/out-${index}.png`)).data).toEqual(expected);

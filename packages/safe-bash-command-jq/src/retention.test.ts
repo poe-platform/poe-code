@@ -30,8 +30,8 @@ for (const fast of [false, true]) for (const cancel of [false, true]) test(`jq r
       },
     };
     const execute = () => createJqCommand().execute({
-      command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
-      ...(fast ? { _fastMemoryBackingFs: fs } : {}), stdin: toByteSource(""), stdout,
+      command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
+      stdin: toByteSource(""), stdout,
       stderr: { async write() {} }, signal: controller.signal,
     });
     if (cancel) await assert.rejects(async () => execute());

@@ -1,3 +1,4 @@
+import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
@@ -56,7 +57,7 @@ for (const strict of [false, true]) for (const route of ["model", "batch", "inve
       const args = route === "batch" ? ["batch", "/input.docx", "--ops-json", JSON.stringify(batch), "--json"] : ["tables", "list", "/input.docx", "--json"];
       const cli = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
         args: args.map(word => new TextEncoder().encode(word)), cwd: "/", signal: textContext.signal,
-        filesystem: { readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }, stdin: { async *[Symbol.asyncIterator]() {} },
+        filesystem: streamingFixture({ readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }), stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } }
       });
       expect(cli.exitCode, volume.readFileSync("/err", "utf8") as string).toBe(0);
@@ -194,7 +195,7 @@ for (const route of ["model", "sdk", "shell"] as const) it.each(nativeEdits)(
       expect(result.results.at(-1)?.affected).toBe(1); expect(result.publication?.changed).toBe(true);
     } else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify(batch)));
-      const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops --output - > /output");
+      const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops --output - > /output");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0); volume.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
     }
     const output = new Uint8Array(volume.readFileSync("/output") as Buffer), saved = readPackage(output);
@@ -244,7 +245,7 @@ it.each(fixtures.filter(fixture => fixture !== "direct control"))(
       expect(result.results.at(-1)?.affected).toBe(1); expect(result.publication?.changed).toBe(true);
     } else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify(batch)));
-      const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx batch /input --ops-file /ops --output - > /output");
+      const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx batch /input --ops-file /ops --output - > /output");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0); volume.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
     }
     const output = new Uint8Array(volume.readFileSync("/output") as Buffer), after = readPackage(output);
@@ -276,7 +277,7 @@ for (const strict of [false, true]) for (const route of ["model", "sdk", "cli"] 
   } else {
     const cli = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
       args: ["batch", "/input.docx", "--ops-json", JSON.stringify(batch), "--output", "-"].map(word => new TextEncoder().encode(word)), cwd: "/", signal: textContext.signal,
-      filesystem: { async *readStream() { for (let offset = 0; offset < input.length; offset += 65536) yield input.subarray(offset, offset + 65536); }, async readFile() { return input; } }, stdin: { async *[Symbol.asyncIterator]() {} },
+      filesystem: streamingFixture({ async *readStream() { for (let offset = 0; offset < input.length; offset += 65536) yield input.subarray(offset, offset + 65536); }, async readFile() { return input; } }), stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } }
     });
     expect(cli.exitCode, volume.readFileSync("/err", "utf8") as string).toBe(0);
@@ -301,7 +302,7 @@ for (const strict of [false, true]) for (const route of ["sdk", "cli"] as const)
   else {
     const cli = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
       args: ["batch", "/input.docx", "--ops-json", JSON.stringify(batch), "--output", "-"].map(word => new TextEncoder().encode(word)), cwd: "/", signal: textContext.signal,
-      filesystem: { async *readStream() { for (let offset = 0; offset < input.length; offset += 65536) yield input.subarray(offset, offset + 65536); }, async readFile() { return input; } }, stdin: { async *[Symbol.asyncIterator]() {} },
+      filesystem: streamingFixture({ async *readStream() { for (let offset = 0; offset < input.length; offset += 65536) yield input.subarray(offset, offset + 65536); }, async readFile() { return input; } }), stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } }
     });
     expect(cli.exitCode).toBe(0);

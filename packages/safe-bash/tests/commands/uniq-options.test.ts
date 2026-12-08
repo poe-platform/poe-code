@@ -40,7 +40,7 @@ test("uniq information prefixes match full options without touching output", asy
     for (let length = 3; length < full.length; length++) {
       const prefix = full.slice(0, length);
       const fs = await fixture({ out: "KEEP" });
-      const result = await run("uniq", [prefix, "-", "out"], { fs, stdin: "a\na\n", env: { LC_ALL: "C" }, commands: textCommands() });
+      const result = await run("uniq", [prefix, "-", "out"], { fs: fs, stdin: "a\na\n", env: { LC_ALL: "C" }, commands: textCommands() });
       assert.equal(result.exitCode, 0, prefix);
       assert.equal(result.stdout, expected.stdout, prefix);
       assert.equal(result.stderr, "", prefix);
@@ -101,7 +101,7 @@ test("uniq keeps long-option prefixes literal after option parsing ends", async 
     const literal = await run("uniq", ["--", name], { fs, commands: textCommands() });
     assert.equal(literal.exitCode, 0);
     assert.equal(literal.stdout, "a\n");
-    const posix = await run("uniq", ["in", name], { fs, env: { POSIXLY_CORRECT: "" }, commands: textCommands() });
+    const posix = await run("uniq", ["in", name], { fs: fs, env: { POSIXLY_CORRECT: "" }, commands: textCommands() });
     assert.equal(posix.exitCode, 0);
     assert.equal(new TextDecoder().decode(await fs.readFile(`/work/${name}`)), "b\n");
   }

@@ -1,3 +1,4 @@
+import { executeWithVolume, observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -20,17 +21,13 @@ for (const [filter, colorType] of [
       channels: 4, format: "png", space: "srgb", depth: "uchar", density: 72, hasAlpha: true
     }, { format: "png" }).data);
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-i", "/in.png", "-vf", filter, "-frames:v", "1", "/out.png"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const output = volume.readFileSync("/out.png") as Buffer;
     // Native FFmpeg's decoded RGBA values for the same two-row fixture.
@@ -55,23 +52,19 @@ for (const inputType of ["Buffer", "Uint8Array"]) {
       const volume = Volume.fromJSON({ "/in.raw": input });
       const reads: Uint8Array[] = [];
       const errors: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "2x2", "-r", "1",
           "-i", "/in.raw", "-vf", filter, "-pix_fmt", "yuv420p", "-f", "rawvideo", "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) {
-            const bytes = volume.readFileSync(path) as Buffer;
+
+        stdin: (async function* () {})(), stdout: { async write() {} },
+        stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
+      } as never, volume, memory => observeFiles(memory, { read(_path, input) {
+            const bytes = Buffer.from(input);
             const data = inputType === "Buffer" ? bytes : Uint8Array.from(bytes);
             reads.push(data);
             return data;
-          },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
-        stdin: (async function* () {})(), stdout: { async write() {} },
-        stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-      } as never);
+          } }));
       assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
       // Native FFmpeg 7.0.2 output, including both chroma planes and both frames.
       assert.equal((volume.readFileSync("/out.raw") as Buffer).toString("hex"), expected);

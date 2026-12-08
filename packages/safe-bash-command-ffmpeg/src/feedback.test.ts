@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -26,18 +27,14 @@ async function run(filter: string, extra: string[] = [], map = "[out]") {
   const volume = Volume.fromJSON({ "/out.mp4": "keep existing output" });
   volume.writeFileSync("/source.mp4", source);
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-y", "-v", "error", "-i", "/source.mp4", ...extra,
       "-filter_complex", filter, "-map", map, "-c:v", "libx264", "/out.mp4"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { ...result, stderr, bytes: volume.readFileSync("/out.mp4") as Buffer };
 }
 

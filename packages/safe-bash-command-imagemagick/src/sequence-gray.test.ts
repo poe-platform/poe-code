@@ -21,7 +21,7 @@ it(`matches native sequence Mean channels (${mode}, ${inputs.map(input => input 
     const argv = ["/in0.png", "/in1.png", "-evaluate-sequence", "Mean", "/out.png"];
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
         : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);
     expect(result.exitCode).toBe(0);

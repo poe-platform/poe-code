@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseFile } from "safe-bash-contracts/filesystem";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { type CommandContext, type CommandDefinition, type CommandHandler } from "safe-bash-contracts";
 import {
@@ -205,7 +206,7 @@ export async function cloneRepositoryIntoVfs(options: {
       "README.md": `# ${repo.name}\n`,
     };
 
-  await context.fs.mkdir(targetDir, { recursive: true, signal: context.signal });
+  await mkdirFusePath(context.fs, targetDir, { recursive: true, signal: context.signal });
   await runGitInVfs(context, ["init", "-b", branchToCheckout], { cwd: targetDir, git });
   await writeWorktreeFiles(context.fs, targetDir, files, context.signal, false);
   await runGitInVfs(context, ["add", "."], { cwd: targetDir, git });
@@ -944,7 +945,7 @@ export async function handleRepoCommand(
         return 1;
       }
       const keyContent = decodeUtf8(
-        await context.fs.readFile(resolvePath(context.cwd, keyFile), { signal: context.signal })
+        await readFuseFile(context.fs, resolvePath(context.cwd, keyFile), { signal: context.signal })
       ).trim();
       if (ssh) {
         await ssh.fingerprint(keyContent);

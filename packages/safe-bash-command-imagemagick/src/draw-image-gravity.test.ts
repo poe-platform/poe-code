@@ -33,10 +33,10 @@ for (const mode of ["command", "map", "filesystem"] as const) {
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
         const result = mode === "command" ? await createMagickCommand().execute({
             command: "magick", args: createCommandArguments(args).args,
-            cwd: "/drawing", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+            cwd: "/drawing", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async bytes => { stdout.push(bytes); } },
             stderr: { write: async bytes => { stderr.push(bytes); } },
-        }) : await runConvertCli(args, mode === "map" ? new Map([["stamp.ppm", stamp]]) : { filesystem: fs, cwd: "/drawing" });
+        }) : await runConvertCli(args, mode === "map" ? new Map([["stamp.ppm", stamp]]) : { filesystem: fs.fuse!, cwd: "/drawing" });
         expect("stderr" in result ? result.stderr : Buffer.concat(stderr).toString()).toBe("");
         expect(result.exitCode).toBe(0);
         const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(stdout);

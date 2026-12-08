@@ -55,7 +55,7 @@ it.each(cases)(`${route} exposes every immutable URI field for $input; ${kind} s
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retained"));
     await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(0);
@@ -91,7 +91,7 @@ it.each(references)(`${route} resolves URI directory %s reference %s; ${kind} st
     expect(result.results.map(step => step.data)).toEqual([expected, expected]); expect(result.publication).toBeNull();
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(0);
@@ -142,7 +142,7 @@ it.each(rejected)(`${route} rejects URI $name without publication; ${kind} stric
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retained"));
     await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(item.code === "usage" ? 2 : 1);

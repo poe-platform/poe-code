@@ -18,8 +18,8 @@ test("scratch captures own bytes across interleaved writes", () => {
 
 for (const redirect of ["", " >&2"]) {
   test(`warmed shell output survives another tenant during suspension${redirect}`, async context => {
-    const a = { shell: new Shell({ fs: new MemoryFileSystem() }) };
-    const b = { shell: new Shell({ fs: new MemoryFileSystem() }) };
+    const a = { shell: new Shell({ fs: (new MemoryFileSystem()).fuse! }) };
+    const b = { shell: new Shell({ fs: (new MemoryFileSystem()).fuse! }) };
     for (const tenant of [a, b]) {
       for (const command of basicCommands()) tenant.shell.commands.register(command);
       context.after(() => tenant.shell.dispose());
@@ -51,7 +51,7 @@ for (const redirect of ["", " >&2"]) {
 }
 
 test("warmed results and their bytes are owned by each invocation and tenant", async context => {
-  const tenants = [new Shell({ fs: new MemoryFileSystem() }), new Shell({ fs: new MemoryFileSystem() })];
+  const tenants = [new Shell({ fs: (new MemoryFileSystem()).fuse! }), new Shell({ fs: (new MemoryFileSystem()).fuse! })];
   for (const tenant of tenants) {
     for (const command of basicCommands()) tenant.commands.register(command);
     context.after(() => tenant.dispose());

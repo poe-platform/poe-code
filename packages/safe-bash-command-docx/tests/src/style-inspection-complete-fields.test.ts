@@ -44,7 +44,7 @@ for (const strict of [false, true]) for (const route of ["sdk", "sdk-batch", "cl
         expect(report.publication).toBeNull(); expect(report.results[0]!.affected).toBe(0); result = report.results[0]!.data;
       } else {
         const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-        const shell = new Shell({fs}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
+        const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
         try {
           const read = await shell.exec(route === "cli" ? "docx styles list /input --json" : `docx batch /input --ops-json '${JSON.stringify(batch)}' --json`), envelope = JSON.parse(read.stdout);
           expect(read.exitCode, read.stdout + read.stderr).toBe(0); expect(envelope.ok).toBe(true); expect(envelope.affected).toBe(0); expect(envelope.locations).toEqual([]); result = route === "cli" ? envelope.data : envelope.data.results[0].data;

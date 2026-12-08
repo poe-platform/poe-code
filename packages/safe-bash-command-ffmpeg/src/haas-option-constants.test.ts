@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -12,19 +13,15 @@ async function render(option: string, graph: boolean) {
       (_, frame) => ((frame * 421 + channel * 1709) % 12000 - 6000) / 32768)) }));
   let stderr = "";
   const filter = `haas=${option}`;
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-hide_banner", "-loglevel", "error", "-y", "-i", "/in.wav", ...(graph
       ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
     "-f", "s16le", "/out.raw"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { ...result, stderr, output: volume.readFileSync("/out.raw") as Buffer };
 }
 

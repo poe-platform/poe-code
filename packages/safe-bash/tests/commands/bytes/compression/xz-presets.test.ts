@@ -29,7 +29,7 @@ test('XZ uses the last specified preset', async () => {
 test('XZ preset zero works through the virtual-file shell pipeline', async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile('/input', Buffer.from('abc\n'));
-  const shell = new Shell({ fs, commands: new CommandRegistry(createCompressionCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createCompressionCommands()) });
   const result = await shell.exec('xz -0 -c /input | xz -dc');
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, 'abc\n');
@@ -85,7 +85,7 @@ test('XZ extreme reaches liblzma as an extreme preset, retaining the selected le
 test('XZ reported options work through virtual-file shell pipelines', async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile('/input', Buffer.from('abc\n'));
-  const shell = new Shell({ fs, commands: new CommandRegistry(createCompressionCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createCompressionCommands()) });
   for (const flag of ['--compress', '--extreme', '--threads=1']) {
     const result = await shell.exec(`xz ${flag} -c /input | xz -dc`);
     assert.equal(result.exitCode, 0, result.stderr);

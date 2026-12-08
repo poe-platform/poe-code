@@ -16,7 +16,7 @@ for (const samples of [0, 4]) {
     await fs.writeFile("/in.caf", bytes);
     let stdout = "", stderr = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

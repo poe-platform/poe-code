@@ -28,7 +28,7 @@ for (const mode of ["buffered", "command"] as const) {
         let stderr = "";
         const result = mode === "buffered" ? runCompareCliSync(args, files) : await createMagickCommand().execute({
             command: "magick", args: createCommandArguments(["compare", ...args]).args,
-            fs, cwd: "/", env: {}, stdin: (async function* () {})(),
+            fs:fs.fuse!, cwd: "/", env: {}, stdin: (async function* () {})(),
             signal: new AbortController().signal,
             stdout: { write: async () => {} },
             stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }

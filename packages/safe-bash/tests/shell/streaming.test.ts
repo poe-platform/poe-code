@@ -43,7 +43,7 @@ for (const [source, stdout, exitCode] of [
 for (const lastpipe of [false, true]) for (const pipefail of [false, true]) {
   for (const stage of ["builtin", "function"]) for (const form of ["plain", "negated", "conditional"]) {
     test(`pipeline uses entry pipefail=${pipefail}: lastpipe=${lastpipe}, ${stage}, ${form}`, async t => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), extensions: [arraysExtension()] });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
       shell.use(standardCommands());
       t.after(() => shell.dispose());
       const toggle = `set ${pipefail ? "+o" : "-o"} pipefail`;
@@ -411,7 +411,7 @@ for (const length of [0, 17, 4096, 8192]) {
         assert.equal(capture.chunks.length, 0);
         assert.equal(capture.length, 0);
       }
-      if (length === 0) assert.equal(decodings.length, 0, "empty results skip decoding");
+      if (length === 0) assert.equal(decodings.filter(call => call.input === result.stdoutBytes || call.input === result.stderrBytes).length, 0, "empty results skip decoding");
       for (const [bytes, expected] of [[result.stdoutBytes, 65], [result.stderrBytes, 66]] as const) {
         const copiedBytes = set.mock.calls.reduce((total, call) => total + (call.this === bytes ? call.arguments[0].length : 0), 0);
         assert.equal(copiedBytes, length <= 4096 ? 0 : length, "terminal assembly copy bytes");
@@ -555,7 +555,7 @@ for (const captureOutput of [false, true]) test(`capture mode preserves binary s
 
 test("noncapturing mode bypasses warm captures and discards omitted sinks with output accounting", async () => {
   const { fs } = setup();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   try {
     await shell.exec("");
     const result = await shell.exec("pwd; pwd >&2", { captureOutput: false });

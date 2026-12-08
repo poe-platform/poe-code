@@ -13,7 +13,7 @@ for (const [script, expected] of [...cases, [cases.map(([script]) => script).joi
   test(`default grep C.UTF-8 POSIX classes: ${script}`, async () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.stdout, expected);

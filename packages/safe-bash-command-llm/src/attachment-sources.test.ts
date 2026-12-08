@@ -21,7 +21,7 @@ const command = createLlmCommand({ limits: {maxInputBytes:20 * 1024 * 1024,maxBu
   complete() { throw new Error('buffered provider must not run'); },
   async *completeSources(request) { streamedCalls++; for await (const bytes of request.attachments[0]!.source!.bytes) assert.ok(bytes.byteLength <= 16384); yield 'answer'; }
 }] });
-const result = await command.execute({ command: 'llm', args: ['hello', '--at', '/image.png', 'image/png'], cwd: '/', env: {}, fs,
+const result = await command.execute({ command: 'llm', args: ['hello', '--at', '/image.png', 'image/png'], cwd: '/', env: {}, fs: fs.fuse!,
   signal: new AbortController().signal, stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write(bytes) {errors.push(bytes.slice());}} });
 
 assert.equal(result.exitCode, 0, 'qualified source provider must receive retained attachment input');
@@ -52,7 +52,7 @@ for (const state of ['disposed', 'already consumed'] as const) {
         yield 'answer';
       },
     }] });
-    const result = await command.execute({ command: 'llm', args: ['hello', '--at', '/image.png', 'image/png'], cwd: '/', env: {}, fs,
+    const result = await command.execute({ command: 'llm', args: ['hello', '--at', '/image.png', 'image/png'], cwd: '/', env: {}, fs: fs.fuse!,
       signal: new AbortController().signal, stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write() {} } });
     assert.equal(result.exitCode, 0);
     assert.equal(checked, true);

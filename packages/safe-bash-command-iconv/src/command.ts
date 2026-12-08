@@ -92,7 +92,7 @@ async function execute(context: CommandContext, limits: IconvLimits): Promise<{ 
             fs: context.fs, signal: budget.signal,
             registerCleanup: output.registerCleanup.bind(output),
             outputBudget: "independent",
-          }, path, "w"));
+          }, path, { flag: "w" }));
         } catch (error) {
           budget.signal.throwIfAborted();
           if (!(error instanceof FsError)) throw error;

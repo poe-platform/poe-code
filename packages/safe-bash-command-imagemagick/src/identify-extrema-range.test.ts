@@ -25,12 +25,12 @@ for (const route of ["sync", "buffered", "filesystem", "command"] as const) {
     const args = [...options, "-format", format, path];
     let result;
     if (route === "sync") result = runIdentifyCliSync(args, files);
-    else if (route !== "command") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    else if (route !== "command") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     else {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const status = await createIdentifyCommand().execute({
-        command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -48,6 +48,6 @@ it.each([false, true])("preserves fully masked extrema (filesystem=%s)", async r
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.tiff", bytes);
   expect(await runMagickCli(["/input.tiff", "-read-mask", "xc:black", "-format", format, "info:"],
-    retained ? { filesystem: fs, cwd: "/" } : new Map([["/input.tiff", bytes]])))
+    retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([["/input.tiff", bytes]])))
     .toEqual({ exitCode: 0, stdout: "-294908|-131070|2.7431e+303|-2.7431e+303", stderr: "" });
 });

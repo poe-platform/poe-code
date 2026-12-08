@@ -15,11 +15,11 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         await filesystem.writeFile("/in.bin", bytes);
         const run = async (args: string[]) => {
             if (mode !== "command") return mode === "sync" ? runConvertCliSync(args, files)
-                : runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+                : runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
             const argumentValues = createCommandArguments(args);
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
                 stderr: { async write(chunk) { stderr.push(chunk.slice()); } }

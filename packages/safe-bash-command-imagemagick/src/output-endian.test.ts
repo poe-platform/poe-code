@@ -16,7 +16,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
                 const files = new Map([["in.png", new Uint8Array(input)]]), fs = new MemoryFileSystem();
                 await fs.writeFile("/in.png", input);
                 const args = ["in.png", ...options, "-write", `${coder}:out.bin`, `${coder}:-`];
-                const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
                 expect(result.exitCode, result.stderr).toBe(0);
                 const written = mode === "retained" ? await fs.readFile("/out.bin") : files.get("out.bin")!;
                 for (const bytes of [written, result.stdoutBytes!]) {

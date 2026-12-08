@@ -44,7 +44,7 @@ for (const command of ["grep", "egrep", "fgrep"]) {
       test(`${command} ${options} suppresses filenames for ${JSON.stringify(content)}`, async () => {
         const fs = new MemoryFileSystem();
         await fs.writeFile("/input", Buffer.from(content));
-        const shell = new Shell({ fs }).use(agentCommands());
+        const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
         try {
           const result = await shell.exec(`${command} ${options} x input`);
           assert.equal(result.stdout, "");
@@ -58,7 +58,7 @@ for (const command of ["grep", "egrep", "fgrep"]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/nonmatching", Buffer.from("y\n"));
     await fs.writeFile("/matching", Buffer.from("x\n"));
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(`${command} -Lq x nonmatching matching`);
       assert.equal(result.stdout, "");
@@ -76,7 +76,7 @@ for (const command of ["grep", "egrep", "fgrep"]) for (const [args, expected, co
     for (const [name, content] of Object.entries({ input: "Alpha beta\nalpha\nbeta\nalpha beta\n", "dir/a.txt": "alpha\n", "dir/b.skip": "alpha\n", exclude: "*.skip\n", unicode: "é\nalpha\nlast\n", "tree/a": "alpha\n", "tree/hidden/a": "alpha\n" })) {
       await fs.writeFile(`/${name}`, Buffer.from(content));
     }
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(`${command} ${args}`);
       assert.equal(result.exitCode, code ?? 0, result.stderr);
@@ -133,7 +133,7 @@ test("grep recursion skips nested links with -r, follows with -R, and detects lo
   await fs.mkdir("/other");
   await fs.writeFile("/other/a", Buffer.from("alpha\n"));
   await fs.symlink("/other", "/tree/link");
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     assert.equal((await shell.exec("grep -r alpha tree")).exitCode, 1);
     assert.equal((await shell.exec("grep -R alpha tree")).stdout, "tree/link/a:alpha\n");

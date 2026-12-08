@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -18,16 +19,12 @@ for (const sync of [false, true]) {
               (path, data) => { volume.writeFileSync(path, data); return true; }), "");
           } else {
             let stderr = "";
-            const result = await createFfmpegCommand().execute({
+            const result = await executeWithVolume(createFfmpegCommand(), {
               args, cwd: "/", env: {}, signal: new AbortController().signal,
-              fs: {
-                async readFile(path: string) { return volume.readFileSync(path); },
-                async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-                async stat(path: string) { return volume.statSync(path); }
-              },
+
               stdin: (async function* () {})(), stdout: { async write() {} },
               stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-            } as never);
+            } as never, volume);
             assert.equal(result.exitCode, 0, stderr);
           }
           assert.equal(String(volume.readFileSync("/out.srt")).replaceAll("\r\n", "\n"), format === "aqtitle" && rate === 50 ? expected.replace("00,480", "00,240").replaceAll("02,000", "01,000").replace("03,000", "01,500") : expected);

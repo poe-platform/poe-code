@@ -28,7 +28,7 @@ it.each([
     let stderr = "";
     const result = await command.execute({
       command: "magick", args: createCommandArguments([input, output]).args,
-      fs, cwd: "/", env: {}, stdin: (async function* () {})(),
+      fs:fs.fuse!, cwd: "/", env: {}, stdin: (async function* () {})(),
       signal: new AbortController().signal,
       stdout: { write: async () => {} },
       stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }

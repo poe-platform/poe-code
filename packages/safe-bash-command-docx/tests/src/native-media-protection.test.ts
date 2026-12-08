@@ -27,7 +27,7 @@ it(`${route} refuses native ${role} lock removal with ${JSON.stringify(parameter
   else if (route === "publisher") {const original = await readDocumentArchive(input, textContext); await expect(publishDocumentArchive({...original, members: original.members.map(member => member.name === name ? {...member, bytes: replacement} : member)}, {output: "-"}, context, original)).rejects.toMatchObject({code: "unsupported-edit"});}
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement.xml", replacement);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec(`docx xml set /input --part /${name} --file /replacement.xml --dry-run --json`); expect(result.exitCode, result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, errors: [{code: "unsupported-edit"}]}); expect(await fs.readFile("/input")).toEqual(input);
   }
   expect(memory.readFileSync("/output", "utf8")).toBe("sentinel"); expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));

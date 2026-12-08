@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -16,13 +17,13 @@ for (const law of ["mulaw", "alaw"]) {
         : readFileSync(new URL(`../../mp4-ast/src/fixtures/g711-${law}.pcm`, import.meta.url));
       const volume = Volume.fromJSON({ "/in.flv": input });
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", "error", "-i", "/in.flv", "-c:a", copy ? "copy" : "pcm_s16le", "-f", copy ? law : "s16le", "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: volume.promises,
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(expected.length, copy ? 256 : 512);
       assert.deepEqual(volume.readFileSync("/out.raw"), expected);

@@ -20,14 +20,14 @@ for (const mode of ["buffered", "retained", "command"]) {
       let stderr = "";
       const result = await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
       });
       expect(result).toMatchObject({ exitCode: 0 });
       expect(stderr).toBe("");
     } else {
-      expect(await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files))
+      expect(await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
     const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");

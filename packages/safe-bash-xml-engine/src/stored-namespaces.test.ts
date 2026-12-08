@@ -7,7 +7,8 @@ import { StoredStringMap as StoredNamespaces } from "./stored-map.js";
 
 for (const order of [1, -1, 73]) test(`stored namespace scopes preserve ancestors and shadowing (order=${order})`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 1);
+  const core = fs.fuse!;
+  const storage = new PagedStorage({ fs: core, cwd: "/", env: {}, signal }, 1);
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   let scope = new StoredNamespaces(storage, budget);
   const expected = new Map<string, string>();
@@ -36,26 +37,30 @@ for (const order of [1, -1, 73]) test(`stored namespace scopes preserve ancestor
 
 for (const cancel of [false, true]) test(`namespace updates preserve storage failures and ancestor state (cancel=${cancel})`, async () => {
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("namespace storage stopped");
+  const core = fs.fuse!;
   let writes = 0, active = 0, inject = false;
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args);
-      return new Proxy(handle, { get(descriptor, member) {
-        if (member === "write") return async (...args: Parameters<typeof handle.write>) => {
-          assert.ok(args[0].length <= 16384); assert.equal(++active, 1);
-          try {
-            await Promise.resolve(); writes++;
-            if (inject) { if (cancel) controller.abort(failure); throw failure; }
-            return await handle.write(...args);
-          } finally { active--; }
-        };
-        const value = Reflect.get(descriptor, member, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const injected = {
+    ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
+      return created;
+    },
+    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+      assert.ok(args[3].length <= 16384);
+      assert.equal(++active, 1);
+      try {
+        await Promise.resolve();
+        writes++;
+        if (inject) {
+          if (cancel) controller.abort(failure);
+          throw failure;
+        }
+        return await core.write!(...args);
+      } finally {
+        active--;
+      }
+    }
+  };
   const storage = new PagedStorage({ fs: injected, cwd: "/", env: {}, signal: controller.signal }, 1);
   let scope = new StoredNamespaces(storage, new XmlBudget(resolveXmlQueryLimits(), controller.signal, async () => {}));
   try {
@@ -71,7 +76,8 @@ for (const cancel of [false, true]) test(`namespace updates preserve storage fai
 
 for (const operation of ["lookup", "update", "key-lookup", "membership"]) test(`stored maps do not materialize unrelated large tokens during ${operation}`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 1);
+  const core = fs.fuse!;
+  const storage = new PagedStorage({ fs: core, cwd: "/", env: {}, signal }, 1);
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   let readBytes = 0, appendedBytes = 0;
   const tracked = new Proxy(storage, { get(target, key) {
@@ -98,7 +104,8 @@ for (const operation of ["lookup", "update", "key-lookup", "membership"]) test(`
 
 test("stored map tokens preserve UTF-16 ordering, empty values and immutable replacements", async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 1);
+  const core = fs.fuse!;
+  const storage = new PagedStorage({ fs: core, cwd: "/", env: {}, signal }, 1);
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const keys = ["", "\u0000", "a", "a\u0000", "\ud800", "\ud800\udc00", "\udfff", "\uffff", "x".repeat(4095) + "😀", "x".repeat(4096) + "z"];
   let map = new StoredNamespaces(storage, budget);
@@ -122,7 +129,8 @@ test("stored map tokens preserve UTF-16 ordering, empty values and immutable rep
 
 for (const fail of [false, true]) test(`stored map streams borrowed value chunks and retires producers (failure=${fail})`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 1);
+  const core = fs.fuse!;
+  const storage = new PagedStorage({ fs: core, cwd: "/", env: {}, signal }, 1);
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}), failure = new Error("value stopped");
   const original = await new StoredNamespaces(storage, budget).set("p", "original");
   let closed = false;
@@ -157,7 +165,8 @@ for (const fail of [false, true]) test(`stored map streams borrowed value chunks
 
 for (const fail of [false, true]) test(`stored maps consume streamed keys with bounded comparisons (failure=${fail})`, async t => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 1);
+  const core = fs.fuse!;
+  const storage = new PagedStorage({ fs: core, cwd: "/", env: {}, signal }, 1);
   const read = storage.read.bind(storage), append = storage.append.bind(storage);
   t.mock.method(storage, "read", async (offset: number, length: number) => {
     assert.ok(length <= 8192, `bounded token read: ${length}`); return read(offset, length);

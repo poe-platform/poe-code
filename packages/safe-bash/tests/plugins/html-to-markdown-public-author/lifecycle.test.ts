@@ -41,7 +41,7 @@ for (const headers of [false, true]) test(`cooperative curl input closes before 
   const started = deferred<void>(); const caller = new AbortController();
   let request: HttpRequest | undefined, reads = 0, returns = 0, disposed = 0, active = 0;
   const authorized: string[] = [];
-  const fs = createMemoryFileSystem(); const shell = new Shell({ fs }).use(agentCommands()).use(networkCommands({
+  const fs = createMemoryFileSystem(); const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(networkCommands({
     authorize: context => { authorized.push(context.url); return context.url === "https://page.test/document"; },
     transport: async incoming => {
       request = incoming;
@@ -67,7 +67,7 @@ for (const headers of [false, true]) test(`cooperative curl input closes before 
 
 test("fake-authorized curl to HTML conversion and required redirected output", async () => {
   const fs = createMemoryFileSystem(), caller = new AbortController(); let disposed = 0;
-  const shell = new Shell({ fs }).use(agentCommands()).use(networkCommands({
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(networkCommands({
     authorize: context => context.url === "https://page.test/document",
     transport: async () => ({ status: 200, statusText: "OK", headers: [], body: byteChunks("<h1>Keep</h1><p>body</p>"), async dispose() { disposed++; } }),
   }));
@@ -123,13 +123,13 @@ test("opaque input finalization is awaited, never claimed preempted", async () =
 });
 
 test("standalone plugin and aggregate preserve limits, collision preflight and replacement", async () => {
-  const fs = createMemoryFileSystem(); const shell = new Shell({ fs }).use(htmlToMarkdownCommands());
+  const fs = createMemoryFileSystem(); const shell = new Shell({ fs: fs.fuse! }).use(htmlToMarkdownCommands());
   try {
     shell.use(agentCommands());
     await assert.rejects(shell.exec(":"), /already registered/u);
     assert.equal(shell.commands.has("echo"), false);
   } finally { await shell.dispose(); }
-  const replacing = new Shell({ fs }).use(htmlToMarkdownCommands()).use(agentCommands({ replace: true, htmlToMarkdown: { limits: { maxInputBytes: 4 } } }));
+  const replacing = new Shell({ fs: fs.fuse! }).use(htmlToMarkdownCommands()).use(agentCommands({ replace: true, htmlToMarkdown: { limits: { maxInputBytes: 4 } } }));
   try {
     const result = await replacing.exec("html-to-markdown", { stdin: "too long" });
     assert.equal(result.exitCode, 1); assert.match(result.stderr, /input limit exceeded/u);

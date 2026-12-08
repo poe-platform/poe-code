@@ -1,6 +1,24 @@
 import { it, expect } from "vitest";
 import { createAstGrepCommands } from "./index.js";
 import { run } from "./test-support.js";
+import {MemoryFileSystem, FsError} from "@poe-code/safe-fs/core";
+
+it("uses native filesystem authority for reads and rewrites", async () => {
+  const memory = new MemoryFileSystem();
+  await memory.writeFile('/a.ts', new TextEncoder().encode('console.log(value);'));
+  const core = memory.fuse!;
+  let opened = 0, released = 0;
+  const fs = {...core,
+    async open(...args: Parameters<typeof core.open>) { opened++; return core.open(...args); },
+    async release(...args: Parameters<typeof core.release>) { released++; await core.release(...args); },
+    async write() { throw new FsError('EACCES'); },
+  };
+  const result = await run(['-p', 'console.log($A)', '-r', 'logger.info($A)', '-U', '/a.ts'], {}, '', {}, {fs});
+  expect(result.exitCode).toBe(2);
+  expect(result.stderr).toContain('EACCES');
+  expect(opened).toBeGreaterThan(0);
+  expect(released).toBe(opened);
+});
 
 it("registers ast-grep and sg", () =>
   expect(createAstGrepCommands().map((c) => c.name)).toEqual(["ast-grep", "sg"]));

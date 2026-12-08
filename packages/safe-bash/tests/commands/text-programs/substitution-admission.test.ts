@@ -226,7 +226,7 @@ test("global deletion observes queued cancellation between matches", async conte
 });
 
 test("discarded replacements are not charged to the shell output allowance", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(textProgramCommands({ maxBufferBytes: 128 }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(textProgramCommands({ maxBufferBytes: 128 }));
   context.after(() => shell.dispose());
   for (const [source, stdout] of [
     ["sed -n 's/a/&&&&&&&&/g'", ""],

@@ -17,7 +17,7 @@ for (const mode of ["sync", "command"] as const) {
             ...(format === "info" ? ["-format", "%wx%h%O:%T;"] : []), `${format}:out.${format}`];
           let stderr = "";
           const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
           });

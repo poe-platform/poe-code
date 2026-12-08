@@ -32,7 +32,7 @@ it(`${route} handles signature removal in ${carrier} relationships with ${retain
     else expect((await result).removedRelationships).toHaveLength(4);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec("docx signatures remove /input --output - > /output");
     expect(result.exitCode, result.stderr).toBe(retainedBy === "inactive" ? 1 : 0);
     if (retainedBy === "inactive") expect(result.stderr).toContain("unsupported-edit");

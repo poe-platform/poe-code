@@ -27,11 +27,11 @@ it.each(["limit", "cancel", "source"])("closes a failed fragment producer before
   const controller = new AbortController(), context = { ...textContext, signal: controller.signal };
   const invocation = validateDocxInvocation({ operation: "equations.add", inputs: ["input.docx"], options: { select: locations.at("paragraph", 1).token, file: { kind: "vfs", path: "fragment.xml", capability: "command" }, output: "-" } });
   let closed = 0, writes = 0;
-  const request: DocxInspectionCommandRequest = { args: [], cwd: "/", signal: controller.signal, stdin: { async *[Symbol.asyncIterator]() {} }, filesystem: { async readFile() { throw new Error("Unexpected readFile"); }, readStream() { return { async *[Symbol.asyncIterator]() { try {
+  const request: DocxInspectionCommandRequest = { args: [], cwd: "/", signal: controller.signal, stdin: { async *[Symbol.asyncIterator]() {} }, filesystem: streamingFixture({ async readFile() { throw new Error("Unexpected readFile"); }, readStream() { return { async *[Symbol.asyncIterator]() { try {
     if (profile === "source") throw new Error("Original producer failure");
     if (profile === "cancel") controller.abort(new Error("Original cancellation"));
     yield new Uint8Array(profile === "limit" ? textContext.limits.maxEntryBytes + 1 : 1);
-  } finally { closed++; } } }; } }, stdout: { async write() { writes++; } }, stderr: { async write() {} } };
+  } finally { closed++; } } }; } }), stdout: { async write() { writes++; } }, stderr: { async write() {} } };
   const io = new DocumentIo(context);
   try {
     const operation = executeEquationsCommand(invocation, input, undefined, request, context, io);
@@ -48,7 +48,7 @@ it("does not open a fragment for a stale host token", async () => {
   const select = encodeLocation({ version: 1, sourceSha256: "a".repeat(64), generation: 0, part: "/word/document.xml", story: "body", path: [0, 0], range: null });
   const invocation = validateDocxInvocation({ operation: "equations.add", inputs: ["input.docx"], options: { select, file: { kind: "vfs", path: "fragment.xml", capability: "command" }, dryRun: true } });
   let reads = 0;
-  const request: DocxInspectionCommandRequest = { args: [], cwd: "/", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() {} }, filesystem: { async readFile() { reads++; throw new Error("Unexpected fragment acquisition"); }, readStream() { reads++; throw new Error("Unexpected fragment acquisition"); } }, stdout: { async write() {} }, stderr: { async write() {} } };
+  const request: DocxInspectionCommandRequest = { args: [], cwd: "/", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() {} }, filesystem: streamingFixture({ async readFile() { reads++; throw new Error("Unexpected fragment acquisition"); }, readStream() { reads++; throw new Error("Unexpected fragment acquisition"); } }), stdout: { async write() {} }, stderr: { async write() {} } };
   const io = new DocumentIo(textContext);
   try { await expect(executeEquationsCommand(invocation, input, undefined, request, textContext, io)).rejects.toMatchObject({ code: "stale-selection" }); expect(reads).toBe(0); }
   finally { await io.cleanup(); }
@@ -60,7 +60,7 @@ it("refuses a fragment path without bounded streaming authority before fragment 
   const document = await openDocumentLocations(input, textContext), select = document.at("paragraph", 1).token;
   const invocation = parseDocxArguments(["equations", "add", "input.docx", "--select", select, "--file", "fragment.xml", "--dry-run"].map(value => new TextEncoder().encode(value)));
   let reads = 0;
-  const request: DocxInspectionCommandRequest = { args: [], cwd: "/", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() {} }, filesystem: { async readFile() { reads++; return new TextEncoder().encode('<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"/>'); } }, stdout: { async write() {} }, stderr: { async write() {} } };
+  const request: DocxInspectionCommandRequest = { args: [], cwd: "/", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() {} }, filesystem: streamingFixture({ async readFile() { reads++; return new TextEncoder().encode('<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"/>'); } }), stdout: { async write() {} }, stderr: { async write() {} } };
   const io = new DocumentIo(textContext);
   try {
     await expect(executeEquationsCommand(invocation, input, undefined, request, textContext, io)).rejects.toMatchObject({ code: "unsupported-profile" });

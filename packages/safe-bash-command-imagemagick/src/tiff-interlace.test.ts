@@ -14,7 +14,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
         const options = interlace === "default" ? [] : interlace === "reset" ? ["-interlace", "plane", "+interlace"] : ["-interlace", interlace];
-        const result = mode === "sync" ? runConvertCliSync(["/in.png", ...options, "-write", "/copy.tif", "/out.tif"], files) : await runConvertCli(["/in.png", ...options, "-write", "/copy.tif", "/out.tif"], mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(["/in.png", ...options, "-write", "/copy.tif", "/out.tif"], files) : await runConvertCli(["/in.png", ...options, "-write", "/copy.tif", "/out.tif"], mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
             const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
@@ -42,7 +42,7 @@ for (const mode of ["sync", "retained"] as const) {
             const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/in.png", input);
             const args = ["/in.png", "-interlace", "Plane", "-compress", compression, "-define", "tiff:endian=msb", ...layout, "/out.tif"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const bytes = mode === "sync" ? files.get("/out.tif")! : await filesystem.readFile("/out.tif");
             expect(sharp(bytes).raw().toBufferSync()).toEqual(pixels);

@@ -16,12 +16,12 @@ for (const depth of [8, 10, 12]) {
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = mode === "command" ? { ...await createIdentifyCommand().execute({
-          command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+          command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stdout, stderr } : mode === "sync" ? runIdentifyCliSync(args, files)
-          : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+          : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
         if (formatted) expect(result.stdout).toBe(String(depth));

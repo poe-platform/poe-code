@@ -32,7 +32,7 @@ for (const [from, source] of Object.entries(sources)) {
   test(`native and JavaScript Pandoc PDF defaults and metadata match for ${from}`, async () => {
     const native = await createRustWasmBash({forceNative: true, cwd: "/"});
     const fs = createMemoryFileSystem();
-    const javascript = new Shell({fs, cwd: "/"}).use(agentCommands()).createSession();
+    const javascript = new Shell({fs: fs.fuse, cwd: "/"}).use(agentCommands()).createSession();
     try {
       assert.equal(Boolean(native._companion), false);
       const original = [];

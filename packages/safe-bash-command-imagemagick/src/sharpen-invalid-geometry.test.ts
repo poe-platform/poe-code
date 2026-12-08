@@ -20,12 +20,12 @@ it.each([
     let stderr = "";
     const stdout: Uint8Array[] = [];
     const result = mode === "command" ? { ...await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }), stderr, stdout: "", stdoutBytes: Buffer.concat(stdout) } : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     const diagnostic = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
     const bytes = output === "-"
         ? "stdoutBytes" in result ? result.stdoutBytes ?? Buffer.from(result.stdout) : Buffer.concat(stdout)
@@ -46,7 +46,7 @@ it.each(["bad", "0x2junk", "2..2"])(`mogrify preserves input for invalid sharpen
     const input = new TextEncoder().encode("P3\n2 1\n255\n80 64 96 160 128 144\n");
     const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.ppm", input);
-    const result = await runMogrifyCli(["-sharpen", geometry, "/in.ppm"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runMogrifyCli(["-sharpen", geometry, "/in.ppm"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("invalid argument for option '-sharpen'");
     expect(retained ? await filesystem.readFile("/in.ppm") : files.get("/in.ppm")).toEqual(input);

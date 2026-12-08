@@ -16,7 +16,7 @@ it.each([
     const stdout: Buffer[] = [];
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+        command: "magick", args: args.args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

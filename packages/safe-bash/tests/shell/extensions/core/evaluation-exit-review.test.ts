@@ -57,7 +57,7 @@ function setup(options: { readonly held?: boolean; readonly failure?: { readonly
       unwound.resolve();
     }
   };
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [
     trapExtension(),
     { name: "owned-evaluation-review", create: () => ({ builtins: [{ name: "own", execute }, { name: "nested", execute }] }) },
   ] });

@@ -1,3 +1,4 @@
+import { executeWithVolume, observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -16,21 +17,17 @@ for (const output of ["/out.png", "/out%02d.png"]) {
       }, { format: "png" }).data));
       const writes: { path: string; pixel: number[] }[] = [];
       const errors: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-i", "/f%02d.png", "-update", "1",
           ...(limit === undefined ? [] : ["-frames:v", String(limit)]), output],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) {
-            writes.push({ path, pixel: [...decodeImage(bytes).data.slice(0, 4)] });
-            volume.writeFileSync(path, bytes);
-          },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-      } as never);
+      } as never, volume, memory => observeFiles(memory, { write(path, bytes) {
+            writes.push({ path, pixel: [...decodeImage(bytes).data.slice(0, 4)] });
+
+          } }));
       assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
       const expected = colors.slice(0, limit ?? 3);
       assert.deepEqual(writes, expected.map(pixel => ({ path: output, pixel })));

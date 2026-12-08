@@ -14,7 +14,7 @@ it.each(["ppm", "pgm"])("preserves 16-bit PNG precision when writing %s", async 
   await fs.writeFile("/in.png", png.stdout);
   const args = createCommandArguments(["in.png", `out.${format}`]);
   let stderr = "";
-  const result = await createMagickCommand().execute({command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+  const result = await createMagickCommand().execute({command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
   expect(stderr).toBe("");
   expect(result.exitCode).toBe(0);
   const output = Buffer.from(await fs.readFile(`/out.${format}`));

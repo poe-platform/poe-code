@@ -20,7 +20,7 @@ for (const rotation of [45, -45]) it(`reports the original ${rotation} degree MP
     const args = ['-v', 'error', ...selection, '-of', 'json', target];
     let output = '';
     const result = await createFfprobeCommand().execute({
-      command: 'ffprobe', ...createCommandArguments(args), cwd: '/', env: {}, fs,
+      command: 'ffprobe', ...createCommandArguments(args), cwd: '/', env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

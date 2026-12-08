@@ -68,8 +68,8 @@ it("renders indirect endings through retained storage without changing the input
   dictSet(annotation, "LE", doc.cos.allocateObject(cosArray([doc.cos.allocateObject(cosName("Circle")), doc.cos.allocateObject(cosName("ClosedArrow"))])));
   const bytes = doc.save(), fs = createMemoryFileSystem();
   await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", bytes);
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
-  const backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
+  const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
   const retained = await PdfRetainedDocument.open(source, storage, {valueArrays: {arrayStorage: backing, storedArrayKeys: ["Annots", "LE", "L", "Border", "C"]}});
   try {
     for await (const retainedPage of retained.pages()) {

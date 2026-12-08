@@ -31,7 +31,7 @@ it(`${route} independently reads ordered Unicode stories and every revision view
   assertPackageLinks(before);
   const locations = await api.openDocumentLocations(input, textContext);
   const fs = new MemoryFileSystem(); await fs.writeFile("/source", input);
-  const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try {
     for (const view of ["final", "original", "all"] as const) {
       const body = `${glyphs}\t東京\nNorth\f\v\nSecond\nSeen ${{ final: "NEWTO", original: "OLDFROM", all: "OLDNEWFROMTO" }[view]}42CACHE\nLeft\tRight\n`;

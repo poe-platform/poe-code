@@ -85,16 +85,20 @@ for (const failure of ["none", "write", "cancel"] as const) {
     const reason = new Error("stdout failure");
     let reads = 0, closed = 0, writes = 0, active = 0;
     const chunks: Uint8Array[] = [];
-    const observed = new Proxy(fs, { get(target, key) {
-      if (key === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-        reads++;
-        const handle = await target.openReadFile(...args);
-        return { ...handle, async close() { closed++; await handle.close(); } };
+    const core = fs.fuse!;
+    const handles = new Set();
+    const observed = new Proxy(core, { get(target, key) {
+      if (key === "open") return async (...args: Parameters<typeof core.open>) => {
+        const handle = await target.open(...args); reads++; handles.add(handle); return handle;
+      };
+      if (key === "release") return async (...args: Parameters<typeof core.release>) => {
+        if (handles.delete(args[1])) closed++;
+        return target.release(...args);
       };
       const value: unknown = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
     } });
-    const operation = run("patch", ["-s", "-o-"], { fs: observed, signal: controller.signal,
+    const operation = run("patch", ["-s", "-o-"], { fs, fuse: observed, signal: controller.signal,
       input: "--- target\n+++ target\n@@ -2 +2 @@\n-old\n+new\n",
       stdout: { async write(chunk) {
         assert.ok(chunk.length <= 16384);

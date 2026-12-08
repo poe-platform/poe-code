@@ -16,7 +16,7 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
             const argumentValues = createCommandArguments(argv);
             const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
             const execution = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes); } },
                 stderr: { async write(bytes) { errors.push(bytes); } }
@@ -24,7 +24,7 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
             result = { exitCode: execution.exitCode, stdout: Buffer.concat(chunks).toString(), stderr: Buffer.concat(errors).toString() };
         } else {
             result = mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         }
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");

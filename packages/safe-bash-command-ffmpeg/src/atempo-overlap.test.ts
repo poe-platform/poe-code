@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -16,17 +17,13 @@ for (const [pattern, length, tempo, samples, hash] of [
     for (let i = 0; i < length; i++) input.writeInt16LE(pattern === "flat" ? 16000 : ((i % 32) - 16) * 800, i * 2);
     const volume = Volume.fromJSON({ "/in.raw": input, "/out": "KEEP" });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw", "-af", `atempo=${tempo}`, "-f", "s16le", "/out"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const output = volume.readFileSync("/out") as Buffer;
     assert.equal(output.length, samples * 2);

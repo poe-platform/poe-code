@@ -71,7 +71,7 @@ for (const command of ["test", "["]) {
   });
 
   test(`${command} parses length predicates through the actual shell`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(predicateCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(predicateCommands()) });
     try {
       for (const [expression, expected] of [
         ["-l 'Changed β 🚀 tail' -gt 23", 1],

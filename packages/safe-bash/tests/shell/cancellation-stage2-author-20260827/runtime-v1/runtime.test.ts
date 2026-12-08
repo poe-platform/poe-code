@@ -20,7 +20,7 @@ function deferred(): { readonly promise: Promise<void>; readonly resolve: () => 
 
 test("borrowed forms preserve the parent signal without cancellation resources", async testContext => {
   const internalErrors: unknown[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem(), onInternalError(error) { internalErrors.push(error); } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, onInternalError(error) { internalErrors.push(error); } });
   const seen: AbortSignal[] = [];
   let ownedChildren = 0;
   const addChildOwner = InvocationScope.prototype.addChildOwner;
@@ -71,7 +71,7 @@ test("borrowed forms preserve the parent signal without cancellation resources",
 });
 
 test("admission rejects before a child scope and reads the signal getter once", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   const caller = new AbortController();
   let handlerCalls = 0;
   let childScopes = 0;
@@ -99,7 +99,7 @@ test("admission rejects before a child scope and reads the signal getter once", 
 });
 
 test("local cancellation settles after cleanup, detaches, and leaves parent live", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   const local = new AbortController();
   const entered = deferred();
   const work = deferred();
@@ -136,7 +136,7 @@ test("local cancellation settles after cleanup, detaches, and leaves parent live
 });
 
 test("mapped child rejection returns outer status one and does not poison the wrapper", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   const local = new AbortController();
   const reason = Object.freeze({ child: true });
   shell.register({ name: "leaf", async execute(context) {
@@ -157,7 +157,7 @@ test("mapped child rejection returns outer status one and does not poison the wr
 });
 
 test("root caller outranks execution and exact cleanup failures at the final barrier", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   const caller = new AbortController();
   const rootReason = Object.freeze({ root: true });
   shell.register({ name: "driver", execute(context) {

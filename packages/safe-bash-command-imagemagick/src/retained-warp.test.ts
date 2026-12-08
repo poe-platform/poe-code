@@ -35,7 +35,7 @@ it.each(implodeGradients.flatMap(test => [false, true].map(retained => ({ ...tes
     const input = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
     const files = new Map([["input", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input", input);
-    expect((await runConvertCli(["input", "-implode", String(amount), "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect((await runConvertCli(["input", "-implode", String(amount), "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect([output.width, output.height]).toEqual([width, height]);
     // Allow 8-bit rounding differences from native's higher precision gradient.
@@ -86,7 +86,7 @@ it("preserves original warp pixel vectors", async () => {
 it.each([...operators, ...["edge", "background", "transparent", "black", "white", "gray", "tile", "mirror"].map(method => ["-virtual-pixel", method, "+distort", "SRT", "45"])].flatMap(args => (["-shear", "-swirl", "-wave"].includes(args[0]!) ? [[13, 17], [1031, 17], [1, 1]] : [[13, 17], [1, 1]]).map(([width, height]) => ({ width: width!, height: height!, args }))))("retains $width x $height $args", async ({ width, height, args }) => {
     const bytes = await fixture(width, height), fs = new MemoryFileSystem(), files = new Map([["input", bytes]]);
     await fs.writeFile("/input", bytes);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file warp I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -99,7 +99,7 @@ it.each([...operators, ...["edge", "background", "transparent", "black", "white"
 it.each([false, true])("rejects unknown distortion methods, retained=%s", async retained => {
     const bytes = await fixture(), fs = new MemoryFileSystem(), files = new Map([["input", bytes]]);
     await fs.writeFile("/input", bytes);
-    const result = await runConvertCli(["input", "-distort", "unknown", "1", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["input", "-distort", "unknown", "1", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("unknown");
     if (retained) await expect(fs.readFile("/out.png")).rejects.toMatchObject({ code: "ENOENT" });

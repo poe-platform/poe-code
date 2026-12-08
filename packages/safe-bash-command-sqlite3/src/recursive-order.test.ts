@@ -59,7 +59,7 @@ test("sqlite3 command emits newly discovered deeper dependencies before pending 
         UNION ALL SELECT edge.dst,walk.depth+1 FROM walk JOIN edge ON edge.src=walk.name
         WHERE depth<3 ORDER BY 2 DESC,1 DESC) SELECT name,depth FROM walk;`]).args,
       stdin: stdin.readable, stdout: stdout.writable, stderr: stderr.writable,
-      fs: createMemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal
+      fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal
     });
     assert.equal(result.exitCode, 0);
   } finally {

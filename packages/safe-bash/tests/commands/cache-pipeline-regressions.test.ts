@@ -13,7 +13,7 @@ test('alternating shells retain their own large-file pipeline output and negatio
   const shells = await Promise.all(['first', 'second'].map(async name => {
     const fs = new MemoryFileSystem();
     await fs.writeFile('/data.txt', enc.encode(`foo_${name}\n` + 'pad_1234567890\n'.repeat(80)));
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     // Warm shell initialization before exercising synchronous pipeline dispatch.
     await shell.exec('');
@@ -41,7 +41,7 @@ test('find pipelines observe replacement directories and retain negation on repe
       await fs.writeFile(`${directory}/f_${String(i).padStart(2, '0')}.${suffix}`, enc.encode(''));
     }
   }
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   for (const count of [32, 2]) {
     for (const prefix of ['', '! ']) {
@@ -66,7 +66,7 @@ test('pure pipelines count byte output across stages and repeated invocations', 
   await fs.mkdir('/work');
   await fs.writeFile('/work/a.txt', enc.encode('one\n'));
   await fs.writeFile('/work/b.txt', enc.encode('two\n'));
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   const cases = [
     ['grep alpha /data.txt | wc -l', '2\n'],
@@ -92,7 +92,7 @@ test('pure pipelines count byte output across stages and repeated invocations', 
 });
 
 test('pipeline byte quotas cover every edge and descriptor writes on every invocation', async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   for (const command of [
     'printf ab | cat | cat',
@@ -121,7 +121,7 @@ test('repeated pure pipelines honor each invocation locale and byte limits', asy
   const command = 'grep a /data.txt | cut -d: -f2 | sort | head -n 4';
   for (const variable of ['LC_ALL', 'LC_COLLATE']) {
     for (const locale of ['C', 'en_US.UTF-8', 'C']) {
-      const shell = new Shell({ fs, env: { [variable]: locale } }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse!, env: { [variable]: locale } }).use(standardCommands());
       context.after(() => shell.dispose());
       for (let i = 0; i < 2; i++) {
         const result = await shell.exec(command);
@@ -137,7 +137,7 @@ test('repeated pure pipelines honor each invocation locale and byte limits', asy
     }
   }
   await fs.writeFile('/characters.txt', enc.encode('éa\n'.repeat(400)));
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   for (const locale of ['C', 'en_US.UTF-8', 'C']) {
     const result = await shell.exec(`export LC_ALL=${locale}; grep a /characters.txt | cut -c 1 | head -n 4`);
@@ -150,7 +150,7 @@ test('repeated 64-file rg walks honor budgets and parent ignore changes', async 
   const fs = new MemoryFileSystem();
   await fs.mkdir('/work/tree', { recursive: true });
   for (let i = 0; i < 64; i++) await fs.writeFile(`/work/tree/file${i}.txt`, enc.encode('needle\n'.repeat(20)));
-  const shell = new Shell({ fs, cwd: '/work' }).use(searchCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' }).use(searchCommands());
   context.after(() => shell.dispose());
   const command = 'rg -c needle tree';
   for (let i = 0; i < 2; i++) {
@@ -178,7 +178,7 @@ test('rg reloads configuration when the environment or config file changes', asy
   for (let i = 0; i < 64; i++) await fs.writeFile(`/tree/f${i}`, enc.encode('NEEDLE\n'));
   await fs.writeFile('/sensitive', enc.encode('--case-sensitive\n'));
   await fs.writeFile('/insensitive', enc.encode('# settings\n\n--ignore-case\n'));
-  const shell = new Shell({ fs }).use(searchCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(searchCommands());
   context.after(() => shell.dispose());
   for (const path of ['/sensitive', '/insensitive', '/sensitive']) {
     const result = await shell.exec('rg -c needle /tree', { env: { RIPGREP_CONFIG_PATH: path } });
@@ -192,7 +192,7 @@ test('rg reloads configuration when the environment or config file changes', asy
 });
 test('rg counts distinguish full literal patterns', async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   await shell.use(searchCommands());
   await fs.mkdir('/dir', { recursive: true });
   await fs.writeFile('/dir/f', enc.encode('a1c\n'));
@@ -204,7 +204,7 @@ test('rg counts distinguish full literal patterns', async () => {
   assert.equal(result.stdout, '');
 });
 test('scratch redirects cannot reuse stale search results', async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   await shell.use(standardCommands());
   await shell.use(searchCommands());
   for (const value of ['abc', 'xyz']) {
@@ -218,7 +218,7 @@ test('scratch redirects cannot reuse stale search results', async () => {
 });
 test('reused caller buffers do not retain search and query cache identities', async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   await shell.use(standardCommands());
   await shell.use(structuredCommands());
   const buffer = enc.encode('key:old\n' + 'x'.repeat(1050) + '\n');
@@ -242,7 +242,7 @@ test('reused caller buffers do not retain search and query cache identities', as
 });
 test('async regex stages finish all pipeline stages and retain contexts', async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   await shell.use(standardCommands({ regexExecutor: createNodeRegexProvider() }));
   await fs.writeFile('/big.txt', enc.encode('key:z\nkey:a\n' + 'x'.repeat(1050) + '\n'));
   await shell.exec('');
@@ -251,7 +251,7 @@ test('async regex stages finish all pipeline stages and retain contexts', async 
 
 test('same-size scratch redirects retain each file content', async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   await shell.use(standardCommands());
   await shell.exec('mkdir -p /dir');
   await shell.exec('');
@@ -260,7 +260,7 @@ test('same-size scratch redirects retain each file content', async () => {
 });
 test('async pipeline preserves pipefail, negation, and stage statuses', async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   await shell.use(standardCommands({ regexExecutor: createNodeRegexProvider() }));
   await fs.writeFile('/big.txt', enc.encode('other:value\n' + 'x'.repeat(1050) + '\n'));
   await shell.exec('');
@@ -274,7 +274,7 @@ test('async pipeline preserves pipefail, negation, and stage statuses', async ()
 for (const asynchronous of [false, true]) {
   test(`${asynchronous ? 'async' : 'sync'} matching pipelines retain negation on repeated runs`, async () => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     await shell.use(standardCommands(asynchronous ? { regexExecutor: createNodeRegexProvider() } : {}));
     await fs.writeFile('/big.txt', enc.encode('key:value\n' + 'x'.repeat(1050) + '\n'));
     for (let iteration = 0; iteration < 3; iteration++) {
@@ -297,7 +297,7 @@ for (const wrap of [
     await fs.writeFile('/work/dir/00_first.txt', enc.encode('a'));
     for (let i = 1; i <= 30; i++) await fs.writeFile(`/work/dir/${prefix}_${i}.txt`, enc.encode('a'));
     await fs.writeFile('/work/dir/31_last.txt', enc.encode('a'));
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     await shell.exec('');
     return { fs, shell };
@@ -327,7 +327,7 @@ for (const wrap of [
 
 test('rg count does not reuse a same-length pattern with different middle bytes in one script', async context => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(searchCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(searchCommands());
   context.after(() => shell.dispose());
   await fs.mkdir('/dir');
   await fs.writeFile('/dir/file.txt', enc.encode('foo\n'.repeat(16)));
@@ -345,7 +345,7 @@ test('reported asynchronous and oversized pipelines settle before context reuse'
   await fs.writeFile('/workspace/nums.txt', enc.encode('10\n2\n30\n1\n'));
   const largeLine = 'a'.repeat(70000) + '\n';
   await fs.writeFile('/workspace/big.txt', enc.encode(largeLine));
-  const shell = new Shell({ fs, cwd: '/workspace' }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: '/workspace' }).use(standardCommands());
   context.after(() => shell.dispose());
   const cases = [
     ['sort -n nums.txt | head -n 2', '1\n2\n'],
@@ -379,7 +379,7 @@ test('warmed pure pipelines finish UTF-8 grep, missing-file diagnostics and recu
   await fs.mkdir('/work/dir/nested', { recursive: true });
   await fs.writeFile('/work/dir/top.txt', enc.encode('top\n'));
   await fs.writeFile('/work/dir/nested/child.txt', enc.encode('child\n'));
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   await shell.exec('');
   for (let iteration = 0; iteration < 3; iteration++) {
@@ -407,7 +407,7 @@ test('overlapping async pure pipelines keep output, diagnostics and budgets isol
     const fs = new MemoryFileSystem();
     await fs.mkdir('/workspace');
     await fs.writeFile('/workspace/data', enc.encode('key:' + value + '\n' + 'x'.repeat(1050) + '\n'));
-    const shell = new Shell({ fs }).use(standardCommands({ regexExecutor: createNodeRegexProvider() }));
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands({ regexExecutor: createNodeRegexProvider() }));
     context.after(() => shell.dispose());
     return shell;
   }));

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -25,19 +26,16 @@ for (const graph of [false, true]) {
         const output: Uint8Array[] = [];
         let stderr = "";
         const chain = `${filter},showinfo`;
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "info", "-f", "rawvideo", "-pixel_format", "gray", "-video_size", "2x1", "-framerate", "4", "-i", "/in.raw",
             ...(graph ? ["-filter_complex", `[0:v]${chain}[v]`, "-map", "[v]"] : ["-vf", chain]),
             "-fps_mode", "passthrough", "-pix_fmt", "gray", "-bitexact", "-f", format, "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         if (format === "rawvideo") {
           assert.deepEqual(Buffer.concat(output), Buffer.concat(indices.map(index => pictures[index]!)));

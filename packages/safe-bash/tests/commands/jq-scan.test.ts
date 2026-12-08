@@ -22,7 +22,7 @@ const cases: readonly [string, unknown, { exitCode: number; stdout: string; stde
 
 for (const [filter, value, expected] of cases) test(`jq scan pinned native parity: ${filter} on ${JSON.stringify(value)}`, async () => {
   const stdin = `${JSON.stringify(value)}\n`;
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec(`jq -c '${filter}'`, { stdin });
     assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr },
@@ -31,7 +31,7 @@ for (const [filter, value, expected] of cases) test(`jq scan pinned native parit
 });
 
 test("jq scan accounts regex work against maxSteps", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands({ structured: { limits: { maxSteps: 1000 } } }));
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ structured: { limits: { maxSteps: 1000 } } }));
   try {
     const result = await shell.exec(`jq -c '[scan("(a+)+$")]'`, { stdin: `${JSON.stringify("a".repeat(20) + "!")}\n` });
     assert.equal(result.exitCode, 5);

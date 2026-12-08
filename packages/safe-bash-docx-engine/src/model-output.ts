@@ -1,4 +1,4 @@
-import type { FileSystem } from "@poe-code/safe-fs/core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/core";
 import { InputTypeError } from "./archive.js";
 import type { ArchiveSink } from "./archive-write.js";
 import { contextData, type AdmittedModelContext } from "./model-context.js";
@@ -15,7 +15,7 @@ export interface DocumentSaveOptions {
 }
 export interface ModelPublicationSource {
   readonly path: string;
-  readonly filesystem?: FileSystem;
+  readonly filesystem?: FuseFileSystem;
   readonly input?: PublicationInput;
 }
 

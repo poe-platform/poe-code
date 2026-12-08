@@ -1,4 +1,5 @@
 import {expect, it, vi} from "vitest";
+import type {FuseFileSystem} from "@poe-code/safe-fs/core";
 import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
@@ -6,14 +7,14 @@ import {RetainedRtfSyntax} from "./retained-rtf-syntax.js";
 import {RetainedRtfDefinitions} from "./retained-rtf-definitions.js";
 import {readDocument} from "./index.js";
 const bytes = (source: string) => Uint8Array.from(source, char => char.charCodeAt(0));
-async function fixture(source: string, run: (definitions: RetainedRtfDefinitions, syntax: RetainedRtfSyntax, context: ExecutionContext, fs: MemoryFileSystem) => Promise<void>) {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("read", {yield: async () => {}});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+async function fixture(source: string, run: (definitions: RetainedRtfDefinitions, syntax: RetainedRtfSyntax, context: ExecutionContext, nativeFs: FuseFileSystem) => Promise<void>) {
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("read", {yield: async () => {}});
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file read forbidden"));
   try {
-    const syntax = await RetainedRtfSyntax.acquire({bytes: bytes(source)}, context, {fs, directory: "/", cacheBytes: 16384});
+    const syntax = await RetainedRtfSyntax.acquire({bytes: bytes(source)}, context, {fs: nativeFs, directory: "/", cacheBytes: 16384});
     const definitions = new RetainedRtfDefinitions(syntax, storage, context);
-    await run(definitions, syntax, context, fs);
+    await run(definitions, syntax, context, nativeFs);
   } finally {await storage.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
 }
 async function groups(syntax: RetainedRtfSyntax) {
@@ -102,12 +103,12 @@ it("retains large definition catalogs and traverses deep style ancestry without 
   });
 });
 it.each(["storage", "cancel"])("releases backed definitions after %s failure", async mode => {
-  await fixture("{\\rtf1{\\fonttbl{\\f0 " + "a".repeat(65536) + ";}}}", async (definitions, syntax, context, fs) => {
+  await fixture("{\\rtf1{\\fonttbl{\\f0 " + "a".repeat(65536) + ";}}}", async (definitions, syntax, context, nativeFs) => {
     if (mode === "storage") {
-      const open = fs.open.bind(fs);
-      vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-        const handle = await open(...args); vi.spyOn(handle, "write").mockRejectedValue(new Error("Definition storage failed")); return handle;
-      });
+
+
+
+  vi.spyOn(nativeFs, "write").mockRejectedValue(new Error("Definition storage failed"));
     } else {
       const cooperate = context.cooperate.bind(context); let count = 0;
       vi.spyOn(context, "cooperate").mockImplementation(async units => {if (++count === 64) context.fail("E_CANCELLED", "Cancelled definitions"); await cooperate(units);});

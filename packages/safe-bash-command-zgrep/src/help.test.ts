@@ -7,7 +7,7 @@ import {createZgrepCommand} from "./index.js";
 test("zgrep help describes compressed input and its supported options", async () => {
   let stdout = "", stderr = "";
   const result = await createZgrepCommand().execute({
-    command: "zgrep", ...createCommandArguments(["--help"]), cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "zgrep", ...createCommandArguments(["--help"]), cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: {[Symbol.asyncIterator]() {assert.fail("help must not read input");}}, signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

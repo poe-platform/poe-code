@@ -1,5 +1,4 @@
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { resolvePath } from "@poe-code/safe-fs/core";
 import { readBytes, type CommandContext } from "safe-bash-contracts";
 import type { GhLimits } from "./types.js";
 
@@ -19,31 +18,50 @@ export function createGhInput(context: CommandContext, limits: GhLimits) {
       throw failure;
     }
   };
-  const readFile: CommandContext["fs"]["readFile"] = async (path, options) => {
-    assertWithinLimits();
-    const resolved = resolvePath(context.cwd, path);
-    const stat = await context.fs.stat(resolved, options);
-    if (!files.has(resolved)) {
-      if (files.size >= limits.maxFiles) {
-        failure = new Error("gh file limit exceeded");
-        throw failure;
-      }
-      files.add(resolved);
-    }
-    // Reject oversized files before materializing their contents.
-    chargeBytes(stat.size);
-    const bytes = await context.fs.readFile(resolved, options);
-    if (bytes.length > stat.size) chargeBytes(bytes.length - stat.size);
-    assertWithinLimits();
-    return bytes;
-  };
-  const fs = new Proxy(context.fs, {
-    get(target, property) {
-      if (property === "readFile") return readFile;
-      const value = Reflect.get(target, property, target);
-      return typeof value === "function" ? value.bind(target) : value;
+  const paths = new WeakMap<object, string>([[context.fs.root, ""]]);
+  const fs: CommandContext["fs"] = {
+    ...context.fs,
+    async lookup(parent, name, options) {
+      assertWithinLimits();
+      const entry = await context.fs.lookup(parent, name, options);
+      paths.set(entry.ino, `${paths.get(parent) ?? ""}/${Array.from(name).join(",")}`);
+      return entry;
     },
-  });
+    async open(ino, options) {
+      assertWithinLimits();
+      const key = paths.get(ino);
+      if (key !== undefined && !files.has(key)) {
+        if (files.size >= limits.maxFiles) {
+          failure = new Error("gh file limit exceeded");
+          throw failure;
+        }
+        files.add(key);
+      }
+      const fh = await context.fs.open(ino, options);
+      try {
+        const info = await context.fs.fileInfo?.(ino, fh, options);
+        if (info?.seekable) {
+          const stat = await context.fs.getattr(ino, fh, options);
+          if (Number.isFinite(limits.maxInputBytes) && stat.size > BigInt(limits.maxInputBytes - inputBytes)) {
+            failure = new Error("gh input byte limit exceeded");
+            throw failure;
+          }
+        }
+        return fh;
+      } catch (error) {
+        try { await context.fs.release(ino, fh); }
+        catch (cleanup) { throw new AggregateError([error, cleanup], "Input admission and release failed"); }
+        throw error;
+      }
+    },
+    async read(ino, fh, offset, size, options) {
+      assertWithinLimits();
+      const remaining = limits.maxInputBytes - inputBytes;
+      const bytes = await context.fs.read(ino, fh, offset, Math.min(size, remaining + 1), options);
+      chargeBytes(bytes.length);
+      return bytes;
+    },
+  };
   let stdin: Promise<Uint8Array> | undefined;
   const readStdinBytes = () => stdin ??= (async () => {
     const chunks: Uint8Array[] = [];

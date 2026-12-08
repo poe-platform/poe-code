@@ -10,7 +10,7 @@ async function run(args: string[], files: Record<string, Uint8Array>, stdin = ""
   for (const [name, bytes] of Object.entries(files)) await fs.writeFile(name, bytes);
   let stdout = "", stderr = "";
   const result = await createZgrepCommand().execute({
-    command: "zgrep", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+    command: "zgrep", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(stdin), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

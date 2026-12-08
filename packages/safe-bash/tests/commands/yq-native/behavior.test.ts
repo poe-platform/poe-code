@@ -46,7 +46,7 @@ test("Mike yq issue 459 aliases preserve indices across documents and files", as
   const fs = createMemoryFileSystem();
   await fs.writeFile("/first.yaml", Buffer.from("name: first\n---\nname: second\n"));
   await fs.writeFile("/second.yaml", Buffer.from("name: third\n"));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   try {
     for (const mode of ["eval", "eval-all"]) {
       for (const [alias, canonical, expected] of [
@@ -76,7 +76,7 @@ for (const [name, input, stdout] of [
   const fs = createMemoryFileSystem();
   await fs.writeFile("/payload.yaml", Buffer.from(input!));
   const internalErrors: unknown[] = [];
-  const shell = new Shell({ fs, onInternalError: error => { internalErrors.push(error); } }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse!, onInternalError: error => { internalErrors.push(error); } }).use(mikeYqCommands());
   try {
     const result = await shell.exec("yq ... payload.yaml");
     assert.equal(result.exitCode, 0);
@@ -129,7 +129,7 @@ for (const flag of ["--security-disable-env-ops", "--security-disable-file-ops"]
   test(`Mike yq accepts ${flag} for ordinary input files`, async () => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.yaml", Buffer.from("a: 1\n"));
-    const shell = new Shell({ fs }).use(mikeYqCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
     try {
       for (const mode of ["", "eval", "eval-all"]) {
         const result = await shell.exec(`yq ${mode} ${flag} . /input.yaml`);
@@ -162,7 +162,7 @@ test("Mike yq disables environment operators before reading input or publishing 
 });
 
 test("Mike yq security booleans are invocation-local and accept explicit false", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(mikeYqCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(mikeYqCommands());
   try {
     assert.equal((await shell.exec("yq -n --security-disable-env-ops 'strenv(VALUE)'", { env: { VALUE: "secret" } })).exitCode, 1);
     for (const flag of ["", "--security-disable-env-ops=false", "--security-disable-file-ops"]) {
@@ -196,7 +196,7 @@ test("Mike yq disabled file operators perform no external reads", async () => {
 test("Mike yq security flags cover expressions loaded from files and split output names", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/expression.yq", Buffer.from("strenv(VALUE)"));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   try {
     for (const args of ["--from-file /expression.yq", "--split-exp 'strenv(VALUE)' .", "--split-exp-file /expression.yq ."]) {
       const result = await shell.exec(`yq -n --security-disable-env-ops ${args}`, { env: { VALUE: "leaked" } });
@@ -290,7 +290,7 @@ for (const capture of inplaceCapture.cases) test(`root-captured in-place effects
 test("native factories have runtime identity and remain explicit plugins", async () => {
   assert.equal(createMikeYqCommand().runtimeIdentity, commandRuntimeIdentity);
   assert.equal(createMikeYqCommands()[0]!.runtimeIdentity, commandRuntimeIdentity);
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(mikeYqCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(mikeYqCommands());
   try { assert.equal((await shell.exec("yq -n '.a = 1'")).stdout, "a: 1\n"); }
   finally { await shell.dispose(); }
 });
@@ -299,7 +299,7 @@ test("keys drops the mapping header without changing source comments", async () 
   const fs = createMemoryFileSystem();
   const input = "# head\na: 1\n";
   await fs.writeFile("/input.yaml", Buffer.from(input));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   try {
     const result = await shell.exec("yq keys /input.yaml");
     assert.equal(result.exitCode, 0);
@@ -313,7 +313,7 @@ test("keys drops the mapping header without changing source comments", async () 
 for (const input of ["", "a: 1\n", "---\n", "null\n"]) test(`filename metadata for YAML input ${JSON.stringify(input)}`, async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from(input));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   try {
     const result = await shell.exec("yq filename input.yaml");
     assert.equal(result.exitCode, 0);
@@ -353,7 +353,7 @@ const metadataCases = [
 for (const entry of metadataCases) test(`YAML metadata query: ${entry.name}`, async context => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from(entry.input));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`yq '${entry.query}' /input.yaml`);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -371,7 +371,7 @@ test("YAML metadata expectations match native Mike yq", nativeOptions, async () 
 test("recursive descent emits aliases without traversing their targets", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from("a: &base\n  x: 1\nb: *base\n"));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   try {
     const result = await shell.exec("yq .. input.yaml");
     assert.equal(result.exitCode, 0);
@@ -401,7 +401,7 @@ for (const fixture of [
 ]) test(`object construction: ${fixture.name}`, async context => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from(fixture.input));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`yq '${fixture.expression}' input.yaml`);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -414,7 +414,7 @@ test("native factories reject malformed options and snapshot plugin replacement"
   const options = { replace: false };
   const plugin = mikeYqCommands(options);
   options.replace = true;
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(mikeYqCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(mikeYqCommands());
   try { shell.use(plugin); await assert.rejects(shell.exec("yq -n ."), /Command already registered/u); }
   finally { await shell.dispose(); }
 });
@@ -527,7 +527,7 @@ for (const fixture of [
   for (const [name, text] of Object.entries({ 'input.yaml': 'a: 1\n', 'expression.yq': '.a', 'post.md': '---\na: 1\n---\nBody\n', 'split.yq': '"nested/part"' })) {
     await fs.writeFile(`/work/${name}`, Buffer.from(text));
   }
-  const shell = new Shell({ fs, cwd: '/work' }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' }).use(mikeYqCommands());
   try {
     const result = await shell.exec(fixture.command);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -538,7 +538,7 @@ for (const fixture of [
 });
 
 for (const enabled of [true, false]) test(`Mike yq issue 302 header preprocessing ${enabled}`, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(mikeYqCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(mikeYqCommands());
   try {
     const result = await shell.exec(`yq --header-preprocess=${enabled} .`, { stdin: '# header\n---\na: 1\n' });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -548,7 +548,7 @@ for (const enabled of [true, false]) test(`Mike yq issue 302 header preprocessin
 
 test('Mike yq issue 302 repeated split names overwrite previous results', async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   try {
     const result = await shell.exec(`yq -s '"part"' '.[]'`, { stdin: '- a\n- b\n' });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -560,7 +560,7 @@ test('Mike yq issue 302 repeated split names overwrite previous results', async 
 test('Mike yq issue 302 refuses split output with inplace without changing input', async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile('/input.yaml', Buffer.from('a: 1\n'));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   try {
     const result = await shell.exec(`yq -i -s '"part"' '.a = 2' input.yaml`);
     assert.equal(result.exitCode, 1);
@@ -571,7 +571,7 @@ test('Mike yq issue 302 refuses split output with inplace without changing input
 });
 
 test('Mike yq issue 302 no-doc suppresses front matter opening separator', async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(mikeYqCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(mikeYqCommands());
   try {
     const result = await shell.exec('yq -N -f extract .', { stdin: '---\na: 1\n---\nBody\n' });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -583,7 +583,7 @@ test('Mike yq issue 1031 treats first operand as expression when -n, -i, eval/ev
   const fs = createMemoryFileSystem();
   await fs.writeFile('/keys', Buffer.from('unrelated: file\n'));
   await fs.writeFile('/data.yaml', Buffer.from('a: 1\nb: 2\n'));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   try {
     await fs.writeFile('/length', Buffer.from('unrelated: file\n'));
     const nullInput = await shell.exec('yq -n length');

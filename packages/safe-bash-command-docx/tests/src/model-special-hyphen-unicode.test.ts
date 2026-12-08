@@ -30,7 +30,7 @@ it(`${route} retains the logical Unicode ${leaf} through ${carrier} model views;
     await batch.save({ async write(bytes) { memory.appendFileSync("/out", bytes); } });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout).data.results.slice(2).map((r: { data: unknown }) => r.data)).toEqual([expected, expected, [expected]]); expect(await fs.readFile("/input")).toEqual(input); await (await api.Document(input, textContext)).save({ async write(bytes) { memory.appendFileSync("/out", bytes); } }); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output);

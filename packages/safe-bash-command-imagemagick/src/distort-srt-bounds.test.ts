@@ -16,7 +16,7 @@ for (const mode of ["command", "sync"] as const) {
         let exitCode: number;
         if (mode === "command") {
             const result = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

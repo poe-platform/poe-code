@@ -26,7 +26,7 @@ for (const { header, expected } of fixtures) {
             let stdout = "", stderr = "";
             const args = ["in.miff", "-format", "%l|%c|%[user:take]", "info:"];
             const result = mode === "sync" ? runMagickCliSync(args, new Map([["in.miff", input]])) : await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -39,7 +39,7 @@ for (const { header, expected } of fixtures) {
         await fs.writeFile("/in.miff", input);
         await fs.writeFile("/out.png", new TextEncoder().encode("KEEP"));
         const result = await createMagickCommand().execute({
-            command: "magick", args: ["in.miff", "PNG64:out.png"], cwd: "/", env: {}, fs,
+            command: "magick", args: ["in.miff", "PNG64:out.png"], cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         });
@@ -65,7 +65,7 @@ for (const order of [fixtures, [...fixtures].reverse()]) {
             await fs.writeFile("/in.miff", input);
             let stdout = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: [`in.miff[${page}]`, "-format", "%l|%c|%[user:take]", "info:"], cwd: "/", env: {}, fs,
+                command: "magick", args: [`in.miff[${page}]`, "-format", "%l|%c|%[user:take]", "info:"], cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} }
             });

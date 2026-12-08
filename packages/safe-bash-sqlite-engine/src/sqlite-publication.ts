@@ -1,51 +1,33 @@
-import { FsError, type ByteSource, type FileReadHandle, type FileStaging, type FileStat, type FileSystem } from 'safe-bash-contracts';
-import { yieldTurn } from 'safe-bash-contracts/yield';
-import { verifySqliteSnapshot } from './sqlite-snapshot.js';
-import { sqliteSourceChunks } from './sqlite-stream.js';
+import {FsError, type ByteSource} from 'safe-bash-contracts';
+import type {FuseFileSystem, FuseEntry} from '@poe-code/safe-fs/core';
+import type {SqliteReadHandle} from './file-io.js';
+import type {SqliteSources} from './sqlite-sources.js';
+import {yieldTurn} from 'safe-bash-contracts/yield';
+import {verifySqliteSnapshot} from './sqlite-snapshot.js';
+import {sqliteSourceChunks} from './sqlite-stream.js';
 
-/** Apply fixed-size replacements to a retained snapshot and conditionally publish
- * the resulting stream. The transaction owns the input handle and field sources. */
+/** Stream the private snapshot into one guarded database/sidecar commit. */
 export async function publishSqliteSnapshot(options: {
-  fs: FileSystem;
-  snapshot: FileReadHandle;
-  path: string;
-  parent: FileStat;
-  expected: FileStat | null;
+  fs: FuseFileSystem;
+  snapshot: SqliteReadHandle;
+  sources: SqliteSources;
   signal: AbortSignal;
-  /** Caller-owned empty retained staging and the canonical sidecar versions
-   * acquired with the database snapshot. Cleanup remains the caller's duty. */
-  sourceSet?: {
-    staging: FileStaging;
-    wal: FileStat | null;
-    journal: FileStat | null;
-    shm: FileStat | null;
-  };
-  patches: readonly { offset: number; length: number; bytes: ByteSource }[];
-}): Promise<FileStat> {
-  const { fs, snapshot, path, signal } = options;
-  const parent = { ...options.parent };
-  const expected = options.expected === null ? null : { ...options.expected };
-  const sourceSet = options.sourceSet;
-  const staging = sourceSet?.staging;
-  const companions = sourceSet === undefined ? undefined : (['wal', 'journal', 'shm'] as const).map(suffix => ({
-    path: `${path}-${suffix}`, expected: sourceSet[suffix] === null ? null : { ...sourceSet[suffix] }, remove: true,
-  }));
+  patches: readonly {offset:number; length:number; bytes:ByteSource}[];
+}): Promise<FuseEntry> {
+  const {fs, snapshot, sources, signal} = options;
+  const {path, target} = sources;
   signal.throwIfAborted();
-  const capabilities = await fs.capabilitiesFor?.(path, { signal, create: expected === null }) ?? fs.capabilities;
-  if (sourceSet !== undefined
-    ? !fs.publishStagedFileSet || capabilities.retainedStagingWrite !== true || !staging?.writer
-    : capabilities.atomicFilePublication !== true || !fs.publishFileConditional) {
-    throw new FsError('ENOTSUP', { path, message: 'SQLite snapshots require atomic conditional publication' });
-  }
+  if (!fs.publish) throw new FsError('ENOTSUP', {path, message:'SQLite snapshots require atomic conditional publication'});
+  await sources.validate();
   const original = await snapshot.stat({ signal });
   verifySqliteSnapshot(original, original);
-  if (!Number.isSafeInteger(original.size) || original.size < 0) throw new RangeError('Invalid SQLite snapshot size');
+  if (original.size < 0n) throw new RangeError('Invalid SQLite snapshot size');
   // Copy metadata so callers cannot change offsets while sources are consumed.
   const patches = options.patches.map(patch => ({ ...patch })).sort((a, b) => a.offset - b.offset);
   let end = 0;
   for (const patch of patches) {
     if (!Number.isSafeInteger(patch.offset) || !Number.isSafeInteger(patch.length) || patch.offset < end ||
-        patch.length < 0 || patch.offset > original.size || patch.length > original.size - patch.offset) {
+        patch.length < 0 || patch.offset > original.size || BigInt(patch.length) > original.size - BigInt(patch.offset)) {
       throw new RangeError('Invalid or overlapping SQLite snapshot patch');
     }
     end = patch.offset + patch.length;
@@ -54,11 +36,11 @@ export async function publishSqliteSnapshot(options: {
     signal.throwIfAborted();
     verifySqliteSnapshot(await snapshot.stat({ signal }), original);
   };
-  async function* copy(start: number, stop: number): ByteSource {
+  async function* copy(start: bigint, stop: bigint): ByteSource {
     while (start < stop) {
       await yieldTurn(signal);
       await check();
-      const requested = Math.min(16384, stop - start);
+      const requested = Number(stop - start < 16384n ? stop - start : 16384n);
       const bytes = await snapshot.read(start, requested, { signal });
       if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > requested) {
         throw new FsError('EIO', { message: 'Invalid SQLite snapshot read' });
@@ -66,13 +48,13 @@ export async function publishSqliteSnapshot(options: {
       const owned = bytes.slice();
       await check();
       yield owned;
-      start += owned.length;
+      start += BigInt(owned.length);
     }
   }
   async function* bytes(): ByteSource {
-    let position = 0;
+    let position = 0n;
     for (const patch of patches) {
-      yield* copy(position, patch.offset);
+      yield* copy(position, BigInt(patch.offset));
       let received = 0;
       for await (const chunk of sqliteSourceChunks(patch.bytes, signal)) {
         await check();
@@ -86,24 +68,14 @@ export async function publishSqliteSnapshot(options: {
         received += chunk.length;
       }
       if (received !== patch.length) throw new RangeError('SQLite patch length mismatch');
-      position = patch.offset + patch.length;
+      position = BigInt(patch.offset + patch.length);
     }
     yield* copy(position, original.size);
     await check();
   }
-  if (staging && companions) {
-    if (staging.file.stat.size !== 0 || staging.file.stat.type !== 'file') {
-      throw new FsError('EINVAL', { path: staging.file.path, message: 'SQLite publication requires empty regular-file staging' });
-    }
-    for await (const chunk of bytes()) await staging.writer!.write(chunk, { signal });
-    const stat = await staging.writer!.finish({ signal });
-    if (stat.type !== 'file' || stat.size !== original.size) {
-      throw new FsError('EIO', { path: staging.file.path, message: 'SQLite staged snapshot size mismatch' });
-    }
-    await check();
-    return fs.publishStagedFileSet!({ ...staging, file: { ...staging.file, stat } }, path, {
-      parent, destination: expected, companions, signal,
-    });
-  }
-  return fs.publishFileConditional!(path, bytes(), { parent, expected, signal, mode: 0o600, maxBytes: original.size });
+  const result = await fs.publish(target.parent, target.name, bytes(), {
+    ...sources.guards, expected: sources.database?.stat.revision ?? null,
+    remove: sources.companions, mode: 0o600, signal,
+  });
+  return result;
 }

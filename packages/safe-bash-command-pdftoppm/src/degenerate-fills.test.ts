@@ -25,7 +25,7 @@ it("retains Arbortext's filled underline through CLI and retained rendering", as
   await fs.writeFile("/in.pdf", input);
   const args = createCommandArguments(argv);
   const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args,
-    cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async () => {} } });
   expect(result.exitCode).toBe(0);
   const retained = decodePng(await fs.readFile("/out.png"));

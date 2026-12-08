@@ -9,7 +9,7 @@ for (const [source, expected] of [
   ["printf 'é\\n' | env -i env -i cat | wc -c", "3\n"],
   ["env -i A=one B=two A=replaced env -u absent", "B=two\nA=replaced\n"],
 ] as const) test(`actual env shell chain: ${source}`, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { INHERITED: "secret" } }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { INHERITED: "secret" } }).use(agentCommands());
   try {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -19,7 +19,7 @@ for (const [source, expected] of [
 });
 
 for (const mode of ["omitted", "false", "true"] as const) test(`actual invoker keeps legacy merge boundary: ${mode}`, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { PARENT: "value" } }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { PARENT: "value" } }).use(agentCommands());
   const observed: Record<string, string>[] = [];
   shell.register({ name: "start", async execute(context) {
     const original = { ...context.env };
@@ -46,7 +46,7 @@ test("actual env -C middleware sees exact child map and shared virtual FS/stdin"
   await fs.mkdir("/work");
   await fs.mkdir("/work/child");
   await fs.symlink("child", "/work/alias");
-  const shell = new Shell({ fs, cwd: "/work", env: { SECRET: "parent" } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { SECRET: "parent" } }).use(agentCommands());
   const observed: unknown[] = [];
   shell.use(async (context, next) => {
     if (context.command === "capture") observed.push({ cwd: context.cwd, env: { ...context.env }, args: context.args });
@@ -72,13 +72,13 @@ for (const [source, limits, limit] of [
   ["env -i printf abcdef", { maxOutputBytes: 3 }, "maxOutputBytes"],
   ["env -i sh -c 'while true; do :; done'", { maxLoopIterations: 2 }, "maxLoopIterations"],
 ] as const) test(`actual env retains ${limit}`, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try { await assert.rejects(shell.exec(source, { limits }), error => error instanceof ShellLimitError && error.limit === limit); }
   finally { await shell.dispose(); }
 });
 
 test("actual replacement invoker forwards supplied stdin without reviving parent environment", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { SECRET: "secret" } }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { SECRET: "secret" } }).use(agentCommands());
   shell.register({ name: "replace", execute(context) { return context.invoke!("env", ["cat"], { replaceEnv: true, stdin: toByteSource("replacement") }); } });
   try { const result = await shell.exec("replace", { stdin: "parent input" }); assert.equal(result.stdout, "replacement"); assert.equal(result.exitCode, 0, result.stderr); }
   finally { await shell.dispose(); }

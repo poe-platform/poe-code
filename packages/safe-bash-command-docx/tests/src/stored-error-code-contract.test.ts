@@ -34,7 +34,7 @@ it(`uses contract stable invalid-package for stored ${scenario.owner}.${scenario
     await expect(run).rejects.toBeInstanceOf(api.InvalidDocumentError); await expect(run).rejects.toMatchObject({ code: "invalid-package" });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --dry-run --json`);
       expect(r.exitCode, r.stdout + r.stderr).toBe(1); expect(JSON.parse(r.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] });
@@ -46,7 +46,7 @@ it(`uses contract stable invalid-package for stored ${scenario.owner}.${scenario
 it("uses a declared semantic code for an uncoded post-acquisition failure", async () => {
   const { input } = await nativeStoryFixture("document.DocumentPart", false, "docx", '<w:p><w:r><w:t>Retain original</w:t></w:r></w:p>');
   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-  const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   const failure = vi.spyOn(text, "extractDocumentText").mockRejectedValueOnce(new Error("Original injected semantic failure"));
   try {
     const r = await shell.exec("docx text /input --json");

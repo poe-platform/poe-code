@@ -20,7 +20,7 @@ it.each([
     const argv = ["-seed", "7", "xc:black", `xc:${color}`, "+append", "-kmeans", colors, "-depth", depth, "-endian", "MSB", `${format}:out`];
     const args = createCommandArguments(argv);
     const result = publicCommand ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : await runMagickCli(argv, files);
@@ -42,7 +42,7 @@ it.each([
     const input = await sharp(Uint8Array.from(pixels), { raw: { width: 4, height: 1, channels: 4 } }).png().toBuffer();
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file kmeans I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -61,7 +61,7 @@ it("supports kmeans through the public magick command", async () => {
     await fs.writeFile("/input.png", await sharp(Uint8Array.from(pixels), { raw: { width: 4, height: 1, channels: 4 } }).png().toBuffer());
     const args = createCommandArguments(["input.png", "-kmeans", "2x50+0.001", "out.png"]);
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     });
@@ -83,7 +83,7 @@ it.each([
     if (retained) {
         const args = createCommandArguments(argv);
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         });
@@ -109,7 +109,7 @@ it.each([
     await fs.writeFile("/out", Buffer.from("KEEP"));
     const args = createCommandArguments(argv);
     const result = mode === "map" ? await runMagickCli(argv, files) : await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     });
@@ -137,7 +137,7 @@ it(`preserves 16-bit cluster means across raster chunks (retained=${retained}, e
     const files = new Map([["in.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/in.png", input);
     const result = await runMagickCli(["in.png", ...(evaluate ? ["-evaluate", "multiply", "4"] : []),
-        "-kmeans", "2x50+0.001", ...(evaluate ? ["-evaluate", "divide", "4"] : []), "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        "-kmeans", "2x50+0.001", ...(evaluate ? ["-evaluate", "divide", "4"] : []), "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(output.data16).toEqual(Uint16Array.from(Array.from({ length: 1028 }, (_, i) => i % 4 < 2 ? [30002, 0, 0, 65535] : [0, 0, 20002, 65535]).flat()));

@@ -33,7 +33,7 @@ it(`exact TextData bytes retain escaped Unicode and shared nested locations; str
   expect(new Set(expected.segments.map(segment => segment.location.token)).size).toBeLessThan(expected.segments.length);
   if (route === "native-cli") {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = `docx text get /input --view ${view} --json`, baseline = await shell.exec(command);
       expect(baseline.exitCode, baseline.stdout + baseline.stderr).toBe(0);

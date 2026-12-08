@@ -19,11 +19,11 @@ it.each(["bad", "2oops", "2x1+35"])(`${mode}: validates motion-blur geometry %s 
     const args = ["/in.pam", ...(property ? ["-set", "option:blur", geometry] : []), "-motion-blur", property ? "%[blur]" : geometry, "-depth", "8", "rgba:/out"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
     stderr = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
     if (geometry === "2x1+35") {
@@ -42,7 +42,7 @@ for (const retained of [false, true])
 it.each(["bad", "2oops"])(`mogrify preserves input for malformed motion-blur geometry %s (retained=${retained})`, async geometry => {
     const files = new Map([["/in.pam", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.pam", input);
-    const result = await runMogrifyCli(["-motion-blur", geometry, "/in.pam"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runMogrifyCli(["-motion-blur", geometry, "/in.pam"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("invalid argument for option '-motion-blur'");
     expect(retained ? await filesystem.readFile("/in.pam") : files.get("/in.pam")).toEqual(input);

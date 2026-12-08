@@ -11,7 +11,7 @@ for (const [script, stdout] of [
 ] as const) {
   test(`managed object waiters support shell execution: ${script}`, async context => {
     const shell = new Shell({
-      fs: createMemoryFileSystem(),
+      fs: (createMemoryFileSystem()).fuse!,
       commands: new CommandRegistry(createAgentCommands()),
     });
     context.after(() => shell.dispose());
@@ -33,7 +33,7 @@ for (const frozen of [false, true]) {
       signal.removeEventListener('abort', initialize);
       Object.freeze(signal);
     }
-    const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(createAgentCommands()) });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry(createAgentCommands()) });
     context.after(() => shell.dispose());
     for (const script of ["echo hi", "echo hi | cat", "false", "echo hi"]) {
       const result = await shell.exec(script, { signal });

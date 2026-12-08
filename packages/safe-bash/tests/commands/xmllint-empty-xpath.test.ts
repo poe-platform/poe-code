@@ -12,7 +12,7 @@ for (const [query, output, status] of [
   test(`xmllint XPath status reaches the shell: ${query}`, async () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(`echo '<r><a>1</a></r>' > f.xml; xmllint --xpath '${query}' f.xml; echo "rc=$?"`);
       assert.equal(result.stdout, `${output}rc=${status}\n`);

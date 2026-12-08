@@ -17,7 +17,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/input.png", input);
         const args = ["/input.png", "-background", background, "-vignette", "0x1+3+2", "/output.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!);
         expect([output.width, output.height]).toEqual([40, 36]);
@@ -37,7 +37,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     ] as const)(`renders vignette pixels onto page %s, reset=%s (${mode})`, async (page, reset, width, height, offsetX, offsetY) => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-            : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         const read = async (name: string) => decodeImage(mode === "retained" ? await filesystem.readFile(name) : files.get(name)!);
         expect((await run(["-size", "20x16", "xc:#3061a080", "-repage", page, "/input.png"])).exitCode).toBe(0);
         const result = await run(["/input.png", ...(reset ? ["+repage"] : []), "-vignette", "0x1+3+2", "/output.png"]);

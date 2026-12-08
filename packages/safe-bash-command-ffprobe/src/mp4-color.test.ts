@@ -25,7 +25,7 @@ for (const [name, expected] of [
         const fs = new MemoryFileSystem();
         await fs.writeFile("/input.mp4", bytes);
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

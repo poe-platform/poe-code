@@ -20,7 +20,7 @@ for (const [index, observation] of reference.cases.entries()) {
     const fs = new MemoryFileSystem();
     const original = encoder.encode(observation.input);
     await fs.writeFile("/input.csv", original);
-    const shell = new Shell({ fs }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
     try {
       // Reuse one buffer across reads and split both Unicode codepoints and CRLF.
       const fragmented = { async *[Symbol.asyncIterator]() {

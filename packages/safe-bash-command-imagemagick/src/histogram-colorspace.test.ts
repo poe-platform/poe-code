@@ -18,7 +18,7 @@ for (const repeats of [1, 129]) for (const mode of ["buffered", "retained", "syn
         await filesystem.writeFile("/in.ppm", source);
         const args = ["in.ppm", "-colorspace", colorspace, mode === "streamed" ? "histogram:miff:-" : "histogram:out.miff"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes.slice()); } } });
+            : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes.slice()); } } });
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const bytes = mode === "streamed" ? Buffer.concat(chunks) : mode === "retained" ? await filesystem.readFile("/out.miff") : files.get("out.miff")!;
         const image = decodeImage(bytes);

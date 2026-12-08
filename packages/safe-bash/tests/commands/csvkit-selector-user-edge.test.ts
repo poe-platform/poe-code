@@ -14,7 +14,7 @@ const options: CsvkitCommandsOptions = {
 
 // Source-derived expectations: docs/csvkit/table-selector-quirks.md S01–S04/N01.
 test("csvkit user selectors distinguish Unicode decimal, digit and numeric names", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     const input = "first,２,Ⅳ,½,²\nA,B,C,D,E\n";
     for (const [selector, stdout] of [["２", "２\nB\n"], ["١", "first\nA\n"], ["Ⅳ,½,Ⅳ", "Ⅳ,½,Ⅳ\nC,D,C\n"]]) {
@@ -29,7 +29,7 @@ test("csvkit user selectors distinguish Unicode decimal, digit and numeric names
 });
 
 test("csvkit user selectors preserve whitespace, empty names and literal quotes", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvcut -c ' 2,2 ,1_0,\"1\",, 2'", { stdin: 'first, 2,2 ,1_0,"""1""",\nA,B,C,D,E,F\n' });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -41,7 +41,7 @@ test("csvkit user selectors preserve whitespace, empty names and literal quotes"
 });
 
 test("csvkit user repeated ranges and exclusions do not normalize ordering", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     for (const [argv, stdout] of [
       ["-c 3,1:3,2,3:1 -C 1,unknown,99", "c,b,c,b\nC,B,C,B\n"],
@@ -57,7 +57,7 @@ test("csvkit user repeated ranges and exclusions do not normalize ordering", asy
 });
 
 test("csvkit user integer ranges bypass signed names and reject unknown range exclusions", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     for (const [argv, stderr] of [
       ["-c=-1:1", "ColumnIdentifierError: Column -1 is invalid. Columns are 1-based.\n"],
@@ -72,7 +72,7 @@ test("csvkit user integer ranges bypass signed names and reject unknown range ex
 });
 
 test("csvkit user names are source-helper output across tools and line-number offsets", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     for (const command of ["csvcut", "csvgrep", "csvsort", "csvstat"]) {
       for (const [argv, stdout, status, stderr] of [
@@ -93,7 +93,7 @@ test("csvkit user invalid selectors retain Agate tuple versus raw list diagnosti
   const fs = new MemoryFileSystem();
   await fs.writeFile("/left.csv", new TextEncoder().encode("a\nA\n"));
   await fs.writeFile("/right.csv", new TextEncoder().encode("a\nA\n"));
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     for (const [command, names] of [["csvcut", "'a'"], ["csvsort -I -y0", "'a',"]]) {
       const result = await shell.exec(`${command} -c unknown`, { stdin: "a\nA\n" });
@@ -111,7 +111,7 @@ test("csvkit user invalid selectors retain Agate tuple versus raw list diagnosti
 });
 
 test("csvkit user default headers carry through zz into aaa without Agate naming", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     const input = Array.from({ length: 704 }, (_, index) => `v${index}`).join(",") + "\n";
     const result = await shell.exec("csvcut -H -c az,ba,zz,aaa,aab,aaa", { stdin: input });

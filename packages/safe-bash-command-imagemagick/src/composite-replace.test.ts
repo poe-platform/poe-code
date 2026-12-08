@@ -21,7 +21,7 @@ it.each([
     let output: Uint8Array | undefined;
     if (mode === "command") {
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(data) { chunks.push(typeof data === "string" ? new TextEncoder().encode(data) : data); } },
             stderr: { async write() {} }
@@ -30,7 +30,7 @@ it.each([
         output = Buffer.concat(chunks);
     } else {
         const result = mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         output = result.stdoutBytes;
     }

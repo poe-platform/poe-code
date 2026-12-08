@@ -9,7 +9,7 @@ async function render(source: string, retained: boolean) {
   if (!retained) return convert(input, options, {});
   let text = "";
   const result = await convertToOutput(input, options, {
-    workingFiles: {fs: new MemoryFileSystem(), directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   return {...result, text};
@@ -26,7 +26,7 @@ for (const retained of [false, true]) {
 }
 it("renders JSON Image width through the public command", async () => {
   let text = "";
-  const result = await createPandocCommand().execute({command: "pandoc", args: ["-f", "json", "-t", "html"], cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: new AbortController().signal,
+  const result = await createPandocCommand().execute({command: "pandoc", args: ["-f", "json", "-t", "html"], cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: (async function* () {yield new TextEncoder().encode(json("50%"));})(), stdout: {async write(bytes) {text += new TextDecoder().decode(bytes);}}, stderr: {async write() {}}
   });
   expect(result.exitCode).toBe(0); expect(text).toContain('style="width:50.0%"');

@@ -22,7 +22,7 @@ for (const [index, observation] of reference.cases.entries()) {
   test(`csvkit execution user edge ${index}: ${observation.command} ${observation.argv.join(" ")}`, async () => {
     const fs = new MemoryFileSystem();
     for (const [path, text] of Object.entries(observation.files)) await fs.writeFile(`/${path}`, encoder.encode(text));
-    const shell = new Shell({ fs }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
     let inputClosed = 0;
     let inputStarted = false;
     const input = encoder.encode(observation.stdin);
@@ -77,7 +77,7 @@ test("bound SQLite shell reports revoked read authority and releases files befor
   await seed.commit(signal);
   await seed.close();
   const snapshot = volume.readFileSync("/authorized/test.db");
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...options, databases: [database] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, databases: [database] }));
   try {
     denied = true;
     const result = await shell.exec("sql2csv --db sqlite:////authorized/test.db --query 'SELECT x FROM t'");

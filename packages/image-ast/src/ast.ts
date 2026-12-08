@@ -1,4 +1,4 @@
-import type {FileSystem} from "@poe-code/safe-fs/contracts";
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 
 export type ImageFormat =
   | "dds"
@@ -370,7 +370,7 @@ export interface CompositeLayer {
 
 export interface SharpInputOptions {
   /** Explicit virtual filesystem for path inputs and outputs. */
-  readonly filesystem?: Pick<FileSystem, "readFile" | "writeFile"> & Partial<FileSystem>;
+  readonly filesystem?: FuseFileSystem;
   readonly signal?: AbortSignal;
   /** Scratch directory in the supplied filesystem. Defaults to output directory for toFile, input directory for file stats, or "." for byte/generated stats. */
   readonly workingDirectory?: string;

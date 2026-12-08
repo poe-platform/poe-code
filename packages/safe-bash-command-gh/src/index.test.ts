@@ -64,7 +64,7 @@ function createTestHarness(options: Parameters<typeof createGhCommand>[0] = {}, 
       args,
       cwd: opts.cwd ?? "/work",
       env: { HOME: "/home/octocat", ...(opts.env ?? {}) },
-      fs,
+      fs: fs.fuse!,
       signal: opts.signal ?? new AbortController().signal,
       stdin: opts.chunks ?? (async function* () {
         opts.stdinRead?.();
@@ -974,7 +974,7 @@ test("issue URL edits and comment changes work through shell command substitutio
   const { Shell, standardCommands } = await import("@poe-platform/safe-bash");
   const backend = createGitHubBackend({ defaultUser: "octocat" });
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(standardCommands()).use(ghCommands({ backend }));
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(ghCommands({ backend }));
   const result = await shell.exec([
     "set -e",
     "url=$(gh issue create -R alice/proj -t Issue -b Original)",
@@ -1085,8 +1085,8 @@ test("file and stdin inputs share invocation byte and file budgets", async () =>
 test("shared plugin isolates shell state and gh does not drain while-read pipelines", async () => {
   const { Shell, standardCommands } = await import("@poe-platform/safe-bash");
   const plugin = ghCommands();
-  const first = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(plugin);
-  const second = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(plugin);
+  const first = new Shell({ fs: new MemoryFileSystem().fuse! }).use(standardCommands()).use(plugin);
+  const second = new Shell({ fs: new MemoryFileSystem().fuse! }).use(standardCommands()).use(plugin);
   assert.equal((await first.exec('gh auth login --with-token <<< "private-shell-token"')).exitCode, 0);
   assert.equal((await first.exec("gh auth token")).stdout.trim(), "private-shell-token");
   assert.notEqual((await second.exec("gh auth token")).stdout.trim(), "private-shell-token");
@@ -1207,7 +1207,7 @@ test("gh stdin yields to timer cancellation under frozen clocks", async () => {
 test("agent command composition includes gh with default and custom families", async () => {
   const { Shell, agentCommands } = await import(safeBashSource);
   for (const options of [{}, { gh: { limits: { maxOutputBytes: 1 } }, bytes: {} }]) {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands(options));
+    const shell = new Shell({ fs: new MemoryFileSystem().fuse! }).use(agentCommands(options));
     const result = await shell.exec("gh version");
     if ("gh" in options) {
       assert.equal(result.exitCode, 1);

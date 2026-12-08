@@ -23,13 +23,13 @@ for (const [size, digest] of [
             const argumentValues = createCommandArguments(args);
             const context = {
                 command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {},
-                signal: new AbortController().signal, fs: filesystem,
+                signal: new AbortController().signal, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
             } as unknown as CommandContext;
             result = await (mode === "convert" ? createConvertCommand() : createMontageCommand()).execute(context);
         } else {
             result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         }
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await filesystem.readFile("/out.png"));
@@ -57,7 +57,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
             const args = ["png:-", operation, "2x1!", "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files, input)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files, input);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files, input);
             expect(result.exitCode).toBe(0);
             const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
             expect([output.width, output.height]).toEqual([2, 1]);
@@ -81,7 +81,7 @@ for (const [operation, geometry, gray] of [
         const args = ["input.png", ...(montage ? ["-tile", "1x1", "-geometry", "4x4+0+0"] : ["-" + operation, geometry]), "out.png"];
         const expected = gray ? gray.flatMap(value => [value, value, value, 255]) : resized;
         const result = mode === "sync" ? (montage ? runMontageCliSync : runConvertCliSync)(args, files)
-            : await (montage ? runMontageCli : runConvertCli)(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await (montage ? runMontageCli : runConvertCli)(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual(geometry === "3x5!" ? [3, 5] : [4, 4]);
@@ -99,7 +99,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             await filesystem.writeFile("/input.png", input);
             const args = ["input.png", "-filter", "point", "-resize", vertical ? "1x3!" : "3x1!", "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
             // Native ImageMagick 7: red, blue, blue along either axis.
@@ -118,7 +118,7 @@ for (const [source, target, selected] of [
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const args = ["png:-", "-sample", axis === "x" ? `${target}x1!` : `1x${target}!`, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files, input)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files, input);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files, input);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
         const decoded = decodeImage(input).data;
@@ -150,7 +150,7 @@ for (const [pixels, target, expected] of [
             const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
             const args = ["png:-", ...filter, "-scale", vertical ? `1x${target}!` : `${target}x1!`, "out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files, input)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files, input);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files, input);
             expect(result.exitCode).toBe(0);
             const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
             expect([output.width, output.height]).toEqual(vertical ? [1, target] : [target, 1]);
@@ -176,7 +176,7 @@ for (const [channels, target, filter, expected] of [
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const args = ["png:-", ...filter, "-resize", vertical ? `1x${target}!` : `${target}x1!`, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files, input)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files, input);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files, input);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
         expect([...output.data]).toEqual(expected);
@@ -191,7 +191,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const args = ["png:-", "-resize", "6x4!", "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files, input)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files, input);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files, input);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
         // Native ImageMagick 7 Q16-HDRI, RGB six-color input.

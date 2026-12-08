@@ -16,7 +16,7 @@ const cases = [
 
 for (const entry of cases) for (const loop of ["for", "while", "arithmetic for"] as const) {
   test(`indirect ${entry.name} executes each ${loop} iteration once`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const body = `cnt=$((cnt+1)); p="${entry.reference}"; echo "$cnt:\${!p}"`;
       const values = entry.values.split(" ");
@@ -42,7 +42,7 @@ for (const entry of [
   { name: "quoted let shifts and exponentiation", source: 'cnt=0; for d in 1 2; do cnt=$((cnt+1)); let "a = 8 << $d" "b = 8 >> $d" "r = 2 ** $d"; done; echo "cnt=$cnt a=$a b=$b r=$r"', expected: "cnt=2 a=32 b=2 r=4\n" },
 ]) {
   test(`${entry.name} does not replay effects`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const result = await shell.exec(entry.source);
       assert.equal(result.exitCode, 0);

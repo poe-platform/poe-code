@@ -35,7 +35,7 @@ for (const variant of ["marked", "taller"]) it(`preserves repeated blank row hei
   const result = await runSofficeCli(args, files);
   assert.equal(result.exitCode, 0, result.stderr);
   const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-  const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+  const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
   assert.equal(command.exitCode, 0);
@@ -67,7 +67,7 @@ for (const route of ["sdk", "command"]) it(`preserves ODS HTML coordinates and m
     bytes = files.get("/grid.html")!;
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/grid.ods", source);
-    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(new TextDecoder().decode(bytes));}}});
     assert.equal(result.exitCode, 0);
@@ -138,7 +138,7 @@ it("preserves the HTML destination when row geometry exceeds the output limit", 
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/input.ods", source); await filesystem.writeFile("/input.html", saved);
   await assert.rejects(runSofficeFileCli(["--convert-to", "html", "/input.ods"], {
-    filesystem, limits: { maxOutputBytes: 100 }, stdout: { async write() {} }, stderr: { async write() {} }
+    filesystem:filesystem.fuse!, limits: { maxOutputBytes: 100 }, stdout: { async write() {} }, stderr: { async write() {} }
   }), /limit/i);
   assert.deepEqual(await filesystem.readFile("/input.html"), saved);
   assert.deepEqual(await filesystem.readFile("/input.ods"), new Uint8Array(source));
@@ -198,7 +198,7 @@ for (const route of ["sdk", "command"]) for (const variant of ["emphasis", "plai
       output = files.get("/input.html")!;
     } else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
       assert.equal(result.exitCode, 0);
@@ -257,7 +257,7 @@ for (const fixture of ["hidden-empty-rows", "bounded-hidden", "bounded-visible"]
       const sdk = await runSofficeCli(args, files);
       assert.equal(sdk.exitCode, 0, sdk.stderr);
       assert.equal(sdk.stderr, "");
-      const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
       assert.equal(command.exitCode, 0);
@@ -303,7 +303,7 @@ it("preserves solid ODS fills with command/async parity and a sparse used grid",
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);
@@ -385,7 +385,7 @@ it("preserves explicit blank fills inside the used grid with command/async parit
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);
@@ -407,7 +407,7 @@ it("preserves explicit blank fills inside the used grid with command/async parit
     assert.equal(cells[5]!.attrs.find(attr => attr.name === "style")?.value, "font-size:10pt");
     const saved = encode("existing destination");
     await fs.writeFile("/input.html", saved);
-    await assert.rejects(runSofficeFileCli(args, { filesystem: fs, limits: { maxOutputBytes: 100 },
+    await assert.rejects(runSofficeFileCli(args, { filesystem:fs.fuse!, limits: { maxOutputBytes: 100 },
       stdout: { async write() {} }, stderr: { async write() {} } }), /limit/i);
     assert.deepEqual(await fs.readFile("/input.html"), saved);
     assert.deepEqual(await fs.readFile("/input.ods"), source);
@@ -431,7 +431,7 @@ it("preserves ODS cell borders across command and async SDK exports", async () =
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);
@@ -496,7 +496,7 @@ it("preserves repeated ODS column widths through command and async SDK exports",
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
     const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);
@@ -564,7 +564,7 @@ for (const [alignment, expected] of [["start", "left"], ["center", "center"], ["
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
     const fs = new MemoryFileSystem(); await fs.writeFile("/alignment.ods", source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);
@@ -594,7 +594,7 @@ it("automatically right-aligns numbers while keeping numeric-looking strings lef
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
     const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);
@@ -660,7 +660,7 @@ for (const [alignment, expected] of [["center", "center"], ["end", "right"], ["s
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
     const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);

@@ -49,7 +49,7 @@ for (const formulas of [false, true]) for (const format of ["csv", "pdf", "xlsx"
       const args = ["--convert-to", format, "--outdir", "/out", "/input.ods"];
       let stderr = "";
       const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);

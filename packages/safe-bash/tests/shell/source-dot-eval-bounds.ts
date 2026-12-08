@@ -7,7 +7,7 @@ const mode = process.argv[2];
 assert.ok(mode === "source" || mode === "eval");
 const fs = new MemoryFileSystem();
 const commands = new CommandRegistry();
-const shell = new Shell({ fs, commands });
+const shell = new Shell({ fs: fs.fuse!, commands });
 const execute = (text: string): string => mode === "source" ? ". /lib" : `eval '${text.replaceAll("'", "'\\''")}'`;
 async function prepare(text: string) { await fs.writeFile("/lib", Buffer.from(text), { mode: 0o644 }); return execute(text); }
 async function limit(source: string, limits: Parameters<Shell["exec"]>[1], name: string) {
@@ -42,8 +42,8 @@ if (mode === "source") {
   assert.equal(exported, "symlink");
   const stopped = new AbortController();
   const late = new FsError("EACCES", { path: "late" });
-  const wrapper = new Proxy(fs, { get(target, key) {
-    if (key === "readFile") return () => new Promise((_, reject) => {
+  const wrapper = new Proxy(fs.fuse!, { get(target, key) {
+    if (key === "read") return () => new Promise((_, reject) => {
       setTimeout(() => stopped.abort(late), 5);
       setTimeout(() => reject(new Error("late rejection observed")), 15);
     });

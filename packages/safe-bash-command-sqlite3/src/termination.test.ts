@@ -12,7 +12,7 @@ for (const command of [".q", ".qu", ".qui", ".quit", ".ex", ".exi", ".exit"]) {
       const input = `CREATE TABLE t(x); INSERT INTO t VALUES(1); BEGIN; INSERT INTO t VALUES(9);\n${command} ${argument}\nINSERT INTO t VALUES(2);\n.print after\n`;
       let stdout = "", stderr = "";
       const context = {
-        command: "sqlite3", ...createCommandArguments(["/db"]), cwd: "/", env: {}, fs,
+        command: "sqlite3", ...createCommandArguments(["/db"]), cwd: "/", env: {}, fs: fs.fuse!,
         stdin: toByteSource(input), signal: new AbortController().signal,
         stdout: {async write(bytes: Uint8Array) {stdout += new TextDecoder().decode(bytes);}},
         stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}},
@@ -33,7 +33,7 @@ for (const [command, code] of [[".quit 7", 1], [".quit 0", 1], [".exit", 1], [".
   test(`sqlite ${command} handles earlier errors`, async () => {
     let stdout = "", stderr = "";
     const result = await createSqlite3Command().execute({
-      command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs: createMemoryFileSystem(),
+      command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
       stdin: toByteSource(`SELECT * FROM absent;\n${command}\n.print after\n`), signal: new AbortController().signal,
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

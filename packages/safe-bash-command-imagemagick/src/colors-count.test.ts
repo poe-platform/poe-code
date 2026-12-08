@@ -28,11 +28,11 @@ it.each([
     ];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     if ("stderr" in result) stderr += result.stderr;
     expect(result.exitCode).toBe(exitCode);
     if (exitCode === 0) expect(stderr).toBe("");

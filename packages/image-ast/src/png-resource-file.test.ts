@@ -14,7 +14,7 @@ it.each(pipelines.map((pipeline,index)=>({pipeline,index})))("loads secondary PN
  const input=sharp(data,{raw:{width:19,height:13,channels:4}}).png().toBufferSync();
  const operand=sharp(data.subarray(0,7*5*4),{raw:{width:7,height:5,channels:4}}).png().toBufferSync();
  await fs.writeFile("/in.png",input);await fs.writeFile("/other.png",operand);
- const guarded=new Proxy(fs,{get(target,key){if(key==="readFile"||key==="writeFile") return ()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const guarded=new Proxy(fs.fuse!,{get(target,key){if(key==="readFile"||key==="writeFile") return ()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  const expected=pipeline(sharp(input),operand).png().toBufferWithObjectSync();
  const info=await pipeline(sharp("/in.png",{filesystem:guarded}),"/other.png").png().toFile("/out.png"),output=await fs.readFile("/out.png");
  expect(info).toEqual({...expected.info,size:output.length});

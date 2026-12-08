@@ -28,15 +28,15 @@ for (const route of ["sync", "map", "filesystem", "stream", "identify", "magick"
       let result;
       if (route === "sync") result = runIdentifyCliSync(args, files);
       else if (route === "map") result = await runIdentifyCli(args, files);
-      else if (route === "filesystem") result = await runIdentifyCli(args, { filesystem: fs, cwd: "/" });
+      else if (route === "filesystem") result = await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/" });
       else if (route === "stream") {
-        result = await runIdentifyCli(args, { filesystem: fs, cwd: "/", ...sinks });
+        result = await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/", ...sinks });
         expect(result).toEqual({ exitCode: missing ? 1 : 0, stdout: "", stderr: "" });
         result = { ...result, stdout, stderr };
       } else {
         const argumentValues = createCommandArguments([...(route === "magick" ? ["identify"] : []), ...args]);
         result = await command.execute({
-          command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+          command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(), ...sinks
         });
         result = { ...result, stdout, stderr };

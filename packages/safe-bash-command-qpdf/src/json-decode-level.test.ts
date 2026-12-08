@@ -22,7 +22,7 @@ for (const level of [undefined, "none", "generalized", "specialized", "all"]) fo
     if (path === "retained") {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
       assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
       assert.deepEqual(JSON.parse(Buffer.concat(stdout).toString()), expected);

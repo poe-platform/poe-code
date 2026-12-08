@@ -11,7 +11,7 @@ for (const retained of [false, true]) {
     if (!retained) return (await convert(inputs, options, {}) as {text: string}).text;
     let output = "";
     await convertToOutput(inputs, options, {
-      workingFiles: {fs: new MemoryFileSystem(), directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
     });
     return output;
@@ -51,7 +51,7 @@ for (const retained of [false, true]) {
 it("highlights through the public command", async () => {
   let output = "";
   const result = await createPandocCommand().execute({command: "pandoc", args: ["-f", "markdown", "-t", "html"],
-    cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: (async function* () {yield new TextEncoder().encode(source);})(),
     stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}}, stderr: {async write() {}}
   });
@@ -72,11 +72,11 @@ it("leaves the Markdown code-block AST unchanged", async () => {
 });
 
 it.each(["html", "html5"])("renders fenced key/value attributes through the public %s command", async to => {
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   await fs.writeFile("/input.md", new TextEncoder().encode("```{key=value}\nconst x = 1;\n```\n"));
   let output = "", errors = "";
   const result = await createPandocCommand().execute({command: "pandoc", args: ["-f", "markdown", "-t", to, "/input.md"],
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: nativeFs, signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {errors += new TextDecoder().decode(bytes);}}

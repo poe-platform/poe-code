@@ -50,7 +50,7 @@ it.each([
     const result = await createMagickCommand().execute({
         command: "magick",
         args: createCommandArguments(["im.pam", ...options, "-draw", draw, "-depth", "8", "rgba:out"]).args,
-        cwd: "/", env: {}, fs,
+        cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     });

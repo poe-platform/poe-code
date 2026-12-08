@@ -40,7 +40,7 @@ for (const [name, setup, condition] of conditions) {
   ];
   for (const [index, source] of sources.entries()) {
     test(`${name}: context ${index}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
       try {
         const result = await shell.exec(setup + source);
         assert.equal(result.stdout, "yes\nyes\n");
@@ -53,7 +53,7 @@ for (const [name, setup, condition] of conditions) {
 
 for (const operator of ["-r", "-w", "-x"]) {
   test(`${operator}: device permissions retain the unsupported-profile diagnostic`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const result = await shell.exec(`for i in 1 2; do [[ ${operator} /dev/null ]]; echo $?; done`);
       assert.equal(result.stdout, "2\n2\n");

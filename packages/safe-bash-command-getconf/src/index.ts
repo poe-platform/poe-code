@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import {
   commandRuntimeIdentity,
   writeText,
@@ -222,7 +223,7 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
         if (operands.length === 1) {
           const resolved = resolveVfsPath(context.cwd, operands[0]!);
           try {
-            await context.fs.stat(resolved, { signal: context.signal });
+            await statFusePath(context.fs, resolved, { signal: context.signal });
           } catch {
             await writeText(context.stderr, `getconf: ${operands[0]}: No such file or directory\n`);
             return { exitCode: 1 };
@@ -252,7 +253,7 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
         const pathArg = operands[1]!;
         const resolved = resolveVfsPath(context.cwd, pathArg);
         try {
-          await context.fs.stat(resolved, { signal: context.signal });
+          await statFusePath(context.fs, resolved, { signal: context.signal });
         } catch {
           await writeText(context.stderr, `getconf: ${pathArg}: No such file or directory\n`);
           return { exitCode: 1 };

@@ -12,7 +12,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     ])(`extracts channels in ${mode}: $expression`, async ({ expression, expected, width }) => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const args = ["xc:#12345678", "xc:#abcdefee", "+append", "xc:white", "-channel-fx", expression, "+append", "PNG32:/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([width, 1]);
@@ -24,7 +24,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         files.set("/input.png", input);
         await filesystem.writeFile("/input.png", input);
         const args = ["/input.png", "-channel-fx", "red;blue,green,red", "+append", "-depth", "16", "PNG64:/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([...output.data16!]).toEqual([0x1234, 0x1234, 0x1234, 0x8001, 0x789a, 0x4567, 0x1234, 0x8001]);

@@ -31,7 +31,7 @@ function input(rotation = 0, shifted = false) {
 async function run(runtime, pdf, flags) {
   const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
   const shell = memory
-    ? new Shell({ fs: memory }).use(agentCommands())
+    ? new Shell({ fs: memory.fuse }).use(agentCommands())
     : new RustWasmBash({ cwd: "/", forceNative: true });
   const fs = memory ?? shell.fs;
   try {
@@ -229,7 +229,7 @@ for (const runtime of ["TypeScript", "Rust"])
     async () => {
       const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
       const shell = memory
-        ? new Shell({ fs: memory }).use(agentCommands())
+        ? new Shell({ fs: memory.fuse }).use(agentCommands())
         : new RustWasmBash({ cwd: "/", forceNative: true });
       const fs = memory ?? shell.fs;
       try {

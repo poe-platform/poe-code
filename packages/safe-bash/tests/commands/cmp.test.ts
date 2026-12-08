@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { Shell } from "../../src/shell/index.js";
 import { standardCommands } from "../../src/commands/index.js";
-import type { FileSystem } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { fixture, run } from "./helpers.js";
 
 const binary = new Uint8Array([0, 10, 255]);
@@ -24,7 +24,7 @@ for (const [name, script, left, right, status, stdout, stderr] of [
   ["silent EOF", "cmp --silent left right", "", "b", 1, "", ""],
   ["verbose differences before EOF", "cmp -l left right", "ax", "byz", 1, "1 141 142\n2 170 171\n", "cmp: EOF on left after byte 2\n"],
 ] as const) test(`cmp ${name}`, async () => {
-  const shell = new Shell({ fs: await fixture({ left, right }), cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: (await fixture({ left, right })).fuse!, cwd: "/work" }).use(standardCommands());
   try {
     const result = await shell.exec(script);
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [status, stdout, stderr]);
@@ -32,7 +32,7 @@ for (const [name, script, left, right, status, stdout, stderr] of [
 });
 
 test("cmp compares stdin on either side and supports the implicit second stdin operand", async () => {
-  const shell = new Shell({ fs: await fixture({ file: binary }), cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: (await fixture({ file: binary })).fuse!, cwd: "/work" }).use(standardCommands());
   try {
     for (const script of ["cmp - file", "cmp file -", "cmp file", "cmp - -"]) {
       const result = await shell.exec(script, { stdin: binary });
@@ -42,7 +42,7 @@ test("cmp compares stdin on either side and supports the implicit second stdin o
 });
 
 test("cmp invalid invocations return status two", async () => {
-  const shell = new Shell({ fs: await fixture({ left: "a", right: "b" }), cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: (await fixture({ left: "a", right: "b" })).fuse!, cwd: "/work" }).use(standardCommands());
   try {
     for (const script of ["cmp", "cmp -sl left right", "cmp --unknown left right", "cmp -n -1 left right", "cmp -n", "cmp left right extra", "cmp missing right", "cmp -n0 missing right", "cmp . right"]) {
       const result = await shell.exec(script);
@@ -129,7 +129,7 @@ test("cmp matches versioned GNU native stdout, stderr and status bytes using onl
 for (const sample of nativeSnapshot.shellCases) test(`cmp GNU shell bytes and input provenance: ${sample.script}`, async () => {
   const fs = await fixture(Object.fromEntries(Object.entries(sample.files).map(([name, bytes]) => [name, Buffer.from(bytes, "base64")])));
   for (const [name, target] of Object.entries(sample.symlinks ?? {})) await fs.symlink(target, `/work/${name}`);
-  const shell = new Shell({ fs, cwd: "/work", ...(sample.env ? { env: sample.env } : {}) }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", ...(sample.env ? { env: sample.env } : {}) }).use(standardCommands());
   try {
     const result = await shell.exec(sample.script);
     assert.deepEqual([result.exitCode, Buffer.from(result.stdoutBytes), Buffer.from(result.stderrBytes)], [sample.expected.exitCode, Buffer.from(sample.expected.stdout, "base64"), Buffer.from(sample.expected.stderr, "base64")]);
@@ -166,7 +166,7 @@ test("cmp reports cleanup failure once as trouble and awaits both stream retirem
     async return() { closes++; if (closes === 1) throw original; return { done: true, value: undefined }; },
   }; } });
   const errors: unknown[] = [];
-  const shell = new Shell({ fs, cwd: "/work", onInternalError(error) { errors.push(error); } }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", onInternalError(error) { errors.push(error); } }).use(standardCommands());
   try {
     const result = await shell.exec("cmp -n1 left right");
     assert.equal(result.exitCode, 2);

@@ -22,7 +22,7 @@ it(`preserves lookup precision: ${operation}, ${selected}, inverted=${inverted},
         format: "png", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false }, { format: "png" }).data;
     const files = new Map([["base.png", base], ["lut.png", lut]]), fs = new MemoryFileSystem();
     for (const [path, data] of files) await fs.writeFile(`/${path}`, data);
-    expect(await runConvertCli(["base.png", "lut.png", "-channel", selected, operation, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["base.png", "lut.png", "-channel", selected, operation, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(Array.from(output.data16 ?? Uint16Array.from(output.data, value => value * 257)))
@@ -38,7 +38,7 @@ it(`preserves 16-bit lookup entries for an 8-bit source: ${operation}, retained=
     const lut = encodeImage({ ...metadata, depth: "ushort", data16: samples, data: Uint8Array.from(samples, value => Math.round(value / 257)) }, { format: "png" }).data;
     const files = new Map([["base.png", base], ["lut.png", lut]]), fs = new MemoryFileSystem();
     for (const [path, data] of files) await fs.writeFile(`/${path}`, data);
-    expect(await runConvertCli(["base.png", "lut.png", "-channel", "R", operation, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["base.png", "lut.png", "-channel", "R", operation, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(Array.from(output.data16 ?? Uint16Array.from(output.data, value => value * 257))).toEqual([0x1234, 0x8080, 0xc0c0, 0xffff]);

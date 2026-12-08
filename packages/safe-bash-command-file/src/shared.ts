@@ -5,7 +5,6 @@ import { writeBytes, type ByteSink, type CommandContext } from "safe-bash-contra
 
 export interface FileLimits {
   readonly maxSniffBytes: number;
-  readonly maxReadFileBytes: number;
   readonly maxInputBytes: number;
   readonly maxOutputBytes: number;
   readonly maxChunkBytes: number;
@@ -22,7 +21,7 @@ export interface FileCommandsOptions {
 
 export function settings(options: FileCommandsOptions): FileLimits {
   const limits: FileLimits = {
-    maxSniffBytes: Infinity, maxReadFileBytes: Infinity, maxInputBytes: Infinity,
+    maxSniffBytes: Infinity, maxInputBytes: Infinity,
     maxOutputBytes: Infinity, maxChunkBytes: Infinity, maxEntries: Infinity,
     maxSteps: Infinity, maxArgumentBytes: Infinity, maxDurationMs: Infinity, ...options.limits,
   };

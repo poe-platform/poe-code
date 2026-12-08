@@ -6,7 +6,7 @@ import { Shell, ShellLimitError } from "../../src/shell/index.js";
 
 const fs = new MemoryFileSystem();
 const commands = new CommandRegistry(createStandardCommands());
-const shell = new Shell({ fs, commands });
+const shell = new Shell({ fs: fs.fuse!, commands });
 const source = "value=$(:\n\nprintf '%s' \"$(printf 'a\\0b')\"\n); printf '%s' \"$value\"";
 for (const [limit, maximum] of [["maxCommands", 2], ["maxOutputBytes", 2], ["maxSubstitutionDepth", 1], ["maxSourceBytes", Buffer.byteLength(source) - 1]] as const) {
   await assert.rejects(shell.exec(source, { limits: { [limit]: maximum } }), error => error instanceof ShellLimitError && error.limit === limit);

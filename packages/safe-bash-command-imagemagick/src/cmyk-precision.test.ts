@@ -35,11 +35,11 @@ it.each(cases)(`${mode}, ${depth}-bit source: retains fractional CMYK for $name`
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, stderr).toBe(0);
     expect(stderr).toBe("");
     if ("stderr" in result) expect(result.stderr).toBe("");

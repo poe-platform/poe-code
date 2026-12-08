@@ -1,259 +1,18 @@
 import { utf8ByteLength, bytesFrom } from "safe-bash-byte-engine";
-import { tryReadMemoryFileViewSync } from "@poe-code/safe-fs/core";
-import { assertCommandRequirements, collectBytes, createCommandArguments, getCommandArguments, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
-import { hasYieldCheckpoint } from "safe-bash-contracts/yield";
-import { builtInDirectContextExecutors, chargeRuntimeFileSystemOperation, getRuntimeBackingFileSystem } from "safe-bash-contracts/runtime-control";
+import { readFuseFile, scopeFuseFileSystem } from "@poe-code/safe-fs/core";
+import { collectBytes, createCommandArguments, getCommandArguments, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
+import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
 import { isDefaultCommandOptions } from "safe-bash-contracts/command";
 import { Matcher, type Match } from "./matcher.js";
-import { parse, ParsedArguments, SearchError, type Arguments, type SearchOptions } from "./options.js";
+import { parse, SearchError, type Arguments, type SearchOptions } from "./options.js";
 import { data, elapsed, Printer, stats, type Stats } from "./output.js";
 import { diagnostic, Limits, lineBatches, trySyncLineBatches, OutputClosed, pathFor, type Line, type ReadState } from "./shared.js";
 import { Walker, type FileTarget } from "./walk.js";
 import { RegexExecutor, RegexExecutionError, withRegexSession } from "safe-bash-regex-engine/execution/portable";
 import { inProcessRegexProviders } from "safe-bash-regex-engine/execution/protocol";
 import { assertPathRequirements, requiredFileInput, searchRequirements } from "safe-bash-io-engine/commands/search/requirements";
-import { RESOLVED_EXIT_ONE, RESOLVED_EXIT_ZERO } from "safe-bash-io-engine/internal";
 
 const EMPTY_RG_LINES: readonly Line[] = Object.freeze([]);
-const EMPTY_PATTERNS: readonly string[] = Object.freeze([]);
-const DEFAULT_CWD_PATHS: readonly string[] = Object.freeze(["."]);
-const DEFAULT_STDIN_PATHS: readonly string[] = Object.freeze(["-"]);
-const defaultLimitsTick = Limits.prototype.tick;
-const sharedReadState: ReadState = { bytesRead: 0, bytesSearched: 0, binaryOffset: null, skipped: false };
-const BATCH_SIZE_1: () => number = () => 1;
-const BATCH_SIZE_128: () => number = () => 128;
-const RETURN_TRUE = () => true;
-const RETURN_FALSE = () => false;
-const RETURN_EXIT_ZERO_CMD = () => ({ exitCode: 0 });
-const RETURN_EXIT_ONE_CMD = () => ({ exitCode: 1 });
-function finishPendingRgFlush(
-  flushRes: Promise<void>,
-  found: boolean,
-  release: () => void,
-): Promise<import("safe-bash-contracts").CommandResult> {
-  return flushRes.then(found ? RETURN_EXIT_ZERO_CMD : RETURN_EXIT_ONE_CMD, error => {
-    if (error instanceof OutputClosed) return RESOLVED_EXIT_ZERO;
-    throw error;
-  }).finally(release);
-}
-function resolveToBoolean(promise: Promise<unknown>, found: boolean): Promise<boolean> {
-  return promise.then(found ? RETURN_TRUE : RETURN_FALSE);
-}
-
-function trySearchFileSync(
-  context: CommandContext,
-  args: Arguments,
-  limits: Limits,
-  matcher: Matcher,
-  printer: Printer,
-  target: FileTarget,
-  filename: boolean,
-  totals: Stats,
-  admittedBacking: ReturnType<typeof getRuntimeBackingFileSystem>,
-): boolean | Promise<boolean | undefined> | undefined {
-  if (Limits.prototype.tick !== defaultLimitsTick) return undefined;
-  if (args.mode === "json" || matcher.crossLine) return undefined;
-  const selectedOutput = !args.quiet && args.mode === "lines";
-  if (selectedOutput || args.before > 0 || args.after > 0 || (target.entryName === undefined && target.path === "-")) return undefined;
-  const hasCanonical = target._hasCanonical || Boolean(target.canonicalPath);
-  const backing = hasCanonical ? admittedBacking : undefined;
-  if (!hasCanonical || !backing) {
-    return undefined;
-  }
-  const maxBytes = limits.hasFiniteMaxFileBytes ? limits.maxFileBytes : undefined;
-  const fastCharge = (context as { _chargeFastFsOp?: () => void })._chargeFastFsOp;
-  const admitRead = () => {
-    context.signal.throwIfAborted();
-    if (fastCharge) fastCharge.call(context);
-    else chargeRuntimeFileSystemOperation(context.fs);
-  };
-  if (target.memoryView !== undefined) admitRead();
-  const view = target.memoryView ?? tryReadMemoryFileViewSync(backing, target.canonicalPath!, maxBytes, context.signal, false, admitRead);
-  if (view === undefined) return undefined;
-  context.inputBudget?.check(view.byteLength);
-  // A yielding matcher must continue with the read already admitted above.
-  // Reopening the file here would charge the same logical read twice.
-  const speculative = limits.speculative;
-  const resume = (): Promise<boolean> | undefined => {
-    if (speculative) return undefined;
-    return searchFile(context, args, limits, matcher, printer, target, context.stdin, filename, view).then(result => {
-      totals.searches += result.stats.searches;
-      totals.searches_with_match += result.stats.searches_with_match;
-      totals.bytes_searched += result.stats.bytes_searched;
-      totals.bytes_printed += result.stats.bytes_printed;
-      totals.matched_lines += result.stats.matched_lines;
-      totals.matches += result.stats.matches;
-      return result.found;
-    });
-  };
-  if (!args.hasInfiniteMaxCount && args.maxCount === 0) {
-    totals.searches++;
-    return false;
-  }
-  const binary = args.binary === "text" ? "text" : args.binary === "binary" || target.explicit ? "binary" : "skip";
-  const needAll = args.replacement !== undefined || args.onlyMatching || args.mode === "matches" || args.stats === true;
-  const hasExtYield = hasYieldCheckpoint(context.signal);
-  const lit = matcher.literalAsciiBytes;
-  if (
-    lit !== undefined &&
-    !args.invert &&
-    args.replacement === undefined && !args.onlyMatching && args.mode !== "matches" &&
-    !args.nullData &&
-    !args.crlf &&
-    (binary === "text" || (binary === "skip" && view.indexOf(0) === -1)) &&
-    args.hasInfiniteMaxCount !== false &&
-    !hasExtYield &&
-    (view.length <= limits.maxLineBytesSmi || view.length <= limits.maxLineBytes)
-  ) {
-    const firstByte = lit[0]!;
-    const litLen = lit.length;
-    let matchedLines = 0;
-    let matchesCount = 0;
-    let bytesSearched = 0;
-    if (
-      !args.stats &&
-      !limits.hasExtYield &&
-      (args.mode === "count" || args.mode === "with" || args.mode === "without" || args.quiet) &&
-      lit.indexOf(10) === -1
-    ) {
-      bytesSearched = view.length;
-      const searchEnd = view.length - litLen;
-      let pos = 0;
-      while (pos <= searchEnd) {
-        const index = view.indexOf(firstByte, pos);
-        if (index < 0 || index > searchEnd) break;
-        let equal = true;
-        for (let offset = 1; offset < litLen; offset++) {
-          if (view[index + offset] !== lit[offset]) { equal = false; break; }
-        }
-        if (equal) {
-          matchedLines++;
-          matchesCount++;
-          if (args.quiet || args.mode === "with" || args.mode === "without") break;
-          const nl = view.indexOf(10, index + litLen);
-          if (nl < 0) break;
-          pos = nl + 1;
-        } else {
-          pos = index + 1;
-        }
-      }
-    } else {
-      for (let start = 0; start < view.length;) {
-        const newline = view.indexOf(10, start);
-        const end = newline < 0 ? view.length : newline;
-        bytesSearched = newline < 0 ? end : end + 1;
-        const pending = limits.tick();
-        if (pending) return pending.then(resume);
-        let count = 0;
-        let pos = start;
-        while (pos <= end - litLen) {
-          const index = view.indexOf(firstByte, pos);
-          if (index < 0 || index > end - litLen) break;
-          let equal = true;
-          for (let offset = 1; offset < litLen; offset++) {
-            if (view[index + offset] !== lit[offset]) { equal = false; break; }
-          }
-          if (equal) count++;
-          pos = index + (equal ? litLen : 1);
-        }
-        if (count) {
-          matchedLines++;
-          matchesCount += count;
-          if (!args.stats && (args.quiet || args.mode === "with" || args.mode === "without")) break;
-        }
-        start = bytesSearched;
-      }
-    }
-    const matched = matchedLines > 0;
-    const found = args.mode === "without" ? !matched : matched;
-    totals.searches++;
-    if (matched) totals.searches_with_match++;
-    totals.bytes_searched += bytesSearched;
-    totals.matched_lines += matchedLines;
-    totals.matches += matchesCount;
-    if (!args.quiet) {
-      if ((args.mode === "with" || args.mode === "without") && found) {
-        const p = target.entryName !== undefined && target._label === undefined
-          ? printer.filenamePartsSyncOrAsync(target.dirLabel!, target.entryName)
-          : printer.filenameSyncOrAsync(target.label);
-        if (p) return resolveToBoolean(p, found);
-      }
-      if (args.mode === "count" && (matched || args.includeZero)) {
-        const p = target.entryName !== undefined && target._label === undefined
-          ? printer.countPartsSyncOrAsync(target.dirLabel!, target.entryName, matchedLines, filename)
-          : printer.countSyncOrAsync(target.label, matchedLines, filename);
-        if (p) return resolveToBoolean(p, found);
-      }
-    }
-    return found;
-  }
-  sharedReadState.bytesRead = 0;
-  sharedReadState.bytesSearched = 0;
-  sharedReadState.binaryOffset = null;
-  sharedReadState.skipped = false;
-  const batchSizeFn = Number.isFinite(args.maxCount) || args.quiet || args.mode === "with" || args.mode === "without" ? BATCH_SIZE_1 : BATCH_SIZE_128;
-  const syncBatches = trySyncLineBatches(view, limits, sharedReadState, binary, args.nullData, batchSizeFn, needAll, args.crlf);
-  if (syncBatches === undefined) return resume();
-  const maxCountSmi = Number.isFinite(args.maxCount) ? (args.maxCount | 0) : 0x3fffffff;
-  let pendingTick: Promise<void> | undefined;
-  let matchedLines = 0;
-  let matchesCount = 0;
-  let lastSelectedEnd = 0;
-  let bytesSearched = sharedReadState.bytesSearched | 0;
-  records: for (let bIdx = 0; bIdx < syncBatches.length; bIdx++) {
-    const batch = syncBatches[bIdx]!;
-    const batchRes = matcher.batchSync(batch);
-    if (batchRes instanceof Promise) {
-      return (pendingTick ? Promise.all([pendingTick, batchRes]) : batchRes).then(resume);
-    }
-    for (let index = 0; index < batch.length; index++) {
-      const line = batch[index]!;
-      bytesSearched = line.offset + line.rawLength;
-      const t = limits.tick();
-      if (t !== undefined) {
-        if (hasExtYield) return t.then(resume);
-        pendingTick ??= t;
-      }
-      const matches = batchRes[index]!;
-      const selected = (matches.length > 0) !== args.invert;
-      if (selected) lastSelectedEnd = line.offset + line.rawLength;
-      if (selected && matchedLines < maxCountSmi) {
-        matchedLines++;
-        matchesCount += args.invert ? 0 : matches.length;
-        if (!args.stats && (args.quiet || args.mode === "with" || args.mode === "without")) break records;
-      }
-      if (matchedLines >= maxCountSmi) {
-        bytesSearched = Math.max(lastSelectedEnd, args.invert || line.rawLength === line.content.length ? line.offset : 0);
-        break records;
-      }
-    }
-  }
-  sharedReadState.bytesSearched = bytesSearched;
-  const matched = matchedLines > 0;
-  const found = args.mode === "without" ? !matched && !sharedReadState.skipped : matched;
-  totals.searches++;
-  if (matched) totals.searches_with_match++;
-  totals.bytes_searched += sharedReadState.bytesSearched;
-  totals.matched_lines += matchedLines;
-  totals.matches += matchesCount;
-  if (!args.quiet) {
-    if ((args.mode === "with" || args.mode === "without") && found) {
-      const p = target.entryName !== undefined && target._label === undefined
-        ? printer.filenamePartsSyncOrAsync(target.dirLabel!, target.entryName)
-        : printer.filenameSyncOrAsync(target.label);
-      if (p) return resolveToBoolean(pendingTick ? Promise.all([pendingTick, p]) : p, found);
-    }
-    if ((args.mode === "count" || args.mode === "matches") && (matched || args.includeZero) && !sharedReadState.skipped) {
-      const amount = !args.invert && (args.mode === "matches" || args.onlyMatching) ? matchesCount : matchedLines;
-      const p = target.entryName !== undefined && target._label === undefined
-        ? printer.countPartsSyncOrAsync(target.dirLabel!, target.entryName, amount, filename)
-        : printer.countSyncOrAsync(target.label, amount, filename);
-      if (p) return resolveToBoolean(pendingTick ? Promise.all([pendingTick, p]) : p, found);
-    }
-  }
-  return pendingTick ? resolveToBoolean(pendingTick, found) : found;
-}
-
 interface InputSelection { readonly paths: readonly string[]; readonly implicit: boolean }
 
 function selectInput(context: CommandContext, args: Arguments, options: SearchOptions): InputSelection {
@@ -268,7 +27,7 @@ async function patterns(context: CommandContext, args: Arguments, limits: Limits
   for (const file of args.patternFiles) {
     if (file !== "-") await assertPathRequirements(context, searchRequirements, ["pattern-file"], [file]);
     const bytes = file === "-" ? await collectBytes(context.stdin, { maxBytes: limits.maxPatternBytes, signal: context.signal })
-      : await context.fs.readFile(pathFor(context, file), { signal: context.signal, ...(Number.isFinite(limits.maxPatternBytes) ? { maxBytes: limits.maxPatternBytes } : {}) });
+      : await readFuseFile(context.fs, pathFor(context, file), { signal: context.signal, ...(Number.isFinite(limits.maxPatternBytes) ? { maxBytes: limits.maxPatternBytes } : {}) });
     let text: string;
     try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
     catch { throw new SearchError(`pattern file '${file}' is not UTF-8`); }
@@ -292,14 +51,14 @@ function relativeMatch(match: Match, offset: number): Match {
   };
 }
 
-async function searchFile(context: CommandContext, args: Arguments, limits: Limits, matcher: Matcher, printer: Printer, target: FileTarget, stdin: ByteSource, filename: boolean, admittedBytes?: Uint8Array): Promise<{ found: boolean; stats: Stats }> {
+async function searchFile(context: CommandContext, args: Arguments, limits: Limits, matcher: Matcher, printer: Printer, target: FileTarget, stdin: ByteSource, filename: boolean): Promise<{ found: boolean; stats: Stats }> {
   const totals = stats(); totals.searches = 1;
   if (!args.hasInfiniteMaxCount && args.maxCount === 0) return { found: false, stats: totals };
   const state: ReadState = { bytesRead: 0, bytesSearched: 0, binaryOffset: null, skipped: false };
   const binary = args.binary === "text" ? "text" : args.binary === "binary" || target.explicit ? "binary" : "skip";
   let source: ByteSource | Uint8Array = target.path === "-"
     ? stdin
-    : admittedBytes ?? requiredFileInput(context, searchRequirements, "file", target.path, limits.maxFileBytes);
+    : requiredFileInput(context, searchRequirements, "file", target.path, limits.maxFileBytes);
   let crossLineMatches: Match[] | undefined;
   if (matcher.crossLine) {
     const rawBytes = source instanceof Uint8Array
@@ -527,198 +286,6 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
 }
 
 
-const DUMMY_SIGNAL = Object.freeze({
-  aborted: false,
-  reason: undefined,
-  onabort: null,
-  throwIfAborted(): void {},
-  addEventListener(): void {},
-  removeEventListener(): void {},
-  dispatchEvent(): boolean { return true; },
-}) as unknown as AbortSignal;
-const DUMMY_CONTEXT: CommandContext = {
-  stdin: { async *[Symbol.asyncIterator]() {} },
-  stdout: { async write() {} },
-  stderr: { async write() {} },
-  fs: {} as CommandContext["fs"],
-  cwd: "/",
-  env: {},
-  args: [],
-  command: "rg",
-  signal: DUMMY_SIGNAL,
-};
-const DUMMY_SESSION = {} as import("safe-bash-regex-engine/execution/portable").RegexSession;
-const DUMMY_REPORT = async () => {};
-
-class PooledRgFastRunner {
-  inUse = false;
-  readonly args = new ParsedArguments();
-  readonly limits = new Limits(DUMMY_CONTEXT, {});
-  readonly matcher = new Matcher(EMPTY_PATTERNS, this.args, DUMMY_SESSION, true, true);
-  walker: Walker | undefined;
-  readonly printer = new Printer(this.args, this.limits);
-  readonly totals: Stats = stats();
-  context: CommandContext = DUMMY_CONTEXT;
-  fastReadBacking: ReturnType<typeof getRuntimeBackingFileSystem> = undefined;
-  found = false;
-  abortedToSlow = false;
-  readonly release = (): void => {
-    this.limits.outPos = 0;
-    this.limits.flushSyncOrAsync();
-    this.limits.speculative = false;
-    this.limits.context = DUMMY_CONTEXT;
-    (this.limits as unknown as { _signal: unknown; stopped: unknown })._signal = undefined;
-    (this.limits as unknown as { _signal: unknown; stopped: unknown }).stopped = undefined;
-    this.args.patterns.length = 0;
-    this.args.paths.length = 0;
-    this.args.reset();
-    this.matcher.resetForRun(EMPTY_PATTERNS, this.args, DUMMY_SESSION, true, true);
-    this.walker = undefined;
-    this.context = DUMMY_CONTEXT;
-    this.fastReadBacking = undefined;
-    this.inUse = false;
-  };
-  readonly boundOnTarget = (target: FileTarget): boolean => {
-    try {
-      const args = this.args;
-      if (args.mode === "files") {
-        this.found = true;
-        if (!args.quiet) {
-          const fRes = target.entryName !== undefined && target._label === undefined
-            ? this.printer.filenamePartsSyncOrAsync(target.dirLabel!, target.entryName)
-            : this.printer.filenameSyncOrAsync(target.label);
-          if (fRes) {
-            this.abortedToSlow = true;
-            return false;
-          }
-          return true;
-        }
-        return false;
-      }
-      const showFilename = args.filename ?? target.recursive;
-      const syncOut = trySearchFileSync(this.context, args, this.limits, this.matcher, this.printer, target, showFilename, this.totals, this.fastReadBacking);
-      if (typeof syncOut === "boolean") {
-        this.found ||= syncOut;
-        if (!args.stats && args.quiet && this.found && args.mode !== "json") return false;
-        return true;
-      }
-      this.abortedToSlow = true;
-      return false;
-    } finally {
-      target.memoryView = undefined;
-      target.sourceRef = undefined;
-    }
-  };
-}
-
-let pooledRgFastRunner: PooledRgFastRunner | undefined;
-export function clearRgFastRunnerPool(): void { pooledRgFastRunner = undefined; }
-(globalThis as { __safeBashClearRgPool?: () => void }).__safeBashClearRgPool = clearRgFastRunnerPool;
-
-function tryExecuteRgFastSync(
-  context: CommandContext,
-  executor: RegexExecutor,
-  options: SearchOptions,
-): Promise<import("safe-bash-contracts").CommandResult> | undefined {
-  if (Limits.prototype.tick !== defaultLimitsTick || hasYieldCheckpoint(context.signal)) return undefined;
-  const fastMem = (context as { _fastMemoryBackingFs?: NonNullable<ReturnType<typeof getRuntimeBackingFileSystem>> & { symlinkCount?: number } })._fastMemoryBackingFs;
-  if (
-    !fastMem ||
-    !(context as { _hasInfiniteFsOpsLimit?: boolean })._hasInfiniteFsOpsLimit ||
-    fastMem.capabilitiesFor !== undefined ||
-    fastMem.symlinkCount !== 0 ||
-    fastMem.capabilities.stat === false ||
-    fastMem.capabilities.read === false ||
-    fastMem.capabilities.readdir === false ||
-    fastMem.capabilities.realpath === false ||
-    options.maxOutputBytes !== undefined ||
-    options.maxFileBytes !== undefined ||
-    options.maxLineBytes !== undefined ||
-    !(context.stdout as unknown as { _scratch4k?: Uint8Array })._scratch4k ||
-    typeof (context.stdout as { writeRangeSync?: unknown }).writeRangeSync !== "function"
-  ) {
-    return undefined;
-  }
-  const runner = pooledRgFastRunner ??= new PooledRgFastRunner();
-  if (runner.inUse) return undefined;
-  runner.inUse = true;
-  let committing = false;
-  let pendingFlush = false;
-  try {
-    context.signal.throwIfAborted();
-    if ((executor as unknown as { disposed?: boolean }).disposed) return undefined;
-    const limits = runner.limits;
-    limits.resetForRun(context, options);
-    limits.speculative = true;
-    const args = parse(context.args, runner.args);
-    if (
-      args.help ||
-      args.version ||
-      args.patternFiles.length !== 0 ||
-      args.mode === "json" ||
-      (!args.quiet && args.mode === "lines") ||
-      args.before > 0 ||
-      args.after > 0 ||
-      args.stats ||
-      args.globs.length !== 0 ||
-      args.types.length !== 0 ||
-      (args.ignoreFiles && args.ignorePaths.length !== 0)
-    ) {
-      return undefined;
-    }
-    const selPaths = args.paths.length
-      ? args.paths
-      : (args.mode === "files" || options.defaultInput === "cwd"
-        ? DEFAULT_CWD_PATHS
-        : (options.defaultInput === "stdin" || context.stdinIsDefault === false ? DEFAULT_STDIN_PATHS : DEFAULT_CWD_PATHS));
-    if (selPaths.length !== 1 || selPaths[0] === "-") return undefined;
-    const selImplicit = args.paths.length === 0 && selPaths === DEFAULT_CWD_PATHS;
-    if (args.mode !== "files") {
-      if (args.patterns.length !== 1 || options.regexExecutor !== undefined || !inProcessRegexProviders.has(executor.provider)) {
-        return undefined;
-      }
-      const pat = args.patterns[0]!;
-      if (pat.length * 3 > limits.maxPatternBytesSmi && utf8ByteLength(pat) > limits.maxPatternBytes) return undefined;
-      runner.matcher.resetForRun(args.patterns, args, DUMMY_SESSION, true, true);
-      if (runner.matcher.literalAsciiBytes === undefined) return undefined;
-      if (!args.hasInfiniteMaxCount && args.maxCount === 0) return RESOLVED_EXIT_ONE;
-    }
-    runner.walker = new Walker(context, args, limits, DUMMY_REPORT, DUMMY_SESSION);
-    runner.printer.resetForRun(args, limits);
-    const totals = runner.totals;
-    totals.searches = 0;
-    totals.searches_with_match = 0;
-    totals.bytes_searched = 0;
-    totals.bytes_printed = 0;
-    totals.matched_lines = 0;
-    totals.matches = 0;
-    runner.context = context;
-    runner.fastReadBacking = fastMem;
-    runner.found = false;
-    runner.abortedToSlow = false;
-    const walkRes = runner.walker.walkTargetsSyncOrAsync(selPaths, selImplicit, runner.boundOnTarget, true);
-    if (runner.abortedToSlow || walkRes !== undefined) {
-      const pending = walkRes ?? limits.tick();
-      if (pending) {
-        pendingFlush = true;
-        return pending.finally(runner.release).then(() => executeRgSlow(context, executor, options));
-      }
-      return undefined;
-    }
-    committing = true;
-    const flushRes = limits.flushSyncOrAsync();
-    if (flushRes === undefined) return runner.found ? RESOLVED_EXIT_ZERO : RESOLVED_EXIT_ONE;
-    pendingFlush = true;
-    return finishPendingRgFlush(flushRes, runner.found, runner.release);
-  } catch (error) {
-    if (!committing) return undefined;
-    if (error instanceof OutputClosed) return RESOLVED_EXIT_ZERO;
-    throw error;
-  } finally {
-    if (!pendingFlush) runner.release();
-  }
-}
-
 function executeRgSlow(
   context: Parameters<CommandDefinition["execute"]>[0],
   executor: RegexExecutor,
@@ -729,146 +296,6 @@ function executeRgSlow(
         let limits: Limits | undefined;
         let failed = false;
         let found = false;
-        try {
-          limits = new Limits(context, options);
-          args = parse(context.args);
-          if (
-            !args.help &&
-            !args.version &&
-            !(args.mode !== "files" && args.patternFiles.includes("-") && args.paths.includes("-")) &&
-            args.patternFiles.length === 0 &&
-            args.mode !== "json" &&
-            !args.stats &&
-            inProcessRegexProviders.has(executor.provider)
-          ) {
-            const selection = selectInput(context, args, options);
-            const report = async (error: unknown) => {
-              context.signal.throwIfAborted();
-              failed = true;
-              await limits!.flush();
-              if (args!.messages) await diagnostic(context, error);
-            };
-            const walker = new Walker(context, args, limits, report, session);
-            if (!walker.needsValidation()) {
-              let activePatterns: readonly string[];
-              if (args.mode === "files") {
-                activePatterns = [];
-              } else {
-                let bytes = 0;
-                for (let i = 0; i < args.patterns.length; i++) {
-                  bytes += utf8ByteLength(args.patterns[i]!);
-                  if (bytes > limits.maxPatternBytes) throw new SearchError("pattern byte limit exceeded");
-                }
-                activePatterns = args.patterns;
-              }
-              const matcher = new Matcher(activePatterns, args, session, options.regexExecutor === undefined && inProcessRegexProviders.has(executor.provider));
-              if (args.mode === "files" || matcher.literalAsciiBytes !== undefined) {
-                if (args.mode !== "files" && args.maxCount === 0) return RESOLVED_EXIT_ONE;
-                const printer = new Printer(args, limits);
-                const totals = stats();
-                const multiPaths = selection.paths.length > 1;
-                const fastMem = (context as { _fastMemoryBackingFs?: ReturnType<typeof getRuntimeBackingFileSystem> })._fastMemoryBackingFs;
-                let fastReadState: 0 | 1 | -1 = fastMem && fastMem.capabilitiesFor === undefined && fastMem.capabilities.read !== false ? 1 : 0;
-                let fastReadBacking: ReturnType<typeof getRuntimeBackingFileSystem> = fastReadState === 1 ? fastMem : undefined;
-                let runTargetSlow: ((target: FileTarget, showFilename: boolean) => Promise<boolean>) | undefined;
-                const getRunTargetSlow = () => (runTargetSlow ??= async (target: FileTarget, showFilename: boolean): Promise<boolean> => {
-                  const snapshotTarget: FileTarget = { path: target.path, label: target.label, explicit: target.explicit, recursive: target.recursive, ...(target.canonicalPath !== undefined ? { canonicalPath: target.canonicalPath } : {}) };
-                  try {
-                    const result = await searchFile(context, args!, limits!, matcher, printer, snapshotTarget, context.stdin, showFilename);
-                    found ||= result.found;
-                    totals.searches += result.stats.searches;
-                    totals.searches_with_match += result.stats.searches_with_match;
-                    totals.bytes_searched += result.stats.bytes_searched;
-                    totals.bytes_printed += result.stats.bytes_printed;
-                    totals.matched_lines += result.stats.matched_lines;
-                    totals.matches += result.stats.matches;
-                    if (!args!.stats && args!.quiet && found && args!.mode !== "json") return false;
-                  } catch (error) { if (error instanceof SearchError || error instanceof RegexExecutionError) throw error; await report(error); }
-                  return true;
-                });
-                const walkRes = walker.walkTargetsSyncOrAsync(selection.paths, selection.implicit, target => {
-                  if (args!.mode === "files") {
-                    found = true;
-                    if (!args!.quiet) {
-                      const fRes = printer.filenameSyncOrAsync(target.label);
-                      return fRes ? fRes.then(() => true) : true;
-                    }
-                    return false;
-                  }
-                  const showFilename = args!.filename ?? (target.recursive || multiPaths);
-                  try {
-                    if (fastReadState === 0 && target.canonicalPath) {
-                      const b = getRuntimeBackingFileSystem(context.fs);
-                      if (!b || b.capabilitiesFor !== undefined || context.fs.capabilities.read === false || b.capabilities.read === false) {
-                        fastReadState = -1;
-                      } else {
-                        assertCommandRequirements(context, searchRequirements, ["file"]);
-                        fastReadBacking = b;
-                        fastReadState = 1;
-                      }
-                    }
-                    const syncOut = fastReadState === 1 ? trySearchFileSync(context, args!, limits!, matcher, printer, target, showFilename, totals, fastReadBacking) : undefined;
-                    if (typeof syncOut === "boolean") {
-                      found ||= syncOut;
-                      if (!args!.stats && args!.quiet && found && args!.mode !== "json") return false;
-                      return true;
-                    }
-                    if (syncOut instanceof Promise) {
-                      return syncOut.then(f => {
-                        if (f === undefined) return getRunTargetSlow()(target, showFilename);
-                        found ||= f;
-                        return !(!args!.stats && args!.quiet && found && args!.mode !== "json");
-                      }, async error => {
-                        if (error instanceof SearchError || error instanceof RegexExecutionError) throw error;
-                        await report(error);
-                        return true;
-                      });
-                    }
-                  } catch (error) {
-                    if (error instanceof SearchError || error instanceof RegexExecutionError) throw error;
-                    return report(error).then(() => true);
-                  }
-                  return getRunTargetSlow()(target, showFilename);
-                });
-                if (walkRes === undefined) {
-                  const flushRes = limits.flushSyncOrAsync();
-                  if (flushRes === undefined && !failed) {
-                    return (args.quiet && found) || found ? RESOLVED_EXIT_ZERO : RESOLVED_EXIT_ONE;
-                  }
-                  return (async () => {
-                    if (flushRes) await flushRes;
-                    return { exitCode: args!.quiet && found ? 0 : failed ? 2 : found ? 0 : 1 };
-                  })().catch(async error => {
-                    context.signal.throwIfAborted();
-                    if (error instanceof OutputClosed) return { exitCode: 0 };
-                    try { await limits?.flush(); } catch (flushErr) { if (flushErr instanceof OutputClosed) return { exitCode: 0 }; }
-                    if (args?.messages !== false) await diagnostic(context, error);
-                    return { exitCode: 2 };
-                  });
-                }
-                return (async () => {
-                  await walkRes;
-                  await limits!.flush();
-                  return { exitCode: args!.quiet && found ? 0 : failed ? 2 : found ? 0 : 1 };
-                })().catch(async error => {
-                  context.signal.throwIfAborted();
-                  if (error instanceof OutputClosed) return { exitCode: 0 };
-                  try { await limits?.flush(); } catch (flushErr) { if (flushErr instanceof OutputClosed) return { exitCode: 0 }; }
-                  if (args?.messages !== false) await diagnostic(context, error);
-                  return { exitCode: 2 };
-                });
-              }
-            }
-          }
-        } catch (syncError) {
-          return (async () => {
-            context.signal.throwIfAborted();
-            if (syncError instanceof OutputClosed) return { exitCode: 0 };
-            try { await limits?.flush(); } catch (flushErr) { if (flushErr instanceof OutputClosed) return { exitCode: 0 }; }
-            if (args?.messages !== false) await diagnostic(context, syncError);
-            return { exitCode: 2 };
-          })();
-        }
         return (async () => {
         try {
           limits = new Limits(context, options);
@@ -986,11 +413,9 @@ Unicode case selection and extended regex syntax require a configured executor.
           const printer = new Printer(args, limits);
           const totals = stats();
           const multiPaths = selection.paths.length > 1;
-          let fastReadState: 0 | 1 | -1 = 0;
-          let fastReadBacking: ReturnType<typeof getRuntimeBackingFileSystem>;
           let runTargetSlow: ((target: FileTarget, showFilename: boolean) => Promise<boolean>) | undefined;
           const getRunTargetSlow = () => (runTargetSlow ??= async (target: FileTarget, showFilename: boolean): Promise<boolean> => {
-            const snapshotTarget: FileTarget = { path: target.path, label: target.label, explicit: target.explicit, recursive: target.recursive, ...(target.canonicalPath !== undefined ? { canonicalPath: target.canonicalPath } : {}) };
+            const snapshotTarget: FileTarget = { path: target.path, label: target.label, explicit: target.explicit, recursive: target.recursive };
             try {
               const result = await searchFile(context, args!, limits!, matcher, printer, snapshotTarget, context.stdin, showFilename);
               found ||= result.found;
@@ -1014,38 +439,6 @@ Unicode case selection and extended regex syntax require a configured executor.
                 return false;
               }
               const showFilename = args!.filename ?? (target.recursive || multiPaths);
-              try {
-                if (fastReadState === 0 && target.canonicalPath) {
-                  const b = getRuntimeBackingFileSystem(context.fs);
-                  if (!b || b.capabilitiesFor !== undefined || context.fs.capabilities.read === false || b.capabilities.read === false) {
-                    fastReadState = -1;
-                  } else {
-                    assertCommandRequirements(context, searchRequirements, ["file"]);
-                    fastReadBacking = b;
-                    fastReadState = 1;
-                  }
-                }
-                const syncOut = fastReadState === 1 ? trySearchFileSync(context, args!, limits!, matcher, printer, target, showFilename, totals, fastReadBacking) : undefined;
-                if (typeof syncOut === "boolean") {
-                  found ||= syncOut;
-                  if (!args!.stats && args!.quiet && found && args!.mode !== "json") return false;
-                  return true;
-                }
-                if (syncOut instanceof Promise) {
-                  return syncOut.then(f => {
-                    if (f === undefined) return getRunTargetSlow()(target, showFilename);
-                    found ||= f;
-                    return !(!args!.stats && args!.quiet && found && args!.mode !== "json");
-                  }, async error => {
-                    if (error instanceof SearchError || error instanceof RegexExecutionError) throw error;
-                    await report(error);
-                    return true;
-                  });
-                }
-              } catch (error) {
-                if (error instanceof SearchError || error instanceof RegexExecutionError) throw error;
-                return report(error).then(() => true);
-              }
               return getRunTargetSlow()(target, showFilename);
           });
           if (args.mode === "json") await printer.event("summary", { elapsed_total: elapsed, stats: totals });
@@ -1088,12 +481,14 @@ export function createRgCommand(executor: RegexExecutor, options: SearchOptions 
     name: "rg",
     filesystemRequirements: searchRequirements,
     description: "Search virtual files or stdin with recursive filtering and structured results",
-    execute(context) {
-      const config = context.env.RIPGREP_CONFIG_PATH;
-      if (config) return executeRgWithConfig(context, executor, options, config);
-      const fastSync = tryExecuteRgFastSync(context, executor, options);
-      if (fastSync !== undefined) return fastSync;
-      return executeRgSlow(context, executor, options);
+    async execute(context) {
+      const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+      context.registerCleanup?.(() => fs.destroy());
+      const work = Object.create(context, { fs: { value: fs } }) as CommandContext;
+      try {
+        const config = context.env.RIPGREP_CONFIG_PATH;
+        return config ? await executeRgWithConfig(work, executor, options, config) : await executeRgSlow(work, executor, options);
+      } finally { await fs.destroy(); }
     },
   };
   if (isDefaultCommandOptions(options)) builtInDirectContextExecutors.add(def.execute);

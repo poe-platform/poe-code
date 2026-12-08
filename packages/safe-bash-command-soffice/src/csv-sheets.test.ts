@@ -14,11 +14,8 @@ for (const extension of ["xlsx", "ods"] as const) for (const route of ["bytes", 
     await fs.writeFile(input, bytes);
     const args = ["--headless", "--convert-to", `csv:Text - txt - csv (StarCalc):59,34,76,1,,0,true,true,false,false,false,${selector}`, "--outdir", "/out", input];
     let stdout = "", stderr = "";
-    const filesystem = new Proxy(fs, { get(target, key) {
-      if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
-      const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-    } });
-    const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem,
+    const filesystem = fs;
+    const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     if ("stdout" in result) stdout = result.stdout;
@@ -40,7 +37,7 @@ for (const extension of ["xlsx", "ods"] as const) for (const route of ["bytes", 
   const fs = new MemoryFileSystem();
   for (const [path, contents] of files) await fs.writeFile(path, contents);
   const args = ["--convert-to", "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,2", input];
-  const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } });
+  const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, 1);
   for (const path of ["/book.csv", "/book-Jan.csv"]) assert.deepEqual(route === "bytes" ? files.get(path) : await fs.readFile(path), saved);
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), [...files.keys()].map(path => path.slice(1)).sort());

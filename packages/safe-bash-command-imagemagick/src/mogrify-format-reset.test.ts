@@ -25,14 +25,14 @@ it(`resets only the mogrify output format (${mode}, ${scenario})`, async () => {
         const command = mode === "magick" ? createMagickCommand() : createMogrifyCommand();
         const argumentValues = createCommandArguments(mode === "magick" ? ["mogrify", ...args] : args);
         ({ exitCode } = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }));
     } else {
         ({ exitCode, stdout, stderr } = mode === "sync" ? runMogrifyCliSync(args, files)
-            : await runMogrifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" }));
+            : await runMogrifyCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" }));
     }
     expect({ exitCode, stdout, stderr }).toEqual({
         exitCode: scenario === "missing" ? 1 : 0, stdout: "",

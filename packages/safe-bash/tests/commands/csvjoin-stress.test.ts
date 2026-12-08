@@ -16,7 +16,7 @@ const options: CsvkitCommandsOptions = {
 async function check(command: string, files: Readonly<Record<string, string>>, stdout: string, stdin = "", settings = options): Promise<void> {
   const fs = new MemoryFileSystem();
   for (const [path, value] of Object.entries(files)) await fs.writeFile(path, new TextEncoder().encode(value));
-  const shell = new Shell({ fs }).use(csvkitCommands(settings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(settings));
   try {
     const result = await shell.exec(command, { stdin });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout, stderr: "" });
@@ -125,7 +125,7 @@ test("csvjoin stress: zero flag does not change the helper's one-based key offse
 });
 
 test("csvjoin stress: stdin reusable byte views are retained before producer advancement", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   let closed = 0;
   const stdin = { async *[Symbol.asyncIterator]() {
     const bytes = new Uint8Array(64);
@@ -151,7 +151,7 @@ test("csvjoin stress: duplicate expansion is bounded before any table output", a
   const fs = new MemoryFileSystem();
   await fs.writeFile("/a.csv", new TextEncoder().encode("k,a\nx,A\nx,AA\nx,AAA\n"));
   await fs.writeFile("/b.csv", new TextEncoder().encode("k,b\nx,B\nx,BB\nx,BBB\n"));
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options, limits: { maxRows: 8 } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, limits: { maxRows: 8 } }));
   try {
     const result = await shell.exec("csvjoin -I -y0 -c k a.csv b.csv");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -180,7 +180,7 @@ test("csvjoin stress: cancellation during named materialization cooperatively cl
       }) };
     }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   const execution = shell.exec("csvjoin -I -y0 pending.csv", {
     signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() { assert.fail("named input must not acquire stdin"); yield new Uint8Array(); } }

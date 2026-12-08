@@ -17,11 +17,11 @@ it(`overwrites a shared filename-property ${extension} path in ${mode}, write=${
     if (mode === "command") {
         const command = createMagickCommand(), arguments_ = createCommandArguments(args);
         let stderr = "";
-        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(chunk) { stderr += chunk; } } } as CommandContext)).toEqual({ exitCode: 0 });
+        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(chunk) { stderr += chunk; } } } as CommandContext)).toEqual({ exitCode: 0 });
         expect(stderr).toBe("");
     } else {
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     }
     const retained = mode === "retained" || mode === "command";
@@ -39,7 +39,7 @@ it(`keeps ordinary animations and scene output in ${mode}`, async () => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
     const args = ["-size", "2x1", "xc:red", "xc:lime", "xc:blue", "-write", "out.gif", "frame%02d.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const names = mode === "retained" ? (await filesystem.readdir("/")).map(entry => entry.name) : [...files.keys()];
     expect(names.sort()).toEqual(["frame00.png", "frame01.png", "frame02.png", "out.gif"]);

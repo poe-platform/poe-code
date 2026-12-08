@@ -29,7 +29,7 @@ test("evaluation drain review actual mapfile callback exit completes its own ope
   const drains: Promise<void>[] = [];
   let cleanups = 0;
   const extension = mapfileExtension({ replace: true });
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [trapExtension(), {
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [trapExtension(), {
     ...extension,
     create() {
       const instance = extension.create();

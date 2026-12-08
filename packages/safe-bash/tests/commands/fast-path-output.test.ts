@@ -18,7 +18,7 @@ test("synchronous command warmup preserves output at the exact byte limit", asyn
   const fs = new MemoryFileSystem();
   const expected = '{"a":1}\n';
   await fs.writeFile("/data", new TextEncoder().encode(expected));
-  const shell = new Shell({ fs, limits: { maxOutputBytes: expected.length } });
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: expected.length } });
   shell.commands.register(jqCommand());
   t.after(() => shell.dispose());
   const result = await shell.exec("jq -c . /data");
@@ -29,7 +29,7 @@ test("synchronous command warmup preserves output at the exact byte limit", asyn
 for (const scenario of ["late multiple matches", "checkpoint", "late long line"]) {
   test(`sed emits each line once after ${scenario}`, async () => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(textProgramCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(textProgramCommands());
     try {
       const input = Array.from({ length: scenario === "checkpoint" ? 10000 : 1000 }, (_, i) =>
         `foo line-${i} baz ${i === 960 && scenario === "late multiple matches" ? "baz " : ""}${"x".repeat(i === 960 && scenario === "late long line" ? 5000 : 60)}\n`).join("");
@@ -49,7 +49,7 @@ for (const scenario of ["late multiple matches", "checkpoint", "late long line"]
 for (const mode of ["--files", "-c", "-l", "--files-without-match"]) {
   test(`rg ${mode} emits each filename once beyond its output buffer`, async () => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(searchCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(searchCommands());
     try {
       await fs.mkdir("/dir");
       const names = Array.from({ length: 1100 }, (_, i) => `/dir/file_${String(i).padStart(4, "0")}_${"a".repeat(50)}.txt`);
@@ -100,7 +100,7 @@ test("warmed rg fallback charges its output once against the shell limit", async
   await fs.mkdir("/dir");
   const names = Array.from({ length: 1100 }, (_, i) => `/dir/file_${String(i).padStart(4, "0")}_${"a".repeat(50)}.txt`);
   for (const name of names) await fs.writeFile(name, new Uint8Array());
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 100000 } }).use(searchCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 100000 } }).use(searchCommands());
   try {
     await shell.exec("");
     const result = await shell.exec("rg --files /dir");
@@ -157,11 +157,11 @@ test("rg pending flush owns its private buffer until the sink completes", async 
 test("jq emits no output when its file operation exceeds the shell budget", async t => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/data", new TextEncoder().encode('{"a":1}\n'));
-  const warm = new Shell({ fs });
+  const warm = new Shell({ fs: fs.fuse! });
   warm.commands.register(jqCommand());
   await warm.exec("jq -c . /data");
   await warm.dispose();
-  const shell = new Shell({ fs, limits: { maxFileSystemOperations: 0 } });
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 0 } });
   shell.commands.register(jqCommand());
   let outputBytes = 0;
   const writeRange = Capture.prototype.writeRangeSync;
@@ -179,8 +179,8 @@ test("rg completes an asynchronous final flush without replaying output", async 
   const fs = new MemoryFileSystem();
   await fs.mkdir("/dir");
   await fs.writeFile("/dir/one", new TextEncoder().encode("needle\n"));
-  const shell = new Shell({ fs }).use(searchCommands());
-  const other = new Shell({ fs }).use(searchCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(searchCommands());
+  const other = new Shell({ fs: fs.fuse! }).use(searchCommands());
   let admit!: () => void;
   let release!: () => void;
   const admitted = new Promise<void>(resolve => { admit = resolve; });
@@ -223,7 +223,7 @@ async function completedRgRequest(mode: string, failOutput: boolean): Promise<We
   await fs.writeFile("/dir/secret", new TextEncoder().encode("synthetic-tenant-secret\n"));
   const view = tryReadMemoryFileViewSync(fs, "/dir/secret")!;
   const controller = new AbortController();
-  const shell = new Shell({ fs }).use(searchCommands(failOutput ? { maxOutputBytes: 1 } : {}));
+  const shell = new Shell({ fs: fs.fuse! }).use(searchCommands(failOutput ? { maxOutputBytes: 1 } : {}));
   try {
     const result = await shell.exec(`rg ${mode} /dir`, { signal: controller.signal });
     if (failOutput) assert.notEqual(result.exitCode, 0);
@@ -237,7 +237,7 @@ for (const asynchronous of [false, true]) {
     const fs = new MemoryFileSystem();
     await fs.mkdir("/dir");
     await fs.writeFile("/dir/one", new TextEncoder().encode("needle\n"));
-    const shell = new Shell({ fs }).use(searchCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(searchCommands());
     const failure = new Error("sink failed after accepting directory output");
     const write = Capture.prototype.write;
     const writeSync = Capture.prototype.writeSync;
@@ -295,7 +295,7 @@ for (const mode of ["--files", "-l synthetic-tenant-secret"]) {
 test("jq propagates a sink failure without replaying already published output", async t => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/data", new TextEncoder().encode('{"a":1}\n'));
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.commands.register(jqCommand());
   try {
     await shell.exec("jq -c . /data");
@@ -330,7 +330,7 @@ test("cold awk 10000-line workload transitions across checkpointSync without dup
   const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
   process.on("unhandledRejection", onUnhandled);
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(textProgramCommands());
   try {
     const lines = Array.from({ length: 10000 }, (_, i) => `item_${i}\t${(i % 97) * 13}\t${i % 23}\tstatus_${i % 5}`).join("\n") + "\n";
     await fs.writeFile("/lines.txt", new TextEncoder().encode(lines));
@@ -365,7 +365,7 @@ for (const sample of [
   for (const source of ["here-string", "file"]) {
     test(`single substitution ${sample.command} with ${JSON.stringify(sample.input)} from ${source}`, async t => {
       const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(standardCommands()).use(textProgramCommands()).use(streamFormatCommands());
+      const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(standardCommands()).use(textProgramCommands()).use(streamFormatCommands());
       for (const command of createEncodingCommands()) shell.commands.register(command);
       t.after(() => shell.dispose());
       await fs.writeFile("/input", new TextEncoder().encode(sample.input + "\n"));
@@ -382,7 +382,7 @@ for (const sample of [
 
 for (const input of ["!", "A", "====", "YWI=!"]) {
   test(`invalid base64 substitution reports command failure for ${input}`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     for (const command of createEncodingCommands()) shell.commands.register(command);
     t.after(() => shell.dispose());
     const result = await shell.exec(`x=$(base64 -d <<< '${input}')`);
@@ -398,7 +398,7 @@ const wordCountEnvironments: Readonly<Record<string, string>>[] = [
 ];
 for (const env of wordCountEnvironments) {
   test(`word-count substitution preserves locale ${JSON.stringify(env)}`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), env }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env }).use(standardCommands());
     t.after(() => shell.dispose());
     const ordinary = await shell.exec("printf 'a b\\n' | wc -w");
     const substituted = await shell.exec("x=$(wc -w <<< 'a b'); printf '%s\\n' \"$x\"");
@@ -506,7 +506,7 @@ test("grep charges one file operation when the memory view declines", async t =>
   const permission = Reflect.get(fs, "permission") as (...args: unknown[]) => unknown;
   Reflect.set(fs, "permission", function (this: MemoryFileSystem, ...args: unknown[]) { return permission.apply(this, args); });
   assert.equal(tryReadMemoryFileViewSync(fs, "/input"), undefined);
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec("grep needle /input", { limits: { maxFileSystemOperations: 1 } });
   assert.equal(result.exitCode, 0, result.stderr);

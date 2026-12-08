@@ -8,7 +8,7 @@ for (const retained of [false, true]) {
     const bytes = await sharp(new Uint8Array([0, 0, 0, 128, 128, 128, 255, 255, 255]), { raw: { width: 3, height: 1, channels: 3 } }).png().toBuffer();
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", bytes);
-    const input = retained ? { filesystem: fs, cwd: "/" } : new Map([["/input", bytes]]);
+    const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([["/input", bytes]]);
     const format = "%[mean] %[standard-deviation] %[min] %[max] %[fx:mean]";
     expect(await runIdentifyCli(["-format", format, "/input"], input))
       .toEqual({ exitCode: 0, stdout: "32810.3 32767.6 0 65535 0.500654", stderr: "" });
@@ -20,7 +20,7 @@ for (const retained of [false, true]) {
     const bytes = await sharp(new Uint8Array([64, 64, 64, 128, 128, 128, 192, 192, 192]), { raw: { width: 3, height: 1, channels: 3 } }).png().toBuffer();
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", bytes);
-    expect(await runIdentifyCli(["-format", "%[mean] %[standard-deviation] %[min] %[max]", "/input"], retained ? { filesystem: fs, cwd: "/" } : new Map([["/input", bytes]])))
+    expect(await runIdentifyCli(["-format", "%[mean] %[standard-deviation] %[min] %[max]", "/input"], retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([["/input", bytes]])))
       .toEqual({ exitCode: 0, stdout: "32896 16448 16448 49344", stderr: "" });
   });
 }

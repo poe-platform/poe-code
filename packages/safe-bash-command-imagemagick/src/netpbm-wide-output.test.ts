@@ -23,13 +23,13 @@ for (const format of ["pgm", "ppm", "pam"] as const) {
         const values = createCommandArguments(args);
         const chunks: Uint8Array[] = [];
         let stderr = "";
-        const result = await createMagickCommand().execute({command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write(bytes) {chunks.push(bytes.slice());}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+        const result = await createMagickCommand().execute({command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write(bytes) {chunks.push(bytes.slice());}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
         expect(result.exitCode).toBe(0);
         expect(stderr).toBe("");
         output = Buffer.concat(chunks);
       } else {
         const result = execution === "sync" ? runMagickCliSync(args, files)
-          : await runConvertCli(args, execution === "retained" ? {filesystem: fs, cwd: "/"} : files);
+          : await runConvertCli(args, execution === "retained" ? {filesystem: fs.fuse!, cwd: "/"} : files);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
         output = result.stdoutBytes!;
@@ -49,7 +49,7 @@ it.each(["buffered", "retained", "sync"] as const)("retains wide depth for inter
   const files = new Map<string, Uint8Array>([["in.pnm", input]]);
   const args = ["in.pnm", "-depth", "24", "-write", "first.pgm", "+depth", "last.pgm"];
   const result = execution === "sync" ? runMagickCliSync(args, files)
-    : await runConvertCli(args, execution === "retained" ? {filesystem: fs, cwd: "/"} : files);
+    : await runConvertCli(args, execution === "retained" ? {filesystem: fs.fuse!, cwd: "/"} : files);
   expect(result.exitCode).toBe(0);
   expect(result.stderr).toBe("");
   const first = execution === "retained" ? await fs.readFile("/first.pgm") : files.get("first.pgm")!;

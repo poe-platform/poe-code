@@ -22,7 +22,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
                 const path = `/out.${format}`;
                 const args = ["/in.ppm", ...selected.flatMap(([, flag, value]) => [flag, value]), "-depth", "8", path];
                 const result = mode === "sync" ? runMagickCliSync(args, files)
-                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
                 expect(result).toMatchObject({ exitCode: 0 });
                 const output = mode === "retained" ? await fs.readFile(path) : files.get(path)!;
                 expect(decodeImage(output).data).toEqual(decodeImage(input).data);
@@ -43,7 +43,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await fs.writeFile("/in.ppm", input);
         const args = ["-red-primary", "0.68x0.32", "-white-point", "0.314,0.351", "/in.ppm", "+red-primary", "-green-primary", "0.4", "/out.miff"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "retained" ? await fs.readFile("/out.miff") : files.get("/out.miff")!;
         expect(readImageMetadata(output)).toMatchObject({ chromaticity: { ...defaults, "red-primary": [0, 0], "green-primary": [0.4, 0.4], "white-point": [0.314, 0.351] } });

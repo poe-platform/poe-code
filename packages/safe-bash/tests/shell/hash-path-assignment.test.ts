@@ -24,7 +24,7 @@ for (const assignment of [
     for (const directory of ["a", "b"]) {
       await fs.writeFile(`/${directory}/tool`, new TextEncoder().encode("#!/bin/sh\n"), { mode: 0o755 });
     }
-    const shell = new Shell({ fs, env: { PATH: "/a" } }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse!, env: { PATH: "/a" } }).use(standardCommands());
     const result = await shell.exec(`hash -p /b/tool tool; ${assignment}; hash -l; hash -t tool; echo "after=$?"`);
     assert.equal(result.stdout, "after=1\n");
     assert.match(result.stderr, /hash: tool: not found\n$/);
@@ -33,7 +33,7 @@ for (const assignment of [
 }
 
 test("PATH assignment in a subshell clears only the child hash table", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { PATH: "/a" } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { PATH: "/a" } });
   const result = await shell.exec("hash -p /b/tool tool; (PATH=$PATH; hash -l); hash -t tool");
   assert.equal(result.stdout, "/b/tool\n");
   assert.equal(result.stderr, "");
@@ -41,7 +41,7 @@ test("PATH assignment in a subshell clears only the child hash table", async () 
 });
 
 test("unrelated assignments and export without assignment preserve pinned commands", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { PATH: "/a" } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { PATH: "/a" } });
   const result = await shell.exec("hash -p /b/tool tool; other=value; export PATH; hash -t tool");
   assert.equal(result.stdout, "/b/tool\n");
   assert.equal(result.stderr, "");
@@ -49,7 +49,7 @@ test("unrelated assignments and export without assignment preserve pinned comman
 });
 
 test("rejected readonly PATH assignments preserve pinned commands", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { PATH: "/a" } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { PATH: "/a" } });
   const result = await shell.exec("hash -p /b/tool tool; readonly PATH; export PATH=/other; hash -t tool");
   assert.equal(result.stdout, "/b/tool\n");
   assert.match(result.stderr, /PATH: readonly variable\n$/);

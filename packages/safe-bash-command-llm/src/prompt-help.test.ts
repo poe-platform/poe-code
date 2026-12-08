@@ -12,7 +12,7 @@ function stateless(text:string):string {
 }
 for(const row of reference.cases)test(`pinned stateless prompt help ${JSON.stringify(row.args)}`,async()=>{
  let out='',err='';
- const result=await createLlmCommand().execute({command:'llm',args:row.args,fs:new MemoryFileSystem(),cwd:'/',env:{LLM_TOOLS_DEBUG:'invalid'},signal:new AbortController().signal,
+ const result=await createLlmCommand().execute({command:'llm',args:row.args,fs:new MemoryFileSystem().fuse!,cwd:'/',env:{LLM_TOOLS_DEBUG:'invalid'},signal:new AbortController().signal,
  stdin:{[Symbol.asyncIterator](){return assert.fail('help acquired stdin');}},
  stdout:{async write(bytes){out+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){err+=new TextDecoder().decode(bytes);}}});
  assert.equal(result.exitCode,row.exitCode,err);

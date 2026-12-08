@@ -22,7 +22,7 @@ for (const kind of ["subtitles", "captions", "descriptions", "metadata"]) {
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
       command: "ffprobe", ...createCommandArguments(args),
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

@@ -14,7 +14,7 @@ for (const background of ["red", "none", "white"]) {
         const options = ["-background", background, "-deskew", "40%"];
         const args = ["/input.png", ...options, "png:-"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const actual = decodeImage(result.stdoutBytes!);
         expect([actual.width, actual.height]).toEqual([101, 56]);

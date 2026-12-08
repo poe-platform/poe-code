@@ -185,7 +185,7 @@ test("saved VFS eval roundtrip preserves raw bytes, empty values and inert metac
     Buffer.from(")\neval \"set -- $parsed\"\nprintf '%s\\000' \"$@\"\n"),
   ]);
   await fs.writeFile("/review.sh", script);
-  const shell = new Shell({ fs }).use(getoptCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(getoptCommands());
   shell.commands.register(printfCommand);
   try {
     const result = await shell.exec("sh /review.sh");
@@ -201,7 +201,7 @@ test("saved VFS eval roundtrip preserves raw bytes, empty values and inert metac
 test("non-UTF-8 saved source is refused rather than mistaken for a getopt failure", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/raw-source.sh", Buffer.concat([Buffer.from("getopt -o '' -- '"), Uint8Array.of(255), Buffer.from("'\n")]));
-  const shell = new Shell({ fs }).use(getoptCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(getoptCommands());
   try {
     const result = await shell.exec("sh /raw-source.sh");
     assert.equal(result.exitCode, 126);
@@ -217,7 +217,7 @@ for (const [name, script, expectedHex] of [
   test(`native saved-script control: ${name}`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/control.sh", Buffer.from(script));
-    const shell = new Shell({ fs }).use(getoptCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(getoptCommands());
     shell.commands.register(printfCommand);
     try {
       const result = await shell.exec("sh /control.sh");

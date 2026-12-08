@@ -11,7 +11,7 @@ for (const option of ["-1i", "-1 --inode"]) {
   test(`ls ${option} lists observed rooted-real inode numbers`, async context => {
     const root = fileURLToPath(new URL("./", import.meta.url));
     const fs = await createRealFileSystem({ root });
-    const shell = new Shell({ fs, cwd: "/" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(agentCommands());
     context.after(() => shell.dispose());
     const observed = await stat(new URL("./ls-inode.test.ts", import.meta.url));
     const result = await shell.exec(`ls ${option} ls-inode.test.ts`);

@@ -30,11 +30,11 @@ it(`writes gray16 at depth ${depth}: ${mode}, intermediate=${write}, ${control}`
   const argumentValues = createCommandArguments(argv);
   let stderr = "";
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+    command: "magick", args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   }) : mode === "sync" ? runMagickCliSync(argv, files)
-    : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
   expect(result.exitCode).toBe(control === "gray8" && !write ? 1 : 0);
   expect("stderr" in result ? result.stderr : stderr).toBe(control === "gray8" ? "magick: Cannot write image with defined png:bit-depth or png:color-type\n" : "");
   const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!;

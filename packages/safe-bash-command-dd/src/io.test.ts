@@ -294,14 +294,11 @@ test("partial writes are retried, accounted, and a failing write is not replayed
 
 test("output failures close both streams without hanging on unconsumed pipe data", async () => {
   const fs = createMemoryFileSystem();
-  Object.defineProperty(fs, "capabilities", { value: Object.freeze({ ...fs.capabilities, open: false }) });
-  fs.writeStream = async (_path, source) => {
-    for await (const chunk of source) {
-      assert.ok(chunk.length > 0);
-      throw new FsError("ENOSPC");
-    }
+  fs.fuse!.write = async (_ino, _fh, _offset, chunk) => {
+    assert.ok(chunk.length > 0);
+    throw new FsError("ENOSPC");
   };
-  const result = await run(["of=/out", "bs=2", "status=none"], bytes("abcdef"), { fs });
+  const result = await run(["of=/out", "bs=2", "status=none"], bytes("abcdef"), { fs: fs.fuse! });
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes("No space left on device"));
 });

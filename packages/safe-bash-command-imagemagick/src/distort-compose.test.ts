@@ -25,12 +25,12 @@ it.each([
     const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
     let stderr = "";
     const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : route === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, route === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr })
         .toEqual({ exitCode: 0, stderr: "" });
     const bytes = route === "command" ? Buffer.concat(stdout)
@@ -48,7 +48,7 @@ it.each([
     const result = await runMagickCli(["xc:red", "xc:lime", "xc:blue", "+append", ...(alpha ? ["-alpha", "on"] : []),
         "-size", "3x1", `xc:${map}`, "-compose", "Distort", "-define", "compose:args=0.5x0",
         "-composite", "-depth", "16", "-endian", "MSB", "rgba:-"],
-    retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+    retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
     expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
     expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(pixel.repeat(3));
 });
@@ -56,7 +56,7 @@ it.each([
 it.each([false, true])("uses the full image center across bounded spans, retained=%s", async retained => {
     const result = await runMagickCli(["xc:red", "xc:lime", "xc:blue", "+append", "-scale", "600x1!",
         "-size", "600x1", "xc:white", "-compose", "Distort", "-define", "compose:args=0x0", "-composite", "-depth", "8", "rgb:-"],
-    retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+    retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
     expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
     expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe("00ff00".repeat(600));
 });

@@ -29,7 +29,7 @@ it.each([
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
     await fs.writeFile("/in.pdf", doc.save());
-    const source = await PdfFileSource.open(fs, "/in.pdf"), storage = { fs, directory: "/scratch" };
+    const source = await PdfFileSource.open(fs.fuse!, "/in.pdf"), storage = { fs: fs.fuse!, directory: "/scratch" };
     const retained = await PdfRetainedDocument.open(source, storage);
     try {
       const retainedPage = (await retained.pages().next()).value!;

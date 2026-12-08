@@ -35,7 +35,7 @@ for (const fixture of cases) test(`function coordinate primary 5.3 independent: 
   const record = reference.records.find(entry => entry.name === fixture.name);
   assert.ok(record);
   assert.equal(record.source, fixture.source);
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { LC_ALL: "C" } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const actual = await shell.exec(fixture.source);

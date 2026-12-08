@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -42,17 +43,13 @@ for (const [expression, sar, format, width, height, left, top] of [
     const volume = Volume.fromJSON({});
     volume.writeFileSync("/in.png", input);
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand({ asts: [ast] }).execute({
+    const result = await executeWithVolume(createFfmpegCommand({ asts: [ast] }), {
       args: ["-i", "/in.png", "-vf", `pad=${expression}`, "-fps_mode", "passthrough", "-frames:v", "3", "/out%d.png"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     for (let frame = 1; frame <= 3; frame++) {
       const output = decodeImage(new Uint8Array(volume.readFileSync(`/out${frame}.png`) as Uint8Array));

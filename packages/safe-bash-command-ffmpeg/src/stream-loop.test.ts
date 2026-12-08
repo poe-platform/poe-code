@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -34,16 +35,12 @@ for (const sync of [false, true]) {
         assert.equal(volume.existsSync("/out.wav"), false);
       }
       let stderr = "";
-      const result = await createFfmpegCommand({ limits: { maxDurationSeconds: 60, maxConcatInputs: 1000 } }).execute({
+      const result = await executeWithVolume(createFfmpegCommand({ limits: { maxDurationSeconds: 60, maxConcatInputs: 1000 } }), {
         args, cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, count === undefined ? 1 : 0, stderr);
       assert.equal(volume.existsSync("/out.wav"), count !== undefined);
       if (count !== undefined) {

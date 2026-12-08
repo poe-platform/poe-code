@@ -13,12 +13,12 @@ it.each(["sync", "map", "filesystem", "command"])("resolves bracketed single-cha
   let result;
   if (route === "sync") result = runIdentifyCliSync(args, files);
   else if (route === "map") result = await runIdentifyCli(args, files);
-  else if (route === "filesystem") result = await runIdentifyCli(args, { filesystem: fs, cwd: "/" });
+  else if (route === "filesystem") result = await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/" });
   else {
     const argumentValues = createCommandArguments(args);
     let stdout = "", stderr = "";
     const status = await createIdentifyCommand().execute({
-      command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

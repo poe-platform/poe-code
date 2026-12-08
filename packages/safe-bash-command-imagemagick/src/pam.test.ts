@@ -14,7 +14,7 @@ for (const sync of [false, true]) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", png);
         const args = ["in.png", destination];
-        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const path = destination === "out.pam" ? "out.pam" : "out.bin";
@@ -28,7 +28,7 @@ for (const sync of [false, true]) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.pam", pam);
         const args = ["in.pam", "out.png"];
-        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const output = sync ? files.get("out.png")! : await filesystem.readFile("/out.png");
@@ -43,7 +43,7 @@ for (const sync of [false, true]) for (const hasAlpha of [false, true]) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
         const args = ["in.png", "-colorspace", "Gray", "out.pam"];
-        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const output = sync ? files.get("out.pam")! : await filesystem.readFile("/out.pam");
@@ -64,7 +64,7 @@ for (const sync of [false, true]) for (const alpha of [false, true]) for (const 
             const filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/in.pam", input);
             const args = convert ? ["in.pam", "-colorspace", "sRGB", "-depth", "8", "out.rgba"] : ["in.pam", "out.pam"];
-            const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+            const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.stderr).toBe("");
             expect(result.exitCode).toBe(0);
             const path = convert ? "out.rgba" : "out.pam";

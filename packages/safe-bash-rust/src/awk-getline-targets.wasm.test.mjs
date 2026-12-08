@@ -21,7 +21,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const [name, program, stdin, 
     test(`${runtime} awk ${name}, redirected=${redirected}`, {skip: !WebAssembly.Suspending}, async () => {
       const {Shell, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
       const {awkCommands} = await import("safe-bash-command-awk");
-      const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem(), cwd: "/"}).use(awkCommands())
+      const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem().fuse, cwd: "/"}).use(awkCommands())
         : new RustWasmBash({cwd: "/", forceNative: true});
       try {
         // Redirected reads do not advance NR/FNR. The action case uses its main record.

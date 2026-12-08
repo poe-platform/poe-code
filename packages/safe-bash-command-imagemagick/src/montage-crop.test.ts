@@ -36,7 +36,7 @@ it.each([
     const argumentValues = createCommandArguments([...(mode === "command" ? ["montage"] : []), ...args.slice(0, -1), "sheet.ppm"]);
     const stderr: unknown[] = [];
     const context: CommandContext = {
-      command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
     };
@@ -45,7 +45,7 @@ it.each([
     output = await fs.readFile("/sheet.ppm");
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }

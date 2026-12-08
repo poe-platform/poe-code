@@ -25,7 +25,7 @@ for (const [args, expected, code] of [
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   try {
     const result = await createGrepCommands(executor)[0]!.execute({
-      command: "grep", args, cwd: "/work", env: {}, fs,
+      command: "grep", args, cwd: "/work", env: {}, fs: fs.fuse!,
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
       stderr: { async write(bytes) { stderr.push(bytes.slice()); } },

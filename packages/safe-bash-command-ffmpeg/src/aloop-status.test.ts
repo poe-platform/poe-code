@@ -29,7 +29,7 @@ for (const graph of [false, true]) {
         args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[s]`, "-map", "[s]"] : ["-af", filter]),
           "-f", "s16le", "pipe:1"],
-        command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(bytes) { chunks.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

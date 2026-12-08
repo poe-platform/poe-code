@@ -28,8 +28,8 @@ test("stream fold uses the package command with its family limits", () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/dev");
   await fs.writeFile("/dev/zero", new Uint8Array(4096));
-  const standard = new Shell({ fs }).use(agentCommands());
-  const optional = new Shell({ fs }).use(shufCommands());
+  const standard = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const optional = new Shell({ fs: fs.fuse! }).use(shufCommands());
   try {
     const source = "shuf --random-source=/dev/zero -n 2 -e alpha beta gamma";
     const first = await standard.exec(source);

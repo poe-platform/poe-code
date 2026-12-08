@@ -26,7 +26,7 @@ it(`${route} validates and retains native ${label} in ${owner}; ${kind} strict=$
   const memory = Volume.fromJSON({"/input": "", "/output": ""}), sink = {async write(bytes: Uint8Array) {memory.appendFileSync("/output", bytes);}};
   await writeArchive({comment: new Uint8Array(), members: [...parts].map(([name, bytes]) => ({name, bytes, directory: false, modified: new Date("2026-01-02T03:04:06Z")}))}, {async write(bytes) {memory.appendFileSync("/input", bytes);}}, {order: "input", compression: "store"}, textContext);
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer), fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-  const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+  const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
   if (label === "empty URI type") {
     if (route === "model") await expect(Document(input, textContext)).rejects.toMatchObject({ code: "invalid-package" });
     else if (route === "sdk") await expect(inspectDocument(input, textContext)).rejects.toMatchObject({ code: "invalid-package" });

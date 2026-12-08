@@ -19,10 +19,10 @@ for (const mode of ["sync", "async", "retained", "command"] as const) {
         const args = createCommandArguments(["compare", ...argv]);
         const result = mode === "sync" ? runCompareCliSync(argv, files)
             : mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-                cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
-            : await runCompareCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runCompareCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(mode === "command" ? { ...result, stdout, stderr } : result).toMatchObject({ exitCode: 0, stdout: "", stderr: "0 (0)" });
         expect(decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/diff.ppm") : files.get("/diff.ppm")!)).toMatchObject({ width: 3, height: 2 });
     });
@@ -61,7 +61,7 @@ for (const bits of [8, 16]) {
             ["a.ppm", "-separate", "null:"],
         ]) {
             const result = await runCompareCli(args, files);
-            expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(result);
+            expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(result);
             expect(runCompareCliSync(args, files)).toEqual(result);
             expect(result.exitCode).toBe(args.includes("red.pgm") ? 0 : 1);
             const native = spawnSync("magick", ["compare", ...args.map(arg => files.has(arg)
@@ -91,6 +91,6 @@ it("matches the reported red and green planes and the changed red-plane RMSE", a
     ] as const) {
         const args = ["-metric", "RMSE", "(", input, "-channel", channel, "-separate", "+channel", ")", reference, "diff.ppm"];
         expect(await runCompareCli(args, files)).toMatchObject({ exitCode, stderr });
-        expect(await runCompareCli(args, { filesystem, cwd: "/" })).toMatchObject({ exitCode, stderr });
+        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode, stderr });
     }
 });

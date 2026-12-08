@@ -4,20 +4,15 @@ import { createEngine } from "../engine.js";
 import type { CellIndex } from "../contracts.js";
 
 it("indexes unordered and duplicate cells through bounded caller-owned storage", async () => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs);
+  const fs = createMemoryFileSystem(), core = fs.fuse!;
   let persisted = 0, maximum = 0, closed = 0;
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
   vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle), close = handle.close.bind(handle);
-    vi.spyOn(handle, "write").mockImplementation(async (bytes, position, options) => {
-      persisted += bytes.length; maximum = Math.max(maximum, bytes.length); return write(bytes, position, options);
-    });
-    vi.spyOn(handle, "close").mockImplementation(async options => { closed++; await close(options); });
-    return handle;
-  });
+  const write=core.write!.bind(core),release=core.release.bind(core);
+  vi.spyOn(core,'write').mockImplementation(async(...args)=>{persisted+=args[3].length;maximum=Math.max(maximum,args[3].length);return write(...args);});
+  vi.spyOn(core,'release').mockImplementation(async(...args)=>{closed++;await release(...args);});
   let saved!: CellIndex;
-  const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 32768 }, codecs: [{
+  const engine = createEngine({ workingFiles: { fs:core, directory: "/", cacheBytes: 32768 }, codecs: [{
     id: "index", description: "fixture", extensions: [], async *writeStream(book, _options, context) {
       const index = saved = await context.createCellIndex!(book.sheets[0]!.cells);
       for (const row of [0, 7999, 127, 1700]) expect(await index.get(row, 0)).toEqual(book.sheets[0]!.cells[7999 - row]);
@@ -42,19 +37,13 @@ it("indexes unordered and duplicate cells through bounded caller-owned storage",
 });
 
 it.each(["write", "cancel"] as const)("retires index storage after %s failure", async failure => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs), controller = new AbortController();
+  const fs = createMemoryFileSystem(), core = fs.fuse!, controller = new AbortController();
   const reason = new Error("index spill failed");
   let closed = 0;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), close = handle.close.bind(handle);
-    vi.spyOn(handle, "write").mockImplementation(async () => {
-      if (failure === "cancel") controller.abort(reason);
-      throw reason;
-    });
-    vi.spyOn(handle, "close").mockImplementation(async options => { closed++; await close(options); });
-    return handle;
-  });
-  const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, codecs: [{
+  const release=core.release.bind(core);
+  vi.spyOn(core,'write').mockImplementation(async()=>{if(failure==='cancel')controller.abort(reason);throw reason;});
+  vi.spyOn(core,'release').mockImplementation(async(...args)=>{closed++;await release(...args);});
+  const engine = createEngine({ workingFiles: { fs:core, directory: "/", cacheBytes: 16384 }, codecs: [{
     id: "index", description: "fixture", extensions: [], async *writeStream(book, _options, context) {
       await context.createCellIndex!(book.sheets[0]!.cells);
       yield Uint8Array.of(42);

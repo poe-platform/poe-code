@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
-import type { ErrnoCode, FileSystem } from "../../../src/contracts/index.js";
+import type { ErrnoCode } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createOverlayFileSystem } from "../../../src/fs/overlay/index.js";
 

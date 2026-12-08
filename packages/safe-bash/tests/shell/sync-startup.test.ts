@@ -7,7 +7,7 @@ import { Shell } from "../../src/shell/node.js";
 
 // Execute during module evaluation, before queued initialization microtasks run.
 const fs = new MemoryFileSystem();
-const shell = new Shell({ fs, commands: new CommandRegistry(createStandardCommands()) });
+const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()) });
 const first = shell.exec(": >/ready; printf ready", { signal: new AbortController().signal });
 
 test("first execution can redirect and capture output before a microtask turn", async () => {

@@ -38,7 +38,7 @@ it(`${route} removes one list item and retains shared native definitions/resourc
     // as a required admission rejection, never count it as successful editing.
     if (route === "shell" || route === "shell-model-batch") {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try { const result = await shell.exec(route === "shell" ? "docx paragraphs remove /input --paragraph 1 --output - > /output" : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output - > /output`); expect(result.exitCode).toBe(1); expect(result.stderr).toContain("invalid-package"); expect(await fs.readFile("/input")).toEqual(input); expect((await fs.readFile("/output")).length).toBe(0); } finally { await shell.dispose(); }
     } else if (route === "model") await expect(api.Document(input, textContext)).rejects.toMatchObject({ code: "invalid-package" });
     else if (route === "sdk") await expect(api.removeDocumentContent(input, { operation: "paragraphs.remove", options: { paragraph: 1, output: "-" } }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: sink })).rejects.toMatchObject({ code: "invalid-package" });
@@ -49,7 +49,7 @@ it(`${route} removes one list item and retains shared native definitions/resourc
   else if (route === "sdk") await api.removeDocumentContent(input, { operation: "paragraphs.remove", options: { paragraph: 1, output: "-" } }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: sink });
   else if (route === "sdk-model-batch") { const result = await api.applyStyleModelBatch(input, batch, textContext); await result.save(sink); }
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(route === "shell" ? "docx paragraphs remove /input --paragraph 1 --output - > /output" : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output - > /output`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output); assertPackageLinks(saved); assertWordReferences(saved);

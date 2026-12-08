@@ -43,7 +43,7 @@ it.each(cases)(`${route} allocates $name comment IDs without changing prior bind
     if (route === "utility-sdk") await api.editDocumentComments(input, { operation: "comments.add", options: { select, text: "New note", author: "Estuary", timestamp: context.timestamp.toISOString(), output: "-" } }, { ...context, stdout: sink });
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
       try { const result = await shell.exec(`docx comments add /input --select '${select}' --text 'New note' --author Estuary --timestamp 2026-02-03T04:05:06Z --output /output --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); volume.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); }
       finally { await shell.dispose(); }
     }
@@ -57,7 +57,7 @@ it.each(cases)(`${route} allocates $name comment IDs without changing prior bind
     expect(result.results[3]!.data).toBe(sample.expected);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --timestamp 2026-02-03T04:05:06Z --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       expect(JSON.parse(result.stdout).data.results[3].data).toBe(sample.expected); volume.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);

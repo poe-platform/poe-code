@@ -22,10 +22,10 @@ it.each([
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = mode === "command" ? await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout.push(bytes); } },
         stderr: { write: async bytes => { stderr.push(bytes); } },
-    }) : await runConvertCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
+    }) : await runConvertCli(args, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
     expect("stderr" in result ? result.stderr : Buffer.concat(stderr).toString()).toBe("");
     expect(result.exitCode).toBe(0);
     const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(stdout);
@@ -38,7 +38,7 @@ it.each(["0,1", "-2,1", "1e12,1e12", "NaN,1"])(`${mode}: rejects invalid pattern
     const files = new Map([["out.png", original]]);
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/out.png", original);
-    const result = await runConvertCli(["-size", "6x3", "xc:white", "-draw", `push pattern stripes 0,0 ${dimensions} fill red point 0,0 pop pattern fill stripes rectangle 0,0 5,2`, "out.png"], mode === "map" ? files : { filesystem, cwd: "/" });
+    const result = await runConvertCli(["-size", "6x3", "xc:white", "-draw", `push pattern stripes 0,0 ${dimensions} fill red point 0,0 pop pattern fill stripes rectangle 0,0 5,2`, "out.png"], mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(mode === "map" ? files.get("out.png") : await filesystem.readFile("/out.png")).toEqual(original);
 });

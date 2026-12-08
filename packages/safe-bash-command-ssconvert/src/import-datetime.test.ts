@@ -27,7 +27,7 @@ it.each(["csv", "html"])("converts %s timestamps to numeric XLSX date-time cells
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [csvFormat, htmlFormat, xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
       ...createCommandArguments(["stamps." + extension, "stamps.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },

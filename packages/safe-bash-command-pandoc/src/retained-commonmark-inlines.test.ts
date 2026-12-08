@@ -21,8 +21,8 @@ const samples = [
   "***".repeat(300), "[*a*](b) **[c](d)**", "[![a](b)](c)", "\\[literal]", "a &NotEqualTilde; b", "a\r\nb",
 ];
 async function compare(text: string, extensions: Record<string, boolean> = {strikeout: true, raw_html: true, autolink_bare_uris: true}) {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
-  const store = () => {const value = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
+  const store = () => {const value = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
   try {
     const source = new RetainedSourceText(store(), units => context.cooperate(units)); await source.append([text]);
     const destination = await source.append(["/target é"]), title = await source.append(["caption &amp;"]);

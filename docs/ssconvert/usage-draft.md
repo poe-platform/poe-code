@@ -123,7 +123,7 @@ import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
 import { ssconvertCommands } from "@poe-platform/safe-bash/commands/ssconvert";
 const fs = new MemoryFileSystem();
 await fs.writeFile("/input.csv", new TextEncoder().encode("a,b\n1,2\n"));
-const shell = new Shell({ fs }).use(ssconvertCommands({
+const shell = new Shell({ fs: fs.fuse! }).use(ssconvertCommands({
   codecs: [],
   environment: { env: {}, locale: "C", timezone: "UTC" },
   limits: {

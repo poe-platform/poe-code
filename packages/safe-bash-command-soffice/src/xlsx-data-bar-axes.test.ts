@@ -56,7 +56,7 @@ for (const [fixture, origin, lengths] of [
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.xlsx", input);
   let stderr = "";
-  const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+  const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.equal(command.exitCode, 0, stderr);

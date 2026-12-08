@@ -52,7 +52,7 @@ it(`${route} creates or reuses native ${factory} via ${carrier}; existing=${exis
     expect(result.results[4]!.data).toBe(result.results[5]!.data); expect(result.results[7]!.data).toBe(expected);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --timestamp 2026-01-02T03:04:06Z --author 'Ledger author' --output /output --json"), envelope = JSON.parse(response.stdout);
       expect(response.exitCode, response.stdout + response.stderr).toBe(0); expect(envelope.data.results[4].data).toBe(envelope.data.results[5].data); expect(envelope.data.results[7].data).toBe(expected);

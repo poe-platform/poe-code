@@ -71,7 +71,7 @@ for (const [args, input, expected, status] of [
 ] as const) {
   for (const mode of ["substitution", "loop", "arithmetic-loop"] as const) {
     test(`tr optimized ${mode}: ${args}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
       try {
         const pipeline = `printf '%s' '${input}' | tr ${args}`;
         const direct = await shell.exec(pipeline);

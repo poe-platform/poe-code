@@ -12,7 +12,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         await filesystem.writeFile("/in.pfm", input);
         const args = ["/in.pfm", "-unsharp", "0x1", "/out.pfm"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = mode === "retained" ? await filesystem.readFile("/out.pfm") : files.get("/out.pfm")!;
         const header = new TextEncoder().encode("Pf\n3 2\n1.0\n");

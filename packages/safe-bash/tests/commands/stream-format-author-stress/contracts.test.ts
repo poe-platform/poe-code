@@ -15,7 +15,7 @@ function definition(name: string, options: StreamFormatCommandsOptions = {}) {
 }
 
 test("default factory contains 193 and standalone formatting installs exactly four without split", async () => {
-  const instance = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const instance = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   const names = createAgentCommands().map(command => command.name);
   assert.equal(names.length, 193);
   assert.equal(new Set(names).size, 193);
@@ -32,7 +32,7 @@ test("default factory contains 193 and standalone formatting installs exactly fo
   assert.equal((await instance.exec("seq 1")).exitCode, 0);
   assert.deepEqual(createStreamFormatCommands().map(command => command.name), ["seq", "nl", "rev", "unexpand"]);
   await instance.dispose();
-  const standalone = new Shell({ fs: createMemoryFileSystem() }).use(streamFormatCommands());
+  const standalone = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(streamFormatCommands());
   try {
     assert.equal((await standalone.exec("seq 1")).exitCode, 0);
     assert.equal(standalone.commands.list().length, 4);
@@ -41,13 +41,13 @@ test("default factory contains 193 and standalone formatting installs exactly fo
 });
 
 test("collision preflight does not partially register; replacement is intentional", async () => {
-  const instance = new Shell({ fs: createMemoryFileSystem() }).register({ name: "rev", execute: () => ({ exitCode: 7 }) });
+  const instance = new Shell({ fs: (createMemoryFileSystem()).fuse! }).register({ name: "rev", execute: () => ({ exitCode: 7 }) });
   instance.use(streamFormatCommands());
   await assert.rejects(instance.exec("seq 1"), /Command already registered: rev/);
   assert.equal(instance.commands.has("seq"), false);
   assert.equal(instance.commands.list().length, 1);
   await instance.dispose();
-  const replacement = new Shell({ fs: createMemoryFileSystem() }).register({ name: "rev", execute: () => ({ exitCode: 7 }) }).use(streamFormatCommands({ replace: true }));
+  const replacement = new Shell({ fs: (createMemoryFileSystem()).fuse! }).register({ name: "rev", execute: () => ({ exitCode: 7 }) }).use(streamFormatCommands({ replace: true }));
   assert.equal((await replacement.exec("rev", { stdin: "ab" })).stdout, "ba");
   await replacement.dispose();
 });

@@ -33,10 +33,10 @@ for (const mode of ["buffered", "retained", "command"] as const) {
         const args = ["-size", "5x4", "gradient:#123456-#abcdef", ...options,
             "-format", "%[colorspace]|%[channels]|%[units]\\n", "-write", "info:", "txt:-"];
         const fs = new MemoryFileSystem();
-        if (mode !== "command") return runConvertCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
+        if (mode !== "command") return runConvertCli(args, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
         let stdout = "", stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async value => { stdout += typeof value === "string" ? value : new TextDecoder().decode(value); } },
             stderr: { write: async value => { stderr += typeof value === "string" ? value : new TextDecoder().decode(value); } },

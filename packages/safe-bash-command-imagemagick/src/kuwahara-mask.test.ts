@@ -18,11 +18,11 @@ for (const fixture of [
     for (const [path, data] of files) await fs.writeFile(path, data);
     const args = ["/pic.ppm", ...fixture.before, "-kuwahara", "1x1", ...fixture.after, "-depth", "8", "rgb:/out.rgb"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.rgb") : files.get("/out.rgb")!;
     expect(Buffer.from(output).toString("hex")).toBe(fixture.expected);

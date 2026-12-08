@@ -19,7 +19,7 @@ test("all fourteen version commands leave borrowed input unread and named files 
     async readFile() { assert.fail("version must not bulk-read named input"); },
     async open() { assert.fail("version must not probe named input"); }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   try {
     for (const name of ["csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin", "csvjson", "csvlook", "csvpy", "csvsort", "csvsql", "csvstack", "csvstat", "in2csv", "sql2csv"]) {
       const result = await shell.exec(`${name} /unused.csv --version`, {
@@ -48,7 +48,7 @@ test("csvcut accepts empty chunks between split UTF-8 bytes without requiring an
       return { done: false, value: step % 2 === 0 ? new Uint8Array() : bytes.slice(Math.floor(step / 2), Math.floor(step / 2) + 1) };
     } };
   } };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("csvcut", { stdin: source });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -72,7 +72,7 @@ test("csvcut cancellation rejects late named bytes and closes the admitted itera
       async return() { returns++; release(); return { done: true as const, value: undefined }; }
     };
   } }; } });
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   const controller = new AbortController();
   const reason = new Error("cancel before late bytes");
   const execution = shell.exec("csvcut /late.csv", {

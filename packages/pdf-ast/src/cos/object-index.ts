@@ -1,4 +1,4 @@
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { listenForAbort } from "@poe-code/safe-fs/contracts";
 import type { PdfXRefEntry } from "../ast.js";
 import { PdfError } from "../errors.js";
@@ -7,7 +7,7 @@ import { PdfFileSource } from "../source.js";
 const recordBytes = 32;
 
 export interface PdfIndexStorage {
-  readonly fs: FileSystem;
+  readonly fs: FuseFileSystem;
   readonly directory: string;
 }
 export interface PdfObjectIndexOptions {

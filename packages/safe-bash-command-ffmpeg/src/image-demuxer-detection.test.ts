@@ -1,3 +1,4 @@
+import { executeWithVolume, observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -20,21 +21,16 @@ for (const [mode, pattern, names, succeeds] of [
     }, { format: "png" }).data));
     const pixels: number[] = [];
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: [...(forced ? ["-f", "image2"] : []), "-pattern_type", mode, "-i", pattern, "/out%02d.png"],
       cwd: "/", env: { LC_ALL: "C" }, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) {
-          pixels.push(decodeImage(bytes).data[0]!);
-          volume.writeFileSync(path, bytes);
-        },
-        async stat(path: string) { return volume.statSync(path); },
-        async readdir(path: string) { return volume.readdirSync(path, { withFileTypes: true }); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume, memory => observeFiles(memory, { write(_path, bytes) {
+          pixels.push(decodeImage(bytes).data[0]!);
+
+        } }));
     const stderr = Buffer.concat(errors).toString();
     if (forced || succeeds) {
       assert.equal(result.exitCode, 0, stderr);

@@ -23,7 +23,7 @@ static char *icon[] = {
   const argumentValues = createCommandArguments(["icon.xpm", "-depth", "8", "rgba:-"]);
   let stdout = "", stderr = "";
   const result = await command.execute({
-    command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+    command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { stdout += Buffer.from(bytes).toString("hex"); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }

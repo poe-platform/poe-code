@@ -38,7 +38,7 @@ for (const variant of ["original", "changed", "reference", "horizontal"]) it(`re
     const args = ["--headless", "--convert-to", "pdf", "/input.xlsx"];
     let stderr = "";
     const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode.decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
@@ -83,7 +83,7 @@ for (const position of ["r", "l"]) for (const long of [false, true]) it(`keeps v
     const args = ["--headless", "--convert-to", "pdf", "/input.xlsx"];
     let stderr = "";
     const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode.decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);

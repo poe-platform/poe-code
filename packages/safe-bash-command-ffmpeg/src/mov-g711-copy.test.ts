@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -12,17 +13,13 @@ for (const [law, tag] of [["mulaw", "ulaw"], ["alaw", "alaw"]]) {
       const input = container === "wav" ? wavAst().serialize(source, { audioCodec: "copy" }) : codes;
       const volume = Volume.fromJSON({ "/input": Buffer.from(input) });
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: [...(container === "raw" ? ["-f", law!, "-ar", "8000", "-ac", "1"] : []), "-i", "/input", "-c:a", "copy", "-f", "mov", "/out.mov"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const output = parseMp4(volume.readFileSync("/out.mov") as Buffer, { decodeAudio: false });
       const track = output.tracks[0]!;

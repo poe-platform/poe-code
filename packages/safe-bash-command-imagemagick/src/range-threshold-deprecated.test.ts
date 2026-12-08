@@ -23,12 +23,12 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
         const argumentValues = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = mode === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stdout, stderr } : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(argument ? 1 : 0);
         expect(result.stdout).toBe("");
         expect(result.stderr).toBe(argument ? `magick: option deprecated, unable to execute '+range-threshold' at CLI arg ${argument}\n` : "");
@@ -44,7 +44,7 @@ it("emits no image bytes to stdout for the deprecated plus form", async () => {
     const stdout: Uint8Array[] = [];
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

@@ -12,7 +12,7 @@ async function fixture(count = 3, maxTraversalStagingBytes = Infinity, uriBytes 
   const tree=original.cos.allocateObject(cosDict({Names:cosArray(pairs)}));dictSet(original.cos.resolveDict(tree)!,"Kids",cosArray([tree]));dictSet(root,"Names",cosDict({Dests:tree}));
   const uri=original.cos.allocateObject(cosDict({URI:cosString(uriBytes)}));const next=original.cos.allocateObject(cosDict({URI:cosString("https://example.test/b")}));dictSet(original.cos.resolveDict(uri)!,"Next",cosArray([next,uri]));dictSet(pages[0]!.pageDict,"Annots",cosArray([cosDict({A:uri}),cosDict({A:uri})]));
   dictSet(pages[1]!.pageDict,"Annots",cosArray([cosDict({A:next})]));
-  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",original.save());const source=await PdfFileSource.open(fs,"/input");const document=await PdfRetainedDocument.open(source,{fs,directory:"/scratch"},{maxTraversalStagingBytes});
+  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",original.save());const source=await PdfFileSource.open(fs.fuse!,"/input");const document=await PdfRetainedDocument.open(source,{fs:fs.fuse!,directory:"/scratch"},{maxTraversalStagingBytes});
   return {document,fs,source,async close(){await document.close();await source.close();expect(await fs.readdir("/scratch")).toEqual([]);}};
 }
 it("streams legacy and name-tree destinations with backed page-reference lookup",async()=>{

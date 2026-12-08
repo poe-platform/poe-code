@@ -17,12 +17,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         "-set", "delay", "5", "/edited.gif"];
       let stderr = "";
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} },
         stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
       }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result.exitCode).toBe(0);
       expect("stderr" in result ? result.stderr : stderr).toBe("");
       const count = operation.length ? 1 : 2;

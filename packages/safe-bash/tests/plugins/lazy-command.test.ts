@@ -31,7 +31,7 @@ test("registration and discovery do not load; concurrent first executions share 
   });
   const commands = createLazyCommands([{ name: "lazy", description: "Lazy test" }], load);
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.register(commands[0]!);
   assert.equal(shell.commands.get("lazy")?.description, "Lazy test");
   assert.equal(loads, 0);

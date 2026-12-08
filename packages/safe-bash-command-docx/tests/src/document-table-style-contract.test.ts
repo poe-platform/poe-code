@@ -36,7 +36,7 @@ it(`${route} applies Document table style ${choice} with atomic ownership; ${kin
     if (valid) expect((await pending).results.at(-1)!.data).toBe(expected); else { await expect(pending).rejects.toBeDefined(); expect(memory.readFileSync("/output")).toHaveLength(0); }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("retained")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try { const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json"); if (valid) { expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout).data.results.at(-1).data).toBe(expected); memory.writeFileSync("/output", await fs.readFile("/output")); } else { expect(result.exitCode).not.toBe(0); expect(await fs.readFile("/output")).toEqual(enc("retained")); } expect(await fs.readFile("/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }

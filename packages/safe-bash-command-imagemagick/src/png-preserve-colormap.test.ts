@@ -21,7 +21,7 @@ for (const retained of [false, true]) {
       const files = new Map([["/input.png", source]]);
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input.png", source);
-      const result = await runConvertCli(["/input.png", "-define", "png:preserve-colormap=true", ...(write ? ["-write", "/out.png", "null:"] : ["/out.png"])], retained ? { filesystem: fs, cwd: "/" } : files);
+      const result = await runConvertCli(["/input.png", "-define", "png:preserve-colormap=true", ...(write ? ["-write", "/out.png", "null:"] : ["/out.png"])], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
       expect(result.exitCode).toBe(0);
       const bytes = retained ? await fs.readFile("/out.png") : files.get("/out.png")!;
       expect(Array.from(bytes.subarray(24, 26))).toEqual([2, 3]);
@@ -39,7 +39,7 @@ for (const retained of [false, true]) {
     const files = new Map([["/input.png", duplicatePalette]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", duplicatePalette);
-    const result = await runConvertCli(["/input.png", "-define", "png:preserve-colormap", "png:-"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/input.png", "-define", "png:preserve-colormap", "png:-"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const bytes = result.stdoutBytes!;
@@ -53,7 +53,7 @@ for (const retained of [false, true]) {
     const files = new Map([["/input.png", source]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", source);
-    const result = await runConvertCli(["/input.png", ...options, "png:-"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/input.png", ...options, "png:-"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(chunks(result.stdoutBytes!, "PLTE")).not.toEqual(chunks(source, "PLTE"));
     expect(decodeImage(result.stdoutBytes!).data).toEqual(decodeImage(source).data);
@@ -62,7 +62,7 @@ for (const retained of [false, true]) {
     const files = new Map([["/input.png", source]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", source);
-    const result = await runConvertCli(["/input.png", "-define", "png:preserve-colormap", "-write", "/preserved.png", "-negate", "png:-"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/input.png", "-define", "png:preserve-colormap", "-write", "/preserved.png", "-negate", "png:-"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const preserved = retained ? await fs.readFile("/preserved.png") : files.get("/preserved.png")!;
     expect(chunks(preserved, "PLTE")).toEqual(chunks(source, "PLTE"));

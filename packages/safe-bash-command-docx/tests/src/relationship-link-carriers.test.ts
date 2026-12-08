@@ -39,7 +39,7 @@ it(`${route} ${action} native hyperlink relationship in ${carrier}; ${kind} stri
     expect(result.changed).toBe(action !== "same");
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec(`docx ${operation.replace(".", " ")} /input ${action === "reuse" ? "--paragraph 1 --text Other" : "--link 1"} ${action === "remove" ? "" : "--target " + target} --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }

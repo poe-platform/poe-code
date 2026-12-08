@@ -28,13 +28,13 @@ it.each(inputs)("identifies and converts large PNG metadata: $name", async ({ na
   const expected = await runIdentifyCli(["-format", format, "/input.png"], files);
   expect(expected.exitCode, expected.stderr).toBe(0);
   if (name !== "Photoshop profiles") expect(expected.stdout).toBe(comment);
-  expect(await runIdentifyCli(["-format", format, "/input.png"], { filesystem: fs, cwd: "/" })).toEqual(expected);
+  expect(await runIdentifyCli(["-format", format, "/input.png"], { filesystem: fs.fuse!, cwd: "/" })).toEqual(expected);
 
   expect(runConvertCliSync(["/input.png", "/buffered.png"], files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   let stderr = "";
   const result = await createMagickCommand().execute({
     command: "magick", args: createCommandArguments(["/input.png", "/stored.png"]).args,
-    fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: new AbortController().signal,
+    fs:fs.fuse!, cwd: "/", env: {}, stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
   });
   expect(result.exitCode, stderr).toBe(0);

@@ -13,7 +13,7 @@ const options: CsvkitCommandsOptions = {
 };
 
 test("csvformat strips default-locale adornments without losing Decimal precision or signed zero", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvformat -U2", { stdin:
       'n\n"$9,007,199,254,740,993.00"\n-£0.0000\n25.50%\n+2.3400E+3\n' });
@@ -27,7 +27,7 @@ test("csvsort pipeline preserves stable decimal ties, reverses null placement an
   const fs = new MemoryFileSystem();
   const input = new TextEncoder().encode("n,row\n9007199254740993.00,20\n9007199254740993,30\n9007199254740992,10\nNA,40\n");
   await fs.writeFile("/numbers.csv", input);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvsort -y0 -c n --reverse numbers.csv | csvcut -c row");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -38,7 +38,7 @@ test("csvsort pipeline preserves stable decimal ties, reverses null placement an
 });
 
 test("csvformat admits finite exponent boundaries and refuses larger magnitudes before any output", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
     limits: { maxDecimalDigits: 4, maxDecimalExponent: 4 } }));
   try {
     for (const [input, expected] of [

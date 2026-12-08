@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -12,18 +13,14 @@ for (const explicit of [false, true]) {
     const output = explicit ? "/out.bin" : "/out.latm";
     const volume = Volume.fromJSON({ "/in.m4a": input });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-i", "/in.m4a", "-map", "0:a:0", "-c:a", "copy",
         ...(explicit ? ["-f", "latm"] : []), output],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.deepEqual(volume.readFileSync(output),
       readFileSync(new URL("./fixtures/latm-copy.latm", import.meta.url)));

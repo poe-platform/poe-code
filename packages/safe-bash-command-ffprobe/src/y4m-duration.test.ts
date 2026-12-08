@@ -24,7 +24,7 @@ for (const tagged of [false, true]) {
           const fs = new MemoryFileSystem();
           await fs.writeFile("/input.y4m", input);
           const result = await createFfprobeCommand().execute({
-            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal,
             stdin: (async function* () { yield input; })(),
             stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },

@@ -17,13 +17,13 @@ for (const mode of ["buffered", "retained", "command"]) {
       let stdout = "", stderr = "";
       if (mode === "command") {
         expect(await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
           stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
         })).toMatchObject({ exitCode: 0 });
       } else {
-        const result = await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         stdout = result.stdout;
         stderr = result.stderr;
@@ -49,13 +49,13 @@ for (const mode of ["buffered", "retained", "command"]) {
       let stderr = "";
       if (mode === "command") {
         expect(await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} },
           stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
         })).toMatchObject({ exitCode: 0 });
       } else {
-        const result = await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         stderr = result.stderr;
       }

@@ -21,14 +21,14 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
             const argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const status = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
             });
             result = { ...status, stdout, stderr };
         } else result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(code);
         expect(result.stdout).toBe(expected);
         if (code) expect(result.stderr).toContain(code === 11 ? "unrecognized option '-madeup'" : "unrecognized list type");

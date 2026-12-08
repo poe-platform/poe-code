@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
-import { toByteSource, type CommandContext, type FileSystem } from "safe-bash-contracts";
+import { toByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
 import { createUnix2dosCommand, type Unix2dosLimits as LineEndingLimits } from "./index.js";
 
 function deferred() {
@@ -11,8 +11,8 @@ function deferred() {
   return { promise, resolve };
 }
 
-function view(memory: MemoryFileSystem, overrides: object): FileSystem {
-  return new Proxy(memory, { get(target, key) {
+function view(memory: MemoryFileSystem, overrides: object): FuseFileSystem {
+  return new Proxy(memory.fuse!, { get(target, key) {
     if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key);
     const value = Reflect.get(target, key);
     return typeof value === 'function' ? value.bind(target) : value;
@@ -22,7 +22,7 @@ function view(memory: MemoryFileSystem, overrides: object): FileSystem {
 for (const [name, create] of [['unix2dos', createUnix2dosCommand]] as const) {
   async function run(overrides: Partial<CommandContext> = {}, limits: Partial<LineEndingLimits> = {}) {
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-    const result = await create({ limits }).execute({ command: name, args: [], fs: new MemoryFileSystem(), cwd: '/', env: { LC_ALL: 'C.UTF-8' }, signal: new AbortController().signal,
+    const result = await create({ limits }).execute({ command: name, args: [], fs: new MemoryFileSystem().fuse!, cwd: '/', env: { LC_ALL: 'C.UTF-8' }, signal: new AbortController().signal,
       stdin: toByteSource('A\r\n'), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, ...overrides });
     return { ...result, stdout: Buffer.concat(stdout).toString('hex'), stderr: Buffer.concat(stderr).toString() };
   }
@@ -56,16 +56,12 @@ for (const [name, create] of [['unix2dos', createUnix2dosCommand]] as const) {
     assert.equal(result.stdout, '');
   });
 
-  test(`${name}: readFile extent cannot bypass fallback admission`, async () => {
+  test(`${name}: native read extent cannot bypass input admission`, async () => {
     const memory = new MemoryFileSystem();
     await memory.writeFile('/in', Buffer.from('A\r\n'));
     const bytes = Uint8Array.of(65, 13, 10);
     Object.defineProperty(bytes, 'length', { value: 0 });
-    const fs = view(memory, {
-      capabilitiesFor: async () => ({ ...memory.capabilities, streamingRead: false }),
-      lstat: async (path: string) => ({ ...await memory.lstat(path), ...(path === '/in' ? { size: 0 } : {}) }),
-      readFile: async () => bytes,
-    });
+    const fs = view(memory, { read: async () => bytes });
     const result = await run({ args: ['-q', 'in'], fs }, { maxInputBytes: 2 });
     assert.equal(result.exitCode, 1);
     assert.equal(Buffer.from(await memory.readFile('/in')).toString(), 'A\r\n');
@@ -98,44 +94,50 @@ for (const [name, create] of [['unix2dos', createUnix2dosCommand]] as const) {
     } finally { released.resolve(); await execution.catch(() => {}); }
   });
 
-  for (const capability of ['atomicRename', 'exclusiveCreate', 'permissions']) test(`${name}: missing ${capability} refuses publication without staging`, async () => {
+  for (const capability of ['createAnonymous', 'write', 'publish']) test(`${name}: missing ${capability} refuses publication without staging`, async () => {
     const memory = new MemoryFileSystem();
     await memory.writeFile('/in', Buffer.from('A\r\n'));
-    const fs = view(memory, { capabilitiesFor: async () => ({ ...memory.capabilities, [capability]: false }) });
+    const fs = view(memory, { [capability]: undefined });
     const result = await run({ args: ['in'], fs });
     assert.equal(result.exitCode, 1);
     assert.equal(Buffer.from(await memory.readFile('/in')).toString(), 'A\r\n');
     assert.deepEqual((await memory.readdir('/')).map(entry => entry.name), ['in']);
   });
 
-  test(`${name}: failed rename preserves destination and removes known stage`, async () => {
+  test(`${name}: failed publication preserves destination and releases anonymous stage`, async () => {
     const memory = new MemoryFileSystem();
     await memory.writeFile('/in', Buffer.from('A\r\n'));
     const failure = new Error('bounded rename failure');
-    const fs = view(memory, { rename: async () => { throw failure; } });
+    const fs = view(memory, { publish: async () => { throw failure; } });
     await assert.rejects(run({ args: ['in'], fs }), error => error === failure);
     assert.deepEqual((await memory.readdir('/')).map(entry => entry.name), ['in']);
     assert.equal(Buffer.from(await memory.readFile('/in')).toString(), 'A\r\n');
   });
 
-  test(`${name}: cleanup never deletes replacement of stage identity`, async () => {
+  test(`${name}: anonymous staging never exposes a cleanup pathname`, async () => {
     const memory = new MemoryFileSystem();
     await memory.writeFile('/in', Buffer.from('A\r\n'));
-    const failure = new Error('bounded stage replacement');
-    let temporary = '';
-    const fs = view(memory, { appendFile: async (path: string) => { temporary = path; await memory.rm(path); await memory.writeFile(path, Buffer.from('foreign')); throw failure; } });
+    const failure = new Error('bounded staging write failure');
+    const fs = view(memory, { write: async () => {
+      assert.deepEqual((await memory.readdir('/')).map(entry => entry.name), ['in']);
+      await memory.writeFile('/.line-ending-1', Buffer.from('foreign'));
+      throw failure;
+    } });
     await assert.rejects(run({ args: ['in'], fs }), error => error === failure);
-    assert.equal(Buffer.from(await memory.readFile(temporary)).toString(), 'foreign');
+    assert.equal(Buffer.from(await memory.readFile('/.line-ending-1')).toString(), 'foreign');
     assert.equal(Buffer.from(await memory.readFile('/in')).toString(), 'A\r\n');
   });
 
   test(`${name}: input path replacement before publication is not overwritten`, async () => {
     const memory = new MemoryFileSystem();
     await memory.writeFile('/in', Buffer.from('A\r\n'));
-    const fs = view(memory, { readStream: () => ({ async *[Symbol.asyncIterator]() { yield Uint8Array.of(65, 13, 10); await memory.rm('/in'); await memory.writeFile('/in', Buffer.from('foreign')); } }) });
-    const result = await run({ args: ['in'], fs });
-    assert.equal(result.exitCode, 1);
-    assert.match(result.stderr, /destination changed/);
+    let replaced = false;
+    const fs = view(memory, { read: async (...args: Parameters<NonNullable<FuseFileSystem['read']>>) => {
+      const bytes = await memory.fuse!.read(...args);
+      if (!replaced) { replaced = true; await memory.rm('/in'); await memory.writeFile('/in', Buffer.from('foreign')); }
+      return bytes;
+    } });
+    await assert.rejects(run({ args: ['in'], fs }), { code: 'EAGAIN' });
     assert.equal(Buffer.from(await memory.readFile('/in')).toString(), 'foreign');
     assert.deepEqual((await memory.readdir('/')).map(entry => entry.name), ['in']);
   });

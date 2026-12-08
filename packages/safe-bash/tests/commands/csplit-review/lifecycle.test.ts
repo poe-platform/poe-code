@@ -4,6 +4,7 @@ import { setImmediate } from "node:timers/promises";
 import { Shell } from "../../../src/shell/shell.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { FsError, type ByteSource } from "../../../src/contracts/index.js";
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { csplitCommands } from "../../../src/commands/csplit/index.js";
 
 function deferred() {
@@ -29,41 +30,30 @@ for (const phase of ["input next", "second output append"] as const) {
     const controller = new AbortController();
     let operationSignal: AbortSignal | undefined;
     let completed = false, settled = false, disposed = false;
-    let returns = 0;
+    let releases = 0;
+    const core = fs.fuse!;
+    const target = await resolveFusePath(core, phase === "input next" ? "/work/input" : "/work/xx01");
+    const release = core.release;
+    core.release = async (...args) => { if (args[0] === target.ino) releases++; return release(...args); };
     if (phase === "input next") {
-      const readStream = fs.readStream.bind(fs);
-      fs.readStream = (path, options) => ({ [Symbol.asyncIterator]() {
-        const iterator = readStream(path, options)[Symbol.asyncIterator]();
-        return {
-          async next() {
-            operationSignal = options?.signal;
-            admitted.resolve();
-            try {
-              await gate.promise;
-              options?.signal?.throwIfAborted();
-              return await iterator.next();
-            } finally { completed = true; finished.resolve(); }
-          },
-          async return() {
-            returns++;
-            return await iterator.return?.() ?? { done: true, value: undefined };
-          },
-        };
-      } });
-    } else {
-      const writeFileConditional = fs.writeFileConditional.bind(fs);
-      fs.writeFileConditional = async (path, bytes, options) => {
-        if (path !== "/work/xx01" || !options.append) return writeFileConditional(path, bytes, options);
-        operationSignal = options?.signal;
+      const read = core.read;
+      core.read = async (...args) => {
+        operationSignal = args[4]?.signal;
         admitted.resolve();
-        try {
-          await gate.promise;
-          options?.signal?.throwIfAborted();
-          return await writeFileConditional(path, bytes, options);
-        } finally { completed = true; finished.resolve(); }
+        try { await gate.promise; operationSignal?.throwIfAborted(); return await read(...args); }
+        finally { completed = true; finished.resolve(); }
+      };
+    } else {
+      const write = core.write!;
+      core.write = async (...args) => {
+        if (args[0] !== target.ino) return write(...args);
+        operationSignal = args[4]?.signal;
+        admitted.resolve();
+        try { await gate.promise; operationSignal?.throwIfAborted(); return await write(...args); }
+        finally { completed = true; finished.resolve(); }
       };
     }
-    const shell = new Shell({ fs, cwd: "/work" }).use(csplitCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csplitCommands());
     const execution = shell.exec("csplit input 2", { signal: controller.signal });
     void execution.then(() => { settled = true; }, () => { settled = true; });
     let disposal: Promise<void> | undefined;
@@ -79,7 +69,7 @@ for (const phase of ["input next", "second output append"] as const) {
       gate.resolve();
       await assert.rejects(execution, error => Object.is(error, reason === "dispose" ? operationSignal?.reason : reason));
       assert.equal(completed, true);
-      if (phase === "input next") assert.equal(returns, 1);
+      assert.equal(releases, 1);
       if (disposal) await disposal;
       else assert.equal((await shell.exec(":")).exitCode, 0);
       assert.deepEqual(await fs.readFile("/work/input"), Uint8Array.from(Buffer.from("aa\nbb\ncc\n")));
@@ -89,7 +79,8 @@ for (const phase of ["input next", "second output append"] as const) {
     } finally {
       gate.resolve();
       await execution.catch(() => {});
-      await finished.promise;
+      if (completed) await finished.promise;
+      await target.forget();
       await shell.dispose();
     }
   });
@@ -97,12 +88,13 @@ for (const phase of ["input next", "second output append"] as const) {
 
 for (const keep of [false, true]) test(`atomic second append refusal after first publication, keep=${keep}`, async () => {
   const fs = await fixture();
-  const writeFileConditional = fs.writeFileConditional.bind(fs);
-  fs.writeFileConditional = async (path, bytes, options) => {
-    if (path !== "/work/xx01" || !options.append) return writeFileConditional(path, bytes, options);
+  const core = fs.fuse!, write = core.write!;
+  const second = await resolveFusePath(core, "/work/xx01");
+  core.write = async (...args) => {
+    if (args[0] !== second.ino) return write(...args);
     throw new FsError("ENOSPC");
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(csplitCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csplitCommands());
   try {
     const result = await shell.exec(`csplit ${keep ? "-k " : ""}input 2`);
     assert.equal(result.exitCode, 1);
@@ -113,24 +105,26 @@ for (const keep of [false, true]) test(`atomic second append refusal after first
       assert.deepEqual(await fs.readFile("/work/xx00"), Uint8Array.from(Buffer.from("aa\n")));
       assert.deepEqual(await fs.readFile("/work/xx01"), new Uint8Array());
     } else assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["input", "xx99"]);
-  } finally { await shell.dispose(); }
+  } finally { await second.forget(); await shell.dispose(); }
 });
 
 test("cleanup failure for the first output does not abandon later owned cleanup", async () => {
   const fs = await fixture();
   const failures: unknown[] = [];
-  const writeFileConditional = fs.writeFileConditional.bind(fs), remove = fs.removeFileConditional.bind(fs);
+  const core = fs.fuse!, create = core.create!, write = core.write!;
+  const second = await resolveFusePath(core, "/work/xx01");
   const primary = new FsError("ENOSPC");
   const cleanup = new Error("first output cleanup failed");
-  fs.writeFileConditional = async (path, bytes, options) => {
-    if (path !== "/work/xx01" || !options.append) return writeFileConditional(path, bytes, options);
+  core.write = async (...args) => {
+    if (args[0] !== second.ino) return write(...args);
     throw primary;
   };
-  fs.removeFileConditional = async (path, options) => {
-    if (path === "/work/xx00") throw cleanup;
-    await remove(path, options);
+  core.create = async (...args) => {
+    const file = await create(...args);
+    if (Buffer.from(args[1]).toString() !== "xx00") return file;
+    return { ...file, cleanup: { ...file.cleanup!, async remove() { throw cleanup; } } };
   };
-  const shell = new Shell({ fs, cwd: "/work", onInternalError(error) { failures.push(error); } }).use(csplitCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", onInternalError(error) { failures.push(error); } }).use(csplitCommands());
   try {
     await assert.rejects(shell.exec("csplit input 2"), error => error === cleanup);
     const aggregate = failures.find(error => error instanceof AggregateError);
@@ -139,7 +133,7 @@ test("cleanup failure for the first output does not abandon later owned cleanup"
     assert.ok(aggregate.errors.includes(cleanup));
     assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["input", "xx00", "xx99"]);
     assert.deepEqual(await fs.readFile("/work/xx00"), Uint8Array.from(Buffer.from("aa\n")));
-  } finally { await shell.dispose(); }
+  } finally { await second.forget(); await shell.dispose(); }
 });
 
 test("input symlink backing identity is excluded before truncating the output", async () => {
@@ -148,9 +142,9 @@ test("input symlink backing identity is excluded before truncating the output", 
   await fs.writeFile("/work/xx00", Buffer.from("aa\nbb\n"));
   await fs.symlink("xx00", "/work/input");
   let writes = 0;
-  const writeFile = fs.writeFileConditional.bind(fs);
-  fs.writeFileConditional = async (...args) => { writes++; return writeFile(...args); };
-  const shell = new Shell({ fs, cwd: "/work" }).use(csplitCommands());
+  const create = fs.fuse!.create!;
+  fs.fuse!.create = async (...args) => { writes++; return create(...args); };
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csplitCommands());
   try {
     assert.equal((await shell.exec("csplit input 2")).exitCode, 1);
     assert.equal(writes, 0);
@@ -159,20 +153,19 @@ test("input symlink backing identity is excluded before truncating the output", 
   } finally { await shell.dispose(); }
 });
 
-for (const source of ["xx00", "./xx00", "source-link"]) test(`source/output alias ${source} is protected even if input stat omits backing identity`, async () => {
+for (const source of ["xx00", "./xx00", "source-link"]) test(`source/output alias ${source} is protected even if display inode metadata is forged`, async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/xx00", Buffer.from("aa\nbb\n"));
   if (source === "source-link") await fs.symlink("xx00", "/work/source-link");
-  const stat = fs.stat.bind(fs), writeFile = fs.writeFileConditional.bind(fs);
+  const create = fs.fuse!.create!, lookup = fs.fuse!.lookup;
   let writes = 0;
-  fs.stat = async (path, options) => {
-    const value = await stat(path, options);
-    const { identityScope: ignoredScope, ino: ignoredInode, dev: ignoredDevice, ...unknown } = value;
-    return unknown;
+  fs.fuse!.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    return { ...entry, attr: { ...entry.attr, ino: 1n } };
   };
-  fs.writeFileConditional = async (...args) => { writes++; return writeFile(...args); };
-  const shell = new Shell({ fs, cwd: "/work" }).use(csplitCommands());
+  fs.fuse!.create = async (...args) => { writes++; return create(...args); };
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csplitCommands());
   try {
     assert.equal((await shell.exec(`csplit ${source} 2`)).exitCode, 1);
     assert.equal(writes, 0);
@@ -190,7 +183,7 @@ test("actual Shell raw bytes and borrowed stdin chunks retain their original own
     yield borrowed;
     borrowed.fill(0);
   } };
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(csplitCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(csplitCommands());
   try {
     const result = await shell.exec("csplit - $'/\\xff/'", { stdin: input });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "0\n4\n", stderr: "", status: 0 });
@@ -206,7 +199,7 @@ for (const keep of [false, true]) test(`native preexisting output bytes and mode
   await fs.writeFile("/work/xx00", Buffer.from("old-first"), { mode: 0o604 });
   await fs.writeFile("/work/xx01", Buffer.from("old-second"), { mode: 0o640 });
   await fs.writeFile("/work/xx02", Buffer.from("foreign-next"), { mode: 0o600 });
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(csplitCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(csplitCommands());
   try {
     const result = await shell.exec(`csplit ${keep ? "-k " : ""}-- input 2 99`);
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {

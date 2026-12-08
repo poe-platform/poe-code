@@ -11,7 +11,7 @@ for (const retained of [false, true])
 it.each(cases)(`matches native edge radius %s (retained=${retained})`, async (radius, expected) => {
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", "-edge", radius, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect((await runConvertCli(["input.png", "-edge", radius, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
     const actual = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(actual.data).toEqual(new Uint8Array(Buffer.from(expected, "base64")));
 });
@@ -26,7 +26,7 @@ it(`preserves unselected alpha across edge output chunks (retained=${retained}, 
         : await sharp(pixels, { raw: { width, height: 1, channels: 4 } }).png().toBuffer();
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", "-channel", "RGB", "-edge", "3", "+channel", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect((await runConvertCli(["input.png", "-channel", "RGB", "-edge", "3", "+channel", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
     const actual = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect((highDepth ? actual.data16! : actual.data).filter((_, i) => i % 4 === 3))
         .toEqual((highDepth ? data16 : pixels).filter((_, i) => i % 4 === 3));
@@ -43,11 +43,11 @@ it(`${mode}: edge filters selected channels (${channel ?? "default RGBA"})`, asy
     await fs.writeFile("/input.png", input);
     const args = ["/input.png", ...(channel ? ["-channel", channel] : []), "-edge", "1", "+channel", "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!);
     const rgb = [0,0,0, 255,0,0, 0,255,0, 0,255,0, 0,0,255, 0,0,0,
@@ -76,11 +76,11 @@ it(`${mode}: preserves sub-byte contrast in 16-bit edge convolution`, async () =
     await fs.writeFile("/input.png", input);
     const args = ["/input.png", "-edge", "1", "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!);
     const samples = output.data16 ?? Uint16Array.from(output.data, value => value * 257);
@@ -101,11 +101,11 @@ it(`${mode}: edge uses ${virtualPixel} virtual pixels (highDepth=${highDepth})`,
     await fs.writeFile("/input.png", input);
     const args = ["/input.png", "-background", "black", "-virtual-pixel", virtualPixel, "-edge", "1", "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!);
     const contrast = ["black", "background", "transparent"].includes(virtualPixel);
@@ -131,7 +131,7 @@ it.each([
         hasAlpha: false, space: "srgb", depth: "uchar" }, { format: "png" }).data;
     const files = new Map([["/input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    const result = await runMagickCli(["/input.png", "-background", "#202020", "-virtual-pixel", method, "-edge", "1", "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runMagickCli(["/input.png", "-background", "#202020", "-virtual-pixel", method, "-edge", "1", "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!);
     expect([...output.data.filter((_, i) => i % 4 === 0)]).toEqual(expected);
@@ -149,11 +149,11 @@ it.each(["oops", "NaN", "Infinity", "", " "])(`${mode}: rejects invalid edge rad
     const args = ["/input.png", "-edge", radius, "/out.png"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async text => { stderr += new TextDecoder().decode(text); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect("stderr" in result ? result.stderr : stderr).toContain("invalid argument for option '-edge'");
     if (mode === "command" || mode === "retained") {
@@ -175,11 +175,11 @@ it.each([
         "-virtual-pixel", method, "-edge", "1", "-depth", "8", "cmyk:/out.raw"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async text => { stderr += new TextDecoder().decode(text); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.raw") : files.get("/out.raw")!;
@@ -199,11 +199,11 @@ it.each([
     await fs.writeFile("/out.raw", Buffer.from("KEEP"));
     const args = ["xc:#405060", "xc:#506080", "xc:#203030", "+append", ...operations, "-depth", "8", `${format}:/out.raw`];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.raw") : files.get("/out.raw")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);

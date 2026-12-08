@@ -23,11 +23,11 @@ it.each([
         "-define", `complex:snr=${snr}`, "-complex", "Divide", "+append", "-depth", "8", "rgba:/out"];
     const args = createCommandArguments(tokens);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     }) : mode === "sync" ? runConvertCliSync(tokens, files)
-        : await runConvertCli(tokens, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(tokens, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
     expect(Buffer.from(bytes).toString("hex")).toBe(expected);

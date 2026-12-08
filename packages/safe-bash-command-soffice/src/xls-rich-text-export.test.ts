@@ -36,8 +36,8 @@ for (const fixture of ["rich-ascii", "flat-run", "empty"]) for (const format of 
     let stderr = "";
     const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
     const result = route === "map" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {
-      filesystem, ...io
-    }) : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs: filesystem,
+      filesystem:filesystem.fuse!, ...io
+    }) : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const output = new TextDecoder().decode(route === "map" ? files.get(destination)! : await filesystem.readFile(destination));

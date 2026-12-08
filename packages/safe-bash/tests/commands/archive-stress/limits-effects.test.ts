@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
-import type { ByteSource, FileSystem } from "../../../src/contracts/index.js";
+import type { ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { archive, digest, member, pattern, pax } from "./fixtures.js";
 import { absent, deadline, fixture, gate, source, success, tar } from "./helpers.js";
 

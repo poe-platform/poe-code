@@ -1,6 +1,7 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { FsError, type ByteSource, type CommandContext } from "safe-bash-contracts";
+import type { ByteSource, CommandContext } from "safe-bash-contracts";
+import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
 import { pathOf, UsageError, type ParsedOptions } from "safe-bash-io-engine/internal";
 import { ByteInputBudget } from "safe-bash-byte-input-engine/index";
 
@@ -25,8 +26,7 @@ export async function* sources(context: CommandContext, operands: readonly strin
       source = context.stdin;
     } else {
       const path = pathOf(context, operand);
-      if (!context.fs.readStream) throw new FsError("ENOTSUP", { path, syscall: "readStream", message: "encoding commands require a streaming-read filesystem" });
-      source = context.fs.readStream(path, { signal: context.signal, chunkSize: blockSize });
+      source = readFuseFileStream(context.fs, path, { signal: context.signal, chunkSize: blockSize });
     }
     let slicesSinceYield = 0;
     for await (const chunk of budget.read(source, context.signal)) {

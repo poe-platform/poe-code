@@ -34,7 +34,7 @@ for (const route of ["bytes", "file"]) for (const control of [false, true]) {
       let stderr = "";
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xlsx"];
       const result = route === "bytes" ? await runSofficeCli(args, files)
-        : await runSofficeFileCli(args, { filesystem, stdout: { async write() {} },
+        : await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
       assert.equal(result.exitCode, 1, "must reject instead of silently losing the AVAIL text box and outline");
       const diagnostic = "stderr" in result ? result.stderr : stderr;
@@ -58,7 +58,7 @@ for (const route of ["bytes", "file"]) it(`prints the cell control and skips unu
   let stderr = "";
   const args = ["--headless", "--convert-to", "pdf", "/input.xlsx"];
   const result = route === "bytes" ? await runSofficeCli(args, files)
-    : await runSofficeFileCli(args, { filesystem, stdout: { async write() {} },
+    : await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
   const pdf = PdfDocument.load(route === "bytes" ? files.get("/input.pdf")! : await filesystem.readFile("/input.pdf"));

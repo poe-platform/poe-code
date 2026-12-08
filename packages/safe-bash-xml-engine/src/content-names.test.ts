@@ -14,11 +14,12 @@ import { serializeDocument } from "./document.js";
 
 for (const recover of [false, true]) test(`large processing-instruction targets use source spans (recover=${recover})`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const piece = "a".repeat(511) + "𐀀", count = 150;
   const source = (function* () { yield "<r><?"; for (let i = 0; i < count; i++) yield piece; yield " data?></r>"; })();
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   let target = "", events = 0;
-  await parseStoredXml(source, { fs, cwd: "/", env: {}, signal }, budget, recover ? () => {} : undefined, async (event, _namespaces, sourceParts) => {
+  await parseStoredXml(source, { fs: core, cwd: "/", env: {}, signal }, budget, recover ? () => {} : undefined, async (event, _namespaces, sourceParts) => {
     if (event.type !== "content" || event.content.kind !== "processing-instruction") return;
     assert.ok(event.content.target.length <= 512, "parser must not emit a complete large target");
     assert.ok(event.content.targetSource);
@@ -33,11 +34,12 @@ for (const recover of [false, true]) test(`large processing-instruction targets 
 
 for (const mode of ["format", "c14n", "exc-c14n"] as const) test(`backed PI targets preserve ${mode} and buffered nodes`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const target = "p:" + "a".repeat(20000), input = `<?${target} before?><r><?${target} inside?></r><?${target} after?>`;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   let expected = "";
   for await (const part of serializeDocument(parseXml(input), mode, budget, true)) expected += part;
-  const document = await StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1);
   try {
     for await (const reference of document.children(document.document)) {
       const metadata = await document.metadata(reference);
@@ -69,11 +71,12 @@ for (const mode of ["format", "c14n", "exc-c14n"] as const) test(`backed PI targ
 for (const target of ["a".repeat(600), "p:" + "a".repeat(600), "a".repeat(511) + "𐀀z", ":" + "a".repeat(600), "a".repeat(600) + ":", "a".repeat(600) + ":b:c", "a".repeat(600) + ":1", "1" + "a".repeat(600), "a".repeat(600) + "$", "a".repeat(600) + "\u0301"])
   test(`deferred PI validation matches buffered diagnostics: ${target.slice(0, 3)}...${target.slice(-3)}`, async () => {
     const input = `<?${target} data?><r/>`, fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
     let expected: Error | undefined;
     try { parseXml(input); } catch (error) { expected = error as Error; }
     for (const recover of [false, true]) {
       const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
-      const operation = StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1, recover ? () => {} : undefined);
+      const operation = StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1, recover ? () => {} : undefined);
       if (expected) await assert.rejects(operation, error => error instanceof Error && error.message === expected.message);
       else await (await operation).close();
     }
@@ -82,6 +85,7 @@ for (const target of ["a".repeat(600), "p:" + "a".repeat(600), "a".repeat(511) +
 
 for (const kind of ["PI", "element", "attribute", "namespace"]) for (const recover of [false, true]) for (const outcome of ["read", "write", "abort"]) test(`${kind} name copy cleans up on ${outcome} (recover=${recover})`, async t => {
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("name copy stopped");
+  const core = fs.fuse!;
   let copying = false, fragments = 0, opened = 0, closed = 0, sourceClosed = false;
   const store = StoredStringMap.prototype.storeString;
   t.mock.method(StoredStringMap.prototype, "storeString", async function (this: StoredStringMap, parts: Parameters<typeof store>[0]) {
@@ -97,24 +101,28 @@ for (const kind of ["PI", "element", "attribute", "namespace"]) for (const recov
     try { return await store.call(this, tracked); }
     finally { copying = false; }
   });
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "readFile") return () => assert.fail("no payload-wide name read");
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args); opened++;
-      return new Proxy(handle, { get(descriptor, member) {
-        if (member === "read" || member === "write") return async (...values: Parameters<typeof handle.read>) => {
-          assert.ok(values[0].byteLength <= 16384);
-          if (copying && fragments >= 40 && member === outcome) throw failure;
-          return member === "read" ? handle.read(...values) : handle.write(...values);
-        };
-        if (member === "close") return async () => { closed++; return handle.close(); };
-        const value = Reflect.get(descriptor, member, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const injected = {
+    ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
+      opened++;
+      return created;
+    },
+    async read(...values: Parameters<typeof core.read>) {
+      assert.ok(values[3] <= 16384);
+      if (copying && fragments >= 40 && "read" === outcome) throw failure;
+      return core.read(...values);
+    },
+    async write(...values: Parameters<NonNullable<typeof core.write>>) {
+      assert.ok(values[3].byteLength <= 16384);
+      if (copying && fragments >= 40 && "write" === outcome) throw failure;
+      return core.write!(...values);
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      closed++;
+      return core.release(...args);
+    }
+  };
   const source = (function* () {
     try { yield kind === "PI" ? "<r><?" : kind === "attribute" ? "<r " : kind === "namespace" ? "<r xmlns:" : "<"; const piece = "a".repeat(4096); for (let i = 0; i < 80; i++) yield piece; yield kind === "PI" ? " data?></r>" : kind === "attribute" ? '="value"/>' : kind === "namespace" ? '="urn:value"/>' : "/>"; }
     finally { sourceClosed = true; }

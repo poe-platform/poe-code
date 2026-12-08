@@ -40,12 +40,12 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
                 if (mode === "command") {
                     const argumentValues = createCommandArguments(args);
                     result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues,
-                        env: {}, cwd: "/", fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+                        env: {}, cwd: "/", fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
                         stdout: { async write(chunk) { stdout.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk.slice()); } },
                         stderr: { async write(chunk) { stderr.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk)); } }
                     });
                 } else {
-                    result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                    result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
                     expect(result.stderr).toBe("");
                     if (result.stdoutBytes) stdout.push(result.stdoutBytes);
                 }
@@ -69,7 +69,7 @@ it.each(["sync", "retained"] as const)("preserves explicit scene splitting and P
     for (const output of [["+adjoin", "f.sun"], ["f-%d.sun"]]) {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         const args = ["xc:red", "xc:blue", "-depth", "8", ...output];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (let i = 0; i < 2; i++) {
             const bytes = mode === "sync" ? files.get(`f-${i}.sun`)! : await fs.readFile(`/f-${i}.sun`);
@@ -78,7 +78,7 @@ it.each(["sync", "retained"] as const)("preserves explicit scene splitting and P
     }
     const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
     const args = ["xc:red", "-depth", "8", "png:-"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     expect([...result.stdoutBytes!.slice(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
     expect(files.size).toBe(0);
@@ -89,7 +89,7 @@ it.each([2, 3, 1025])("pads rows across chunk boundaries (width %i)", async widt
     for (const retained of [false, true]) {
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
         const args = ["-size", `${width}x2`, "xc:red", "sun:-"];
-        const result = retained ? await runConvertCli(args, { filesystem: fs, cwd: "/" }) : runConvertCliSync(args, files);
+        const result = retained ? await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" }) : runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(readSun(result.stdoutBytes!)).toEqual([{ width, height: 2, rgb: Array.from({ length: width * 2 }, () => [255, 0, 0]).flat() }]);
     }

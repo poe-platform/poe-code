@@ -1,7 +1,8 @@
-import { dirname,writeBytes,type ByteSink,type FileStat } from "safe-bash-contracts";
+import { realpathFusePath, type FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
+import { dirname,writeBytes,type ByteSink,type FuseEntry } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { concatBytes,decodeBytes,encodeBytes,indexOfBytes } from "safe-bash-io-engine/byte-encoding";
-import { checkPath,hasIdentity,sameIdentity,vfsPath } from "safe-bash-io-engine/commands/archive/internal";
+import { checkPath,vfsPath } from "safe-bash-io-engine/commands/archive/internal";
 import { ZipFailure } from "./options.js";
 import type { ZipScope } from "./safety.js";
 
@@ -10,34 +11,54 @@ export class ZipLog {
   failed = false;
   password: Uint8Array | undefined;
   private path = "";
-  private parent: FileStat | undefined;
-  private expected: FileStat | undefined;
+  private parent: FuseEntry | undefined;
+  private expected: FuseEntry | undefined;
   private bytes = 0;
+  private handle: FuseFileHandle | undefined;
+  private acquiring: Promise<void> | undefined;
+  private closing: Promise<void> | undefined;
+  private turn = Promise.resolve();
   private append = false;
   started = false;
   private readonly pending: Uint8Array[] = [];
-  constructor(private readonly scope: ZipScope, private readonly info: boolean) {}
+  constructor(private readonly scope: ZipScope, private readonly info: boolean) {
+    scope.retain(() => this.close());
+  }
+  close(): Promise<void> {
+    return this.closing ??= Promise.resolve().then(async () => {
+      await this.acquiring?.catch(() => {});
+      await this.turn;
+      if (this.handle !== undefined && this.expected) await this.scope.context.fs.release(this.expected.ino, this.handle);
+    });
+  }
   async open(name: string, append: boolean, protectedNames: readonly string[]): Promise<void> {
     const { context, limits } = this.scope;
     try {
       const path = vfsPath(context.cwd, name);
       checkPath(path, limits);
-      const parent = await this.scope.operation(() => context.fs.realpath(dirname(path), { signal: context.signal }));
+      const parent = await this.scope.operation(() => realpathFusePath(context.fs, dirname(path), { signal: context.signal }));
       this.path = `${parent === "/" ? "" : parent}/${path.slice(path.lastIndexOf("/") + 1)}`;
       this.parent = await this.scope.stat(parent);
       this.expected = await this.scope.stat(this.path);
-      if (!this.parent || !hasIdentity(this.parent) || this.parent.type !== "directory"
-        || this.expected && (this.expected.type !== "file" || this.expected.nlink !== 1 || !hasIdentity(this.expected))) throw new Error("unsafe log identity");
+      if (!this.parent || this.parent.attr.type !== "directory"
+        || this.expected && (this.expected.attr.type !== "file" || this.expected.attr.nlink !== 1n)) throw new Error("unsafe log identity");
       await this.protect(protectedNames);
-      const capabilities = await this.scope.operation(() => context.fs.capabilitiesFor?.(this.path, { signal: context.signal, create: true }) ?? context.fs.capabilities);
-      if ((capabilities.atomicFileMutation !== true && capabilities.trustedOwnedStaging !== true) || !context.fs.writeFileConditional) throw new Error("conditional log writes unavailable");
-      this.bytes = append ? this.expected?.size ?? 0 : 0;
+      if (!context.fs.write || !context.fs.setattr || !context.fs.create) throw new Error("retained log writes unavailable");
+      this.bytes = append ? Number(this.expected?.attr.size ?? 0n) : 0;
       if (!Number.isSafeInteger(this.bytes) || this.bytes < 0 || this.bytes > limits.maxTextBytes) throw new Error("log byte limit");
       this.append = append;
       // Reserve a new destination, but preserve existing bytes until selection
       // has ruled out aliases reached through recursive patterns.
-      if (!this.expected) this.expected = await this.scope.operation(() => context.fs.writeFileConditional!(this.path, new Uint8Array(), {
-        signal: context.signal, parent: this.parent!, expected: null,
+      await (this.acquiring = this.scope.operation(async () => {
+        if (!this.expected) {
+          const created = await context.fs.create!(this.parent!.ino, new TextEncoder().encode(this.path.slice(this.path.lastIndexOf("/") + 1)), { flag: "wx", mode: 0o600, signal: context.signal });
+          this.expected = created;
+          this.handle = created.fh;
+          // The scope's retained path reference owns the lookup separately.
+          const retained = await this.scope.stat(this.path);
+          await context.fs.forget(created.ino, 1);
+          if (!retained || retained.ino !== created.ino) throw new Error("log changed during creation");
+        } else this.handle = await context.fs.open(this.expected.ino, { access: "write", signal: context.signal });
       }));
     } catch {
       context.signal.throwIfAborted();
@@ -52,9 +73,9 @@ export class ZipLog {
         if (name === "-") continue;
         const path = vfsPath(context.cwd, name);
         const stat = await this.scope.stat(path);
-        if (this.path === path || this.expected && stat && sameIdentity(this.expected, stat)) throw new Error("log alias");
-        if (stat?.type === "directory") {
-          const canonical = await this.scope.operation(() => context.fs.realpath(path, { signal: context.signal }));
+        if (this.path === path || this.expected && stat && this.expected.ino === stat.ino) throw new Error("log alias");
+        if (stat?.attr.type === "directory") {
+          const canonical = await this.scope.operation(() => realpathFusePath(context.fs, path, { signal: context.signal }));
           if (this.path.startsWith(`${canonical === "/" ? "" : canonical}/`)) throw new Error("log within selected directory");
         }
       }
@@ -68,9 +89,10 @@ export class ZipLog {
     if (this.started || this.failed) return;
     const { context } = this.scope;
     try {
-      this.expected = await this.scope.operation(() => context.fs.writeFileConditional!(this.path, new Uint8Array(), {
-        signal: context.signal, parent: this.parent!, expected: this.expected!, append: this.append,
-      }));
+      if (this.closing || !this.expected || this.handle === undefined) throw new Error("log is closed");
+      const current = await this.scope.stat(this.path);
+      if (!current || current.ino !== this.expected.ino || current.attr.revision !== this.expected.attr.revision) throw new Error("log changed before writing");
+      if (!this.append) await this.scope.operation(() => context.fs.setattr!(this.expected!.ino, { size: 0n }, this.handle, { signal: context.signal }));
     } catch {
       context.signal.throwIfAborted();
       this.failed = true;
@@ -88,11 +110,18 @@ export class ZipLog {
   }
   private async write(bytes: Uint8Array): Promise<void> {
     const { context } = this.scope;
-    await writeFileOutput(context, bytes, data => this.scope.operation(async () => {
-      this.expected = await context.fs.writeFileConditional!(this.path, data, {
-        signal: context.signal, parent: this.parent!, expected: this.expected!, append: true,
-      });
-    }));
+    if (this.closing) throw new Error("log is closed");
+    const writing = this.turn.then(() => writeFileOutput(context, bytes, data => this.scope.operation(async () => {
+      if (!this.expected || this.handle === undefined || !context.fs.append) throw new Error("log append unavailable");
+      for (let offset = 0; offset < data.length;) {
+        const chunk = data.subarray(offset, offset + this.scope.limits.chunkSize);
+        const receipt = await context.fs.append(this.expected.ino, this.handle, chunk, { signal: context.signal });
+        if (!Number.isSafeInteger(receipt.count) || receipt.count <= 0 || receipt.count > chunk.length) throw new Error("invalid log append");
+        offset += receipt.count;
+      }
+    })));
+    this.turn = writing.then(() => {}, () => {});
+    await writing;
   }
   sink(destination: ByteSink, quiet = false): ByteSink {
     const { context, limits } = this.scope;

@@ -27,7 +27,7 @@ for (const mode of ["command", "sync"] as const) {
             await fs.writeFile("/in.ppm", input);
             const commandArgs = createCommandArguments(argv);
             ({ exitCode } = await createMagickCommand().execute({
-                command: "magick", args: commandArgs.args, argumentValues: commandArgs, cwd: "/", env: {}, fs,
+                command: "magick", args: commandArgs.args, argumentValues: commandArgs, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

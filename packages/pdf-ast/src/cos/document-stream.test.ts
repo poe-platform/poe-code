@@ -21,7 +21,7 @@ describe("streamed PDF document output", () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
     const chunks: Uint8Array[] = [];
-    await serializeCosDocumentTo({ ...options, chunkBytes: 7 }, { write: async chunk => { chunks.push(chunk); } }, { fs, directory: "/scratch" });
+    await serializeCosDocumentTo({ ...options, chunkBytes: 7 }, { write: async chunk => { chunks.push(chunk); } }, { fs: fs.fuse!, directory: "/scratch" });
     expect(chunks.every(chunk => chunk.length <= 7 && chunk.buffer.byteLength <= 7)).toBe(true);
     const actual = concatByteArrays(chunks);
     expect(actual).toEqual(expected);
@@ -130,7 +130,7 @@ describe("streamed PDF document output", () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
     const failure = new Error("slow sink failed");
-    await expect(serializeCosDocumentTo({ ...fixture(), linearize: true }, { write: async () => { throw failure; } }, { fs, directory: "/scratch" })).rejects.toBe(failure);
+    await expect(serializeCosDocumentTo({ ...fixture(), linearize: true }, { write: async () => { throw failure; } }, { fs: fs.fuse!, directory: "/scratch" })).rejects.toBe(failure);
     expect(await fs.readdir("/scratch")).toEqual([]);
   });
 

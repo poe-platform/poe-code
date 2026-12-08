@@ -14,7 +14,7 @@ for (const mode of ["map", "sync", "filesystem"] as const) {
                 const fs = new MemoryFileSystem();
                 for (const [path, bytes] of files) await fs.writeFile(path, bytes);
                 const args = ["/red.png", "/blue.png", "-morph", count, "+append", "/out.png"];
-                const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+                const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
                 if (count === "0" || count === "2") {
                     expect(result.exitCode).toBe(0);
                     const output = decodeImage(mode === "filesystem" ? await fs.readFile("/out.png") : files.get("/out.png")!);

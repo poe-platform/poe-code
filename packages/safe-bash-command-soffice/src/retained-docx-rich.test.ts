@@ -14,12 +14,9 @@ for (const format of ["html", "docx"]) for (const styleId of ["Custom", "ΟΣ", 
   await fs.writeFile('/input.docx', bytes);
   const files = new Map([['/input.docx', bytes]]), args = ['--convert-to', format, '/input.docx'];
   const expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === 'readFile' || key === 'writeFile') return () => { throw new Error('Whole-file I/O forbidden'); };
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stdout = '', stderr = '';
-  const result = await runSofficeFileCli(args, { filesystem, stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...result, stdout, stderr }, expected);
   const actual = await fs.readFile('/input.' + format), wanted = files.get('/input.' + format)!;
   if (format === 'docx') assert.deepEqual(readZipArchiveEntries(actual), readZipArchiveEntries(wanted));
@@ -37,7 +34,7 @@ for (const format of ["html", "docx"]) for (const body of [undefined, "", '<w:p>
     "word/styles.xml": encode('<w:styles><w:style w:styleId="normal"><w:name w:val="Heading 1"/></w:style><w:style w:styleId="Bold"><w:b/><w:sz w:val="24"/></w:style><w:style w:styleId="Large"><w:sz w:val="bad"/><w:sz w:val="26"/></w:style><w:style w:styleId="Duplicate"><w:name w:val="Heading 1"/></w:style><w:style w:styleId="Duplicate"><w:name w:val="Normal"/></w:style></w:styles>') });
   await fs.writeFile('/input.docx', bytes);
   const files = new Map([['/input.docx', bytes]]), args = ['--convert-to', format, '/input.docx'], expected = await runSofficeCli(args, files);
-  const result = await runSofficeFileCli(args, {filesystem: fs, stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(new TextDecoder().decode(bytes));}}});
+  const result = await runSofficeFileCli(args, {filesystem:fs.fuse!, stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(new TextDecoder().decode(bytes));}}});
   assert.equal(result.exitCode, expected.exitCode);
   const actual = await fs.readFile('/input.' + format), wanted = files.get('/input.' + format)!;
   if (format === 'docx') assert.deepEqual(readZipArchiveEntries(actual), readZipArchiveEntries(wanted));

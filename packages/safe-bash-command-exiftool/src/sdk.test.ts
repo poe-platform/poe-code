@@ -21,7 +21,7 @@ test("typed SDK options create canonical argv and preserve literal operand autho
   await fs.writeFile("/-Title=hostile", fixture("1e999"));
   await fs.writeFile("/-@", fixture("FALSE"));
   let stdout = "", stderr = "";
-  const context: CommandContext = { command: "exiftool", args: carrier.args, argumentValues: carrier, signal, fs, cwd: "/", env: {},
+  const context: CommandContext = { command: "exiftool", args: carrier.args, argumentValues: carrier, signal, fs: fs.fuse!, cwd: "/", env: {},
     stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } };

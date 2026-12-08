@@ -21,7 +21,7 @@ for (const mode of ["command", "montage", "retained", "buffered", "sync"] as con
       const argumentValues = createCommandArguments(mode === "command" ? ["montage", ...args] : args);
       const stdout: Uint8Array[] = [], stderr: unknown[] = [];
       const result = await (mode === "command" ? createMagickCommand() : createMontageCommand()).execute({
-        command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
         stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -31,7 +31,7 @@ for (const mode of ["command", "montage", "retained", "buffered", "sync"] as con
       return { output: Buffer.concat(stdout), read: (name: string) => fs.readFile(name) };
     }
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     return { output: result.stdoutBytes!, read: async (name: string) => mode === "retained" ? fs.readFile(name) : files.get(name)! };
   }

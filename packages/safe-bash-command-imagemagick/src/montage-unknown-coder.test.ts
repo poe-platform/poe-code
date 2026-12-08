@@ -14,7 +14,7 @@ for (const mode of ["magick", "montage", "sync", "buffered", "retained"] as cons
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
       const execution = await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute({
-        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
@@ -22,7 +22,7 @@ for (const mode of ["magick", "montage", "sync", "buffered", "retained"] as cons
       result = { ...execution, stdoutBytes: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };
     } else {
       result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     }
     if (coder === "bmp") {
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });

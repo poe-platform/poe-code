@@ -17,7 +17,7 @@ for (const magic of ["P2", "P3", "P5", "P6", "P7"]) {
       const source = { size: bytes.length, async read(position: number, length: number) { return bytes.subarray(position, position + length); } };
       const expected = { bitsPerSample, depth: maxval > 255 ? "ushort" : "uchar", channels, hasAlpha: false };
       const signal = new AbortController().signal;
-      const storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal }, 1);
+      const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, 1);
       try {
         expect(readNetpbmMetadata(bytes)).toMatchObject(expected);
         expect(decodeNetpbmImage(bytes)).toMatchObject(expected);

@@ -24,7 +24,7 @@ it.each(cases)(`${mode}, PNG type ${base[25]}: preserves colored drawing on gray
   const argv = ["/base.png", ...args, "/out.png"];
   let stderr = "";
   const result = mode === "map" ? await runConvertCli(argv, files) : await createConvertCommand().execute({
-    command: "convert", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+    command: "convert", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
   });

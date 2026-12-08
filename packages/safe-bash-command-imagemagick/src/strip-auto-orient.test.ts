@@ -22,11 +22,11 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
     await fs.writeFile("/input.png", input);
     const args = ["/input.png", ...options, "-write", "PNG32:/snapshot.png", "PNG32:/output.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} }
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const native = spawnSync(magick, ["-", ...options, "PNG32:-"], { input });
     expect(native.status, native.stderr.toString()).toBe(0);

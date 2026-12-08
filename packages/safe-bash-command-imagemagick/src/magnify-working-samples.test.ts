@@ -12,7 +12,7 @@ it.each(["add", "subtract"])(`${mode}: ${method} preserves samples after %s of t
     const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args, fs, cwd: "/", env: {}, signal: new AbortController().signal,
+        command: "magick", args, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);

@@ -21,11 +21,11 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
             "-colorspace", "sRGB", "-depth", "8", "rgba:/out.rgba"];
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, fs, cwd: "/", env: {},
+            command: "magick", args: args.args, argumentValues: args, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         const output = mode === "buffered" || mode === "sync" ? files.get("/out.rgba")! : await fs.readFile("/out.rgba");
         expect([...output]).toEqual(expected);

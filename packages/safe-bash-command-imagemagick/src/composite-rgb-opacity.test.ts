@@ -26,14 +26,14 @@ for (const route of ["command", "retained", "buffered", "sync"] as const) {
             if (route === "command") {
                 const argumentValues = createCommandArguments(argv);
                 ({ exitCode } = await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                 }));
             } else {
                 const result = route === "sync" ? runMagickCliSync(argv, files)
-                    : await runMagickCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                    : await runMagickCli(argv, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
                 ({ exitCode, stderr } = result);
                 stdout = Buffer.from(result.stdoutBytes ?? new TextEncoder().encode(result.stdout)).toString("hex");
             }

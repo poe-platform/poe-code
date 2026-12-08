@@ -33,11 +33,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const args = ["input.png", "second.png", "-background", "#aabbcc", "-virtual-pixel", method, "-fx", expression, "out.png"];
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
             signal: new AbortController().signal, registerCleanup() {},
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         const expected = [...pixels, [170, 187, 204, 255], [0, 0, 0, 0], [0, 0, 0, 255], [255, 255, 255, 255], [128, 128, 128, 255]];

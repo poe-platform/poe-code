@@ -15,7 +15,7 @@ for (const malformed of [false, true]) for (const options of [{}, { paragraph: 0
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
   let expected, error;
   try { expected = await readTextRuns(bytes, options, resourceContext({})); } catch (failure) { error = failure; }
-  const pending = openRetainedText(archive, expected?.[0]?.location.fingerprint ?? 'a'.repeat(64), options, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, 'runs');
+  const pending = openRetainedText(archive, expected?.[0]?.location.fingerprint ?? 'a'.repeat(64), options, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, 'runs');
   if (error) await expect(pending).rejects.toMatchObject({ message: (error as Error).message });
   else { const result = await pending; expect(JSON.parse(await collected(streamJson(result.runs())))).toEqual(JSON.parse(JSON.stringify(expected))); expect(result.runCount).toBe(expected!.length); await result.close(); }
   expect(await fs.readdir('/')).toEqual([]);

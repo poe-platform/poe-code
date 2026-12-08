@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Volume } from "memfs";
-import { CommandRegistry, createCommandArguments, FsError, toByteSource, type CommandContext, type FileStat, type FileSystem, type InvocationCleanup } from "../../src/contracts/index.js";
+import { CommandRegistry, createCommandArguments, FsError, toByteSource, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { PublicDiagnostic } from "../../src/diagnostics.js";
@@ -1155,7 +1156,7 @@ test("truncate -o uses ioBlockSize with preferredIoBlockSize fallback and suppor
   await mem.writeFile("/work/f", new Uint8Array(10));
   const commands = new CommandRegistry();
   commands.register(truncateCommand());
-  const sh = new Shell({ fs: mem, cwd: "/work", commands });
+  const sh = new Shell({ fs: mem.fuse!, cwd: "/work", commands });
   try {
     assert.equal((await mem.stat("/work/f")).ioBlockSize, 65536);
     const ioRes = await sh.exec("truncate -o -s 1 /work/f");

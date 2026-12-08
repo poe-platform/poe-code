@@ -26,7 +26,7 @@ for (const streamed of [false, true]) {
       }} : {}),
     }]});
     let stderr = '';
-    const result = await command.execute({command:'llm',args:['-a','/large.txt','hello'],fs,cwd:'/',env:{},signal:new AbortController().signal,
+    const result = await command.execute({command:'llm',args:['-a','/large.txt','hello'],fs: fs.fuse!,cwd:'/',env:{},signal:new AbortController().signal,
       stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(bytes){stderr += new TextDecoder().decode(bytes);}}});
     assert.equal(result.exitCode,streamed ? 0 : 1,stderr);
     assert.equal(wholeReads,0,'oversized buffered attachment must reject before whole-file acquisition');
@@ -45,7 +45,7 @@ for (const args of [[],['--save','saved'],['-t','repeat']]) {
       name:'fixture',models:[{id:'fixture'}],async *complete(){calls++;yield 'unexpected';},
     }]});
     let stderr = '';
-    const result = await command.execute({command:'llm',args,fs,cwd:'/',env:{LLM_USER_PATH:'/settings'},signal:new AbortController().signal,
+    const result = await command.execute({command:'llm',args,fs: fs.fuse!,cwd:'/',env:{LLM_USER_PATH:'/settings'},signal:new AbortController().signal,
       stdin:toByteSource('x'.repeat(256)),stdout:{async write(){}},stderr:{async write(bytes){stderr += new TextDecoder().decode(bytes);}}});
     assert.equal(result.exitCode,1,stderr);
     assert.equal(calls,0);
@@ -62,7 +62,7 @@ test('staged stdin exceeds materialization allowance but obeys total admission a
       name:'fixture',models:[{id:'fixture'}],complete(){throw new Error('must stream');},
       async *completeSources(request){calls++;for await(const bytes of request.prompt.bytes){assert.ok(bytes.length <= 16384);received += bytes.length;}yield 'ok';},
     }]});
-    const result = await command.execute({command:'llm',args:[],fs,cwd:'/',env:{},signal:new AbortController().signal,
+    const result = await command.execute({command:'llm',args:[],fs: fs.fuse!,cwd:'/',env:{},signal:new AbortController().signal,
       stdin:toByteSource('x'.repeat(1024)),stdout:{async write(){}},stderr:{async write(bytes){stderr += new TextDecoder().decode(bytes);}}});
     assert.equal(result.exitCode,maxInputBytes === 2048 ? 0 : 1,stderr);
     assert.equal(received,maxInputBytes === 2048 ? 1024 : 0);
@@ -78,7 +78,7 @@ test('template expansion is admitted before repeated substitutions reach the pro
   const command = createLlmCommand({defaultModel:'fixture',limits:{maxInputBytes:4096,maxBufferedInputBytes:256},providers:[{
     name:'fixture',models:[{id:'fixture'}],async *complete(){calls++;yield 'wrong';},
   }]});
-  const result = await command.execute({command:'llm',args:['-t','/repeat.yaml'],fs,cwd:'/',env:{},signal:new AbortController().signal,
+  const result = await command.execute({command:'llm',args:['-t','/repeat.yaml'],fs: fs.fuse!,cwd:'/',env:{},signal:new AbortController().signal,
     stdin:toByteSource('x'.repeat(64)),stdout:{async write(){}},stderr:{async write(bytes){stderr += new TextDecoder().decode(bytes);}}});
   assert.equal(result.exitCode,1);
   assert.equal(calls,0);
@@ -98,7 +98,7 @@ for (const kind of ['argument','schema','template','configuration']) {
       name:'fixture',models:[{id:'fixture',capabilities:['schema']}],async *complete(){calls++;yield 'unexpected';},
     }]});
     const args = kind === 'argument' ? [large] : kind === 'schema' ? ['--schema','/schema.json','hello'] : kind === 'template' ? ['-t','/template.yaml'] : ['hello'];
-    const result = await command.execute({command:'llm',args,fs,cwd:'/',env:{LLM_USER_PATH:'/settings'},signal:new AbortController().signal,
+    const result = await command.execute({command:'llm',args,fs: fs.fuse!,cwd:'/',env:{LLM_USER_PATH:'/settings'},signal:new AbortController().signal,
       stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(bytes){stderr += new TextDecoder().decode(bytes);}}});
     assert.equal(result.exitCode,1);
     assert.equal(calls,0);
@@ -127,7 +127,7 @@ for (const streamed of [false, true]) {
     const failure = new Error('shell input exceeded');
     const run = async (stdin: string) => {
       const controller = new AbortController();
-      return command.execute({command:'llm',args:['-a','/input.txt','hello'],fs,cwd:'/',env:{},signal:controller.signal,
+      return command.execute({command:'llm',args:['-a','/input.txt','hello'],fs: fs.fuse!,cwd:'/',env:{},signal:controller.signal,
         inputBudget:{maxBytes:3,check(size){if(size>3){controller.abort(failure);throw failure;}}},
         stdin:toByteSource(stdin),stdout:{async write(){}},stderr:{async write(){}}});
     };
@@ -145,7 +145,7 @@ for (const budget of ['total', 'buffered', 'shell'] as const) {
       maxInputBytes:budget === 'total' ? 32 : 1024,
       maxBufferedInputBytes:budget === 'buffered' ? 32 : 1024,
     }});
-    const result = await command.execute({command:'llm',args:['keys','set','fixture'],fs,cwd:'/',env:{LLM_USER_PATH:'/settings'},signal:new AbortController().signal,
+    const result = await command.execute({command:'llm',args:['keys','set','fixture'],fs: fs.fuse!,cwd:'/',env:{LLM_USER_PATH:'/settings'},signal:new AbortController().signal,
       ...(budget === 'shell' ? {inputBudget:{maxBytes:32,check(size:number){if(size>32) throw new Error('shell input exceeded');}}} : {}),
       stdin:{async *[Symbol.asyncIterator](){try{for(let index=0;index<3;index++){pulls++;yield new Uint8Array(64).fill(97);}}finally{retired=true;}}},
       stdout:{async write(){}},stderr:{async write(bytes){stderr += new TextDecoder().decode(bytes);}}});
@@ -160,7 +160,7 @@ for (const budget of ['total', 'buffered', 'shell'] as const) {
 test('key stdin charges raw UTF8 bytes once and preserves split characters', async () => {
   const fs = new MemoryFileSystem(), charged:number[] = [];
   const command = createLlmCommand({providers:[],limits:{maxInputBytes:18,maxBufferedInputBytes:18}});
-  const result = await command.execute({command:'llm',args:['keys','set','fixture'],fs,cwd:'/',env:{LLM_USER_PATH:'/settings'},signal:new AbortController().signal,
+  const result = await command.execute({command:'llm',args:['keys','set','fixture'],fs: fs.fuse!,cwd:'/',env:{LLM_USER_PATH:'/settings'},signal:new AbortController().signal,
     inputBudget:{maxBytes:4,check(size){charged.push(size);assert.ok(size<=4);}},
     stdin:{async *[Symbol.asyncIterator](){yield Uint8Array.of(0xe2);yield Uint8Array.of(0x82,0xac,10);}},
     stdout:{async write(){}},stderr:{async write(){}}});

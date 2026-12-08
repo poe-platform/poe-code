@@ -16,7 +16,7 @@ async function runPathchk(args: string[], files: Record<string, string> = {}) {
     args: createCommandArguments(args).args,
     cwd: "/",
     env: {},
-    fs,
+    fs: fs.fuse!,
     stdin: createBytePipe().readable,
     stdout: createBytePipe().writable,
     stderr: stderr.writable,

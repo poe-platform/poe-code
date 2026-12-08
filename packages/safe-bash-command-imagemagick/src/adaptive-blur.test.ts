@@ -19,7 +19,7 @@ it.each(cases)(`matches native adaptive blur $geometry (${mode})`, async ({ geom
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: new Proxy(fs, { get(target, key) {
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: new Proxy(fs.fuse!, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O is forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
@@ -28,7 +28,7 @@ it.each(cases)(`matches native adaptive blur $geometry (${mode})`, async ({ geom
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const output = mode === "command" ? Buffer.concat(chunks) : mode === "retained" ? await fs.readFile("/out.ppm") : files.get("/out.ppm")!;
@@ -41,7 +41,7 @@ for (const mode of ["sync", "retained"] as const) {
         const files = new Map<string, Uint8Array>([["/image.ppm", input], ["/out.ppm", previous]]), fs = new MemoryFileSystem();
         for (const [name, bytes] of files) await fs.writeFile(name, bytes);
         const args = ["/image.ppm", "-adaptive-blur", geometry, "ppm:/out.ppm"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).not.toBe(0);
         expect(mode === "sync" ? files.get("/out.ppm") : await fs.readFile("/out.ppm")).toEqual(previous);
     });
@@ -50,7 +50,7 @@ for (const mode of ["sync", "retained"] as const) {
         const files = new Map([["/image.ppm", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/image.ppm", input);
         const args = ["/image.ppm", "-set", "option:blur", "2x0", "-adaptive-blur", "%[blur]", "-depth", "8", "ppm:/out.ppm"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect(Buffer.from(mode === "sync" ? files.get("/out.ppm")! : await fs.readFile("/out.ppm"))).toEqual(input);
     });
@@ -67,7 +67,7 @@ it.each([
     const files = new Map([["/image.pam", pam]]), fs = new MemoryFileSystem();
     await fs.writeFile("/image.pam", pam);
     const args = ["/image.pam", "-adaptive-blur", geometry, "-depth", "16", "-endian", "MSB", "rgba:/out.rgba"];
-    const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+    const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
     expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
     expect(Buffer.from(mode === "sync" ? files.get("/out.rgba")! : await fs.readFile("/out.rgba")).toString("hex")).toBe(expected);

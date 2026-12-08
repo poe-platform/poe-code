@@ -48,7 +48,7 @@ it(`${route} consumes the native image tuple ${selected} with retained ownership
       value = result.results.at(-1)!.value; await result.save(sink);
     } else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const result = await shell.exec("docx batch /input --ops-file /ops --output /output --json");
         expect(result.exitCode, result.stdout + result.stderr).toBe(0); value = JSON.parse(result.stdout).data.results.at(-1).data;
@@ -73,7 +73,7 @@ it(`rejects ${scenario} native result references before publication`, async () =
     { operation: "model.parts.document.DocumentPart.target_ref.call", receiver: ref("main"), arguments: { rId: reference } }
   ];
   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("owned sentinel")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-  const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try {
     const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json");
     expect(result.exitCode).toBe(scenario === "past-end" ? 1 : 2); expect(JSON.parse(result.stdout).errors[0].code).toBe(scenario === "past-end" ? "missing-selection" : "usage");

@@ -2,7 +2,6 @@ import { MemoryFileSystem } from "@poe-code/safe-fs";
 import { expect, test, vi } from "vitest";
 import { gzipSync } from "node:zlib";
 import type { CommandContext } from "safe-bash-contracts";
-import { FsError } from "safe-bash-contracts/errors";
 import { createCsvkitCommand, type CsvkitCommandsOptions } from "./command.js";
 import { portableLocale } from "./portable-locale.js";
 
@@ -11,21 +10,16 @@ async function invoke(name: string, input: string | Uint8Array, args: string[], 
   const encoder = new TextEncoder();
   const backing = new MemoryFileSystem();
   const decoder = new TextDecoder();
+  for (const [path, value] of Object.entries(files)) await backing.writeFile(path, typeof value === "string" ? encoder.encode(value) : value);
   const context = {
     command: name, args, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () { yield typeof input === "string" ? encoder.encode(input) : input; })(),
     stdout: { async write(bytes: Uint8Array) { stdout += decoder.decode(bytes, { stream: true }); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-    fs: { capabilities: backing.capabilities,
-      createStagedFile: backing.createStagedFile.bind(backing),
-      openReadFile: backing.openReadFile.bind(backing),
-      async stat(path: string) { if (path === "/") return backing.stat(path); if (!(path in files)) throw new FsError("ENOENT", { path }); return { type: "file" }; },
-      async readFile(path: string) { if (!(path in files)) throw new FsError("ENOENT", { path }); const value = files[path]!; return typeof value === "string" ? encoder.encode(value) : value; },
-      async writeFile(path: string, bytes: Uint8Array) { files[path] = new Uint8Array(bytes); },
-      readStream(path: string) { return (async function* () { const value = files[path]!; yield typeof value === "string" ? encoder.encode(value) : value; })(); }
-    }
+    fs: backing.fuse
   } as unknown as CommandContext;
   const result = await createCsvkitCommand({ ...options, name }).execute(context);
+  for (const entry of await backing.readdir("/")) if (entry.type === "file") files[`/${entry.name}`] = await backing.readFile(`/${entry.name}`);
   return { ...result, stdout, stderr };
 }
 

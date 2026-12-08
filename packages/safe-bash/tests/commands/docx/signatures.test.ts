@@ -12,7 +12,7 @@ import { Shell } from "../../../src/shell/index.js";
 test("VFS script explicitly strips multiple signatures before its separate text edit", async () => {
   const input = await signatureFixture(), fs = new MemoryFileSystem();
   await fs.mkdir("/work"); await fs.writeFile("/work/signed record.docx", input);
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try {
     const listed = await shell.exec("docx signatures list 'signed record.docx' --json");
     assert.equal(listed.exitCode, 0, listed.stderr);
@@ -51,7 +51,7 @@ test("unsafe incoming signature ownership preserves both input and existing dest
   const input = await signatureFixture("incoming"), fs = new MemoryFileSystem();
   await fs.mkdir("/work"); await fs.writeFile("/work/input.docx", input);
   const retained = new TextEncoder().encode("existing destination"); await fs.writeFile("/work/output.docx", retained);
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try {
     const result = await shell.exec("docx signatures remove input.docx -o output.docx --force --json");
     assert.equal(result.exitCode, 1);

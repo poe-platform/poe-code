@@ -10,8 +10,8 @@ it("retains header comments in memory and file metadata without consuming hash-v
   expect(decodeImage(bytes).properties).toEqual(properties);
   expect(Array.from(decodeImage(bytes).data)).toEqual([35, 10, 13, 255]);
   expect((await sharp(bytes).metadata()).properties).toEqual(properties);
-  expect((await sharp("/in.ppm", {filesystem: fs}).metadata()).properties).toEqual(properties);
-  expect(Array.from(await sharp("/in.ppm", {filesystem: fs}).raw().toBuffer())).toEqual([35, 10, 13]);
+  expect((await sharp("/in.ppm", {filesystem:fs.fuse!}).metadata()).properties).toEqual(properties);
+  expect(Array.from(await sharp("/in.ppm", {filesystem:fs.fuse!}).raw().toBuffer())).toEqual([35, 10, 13]);
 });
 
 it.each([" ", "\t", "\n"])("preserves hash-valued PGM pixels after delimiter %j", async delimiter => {
@@ -20,7 +20,7 @@ it.each([" ", "\t", "\n"])("preserves hash-valued PGM pixels after delimiter %j"
   await fs.writeFile("/in.pgm", bytes);
   expect(Array.from(decodeImage(bytes).data)).toEqual([35, 35, 35, 255, 88, 88, 88, 255]);
   expect(decodeImage(bytes).properties).toBeUndefined();
-  expect(Array.from(await sharp("/in.pgm", {filesystem: fs}).raw().toBuffer())).toEqual([35, 88]);
+  expect(Array.from(await sharp("/in.pgm", {filesystem:fs.fuse!}).raw().toBuffer())).toEqual([35, 88]);
 });
 
 it("does not invent a comment property from the binary raster", () => {

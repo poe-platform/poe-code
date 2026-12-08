@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createHash } from "node:crypto";
@@ -18,17 +19,13 @@ for (const [filter, hex] of [
       channels: [Float64Array.of(333333333 / 2147483648)]
     }, { bitsPerSample: 32 }));
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-v", "error", "-i", "/deep.wav", "-af", filter, "-f", "s32le", "/out.pcm"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.equal((volume.readFileSync("/out.pcm") as Buffer).toString("hex"), hex);
   });
@@ -50,19 +47,15 @@ for (const [filter, level, warning, hex] of [
         Float64Array.from([16000, 0, 0, 0, -8000, 0, 0, 0], value => value / 32768)
       ] }));
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", level, "-i", "/in.wav", ...(graph
           ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-f", "s16le", "/out.pcm"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.equal((volume.readFileSync("/out.pcm") as Buffer).toString("hex"), hex);
       assert.equal(stderr.includes("out_gain 1.000000 can cause saturation of output"), warning, stderr);
@@ -161,17 +154,13 @@ for (const delay of ["16", "0x10", "0X10", "+0x10", "0x1p4", "0x0.8p5", "0x10ms"
     const volume = Volume.fromJSON({ "/out.raw": "KEEP" });
     volume.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000, channels }));
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-v", "error", "-i", "/in.wav", "-af", `aecho=0.6:0.4:${delay}:0.3`, "-f", "s16le", "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const pcm = volume.readFileSync("/out.raw") as Buffer;
     assert.equal(pcm.length, 8448);
@@ -193,19 +182,15 @@ for (const [filter, expected] of [
         Float64Array.from([16000, 0, 0, 0, -8000, 0, 0, 0], value => value / 32768)
       ] }));
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", "error", "-i", "/in.wav", ...(graph
           ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-f", "s16le", "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (expected === "KEEP") {
         assert.notEqual(result.exitCode, 0);
         assert.ok(stderr.includes("aecho: delays and decays must have matching entries"), stderr);
@@ -246,19 +231,15 @@ for (const [filter, hash] of [
         Float64Array.from({ length: 4096 }, (_, i) => ((i * 179) % 50001 - 25000) / 32768)
       ] }));
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", "error", "-i", "/in.wav", ...(graph
           ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-f", "s16le", "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const pcm = volume.readFileSync("/out.raw") as Buffer;
       assert.equal(pcm.length, 8512);
@@ -313,19 +294,15 @@ for (const [filter, exitCode, output] of [
         Float64Array.from([16000, 0, 0, 0, -8000, 0, 0, 0], value => value / 32768)
       ] }));
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", "error", "-i", "/in.wav", ...(graph
           ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-f", "s16le", "/out.pcm"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal((volume.readFileSync("/out.pcm") as Buffer).toString("hex"), output);
       assert.equal(result.exitCode, exitCode, stderr);
     });
@@ -350,18 +327,14 @@ async function run(filter: string, graph = false, frames = 16) {
   const volume = Volume.fromJSON({ "/out.wav": "keep" });
   volume.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000, channels }));
   let stderr = "";
-  const result = await createFfmpegCommand({ limits: { maxDurationSeconds: 2 } }).execute({
+  const result = await executeWithVolume(createFfmpegCommand({ limits: { maxDurationSeconds: 2 } }), {
     args: ["-y", "-v", "error", "-i", "/in.wav", ...(graph
       ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
       "-c:a", "pcm_s16le", "/out.wav"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { volume, result, stderr };
 }

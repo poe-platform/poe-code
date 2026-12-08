@@ -12,14 +12,14 @@ it.each(["1", "5", "1,5"])("ignores selector [%s] for a single Netpbm image acro
     const args = ["-format", format!, `/a.ppm[${selector}]`];
     const expected = { exitCode: 0, stdout, stderr: "" };
     expect(runIdentifyCliSync(args, files)).toEqual(expected);
-    for (const input of [files, { filesystem: fs, cwd: "/" }]) {
+    for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
       expect(await runIdentifyCli(args, input)).toEqual(expected);
     }
     for (const command of [createIdentifyCommand(), createMagickCommand()]) {
       const argumentValues = createCommandArguments(command.name === "magick" ? ["identify", ...args] : args);
       let stdout = "", stderr = "";
       const result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -36,7 +36,7 @@ it("rejects out-of-range multiframe GIF selections", async () => {
   await filesystem.writeFile("/movie.gif", bytes);
   for (const format of ["%s;", "%s:%wx%h:%[fx:p{0,0}.r];"]) {
     const args = ["-format", format, "/movie.gif[5]"];
-    for (const result of [runIdentifyCliSync(args, files), await runIdentifyCli(args, files), await runIdentifyCli(args, { filesystem, cwd: "/" })]) {
+    for (const result of [runIdentifyCliSync(args, files), await runIdentifyCli(args, files), await runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" })]) {
       expect(result).toMatchObject({ exitCode: 1, stdout: "" });
       expect(result.stderr).toContain("invalid image index 5");
     }
@@ -52,7 +52,7 @@ it("keeps indexed raw and inline inputs on their existing read path", async () =
     ["-size", "1x1", "-depth", "8", "-format", "%s:%[fx:p{0,0}.r];", "/a.rgb[1]"],
     ["-format", "%s:%[fx:p{0,0}.r];", "xc:green[1]"]
   ]) {
-    for (const result of [runIdentifyCliSync(args, files), await runIdentifyCli(args, { filesystem, cwd: "/" })]) {
+    for (const result of [runIdentifyCliSync(args, files), await runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" })]) {
       expect(result).toEqual({ exitCode: 0, stdout: "1:0;", stderr: "" });
     }
   }

@@ -30,7 +30,7 @@ for (const mode of ["buffered", "stored"] as const) {
         const { icc: ignored, ...untagged } = rgb;
         const pages = [original, rgb, { ...rgb, isPalette: true }, { ...rgb, hasAlpha: true, data: Uint8Array.of(255, 0, 0, 64, 0, 128, 255, 255) }, gray, decodeImage(jpeg), decodeImage(grayJpeg), untagged];
         const fs = new MemoryFileSystem(), signal = new AbortController().signal;
-        const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 1);
+        const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal }, 1);
         let output: Uint8Array;
         try {
             if (mode === "buffered") output = encodeImage({ ...original, pdfPages: pages }, { format: "pdf" }).data;

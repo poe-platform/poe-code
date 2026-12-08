@@ -10,7 +10,7 @@ for(const command of ["echo /dir/*","ls -1 /dir","find /dir",'for x in /dir/*; d
  const core=fs.fuse!;let denied=0;
  Object.defineProperty(fs,"fuse",{value:{...core,async readdir(){denied++;throw new FsError("EACCES");}}});
  const commands=new CommandRegistry();await standardCommands().setup!({commands,use(){},registerFileSystem(){}});
- const shell=new Shell({fs,commands,deviceView:"provided",limits:{maxPathnameComponents:Infinity,maxFileSystemOperations:Infinity}});
+ const shell=new Shell({fs: fs.fuse!,commands,deviceView:"provided",limits:{maxPathnameComponents:Infinity,maxFileSystemOperations:Infinity}});
  try{await shell.exec("echo warm");await shell.exec("echo warm");const result=await shell.exec(command);assert.ok(denied>0,"native directory reader was bypassed");assert.ok(!result.stdout.includes("secret"),result.stdout);}
  finally{await shell.dispose();}
 });

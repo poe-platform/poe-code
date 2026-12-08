@@ -22,7 +22,7 @@ for (const retained of [false, true]) for (const progressive of [false, true]) {
   it(`honors JPEG DCT methods on writes and final output, retained=${retained}, progressive=${progressive}`, async () => {
     const fs = new MemoryFileSystem(), files = new Map([["grid.png", png]]);
     await fs.writeFile("/grid.png", png);
-    const result = await runConvertCli(["grid.png", "-quality", "92", "-interlace", progressive ? "Plane" : "None", "-define", "jpeg:dct-method=integer", "-write", "integer.jpg", "-define", "jpeg:dct-method=float", "-write", "float.jpg", "-define", "jpeg:dct-method=fastest", "-write", "fastest.jpg", "+define", "jpeg:dct-method", "-write", "default.jpg", "-define", "jpeg:dct-method=integer", "final.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["grid.png", "-quality", "92", "-interlace", progressive ? "Plane" : "None", "-define", "jpeg:dct-method=integer", "-write", "integer.jpg", "-define", "jpeg:dct-method=float", "-write", "float.jpg", "-define", "jpeg:dct-method=fastest", "-write", "fastest.jpg", "+define", "jpeg:dct-method", "-write", "default.jpg", "-define", "jpeg:dct-method=integer", "final.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const [integer, float, fastest, defaultBytes, finalBytes] = await Promise.all(["integer.jpg", "float.jpg", "fastest.jpg", "default.jpg", "final.jpg"].map(path => retained ? fs.readFile(`/${path}`) : files.get(path)!));
     expect(integer).not.toEqual(fastest);

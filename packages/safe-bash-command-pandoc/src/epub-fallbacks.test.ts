@@ -14,7 +14,7 @@ const graphs = [
   ["2", "2", "3", "", "4"]
 ];
 it.each(graphs.flatMap(fallbacks => [false, true].flatMap(backed => [0, 1, 2, 3, 8].map(depth => ({fallbacks, backed, depth})))))("preserves fallback errors and cached-suffix depth limits (%j)", async ({fallbacks, backed, depth}) => {
-  const fs = new MemoryFileSystem(), storage = backed ? new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1) : undefined;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, storage = backed ? new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1) : undefined;
   const items: ManifestItem[] = fallbacks.map((fallback, ordinal) => ({ordinal, id: String(ordinal), part: ordinal + ".xhtml", media: "application/xhtml+xml", properties: [], fallback, overlay: ""}));
   const manifest = new EpubManifest(storage, async () => {});
   const ctx = new ExecutionContext("read", {limits: {depth}, yield: async () => {}}), reference = new ExecutionContext("read", {limits: {depth}, yield: async () => {}});

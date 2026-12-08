@@ -32,7 +32,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   } else if (route === "sdk-batch") { const document = await applyStyleModelBatch(input, batch, context); await document.save(sink); } else if (route === "sdk") await editDocumentProperties(input, { operation: "properties.set", name, value, ...(group === "custom" ? { type: "string" as const } : {}), output: "-" }, context);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops.json", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const inspection = await shell.exec("docx inspect /input --json"); expect(inspection.exitCode, inspection.stderr).toBe(0); expect(JSON.parse(inspection.stdout).data.relationships).toEqual(before.relationships);
     const command = route === "batch-shell" ? "batch --ops-file /ops.json --timestamp 2026-01-02T03:04:05Z" : "properties set --name " + name + " --value '" + value + "'" + (group === "custom" ? " --type string" : "");
     const result = await shell.exec("docx " + command + " /input --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);

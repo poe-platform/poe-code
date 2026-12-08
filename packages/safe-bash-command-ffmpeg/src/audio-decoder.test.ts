@@ -1,3 +1,4 @@
+import { executeWithVolume, observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -25,16 +26,12 @@ for (const sync of [false, true]) {
           assert.equal(result, valid ? "" : undefined);
         } else {
           let stderr = "";
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args, cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { inputReads++; return volume.readFileSync(path); },
-              async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+          } as never, volume, memory => observeFiles(memory, { read(_path, input) { inputReads++; return input; } }));
           assert.equal(result.exitCode, valid ? 0 : 1, stderr);
           if (!valid) assert.ok(stderr.includes("Unknown decoder"), stderr);
         }

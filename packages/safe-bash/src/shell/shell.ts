@@ -1,7 +1,7 @@
 import { tryExecFast } from "./sync-extra-evaluators.js";
 import { utf8ByteLength } from "safe-bash-byte-engine";
 import { writeDiagnostic } from "../escaping.js";
-import { DeviceFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { createDeviceFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { builtInDirectContextExecutors, CommandRegistry, resolvePath, toByteSource } from "../contracts/index.js";
 import type {
   ByteSink, CommandDefinition, FileSystemFactory, Middleware, PluginHost,
@@ -17,7 +17,7 @@ import { ShellInput } from "./input.js";
 import { SourceLineIndex } from "./source-line-index.js";
 import { byteLocale } from "./locale.js";
 const verifiedBuiltInRegistries = new WeakSet<CommandRegistry>();
-import { Budget, Capture, customRegisteredCommands, customRegisteredRegistries, interruptible, registerRuntimeBackingFileSystem, replacedBuiltinCommands, resolveLimits, RootShellState, Runtime, RuntimeCancellationState, warmDefaultRuntimeContextFs } from "./runtime.js";
+import { Budget, Capture, customRegisteredCommands, customRegisteredRegistries, interruptible, replacedBuiltinCommands, resolveLimits, RootShellState, Runtime, RuntimeCancellationState } from "./runtime.js";
 import { ensureStateMonitor } from "./arrays/state.js";
 import { combineManagedSignals, isSyncResolved } from "../fs/creation-mask.js";
 import { hasNativeAbortSignal } from "safe-bash-contracts/signals";
@@ -336,7 +336,6 @@ export class Shell implements PluginHost {
   readonly #middleware: Middleware[] = [];
   readonly #filesystems = new Map<string, FileSystemFactory>();
   readonly #plugins: VirtualShellPlugin[] = [];
-  readonly #processSubstitutionIds = { next: 0 };
   readonly #capabilities: Record<string, unknown> = {};
   readonly _options: ShellOptions;
   readonly _resolvedLimits: ReturnType<typeof resolveLimits>;
@@ -835,7 +834,6 @@ export class Shell implements PluginHost {
           undefined,
           "0",
         );
-        currentState.processSubstitutionIds = this.#processSubstitutionIds;
         state = currentState;
         const beforeExecHook = options.hooks?.beforeExec ?? this._options.hooks?.beforeExec;
         const restoredSnapshot = options.state ?? (beforeExecHook ? await beforeExecHook({ source, options }) : undefined);
@@ -854,14 +852,12 @@ export class Shell implements PluginHost {
         let runtimeFs: typeof filesystem;
         if (options.fs === undefined) {
           if (!this.#defaultRuntimeFs) {
-            this.#defaultRuntimeFs = this._options.deviceView === "provided" ? filesystem : new DeviceFileSystem(filesystem);
-            registerRuntimeBackingFileSystem(this.#defaultRuntimeFs, filesystem);
+            this.#defaultRuntimeFs = this._options.deviceView === "provided" ? filesystem : createDeviceFuseFileSystem(filesystem);
           }
           runtimeFs = this.#defaultRuntimeFs;
         } else {
-          runtimeFs = this._options.deviceView === "provided" ? filesystem : new DeviceFileSystem(filesystem);
-          registerRuntimeBackingFileSystem(runtimeFs, filesystem);
-          const native = this._options.deviceView === "provided" ? undefined : runtimeFs.fuse;
+          runtimeFs = this._options.deviceView === "provided" ? filesystem : createDeviceFuseFileSystem(filesystem);
+          const native = this._options.deviceView === "provided" ? undefined : runtimeFs;
           if (native) scope.registerFinalizer(() => native.destroy());
         }
         runtime = new Runtime(
@@ -881,11 +877,8 @@ export class Shell implements PluginHost {
           0,
           admission.maxDepth,
           undefined,
-          filesystem,
-          true,
         );
         // Finalizers run after child scopes and cooperative cleanup, including cancellation.
-        if (currentState instanceof RootShellState) currentState.directoryFileSystem = runtime.fs;
         scope.registerFinalizer(runtime.releaseAnchorResources.bind(runtime));
         }
         const aliases = currentState.expand_aliases ? currentState.aliases : undefined;
@@ -1074,7 +1067,6 @@ export class Shell implements PluginHost {
     this.#sessions.clear();
     this.#parsedSourceCache.clear();
     Runtime.clearStaticPools();
-    (globalThis as { __safeBashClearRgPool?: () => void }).__safeBashClearRgPool?.();
     this.#clearWarmedInvocation();
     const active = this.#active
       ? [...this.#active]
@@ -1101,7 +1093,7 @@ export class Shell implements PluginHost {
       try { await plugin.dispose?.(); } catch (error) { failures.push(error); }
     }
     const cleanupFailures = active.flatMap(({ scope }) => scope.failures);
-    const native = this._options.deviceView === "provided" ? undefined : this.#defaultRuntimeFs?.fuse;
+    const native = this._options.deviceView === "provided" ? undefined : this.#defaultRuntimeFs;
     this.#defaultRuntimeFs = undefined;
     try { await native?.destroy(); } catch (error) { cleanupFailures.push(error); }
     for (const result of drained) {

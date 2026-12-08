@@ -100,7 +100,7 @@ it(`${route} independently executes exact style source witness S${c.row}; strict
   } else if (route === "sdk") {const result = await api.applyStyleModelBatch(input, {version: 1, operations}, textContext); if (!edits) observe(result.results.map(r => r.value)); if (invalidNextFixture) {expect(result.changes).toEqual([]); await expect(result.save(sink)).rejects.toMatchObject({code: "invalid-package", diagnostics: expect.arrayContaining([expect.objectContaining({code: "style-next-type"})])}); expect(memory.readFileSync("/out")).toHaveLength(0);} else await result.save(sink);}
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
     try {
       const readOperations = invalidNextFixture ? [
         {operation: "model.document.Document.part.get", receiver: ref("document"), arguments: {}, resultHandle: "part"},

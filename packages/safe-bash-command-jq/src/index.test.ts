@@ -4,24 +4,22 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { Interpreter } from "safe-bash-query-engine/interpreter";
 import { Budget } from "safe-bash-query-engine/limits";
-import { registerRuntimeBackingFileSystem } from "safe-bash-contracts/runtime-control";
 import { createJqCommand } from "./index.js";
 
-for (const decline of [false, true]) test(`jq owns sync output and charges one read (decline=${decline})`, async () => {
+for (const decline of [false, true]) test(`jq owns output and opens each input once (decline=${decline})`, async () => {
  const fs = createMemoryFileSystem();
  const retained: Uint8Array[] = [];
  let charges = 0, attempts = 0;
  const stdout = {
   writeSync(bytes: Uint8Array) { attempts++; if (decline) return false; retained.push(bytes); return true; },
-  async write(bytes: Uint8Array) { retained.push(bytes); },
+  async write(bytes: Uint8Array) { attempts++; retained.push(bytes); },
  };
  const command = createJqCommand();
  for (const x of [1, 8]) {
   await fs.writeFile("/in", new TextEncoder().encode(`{"x":${x}}\n`));
   const values = createCommandArguments(["-c", "{a: (.x + 1)}", "/in"]);
   const context = {
-   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
-   _fastMemoryBackingFs: fs, _chargeFastFsOp() { charges++; },
+   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: { ...fs.fuse!, async open(...args: Parameters<NonNullable<typeof fs.fuse>["open"]>) { charges++; return fs.fuse!.open(...args); } },
    stdin: toByteSource(""), stdout, stderr: { async write() {} }, signal: new AbortController().signal,
   };
   assert.equal((await command.execute(context)).exitCode, 0);
@@ -36,7 +34,7 @@ for (const outputLimit of [{ maxOutputBytes: 5 }, { maxResults: 1 }]) {
   let stderr = "";
   const values = createCommandArguments(["-rn", `${"maxResults" in outputLimit ? '"",' : ""}${JSON.stringify(value)}`]);
   const result = await createJqCommand({ limits: { maxValueBytes: 7, ...outputLimit } }).execute({
-   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
    stdin: toByteSource(""), stdout: { async write() {} },
    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }, signal: new AbortController().signal,
   });
@@ -50,7 +48,7 @@ test("jq behavior works through the standalone portable factory", async () => {
  let output = "";
  const result = await createJqCommand().execute({
   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource("{}"),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource("{}"),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -82,7 +80,7 @@ for (const [filter, input, expected] of [
   let stderr = "";
   const result = await createJqCommand().execute({
    command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {},
-   fs: createMemoryFileSystem(), stdin: toByteSource(input),
+   fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
    signal: new AbortController().signal,
@@ -95,9 +93,6 @@ for (const [filter, input, expected] of [
 
 for (const scenario of ["slurp", "fallback", "async output"] as const) test(`jq ${scenario} preserves values and releases reusable state`, async t => {
  const fs = createMemoryFileSystem();
- registerRuntimeBackingFileSystem(fs, fs);
- // Disable the direct byte-view path while retaining the real streaming reader.
- fs.readFile = fs.readFile.bind(fs);
  await fs.writeFile("/data.jsonl", new TextEncoder().encode('{"id":1}\n{"id":2}\n{"id":3}\n'));
  let yielded = false;
  const tick = Budget.prototype.tickSync;
@@ -115,7 +110,7 @@ for (const scenario of ["slurp", "fallback", "async output"] as const) test(`jq 
  const values = createCommandArguments(scenario === "slurp" ? ["-cs", ".", "/data.jsonl"] : scenario === "fallback" ? ["-c", "[.id]"] : ["-cS", "{id: .id}"]);
  let stdout = "", stderr = "";
  const result = await createJqCommand().execute({
-  command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+  command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
   stdin: toByteSource('{"id":1}\n{"id":2}\n{"id":3}\n'),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -131,7 +126,7 @@ for (const scenario of ["slurp", "fallback", "async output"] as const) test(`jq 
  }
 });
 
-for (const decline of [false, true]) test(`jq fast output owns bytes and charges one read (decline=${decline})`, async () => {
+for (const decline of [false, true]) test(`jq output owns bytes and opens each input once (decline=${decline})`, async () => {
  const fs = createMemoryFileSystem();
  await fs.writeFile("/a", new TextEncoder().encode('{"x":1}\n'));
  await fs.writeFile("/b", new TextEncoder().encode('{"x":8}\n'));
@@ -141,8 +136,7 @@ for (const decline of [false, true]) test(`jq fast output owns bytes and charges
  for (const file of ["/a", "/b"]) {
   const values = createCommandArguments(["-c", "{a: (.x + 1)}", file]);
   const context = {
-   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
-   _fastMemoryBackingFs: fs, _chargeFastFsOp() { charges++; },
+   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: { ...fs.fuse!, async open(...args: Parameters<NonNullable<typeof fs.fuse>["open"]>) { charges++; return fs.fuse!.open(...args); } },
    stdin: toByteSource(""), signal: new AbortController().signal,
    stdout: { writeSync(bytes: Uint8Array) { if (decline) return false; retained.push(bytes); return true; },
     async write(bytes: Uint8Array) { retained.push(bytes); } },
@@ -158,7 +152,7 @@ for (const value of ["aaaaaaaa", "éééé"]) test(`jq value limit precedes outp
  const values = createCommandArguments(["-rn", JSON.stringify(value)]);
  let stderr = "";
  const result = await createJqCommand({ limits: { maxValueBytes: 7, maxOutputBytes: 5 } }).execute({
-  command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
   stdin: toByteSource(""), signal: new AbortController().signal,
   stdout: { async write() { assert.fail("unexpected output"); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -189,63 +183,23 @@ for (const separateFileSystem of [false, true]) test(`jq select/project reads re
   assert.equal(decoder.decode(await fs.readFile(file)), decoder.decode(reused));
   const values = createCommandArguments(["-c", "select(.active) | {id, val}", file]);
   const context = {
-   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
-   _fastMemoryBackingFs: fs, _chargeFastFsOp() { reads++; },
+   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: { ...fs.fuse!, async open(...args: Parameters<NonNullable<typeof fs.fuse>["open"]>) { reads++; return fs.fuse!.open(...args); } },
    stdin: toByteSource(""), signal: new AbortController().signal,
    stdout: {
     writeSync(bytes: Uint8Array) { writes++; retained.push(bytes); return true; },
-    async write() { assert.fail("expected synchronous select/project output"); },
+    async write(bytes: Uint8Array) { writes++; retained.push(bytes); },
    },
    stderr: { async write(bytes: Uint8Array) { assert.fail(decoder.decode(bytes)); } },
   };
   assert.equal((await command.execute(context)).exitCode, 0);
  }
  assert.equal(reads, 2);
- assert.equal(writes, 2);
- assert.deepEqual(retained.map(bytes => decoder.decode(bytes)), [
+ assert.ok(writes >= 2);
+ assert.equal(retained.map(bytes => decoder.decode(bytes)).join(""), [
   '{"id":0,"val":"item_0000000000"}\n'.repeat(128),
   '{"id":0,"val":"ZZZZ_9999999999"}\n' + '{"id":0,"val":"item_0000000000"}\n'.repeat(127),
- ]);
+ ].join(""));
  assert.equal(decoder.decode(await firstFs.readFile("/first.jsonl")), original);
-});
-
-test("jq declines a spent select/project budget before trying another synchronous parser", async t => {
- const fs = createMemoryFileSystem();
- await fs.writeFile("/fallback.jsonl", new TextEncoder().encode('{"fallback":true,"id":7}\n'));
- const step = Budget.prototype.step;
- const candidates = new WeakSet<Budget>();
- const declined = new WeakSet<Budget>();
- let didDecline = false;
- let chargedAfterDecline = false;
- t.mock.method(Budget.prototype, "step", function (this: Budget, count = 1) {
-  if (count === 16 && this.inputBytes === 0) candidates.add(this);
-  if (declined.has(this)) chargedAfterDecline = true;
-  return step.call(this, count);
- });
- const tick = Budget.prototype.tickSync;
- t.mock.method(Budget.prototype, "tickSync", function (this: Budget, count = 1) {
-  // Select/project charges the complete row before its final checkpoint.
-  if (!didDecline && candidates.has(this)) {
-   declined.add(this);
-   didDecline = true;
-   return Promise.resolve();
-  }
-  return tick.call(this, count);
- });
- const values = createCommandArguments(["-c", "select(.fallback) | {id}", "/fallback.jsonl"]);
- let output = "";
- const context = {
-  command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
-  _fastMemoryBackingFs: fs, stdin: toByteSource(""), signal: new AbortController().signal,
-  stdout: { writeSync(bytes: Uint8Array) { output += new TextDecoder().decode(bytes); return true; },
-   async write(bytes: Uint8Array) { output += new TextDecoder().decode(bytes); } },
-  stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } },
- };
- const result = await createJqCommand().execute(context);
- assert.equal(result.exitCode, 0);
- assert.equal(output, '{"id":7}\n');
- assert.ok(didDecline, "must exercise a charged speculative attempt");
- assert.equal(chargedAfterDecline, false, "a declined attempt must not charge another parser to its budget");
 });
 
 test("jq supports --version, -V, --help, and -h", async () => {
@@ -261,7 +215,7 @@ test("jq supports --version, -V, --help, and -h", async () => {
   let stdout = "";
   let stderr = "";
   const result = await command.execute({
-   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fsMem,
+   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fsMem.fuse!,
    stdin: toByteSource(""), signal: new AbortController().signal,
    stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
    stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
@@ -285,7 +239,7 @@ for (const [args, input, expected] of [
  let stdout = "", stderr = "";
  const result = await createJqCommand().execute({
   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(input),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -301,7 +255,7 @@ for (const limits of [{}, { maxInputBytes: 2 }, { maxCollectionSize: 1 }]) test(
  const values = createCommandArguments(["-nc", "[inputs]", "/a", "/b"]);
  let stdout = "", stderr = "";
  const result = await createJqCommand({ limits }).execute({
-  command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+  command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
   stdin: toByteSource(""),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

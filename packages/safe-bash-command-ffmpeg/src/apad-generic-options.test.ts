@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -37,19 +38,15 @@ for (const [options, status] of [
             ...(outputExists ? { "/out.raw": "KEEP" } : {}) });
           const filter = `apad=pad_len=${padding}${options}`;
           let stderr = "";
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args: ["-y", "-v", "error", "-f", "s16le", "-ar", "1000", "-ac", "1", "-i", "/in.raw",
               ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
               "-t", "0.016", "-f", "s16le", "/out.raw"],
             cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return volume.readFileSync(path); },
-              async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+          } as never, volume);
           assert.equal(result.exitCode, status, stderr);
           if (status === 0) {
             const output = volume.readFileSync("/out.raw") as Buffer;
@@ -76,19 +73,16 @@ for (const setting of ["threads=0", "threads=none", "extra_hw_frames=-1", "extra
       const filter = `apad=pad_len=3:${setting}`;
       const output: Uint8Array[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.pcm",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-t", "0.008", "-f", "s16le", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(stderr, "");
       // FFmpeg 7.0.2: eight input samples followed by three silent samples.

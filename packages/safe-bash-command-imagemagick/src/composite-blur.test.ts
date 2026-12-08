@@ -26,12 +26,12 @@ it.each([
     let stderr = "";
     const command = route === "magick" || route === "composite";
     const result = command ? await (route === "magick" ? createMagickCommand() : createCompositeCommand()).execute({
-        command: route, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command: route, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { chunks.push(typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : route === "sync" ? runCompositeCliSync(argv, files)
-        : await runCompositeCli(argv, route === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runCompositeCli(argv, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect.soft(result.exitCode).toBe(exitCode);
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);
     expect.soft(Buffer.from(output ?? []).toString("hex")).toBe(hex);
@@ -53,7 +53,7 @@ it.each([
     await filesystem.writeFile("/in.ppm", input);
     const argv = ["/in.ppm", "/in.ppm", "-channel", channel, "-compose", "Blur", "-define", "compose:args=2x1", "-composite", "-depth", depth, "rgba:-"];
     const result = route === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, route === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(Buffer.from(result.stdoutBytes ?? []).toString("hex")).toBe(hex);
 });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, type FileStat } from "../../../src/contracts/index.js";
+import { FsError } from "../../../src/contracts/index.js";
+import type { FileStat } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { metadata, seed, shellRun, trace, wrapped } from "./helpers.js";
 

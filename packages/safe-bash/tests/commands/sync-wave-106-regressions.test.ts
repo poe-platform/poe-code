@@ -31,7 +31,7 @@ const cases = [
 for (const [name, input, filter, expected] of cases) {
   for (const mode of ["pipeline", "substitution", "loop"] as const) {
     test(`${name}: ${mode}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]) });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]) });
       try {
         const pipeline = `printf '${input}' | ${filter}`;
         const source = mode === "pipeline" ? pipeline : mode === "substitution"

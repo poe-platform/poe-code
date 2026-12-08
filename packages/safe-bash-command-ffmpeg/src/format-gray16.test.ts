@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -12,19 +13,16 @@ for (const source of ["pgm", "gray16le"]) {
           ? "50350a3420310a36353533350a12343456789abcde" : "341256349a78debc", "hex") });
         const stdout: Uint8Array[] = [];
         const stderr: Uint8Array[] = [];
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", ...(source === "pgm" ? [] :
             ["-f", "rawvideo", "-pix_fmt", source, "-s", "4x1"]),
             "-i", "/in", "-vf", filter, "-pix_fmt", format, "-f", "rawvideo", "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
         assert.equal(Buffer.concat(stderr).toString(), "");
         const expected = Buffer.from(format === "gray16le" ? "341256349a78debc" : "12343456789abcde", "hex");

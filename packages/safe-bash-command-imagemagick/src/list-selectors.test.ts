@@ -30,7 +30,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         }
         const command = [...args, "+append", "out.png"];
         const result = mode === "sync" ? runMagickCliSync(command, files)
-            : await runMagickCli(command, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(command, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         if (pixels === null) {
             expect(result.exitCode).not.toBe(0);
             if (mode === "retained") await expect(filesystem.readFile("/out.png")).rejects.toThrow();

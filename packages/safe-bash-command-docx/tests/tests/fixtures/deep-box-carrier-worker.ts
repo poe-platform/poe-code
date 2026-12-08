@@ -25,7 +25,7 @@ if (route === "sdk") {
   else await replaceDocumentText(input, { scope: "text-boxes", find: "Boxed", with: "Updated", all: true, output: "-", dryRun: action === "dry" }, { ...context(), encoding: { order: "input", compression: "store" }, stdout: sink });
 } else {
   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-  const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits }) }));
+  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits }) }));
   try {
     const command = action === "read" ? "docx text /input --scope text-boxes --json" : `docx text replace /input --scope text-boxes --find Boxed --with Updated --all ${action === "dry" ? "--dry-run --json" : "--output -"}`;
     const result = await shell.exec(command);

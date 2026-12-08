@@ -1120,7 +1120,7 @@ test("ssconvert reads and publishes binary bytes across mounted VFS paths", asyn
   const fs = createMountFileSystem({ root: new MemoryFileSystem(), mounts: {
     "/source": filesystem(source), "/target": filesystem(target)
   } });
-  const shell = new Shell({ fs, cwd: "/source" }).use(ssconvertCommands({ ...options,
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/source" }).use(ssconvertCommands({ ...options,
     codecs: [{ ...options.codecs[0]!, async write() { return new Uint8Array([0, 255, 128]); } }]
   }));
   try {
@@ -1173,7 +1173,7 @@ test("ssconvert abbreviated inherited aliases preserve native channels and names
 
 test("ssconvert binds owned virtual configuration roots at registration", async () => {
   const roots = { dataDir: "/bound/data", libDir: "/bound/lib" };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(ssconvertCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(ssconvertCommands({
     ...options, profile: { configurationRoots: roots }
   }));
   roots.dataDir = "/mutated";
@@ -2097,7 +2097,7 @@ test("ssconvert converts with omitted command limits", async () => {
   const {limits: _limits, ...binding} = options;
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.csv", new TextEncoder().encode("name\nvalue\n"));
-  const shell = new Shell({fs}).use(ssconvertCommands(binding));
+  const shell = new Shell({fs: fs.fuse!}).use(ssconvertCommands(binding));
   try {
     const result = await shell.exec("ssconvert -T Gnumeric_stf:stf_csv /input.csv fd://1");
     assert.equal(result.exitCode, 0, result.stderr);

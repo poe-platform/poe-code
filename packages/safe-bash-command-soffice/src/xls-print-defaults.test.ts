@@ -19,7 +19,7 @@ for (const route of ["map", "command"]) for (const format of ["xlsx", "pdf", "cs
     const args = ["--headless", "--convert-to", target, "--outdir", "/out", "/input.xls"];
     let stderr = "";
     const result = route === "map" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
     });

@@ -63,7 +63,7 @@ it(`${route} executes native ${role.owner} ${action} with retained package owner
     await result.save(sink);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops.json", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec("docx batch /input --ops-file /ops.json --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(before); }
     finally { await shell.dispose(); }
   }
@@ -91,7 +91,7 @@ it(`${route} accepts document-part handles for inherited StoryPart reads; strict
   if (route === "sdk") expect((await applyStyleModelBatch(input, { version: 1, operations }, textContext)).results.at(-1)!.value).toEqual({ kind: "bytes", base64: Buffer.from(readPackage(input).get("word/document.xml")!).toString("base64") });
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops.json", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec("docx batch /input --ops-file /ops.json --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout).data.results.at(-1).data).toEqual({ kind: "bytes", base64: Buffer.from(readPackage(input).get("word/document.xml")!).toString("base64") }); expect(await fs.readFile("/input")).toEqual(before); }
     finally { await shell.dispose(); }
   }

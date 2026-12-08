@@ -9,18 +9,17 @@ it(`rejects unknown file resources without buffering: ${operation}/${failureMode
     await fs.writeFile("/input", Uint8Array.of(0)); await fs.writeFile("/output.png", Uint8Array.of(7));
     await fs.writeFile("/base", await sharp({ create: { width: 7, height: 9, channels: 4, background: "red" } }).png().toBuffer());
     let opened = 0, closed = 0, readBytes = 0;
-    const stat = async () => ({ ...await fs.stat("/input"), size });
-    const filesystem = new Proxy(fs, { get(target, key) {
-        if (key === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-            if (args[0] !== "/input") return fs.openReadFile(...args);
-            opened++;
-            return { stat, async read(position: number, length: number) {
-                expect(length).toBeLessThanOrEqual(16384); readBytes += length;
-                if (position >= 16384) { if (failureMode === "read") throw failure; if (failureMode === "cancel") controller.abort(failure); }
-                return new Uint8Array(length).fill(0x7e); // No supported image signature (two zero bytes indicate WBMP).
-            }, async close() { closed++; if (failureMode === "close") throw failure; } };
+    const native=fs.fuse!,input=await native.lookup(native.root,new TextEncoder().encode("input"));
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        if(key==="open")return async(...args:Parameters<typeof target.open>)=>{if(args[0]===input.ino)opened++;return target.open(...args);};
+        if(key==="getattr")return async(...args:Parameters<typeof target.getattr>)=>{const attr=await target.getattr(...args);return args[0]===input.ino?{...attr,size:BigInt(size)}:attr;};
+        if(key==="read")return async(...args:Parameters<typeof target.read>)=>{
+            if(args[0]!==input.ino)return target.read(...args);
+            const [, ,position,length]=args;expect(length).toBeLessThanOrEqual(16384);readBytes+=length;
+            if(position>=16384n){if(failureMode==="read")throw failure;if(failureMode==="cancel")controller.abort(failure);}
+            return new Uint8Array(length).fill(0x7e);
         };
-        if (key === "stat" || key === "lstat") return async (...args: Parameters<typeof fs.stat>) => args[0] === "/input" ? stat() : fs[key](...args);
+        if(key==="release")return async(...args:Parameters<typeof target.release>)=>{await target.release(...args);if(args[0]===input.ino){closed++;if(failureMode==="close")throw failure;}};
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file image fallback forbidden"); };
         const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
     } });
@@ -36,6 +35,7 @@ it(`rejects unknown file resources without buffering: ${operation}/${failureMode
     if (failureMode === "none") await expect(run()).rejects.toThrow("Input buffer contains unsupported image format");
     else await expect(run()).rejects.toBe(failure);
     await image.dispose();
+    await native.forget(input.ino,1);
     expect(closed).toBe(opened); expect(opened).toBeGreaterThan(0);
     expect(readBytes).toBeLessThan(size + 16384);
     expect(await fs.readFile("/output.png")).toEqual(Uint8Array.of(7));

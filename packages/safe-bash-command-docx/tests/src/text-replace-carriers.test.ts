@@ -32,7 +32,7 @@ for (const strict of [false, true]) for (const route of ["sdk", "shell"] as cons
           expect(result.changes).toHaveLength(1);
         } else {
           const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-          const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+          const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
           const result = await shell.exec("docx text replace /input --find 'é日本' --with 'עברית' --all --output - > /out");
           expect(result.exitCode, result.stderr).toBe(0);
           expect(result.stdout).toBe("");
@@ -118,7 +118,7 @@ for (const strict of [false, true]) for (const route of ["sdk", "shell"] as cons
     });
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try { const result = await shell.exec("docx text replace /input --find coast --with shore --all --bold false --output - > /out");
         expect(result.exitCode, result.stdout + result.stderr).toBe(0);
         expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out"));

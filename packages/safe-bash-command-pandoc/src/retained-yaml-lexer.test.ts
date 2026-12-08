@@ -6,8 +6,8 @@ import {RetainedSourceText} from "./retained-source-text.js";
 import {RetainedYamlLexer} from "./retained-yaml-lexer.js";
 
 async function fixture(text: string, run: (source: RetainedSourceText) => Promise<void>) {
-  const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const source = new RetainedSourceText(storage, async () => {});
   await source.append(["prefix", text, "suffix"]);
   try {await run(source);} finally {await storage.close(); expect(await fs.readdir("/")).toEqual([]);}

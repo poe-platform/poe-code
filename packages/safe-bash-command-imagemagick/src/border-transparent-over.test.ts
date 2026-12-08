@@ -23,7 +23,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             if (mode === "command") {
                 const argumentValues = createCommandArguments(argv), stdout: Buffer[] = [], stderr: Buffer[] = [];
                 const result = await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(chunk) { stdout.push(Buffer.from(chunk)); } },
                     stderr: { async write(chunk) { stderr.push(Buffer.from(chunk)); } },
@@ -33,7 +33,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 bytes = Buffer.concat(stdout);
             } else {
                 const result = mode === "sync" ? runMagickCliSync(argv, files)
-                    : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                    : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
                 expect(result).toMatchObject({ exitCode: 0, stderr: "" });
                 bytes = Buffer.from(result.stdoutBytes ?? result.stdout);
             }

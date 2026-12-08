@@ -6,16 +6,12 @@ import { createLlmCommand } from './command.js';
 async function run(chunks: AsyncIterable<Uint8Array>, args: string[], consume: (source: AsyncIterable<Uint8Array>)=>Promise<void>) {
  const backing = new MemoryFileSystem();
  let stages=0,largestWrite=0,largestRead=0,calls=0;
- const fs=new Proxy(backing,{get(target,key){
-  if(key==='createStagedFile')return async (...args:Parameters<typeof target.createStagedFile>)=>{
-   stages++; const staged=await target.createStagedFile(...args); const writer=staged.writer!;
-   return {...staged,writer:{...writer,async write(bytes:Uint8Array,options:Parameters<typeof writer.write>[1]){largestWrite=Math.max(largestWrite,bytes.byteLength);await writer.write(bytes,options);},finish:writer.finish.bind(writer)}};
-  };
-  if(key==='openReadFile')return async (...args:Parameters<typeof target.openReadFile>)=>{
-   const reader=await target.openReadFile(...args);return {stat:reader.stat.bind(reader),close:reader.close.bind(reader),async read(position:number,length:number,options:Parameters<typeof reader.read>[2]){largestRead=Math.max(largestRead,length);return reader.read(position,length,options);}};
-  };
-  const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
- }});
+ const core=backing.fuse!;
+ const fs={...core,
+  async createAnonymous(...args:Parameters<NonNullable<typeof core.createAnonymous>>){stages++;return core.createAnonymous!(...args);},
+  async write(...args:Parameters<NonNullable<typeof core.write>>){largestWrite=Math.max(largestWrite,args[3].length);return core.write!(...args);},
+  async read(...args:Parameters<typeof core.read>){largestRead=Math.max(largestRead,args[3]);return core.read(...args);},
+ };
  const command=createLlmCommand({defaultModel:'model',providers:[{name:'test',models:[{id:'model'}],complete(){throw new Error('buffered path prohibited');},async *completeSources(request){calls++;await consume(request.prompt.bytes);yield 'ok';}}]});
  const errors:Uint8Array[]=[];
  const result=await command.execute({command:'llm',args,fs,cwd:'/',env:{},signal:new AbortController().signal,stdin:chunks,stdout:{async write(){}},stderr:{async write(bytes){errors.push(bytes.slice());}}});

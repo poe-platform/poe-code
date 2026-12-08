@@ -22,7 +22,7 @@ for (const body of ['arr=(a b)', 'mapfile -t arr <<< "hi"', 'readarray -t arr <<
   test(`executed array statement: ${body}`, async () => {
     const source = `for i in 1 2; do ${body}; done; printf '<%s>\\n' "${'${arr[@]}'}"`;
     const expected = body.includes('file') || body.includes('array -t') ? '<hi>\n' : '<a>\n<b>\n';
-    const shell = new Shell({ fs: new MemoryFileSystem() });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
     for (const command of basicCommands()) shell.commands.register(command);
     try {
       const result = await shell.exec(source);
@@ -36,7 +36,7 @@ for (const [name, source] of cases) test(name, () => compare(source));
 async function compare(source: string): Promise<void> {
   const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
   assert.equal(oracle.error, undefined);
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(source);

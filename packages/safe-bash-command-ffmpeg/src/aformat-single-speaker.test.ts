@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -17,19 +18,15 @@ for (const speaker of ["FC", "FL", "FR", "LFE", "SL", "SR", "BL", "BR", "BC"]) {
     volume.writeFileSync("/in.pcm", input);
     const output: Uint8Array[] = [];
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-f", "s16le", "-ar", "44100", "-ac", "1", "-i", "/in.pcm",
         "-af", `channelmap=0:${speaker},aformat=channel_layouts=stereo`, "-f", "s16le", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { output.push(bytes.slice()); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(stderr, "");
     const pcm = Buffer.concat(output);
@@ -57,19 +54,15 @@ for (const graph of [false, true]) {
         channels: [left, right].map(samples => Float64Array.from(samples, sample => sample / 32768))
       }));
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-y", "-i", "/in.wav",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-c:a", "pcm_s16le", "/out.wav"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const bytes = volume.readFileSync("/out.wav") as Buffer;
       const audio = parseWav(bytes).tracks[0]!.decodedAudio!;

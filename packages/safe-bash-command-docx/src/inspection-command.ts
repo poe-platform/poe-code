@@ -1,4 +1,5 @@
-import { readFileStream } from "@poe-code/safe-fs/core";
+import {statFusePath} from "@poe-code/safe-fs/core";
+import { readFuseFileStream } from "@poe-code/safe-fs/core";
 import { contextData, type DocumentModelContext } from "safe-bash-docx-engine/model-context";
 import { inspectDocxCapabilities } from "./discovery.js";
 import { executePackCommand } from "./pack-command.js";
@@ -29,7 +30,7 @@ import { executeSectionsCommand } from "./sections-command.js";
 import { executeStoriesCommand } from "./stories-command.js";
 import { UnsupportedEmbeddedFontMutationError } from "safe-bash-docx-engine/font-resources";
 import { inspectDocumentFonts } from "safe-bash-docx-engine/font-inventory";
-import { resolvePath, type FileSystem } from "@poe-code/safe-fs/core";
+import { resolvePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
 import { escapeTerminalText } from "@poe-code/terminal-text";
 import { archiveSettings, type ArchiveLimits, ResourceLimitError, CancellationError } from "safe-bash-docx-engine/archive";
 import { DocumentBudget, documentLimitDefaults, type DocumentLimits } from "safe-bash-docx-engine/budget";
@@ -68,7 +69,7 @@ import { UnsupportedEquationMutationError } from "safe-bash-docx-engine/equation
 
 export interface DocxInspectionCommandRequest extends DocxCommandRequest {
   readonly cwd: string;
-  readonly filesystem: Pick<FileSystem, "readFile" | "readStream"> & Partial<FileSystem>;
+  readonly filesystem: FuseFileSystem;
   readonly registerCleanup?: ((cleanup: () => Promise<void>) => void) | undefined;
 }
 export interface DocxInspectionCommandResult {
@@ -93,7 +94,7 @@ export function createDocxInspectionCommandEngine(options: { readonly limits?: P
       try {
         return await io.readBytes({ open(signal) {
           const path = resolvePath(request.cwd, source.path);
-          return readFileStream(request.filesystem as FileSystem, path, { signal });
+          return readFuseFileStream(request.filesystem, path, { signal });
         } });
       } finally { await io.cleanup(); }
     },
@@ -155,7 +156,7 @@ export function createDocxInspectionCommandEngine(options: { readonly limits?: P
             inputs.push(await io.readBytes({ open(signal) {
               if (input === "-") return request.stdin;
               const path = resolvePath(request.cwd, input);
-              return readFileStream(request.filesystem as FileSystem, path, { signal });
+              return readFuseFileStream(request.filesystem, path, { signal });
             } }));
           }
           acquiring = false;
@@ -179,22 +180,22 @@ export function createDocxInspectionCommandEngine(options: { readonly limits?: P
         const input = invocation.inputs[0]!;
         acquiring = true;
         let inputIdentity: PublicationInput | undefined;
-        if ((equationEditOperation || ["images.extract", "objects.extract"].includes(invocation.operation) || imageInsertionOperation || imageReplacementOperation || imageLayoutOperation) && input !== "-" && request.filesystem.lstat) {
+        if ((equationEditOperation || ["images.extract", "objects.extract"].includes(invocation.operation) || imageInsertionOperation || imageReplacementOperation || imageLayoutOperation) && input !== "-") {
           const path = resolvePath(request.cwd, input);
-          inputIdentity = { path, stat: await request.filesystem.lstat(path, { signal: request.signal }) };
+          inputIdentity = { path, stat: await statFusePath(request.filesystem, path, { signal: request.signal, followFinal: false }) };
         }
-        if ((controlTemplateOperation || invocation.operation === "controls.set" || (commentOperation && !["comments.list", "comments.get"].includes(invocation.operation)) || (noteOperation && !["notes.list", "notes.get"].includes(invocation.operation)) || revisionEditOperation || fieldOperation || bookmarkOperation || linkOperation || tableOperation || ["sanitize", "signatures.remove", "shapes.set", "properties.set", "properties.remove", "lists.add", "lists.set", "headers.set", "headers.remove", "footers.set", "footers.remove", "sections.set", "sections.add", "batch", "styles.add", "styles.set", "styles.remove", "styles.defaults.set", "styles.latent.add", "styles.latent.set", "styles.latent.remove", "styles.latent.defaults.set", "xml.set", "text.replace", "lorem.set", "runs.set", "paragraphs.remove", "runs.remove", "tables.remove", "paragraphs.set", "paragraphs.add", "runs.add", "tables.add"].includes(invocation.operation)) && input !== "-" && request.filesystem.lstat && (invocation.operation !== "batch" || invocation.options.inPlace === true || typeof invocation.options.output === "string" && invocation.options.output !== "-")) {
+        if ((controlTemplateOperation || invocation.operation === "controls.set" || (commentOperation && !["comments.list", "comments.get"].includes(invocation.operation)) || (noteOperation && !["notes.list", "notes.get"].includes(invocation.operation)) || revisionEditOperation || fieldOperation || bookmarkOperation || linkOperation || tableOperation || ["sanitize", "signatures.remove", "shapes.set", "properties.set", "properties.remove", "lists.add", "lists.set", "headers.set", "headers.remove", "footers.set", "footers.remove", "sections.set", "sections.add", "batch", "styles.add", "styles.set", "styles.remove", "styles.defaults.set", "styles.latent.add", "styles.latent.set", "styles.latent.remove", "styles.latent.defaults.set", "xml.set", "text.replace", "lorem.set", "runs.set", "paragraphs.remove", "runs.remove", "tables.remove", "paragraphs.set", "paragraphs.add", "runs.add", "tables.add"].includes(invocation.operation)) && input !== "-" && (invocation.operation !== "batch" || invocation.options.inPlace === true || typeof invocation.options.output === "string" && invocation.options.output !== "-")) {
           const path = resolvePath(request.cwd, input);
-          inputIdentity = { path, stat: await request.filesystem.lstat(path, { signal: request.signal }) };
+          inputIdentity = { path, stat: await statFusePath(request.filesystem, path, { signal: request.signal, followFinal: false }) };
         }
         const bytes = await io.readBytes({ open(signal) {
           if (input === "-") return request.stdin;
           const path = resolvePath(request.cwd, input);
-          return readFileStream(request.filesystem as FileSystem, path, { signal });
+          return readFuseFileStream(request.filesystem, path, { signal });
         } });
         acquiring = false;
         if (invocation.operation === "extract") {
-          const extraction = await extractDocumentArchive(bytes, { ...invocation.options, outputDir: resolvePath(request.cwd, invocation.options.outputDir as string) }, { ...context, filesystem: request.filesystem as FileSystem });
+          const extraction = await extractDocumentArchive(bytes, { ...invocation.options, outputDir: resolvePath(request.cwd, invocation.options.outputDir as string) }, { ...context, filesystem: request.filesystem });
           archiveReceipt = extraction;
           const envelope = { version: 1, operation: "extract", ok: true, data: extraction, affected: 0, locations: [], warnings: [], errors: [] };
           output = new TextEncoder().encode(invocation.options.json ? JSON.stringify(envelope) + "\n" : `Extracted: ${extraction.entries.length}; complete: true\n`);

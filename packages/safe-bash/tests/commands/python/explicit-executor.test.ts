@@ -16,7 +16,7 @@ test("explicit Python registration runs both aliases through the supplied execut
     terminate() { terminated++; },
   }) } satisfies Parameters<typeof pythonExecutorCommands>[0];
   assert.deepEqual(createPythonExecutorCommands(options).map(command => command.name), ["python", "python3"]);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(pythonExecutorCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonExecutorCommands(options));
   try {
     for (const command of ["python", "python3"]) {
       const result = await shell.exec(`${command} -c pass`);

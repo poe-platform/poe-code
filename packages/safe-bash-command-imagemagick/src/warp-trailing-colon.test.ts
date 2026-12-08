@@ -24,13 +24,13 @@ for (const [option, size, hash] of [
         let stdout = "", stderr = "";
         const result = mode === "magick" || mode === "convert" ? {
             ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                command: mode, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+                command: mode, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }), stdout, stderr
         } : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const output = mode === "sync" || mode === "buffered" ? files.get("/out.raw")! : await fs.readFile("/out.raw");
         expect(output.byteLength).toBe(size);

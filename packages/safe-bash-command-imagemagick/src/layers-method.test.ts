@@ -12,12 +12,12 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const args = ["/in.ppm", "-layers", method, "-format", "%wx%h", "info:"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
             stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         const invalid = method.startsWith("-") || method.startsWith("_");
         expect(result.exitCode).toBe(invalid ? 1 : 0);
         expect("stdout" in result ? result.stdout : stdout).toBe(invalid ? "" : "3x2");

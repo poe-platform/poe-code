@@ -17,7 +17,7 @@ for (const item of reference.cases) test(`workbook reader differential ${item.na
   const bytes = Uint8Array.from(Buffer.from(reference.binary[item.name as keyof typeof reference.binary], "base64"));
   const path = `/book.${item.argv[1]}`;
   await fs.writeFile(path, bytes);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec(`in2csv ${item.argv.join(" ")} ${path}`);
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: item.stdout, stderr: item.stderr, status: item.status });

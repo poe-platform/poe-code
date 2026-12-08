@@ -21,11 +21,11 @@ it.each(["buffered", "sync", "retained", "magick", "convert"] as const)("expands
             const args = ["input.png", ...prefix, "-emboss", geometry, "PNG32:o.png"];
             let stdout = "", stderr = "";
             const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
             outputs.push(decodeImage(mode === "buffered" || mode === "sync" ? files.get("o.png")! : await fs.readFile("/o.png")).data);
         }

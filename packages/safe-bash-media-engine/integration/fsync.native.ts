@@ -71,7 +71,7 @@ it.each([
       await request.stderr.write(Buffer.from(result.stderr, 'base64'));
       return { exitCode: result.exitCode };
     };
-    const shell = new Shell({ fs: new MemoryFileSystem(), env }).use(mediaCommands({ engine: { execute } }));
+    const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env }).use(mediaCommands({ engine: { execute } }));
     const argumentValues = createCommandArguments([]).withValues(argv);
     shell.commands.register({ name: 'invoke-fsync', execute(context) {
       return context.invoke!('ffmpeg', argumentValues.args, { argumentValues });

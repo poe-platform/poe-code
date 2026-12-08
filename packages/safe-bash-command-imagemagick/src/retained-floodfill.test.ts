@@ -24,7 +24,7 @@ it.each(["buffered", "retained"].flatMap(mode => ["color", "alpha"].map(primitiv
     const bytes = await sharp(pixels, { raw: { width: 7, height: 7, channels: 4 } }).png().toBuffer();
     const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", bytes);
-    const result = await runConvertCli(["input.png", "-alpha", "set", "-fill", "none", "-draw", `${primitive} 0,0 floodfill`, "out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const result = await runConvertCli(["input.png", "-alpha", "set", "-fill", "none", "-draw", `${primitive} 0,0 floodfill`, "out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
     const image = decodeImage(mode === "buffered" ? files.get("out.png")! : await fs.readFile("/out.png"));
     for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
@@ -36,7 +36,7 @@ it.each(["buffered", "retained"].flatMap(mode => ["color", "alpha"].map(primitiv
 });
 it.each(["buffered", "retained"])("draw floodfill follows earlier vector strokes and inline fill (%s)", async mode => {
     const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-    const result = await runConvertCli(["-size", "7x7", "xc:white", "-fill", "blue", "-draw", "fill none stroke black stroke-width 1 rectangle 1,1 5,5 fill red color 0,0 floodfill", "out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const result = await runConvertCli(["-size", "7x7", "xc:white", "-fill", "blue", "-draw", "fill none stroke black stroke-width 1 rectangle 1,1 5,5 fill red color 0,0 floodfill", "out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
     const image = decodeImage(mode === "buffered" ? files.get("out.png")! : await fs.readFile("/out.png"));
     expect([...image.data.slice(0, 4)]).toEqual([255, 0, 0, 255]);
@@ -50,7 +50,7 @@ it.each(["buffered", "retained"].flatMap(mode => [
     const original = new TextEncoder().encode("existing output");
     const files = new Map([["out.png", original]]), fs = new MemoryFileSystem();
     await fs.writeFile("/out.png", original);
-    const result = await runConvertCli(["-size", "7x7", "xc:white", "-alpha", "on", "-fill", "none", "-draw", draw, "out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const result = await runConvertCli(["-size", "7x7", "xc:white", "-alpha", "on", "-fill", "none", "-draw", draw, "out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(`Unsupported drawing primitive: ${primitive}`);
     expect(mode === "buffered" ? files.get("out.png") : await fs.readFile("/out.png")).toEqual(original);
@@ -81,7 +81,7 @@ it("preserves original floodfill pixel vectors", async () => {
 it.each(operators.flatMap(args => [[53, 37], [1031, 31], [1, 1]].map(([width, height]) => ({ width: width!, height: height!, args }))))("retains $width x $height $args", async ({ width, height, args }) => {
     const bytes = await fixture(width, height), fs = new MemoryFileSystem(), files = new Map([["input", bytes]]);
     await fs.writeFile("/input", bytes);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file floodfill I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -101,7 +101,7 @@ it("preserves disconnected regions and opacity boundaries across cached pages", 
     const bytes = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", bytes);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file floodfill I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -127,7 +127,7 @@ it.each(["buffered", "retained"].flatMap(mode => [
     const bytes = await sharp(Uint8Array.from(pixels), { raw: { width: 3, height: 1, channels: 4 } }).png().toBuffer();
     const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", bytes);
-    const result = await runConvertCli(["input.png", "-fuzz", fuzz, "-fill", "#abcdef40", "-draw", "alpha 0,0 floodfill", "out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const result = await runConvertCli(["input.png", "-fuzz", fuzz, "-fill", "#abcdef40", "-draw", "alpha 0,0 floodfill", "out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
     const image = decodeImage(mode === "buffered" ? files.get("out.png")! : await fs.readFile("/out.png"));
     expect([...image.data]).toEqual(pixels.map((value, i) => i % 4 === 3 ? alpha[Math.floor(i / 4)] : value));
@@ -138,7 +138,7 @@ it.each(["buffered", "retained"])("alpha floodfill uses four-connected pixels an
     const bytes = await sharp(pixels, { raw: { width: 2, height: 2, channels: 4 } }).png().toBuffer();
     const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", bytes);
-    const result = await runConvertCli(["input.png", "-fill", "none", "-draw", "alpha 0,0 floodfill", "out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const result = await runConvertCli(["input.png", "-fill", "none", "-draw", "alpha 0,0 floodfill", "out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
     const image = decodeImage(mode === "buffered" ? files.get("out.png")! : await fs.readFile("/out.png"));
     pixels[3] = 0;

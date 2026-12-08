@@ -22,11 +22,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
         const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await filesystem.readFile("/out");
         // Native ImageMagick 7.1.2-35 reports each frame with the same list-sized offset.

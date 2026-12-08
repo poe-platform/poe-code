@@ -20,7 +20,7 @@ it.each([
         const values = createCommandArguments(args);
         let stdout = "", stderr = "";
         expect(await createMagickCommand().execute({
-            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -28,7 +28,7 @@ it.each([
         expect({ stdout, stderr }).toEqual({ stdout: "", stderr: "" });
     } else {
         expect(mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files))
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
     const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("/out")!;

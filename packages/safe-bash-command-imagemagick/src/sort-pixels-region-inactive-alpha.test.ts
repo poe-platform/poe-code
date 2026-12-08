@@ -19,12 +19,12 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         const args = ["xc:#ff000080", "xc:#0000ff40", "+append", "-alpha", alpha, ...operations, "-depth", "8", "rgba:out"];
         let stdout = "", stderr = "";
         const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
         const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await fs.readFile("/out");
         expect(Buffer.from(output).toString("hex")).toBe(expected);

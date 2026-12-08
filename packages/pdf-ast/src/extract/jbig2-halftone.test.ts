@@ -28,7 +28,7 @@ it.each([false,true].flatMap(mmr=>[0,1,2,3].flatMap(template=>[false,true].flatM
  const bytes=halftone(mmr,template,clipped,fill),expected=new Jbig2Image().parseChunks([{data:bytes,start:0,end:bytes.length}])!;
  expect(expected.some(byte=>byte!==0)).toBe(true);expect(expected.some(byte=>byte!==255)).toBe(true);
  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",bytes);
- const source=await PdfFileSource.open(fs,"/input"),storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
+ const source=await PdfFileSource.open(fs.fuse!,"/input"),storage=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  try{const image=await PdfRetainedJbig2.open(source,20,20,{bitmapStorage:storage,maxWorkingBytes:262144});
   try{let y=0;for await(const row of image.rows()){
    for(let x=0;x<20;x++)expect(row[x*4]).toBe(expected[y*3+(x>>3)]!>>(7-(x&7))&1?0:255);

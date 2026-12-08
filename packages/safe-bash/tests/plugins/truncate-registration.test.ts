@@ -1,25 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { MemoryFileSystem } from "@poe-code/safe-fs";
 import { agentCommands, createAgentCommands, CommandRegistry, createMemoryFileSystem, createReadOnlyFileSystem, evaluateCommandSupport, Shell } from "../../src/index.js";
 
-test("truncate support declaration accepts retained or atomic resizing and respects readonly policy", () => {
+test("truncate support declares retained setattr and preserves unknown inode permissions", () => {
   const command = createAgentCommands().find(definition => definition.name === "truncate");
   assert.ok(command);
-  for (const [capabilities, status] of [
-    [{ retainedResize: true }, "supported"],
-    [{}, "partial"],
-    [{ retainedResize: false }, "partial"],
-    [{ atomicResize: false }, "partial"],
-    [{ retainedResize: false, atomicResize: false }, "unsupported"],
-    [{ atomicResize: true }, "supported"],
-    [{ retainedResize: false, atomicResize: true }, "supported"],
-    [{ atomicResize: true, readOnly: true }, "unsupported"],
-    [{ retainedResize: true, readOnly: true }, "unsupported"],
-  ] as const) {
-    const result = evaluateCommandSupport(command, capabilities);
-    assert.equal(result.declared, true);
-    assert.equal(result.status, status, JSON.stringify(capabilities));
-  }
+  const fs = new MemoryFileSystem().fuse!;
+  assert.equal(evaluateCommandSupport(command, fs).status, "partial");
+  const restricted = new Proxy(fs, { get(target, key) { return key === "setattr" ? undefined : Reflect.get(target, key); } });
+  assert.equal(evaluateCommandSupport(command, restricted).status, "unsupported");
 });
 
 for (const route of ["factory", "plugin"] as const) {
@@ -28,7 +18,7 @@ for (const route of ["factory", "plugin"] as const) {
   ] as const) test(`truncate ${route} creation masks: configured ${umask ?? "omitted"}`, async () => {
     const fs = createMemoryFileSystem();
     const options = { metadata: umask === undefined ? {} : { umask } };
-    const shell = new Shell({ fs, commands: new CommandRegistry(route === "factory" ? createAgentCommands(options) : []) });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(route === "factory" ? createAgentCommands(options) : []) });
     if (route === "plugin") shell.use(agentCommands(options));
     try {
       const result = await shell.exec("umask 0077; truncate -s0 /first; umask 0002; truncate -s0 /second");
@@ -42,7 +32,7 @@ for (const route of ["factory", "plugin"] as const) {
     await fs.writeFile("/reference", Uint8Array.of(7, 8, 9));
     await fs.writeFile("/resize.sh", new TextEncoder().encode("truncate -r /reference /script-output\nstat -c '%a:%s' /script-output\n"));
     const options = { metadata: { umask: 0o027 } };
-    const shell = new Shell({ fs, env: { LC_ALL: "C" }, commands: new CommandRegistry(route === "factory" ? createAgentCommands(options) : []) });
+    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" }, commands: new CommandRegistry(route === "factory" ? createAgentCommands(options) : []) });
     if (route === "plugin") shell.use(agentCommands(options));
     try {
       const initial = await shell.exec("truncate -s9 /existing /new");
@@ -73,7 +63,7 @@ test("truncate aggregate forwards target and argument admission limits before la
     const fs = createMemoryFileSystem();
     await fs.writeFile("/first", Uint8Array.of(1, 2, 3));
     await fs.writeFile("/second", Uint8Array.of(4, 5, 6));
-    const shell = new Shell({ fs }).use(agentCommands({ metadata: { limits } }));
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands({ metadata: { limits } }));
     try {
       const result = await shell.exec(command);
       assert.equal(result.exitCode, 1, result.stderr);
@@ -86,7 +76,7 @@ test("truncate aggregate forwards target and argument admission limits before la
 });
 
 test("truncate aggregate forwards the configured output limit", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands({ metadata: { limits: { maxOutputBytes: 12 } } }));
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ metadata: { limits: { maxOutputBytes: 12 } } }));
   try {
     const result = await shell.exec("truncate --help");
     assert.equal(result.exitCode, 1);
@@ -97,7 +87,7 @@ test("truncate aggregate forwards the configured output limit", async () => {
 test("truncate aggregate preserves explicit readonly policy and the original bytes", async () => {
   const backing = createMemoryFileSystem();
   await backing.writeFile("/file", Uint8Array.of(1, 2, 3));
-  const shell = new Shell({ fs: createReadOnlyFileSystem(backing), env: { LC_ALL: "C" } }).use(agentCommands());
+  const shell = new Shell({ fs: (createReadOnlyFileSystem(backing)).fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
   try {
     const result = await shell.exec("truncate -s0 /file");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [1, "", "truncate: cannot open '/file' for writing: Read-only file system\n"]);

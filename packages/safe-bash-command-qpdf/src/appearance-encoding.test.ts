@@ -26,7 +26,7 @@ for (const route of ["command", "async", "sync"]) for (const scenario of ["unsup
       await fs.writeFile("/out.pdf", sentinel);
       const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
       const executed = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier,
-        cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+        cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes); } } });
       result = { ...executed, stderr: Buffer.concat(errors).toString() };
       output = await fs.readFile("/out.pdf");

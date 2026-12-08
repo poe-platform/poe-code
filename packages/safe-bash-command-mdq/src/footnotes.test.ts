@@ -9,7 +9,7 @@ async function execute(source: string, args: string[] = [], files: string[] = []
   for (const [index, content] of files.entries()) await fs.writeFile(`/input${index}.md`, new TextEncoder().encode(content));
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await mdq({ command: "mdq", args: [...args, ...(files.length ? ["", ...files.map((_, index) => `/input${index}.md`)] : [])], cwd: "/", env: {},
-    fs, signal: new AbortController().signal,
+    fs: fs.fuse!, signal: new AbortController().signal,
     stdin: toByteSource(new TextEncoder().encode(source)),
     stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
     stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } }

@@ -31,7 +31,7 @@ it.each([
     const stdout: Uint8Array[] = [];
     const stderr: unknown[] = [];
     const context: CommandContext = {
-      command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
       stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -42,7 +42,7 @@ it.each([
     output = Buffer.concat(stdout);
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }
@@ -57,6 +57,6 @@ for (const mode of ["sync", "buffered", "retained"] as const)
 it(`reports a missing montage scale geometry via ${mode}`, async () => {
   const args = ["-scale"];
   const result = mode === "sync" ? runMontageCliSync(args, new Map())
-    : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: new MemoryFileSystem(), cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 1, stderr: "montage: missing argument for -scale\n" });
 });

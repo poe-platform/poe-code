@@ -4,7 +4,8 @@ import { shellValueByteLength } from "safe-bash-contracts/value";
 import { FsError, type ErrnoCode } from "safe-bash-contracts/errors";
 import { createOutputOperation, type OutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { basename, compareEntries, dirname, resolvePath, type ConditionalWriteFileOptions } from "@poe-code/safe-fs/core";
+import { resolvePath } from "@poe-code/safe-fs/core";
+import {scopeFuseFileSystem,openFuseFile,resolveFusePublicationTarget,resolveFusePath,type FusePublicationTarget} from "@poe-code/safe-fs/runtime-core";
 import { WkhtmltopdfError, type ErrorCode } from "./errors.js";
 import { requireRendererFeatures, type RendererProfile } from "./engine.js";
 import { ParseBudget, type ParseLimits } from "./limits.js";
@@ -81,6 +82,7 @@ export async function runWkhtmltopdf(context: WkhtmltopdfContext, options: Wkhtm
   context.signal.throwIfAborted();
   const controller = new AbortController();
   const signal = controller.signal;
+  const fs = scopeFuseFileSystem(context.fs,()=>{},signal);
   let opening: Promise<RenderedDocument> | undefined;
   let closing: Promise<void> | undefined;
   let cleanupPromise: Promise<void> | undefined;
@@ -100,6 +102,7 @@ export async function runWkhtmltopdf(context: WkhtmltopdfContext, options: Wkhtm
       const drained = await Promise.allSettled([
         retire(), resourceRun?.then(() => {}, () => {}), stdout?.close(), stderr?.close(),
       ]);
+      drained.push(...await Promise.allSettled([fs.destroy()]));
       const failures = drained.filter(value => value.status === "rejected").map(value => value.reason);
       if (failures.length) throw new AggregateError(failures, "Invocation cleanup failed");
     })();
@@ -212,24 +215,23 @@ export async function runWkhtmltopdf(context: WkhtmltopdfContext, options: Wkhtm
             })(),
             async close() {},
           };
-          if (!context.fs.openReadFile) throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "VFS requires bounded read handles");
-          const handle = await context.fs.openReadFile(resolvePath(context.cwd, input), { signal: readSignal });
-          let position = 0;
+          const handle = await openFuseFile(fs,resolvePath(context.cwd,input),{flag:"r",signal:readSignal});
+          let position = 0n;
           return {
             chunks: (async function* () {
               for (;;) {
                 readSignal.throwIfAborted();
-                const chunk = await handle.read(position, Math.min(65536, limits.resources.maxInputBytes, limits.resources.maxDecodedBytes, limits.resources.maxRetainedBytes, Math.max(1, context.inputBudget?.maxBytes ?? limits.resources.maxInputBytes)), { signal: readSignal });
+                const chunk = await fs.read(handle.ino,handle.fh,position, Math.min(65536, limits.resources.maxInputBytes, limits.resources.maxDecodedBytes, limits.resources.maxRetainedBytes, Math.max(1, context.inputBudget?.maxBytes ?? limits.resources.maxInputBytes)), { signal: readSignal });
                 if (byteType.call(chunk) !== "Uint8Array") throw new WkhtmltopdfError("INVALID_VALUE", "VFS must produce byte chunks");
                 const length = byteLength.call(chunk) as number;
                 if (!length) return;
                 inputBytes += length;
                 context.inputBudget?.check(inputBytes);
-                position += length;
+                position += BigInt(length);
                 yield chunk;
               }
             })(),
-            close: () => handle.close(),
+            close: () => handle.release(),
           };
         },
       }, async resources => {
@@ -240,33 +242,19 @@ export async function runWkhtmltopdf(context: WkhtmltopdfContext, options: Wkhtm
             if (batch && object.input === "-") throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Batch conversion cannot share stdin with HTML input");
             return object.input;
           });
-          let destination: { path: string; condition: ConditionalWriteFileOptions } | undefined;
+          let destination: FusePublicationTarget | undefined;
           if (job.output !== "-") {
-            if (!context.fs.writeFileConditional) {
-              throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "VFS requires conditional file publication");
+            if (!fs.publish) throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "VFS requires conditional file publication");
+            const path=resolvePath(context.cwd,job.output!);
+            destination=await resolveFusePublicationTarget(fs,path,{signal,followFinal:false});
+            const expected=destination.entry;
+            if(expected&&expected.attr.type!=="file")throw new WkhtmltopdfError("INVALID_VALUE", "Output must be a regular VFS file or absent");
+            if(expected&&expected.attr.revision===undefined)throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "VFS requires file revisions");
+            for(const input of currentInputs){
+              if(input==="-")continue;
+              const source=await resolveFusePath(fs,resolvePath(context.cwd,input),{signal});
+              if(expected&&source.ino===expected.ino)throw new WkhtmltopdfError("INVALID_VALUE", "Input and output VFS identities must be distinct");
             }
-            const requested = resolvePath(context.cwd, job.output!);
-            const parentPath = await context.fs.realpath(dirname(requested), { signal });
-            const path = resolvePath(parentPath, basename(requested));
-            const parent = await context.fs.stat(parentPath, { signal });
-            let expected = null;
-            try { expected = await context.fs.lstat(path, { signal }); }
-            catch (error) { if (!(error instanceof FsError && error.code === "ENOENT")) throw error; }
-            // Refuse final symlinks rather than granting authority over their target.
-            if (expected !== null && expected.type !== "file") {
-              throw new WkhtmltopdfError("INVALID_VALUE", "Output must be a regular VFS file or absent");
-            }
-            for (let index = 0; index < currentInputs.length; index++) {
-              const input = currentInputs[index]!;
-              if (input === "-") continue;
-              const source = await context.fs.realpath(resolvePath(context.cwd, input), { signal });
-              currentInputs[index] = source;
-              if (source === path || (expected !== null &&
-                  await compareEntries(context.fs, source, context.fs, path, { signal }) !== "distinct")) {
-                throw new WkhtmltopdfError("INVALID_VALUE", "Input and output VFS identities must be distinct");
-              }
-            }
-            destination = { path, condition: { parent, expected, signal } };
           }
           const inputs: Uint8Array[] = [];
           for (let index = 0; index < currentInputs.length; index++) inputs.push(await resources.load("vfs:input/" + index));
@@ -295,7 +283,10 @@ export async function runWkhtmltopdf(context: WkhtmltopdfContext, options: Wkhtm
           signal.throwIfAborted();
           if (outcome.exitCode === 0) {
             if (job.output === "-") await writeBytes(stdout!.output, pdf!, signal);
-            else await context.fs.writeFileConditional!(destination!.path, pdf!, destination!.condition);
+            else await fs.publish!(destination!.parent,destination!.name,(async function*(){yield pdf!;})(),{
+              expected:destination!.entry?.attr.revision??null,ancestors:destination!.ancestors,
+              ...(destination!.entry?.attr.mode===undefined?{}:{mode:destination!.entry.attr.mode&0o7777}),signal,
+            });
           } else await diagnostic({ ...context, stderr: stderr!.output }, outcome, signal);
           return outcome;
         };

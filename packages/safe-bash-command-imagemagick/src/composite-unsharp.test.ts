@@ -27,7 +27,7 @@ it.each([
         for (const [path, bytes] of files) await fs.writeFile(path, bytes);
         const result = await (route === "magick" ? createMagickCommand() : createCompositeCommand()).execute({
             command: route, args: createCommandArguments(route === "magick" ? ["composite", ...args] : args).args,
-            cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

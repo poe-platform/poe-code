@@ -11,7 +11,7 @@ for (const operators of [[], ["-roll", "+3-5"], ["-roll", "-99+87"], ["-roll", "
         const bytes = await sharp(pixels, { raw: { width, height: 17, channels: 4 } }).png().toBuffer();
         const fs = new MemoryFileSystem();
         await fs.writeFile("/input", bytes);
-        const filesystem = new Proxy(fs, { get(target, key) {
+        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file conversion I/O forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
@@ -33,7 +33,7 @@ it.each(["tile:frames.gif", "tile:frames.gif[-1]", "frames.gif", "frames.gif[-1]
     const fs = new MemoryFileSystem();
     await fs.writeFile("/frames.gif", files.get("frames.gif")!);
     const args = [operand, "-flip", "out.png"];
-    expect(await runConvertCli(args, { filesystem: fs, cwd: "/" })).toEqual(await runConvertCli(args, files));
+    expect(await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(await runConvertCli(args, files));
     const outputs = [...files.keys()].filter(name => name.startsWith("out"));
     expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["frames.gif", ...outputs].sort());
     for (const name of outputs) expect(decodeImage(await fs.readFile(`/${name}`))).toEqual(decodeImage(files.get(name)!));
@@ -43,7 +43,7 @@ it("preserves JPEG conversion and ordered settings", async () => {
     const files = new Map([["input", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input", bytes);
     const args = ["-quality", "43", "input", "-rotate", "90", "-resize", "32x24!", "-background", "red", "-rotate", "-20", "out.jpg"];
-    const result = await runConvertCli(args, { filesystem: fs, cwd: "/" });
+    const result = await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect(result).toEqual(await runConvertCli(args, files));
     expect(decodeImage(await fs.readFile("/out.jpg"))).toEqual(decodeImage(files.get("out.jpg")!));
@@ -52,7 +52,7 @@ it.each(["-gamma", "-quality", "-resize"])("rejects a missing %s argument withou
     const bytes = await sharp({ create: { width: 13, height: 17, channels: 4, background: "red" } }).png().toBuffer(), files = new Map([["input", bytes]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input", bytes);
     const args = ["input", option, "out.png"];
-    const result = await runConvertCli(args, { filesystem: fs, cwd: "/" });
+    const result = await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toEqual(await runConvertCli(args, files));
     expect(result.exitCode).toBe(11);
     expect(result.stderr).toContain(`missing argument '${option}'`);
@@ -67,7 +67,7 @@ for (const magick of [false, true])
         let stderr = "";
         const chunks: Uint8Array[] = [];
         const command = magick ? createMagickCommand() : createConvertCommand(), args = createCommandArguments([...(magick ? ["convert"] : []), "a", "-flip", "bmp:-"]);
-        const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () { })(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+        const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () { })(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         const expected = await runConvertCli(["a", "-flip", "bmp:-"], new Map([["a", bytes]])), output = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
         let offset = 0;
         for (const chunk of chunks) {
@@ -88,7 +88,7 @@ for (const symlink of [false, true])
         else
             await fs.writeFile("/out.png", original);
         let stderr = "";
-        const args = createCommandArguments(["a", "-flip", "out.png"]), context: CommandContext = { command: "convert", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () { })(), registerCleanup() { }, stdout: { async write() { } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } };
+        const args = createCommandArguments(["a", "-flip", "out.png"]), context: CommandContext = { command: "convert", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () { })(), registerCleanup() { }, stdout: { async write() { } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } };
         bindFileOutputBudget(context, () => ({ async write() { throw reason; } }));
         expect(await createConvertCommand().execute(context)).toEqual({ exitCode: 1 });
         expect(stderr).toBe("magick: output budget exceeded\n");
@@ -102,15 +102,15 @@ it.each([{ prefix: [] }, { prefix: ["convert"] }])("routes filesystem magick %j 
     const bytes = await sharp({ create: { width: 13, height: 17, channels: 4, background: "red" } }).png().toBuffer(), fs = new MemoryFileSystem();
     await fs.writeFile("/a", bytes);
     const files = new Map([["a", bytes]]), args = [...prefix, "a", "-flip", "out.png"];
-    expect(await runMagickCli(args, { filesystem: fs, cwd: "/" })).toEqual(await runMagickCli(args, files));
+    expect(await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(await runMagickCli(args, files));
     expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });
 
 it("preserves a retained input close failure instead of formatting it as a decode error", async () => {
     const fs = new MemoryFileSystem(), bytes = await sharp({ create: { width: 3, height: 2, channels: 4, background: "red" } }).png().toBuffer(), reason = { failure: "close failed" };
     await fs.writeFile("/a", bytes);
-    const filesystem = new Proxy(fs, { get(target, key) { if (key === "openReadFile")
-            return async (...args: Parameters<typeof fs.openReadFile>) => { const handle = await fs.openReadFile(...args); return { stat: handle.stat.bind(handle), read: handle.read.bind(handle), async close() { await handle.close(); throw reason; } }; }; const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value; } });
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) { if (key === "release")
+            return async (...args: Parameters<typeof target.release>) => { await target.release(...args);throw reason; }; const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value; } });
     await expect(runConvertCli(["a", "-flip", "out.png"], { filesystem, cwd: "/" })).rejects.toBe(reason);
     expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["a"]);
 });
@@ -118,14 +118,14 @@ for (const operand of ["gradient:", "gradient:none-red", "radial-gradient:red-bl
 for (const size of ["1x1", "3x19", "19x3"])
     it(`preserves generated ${operand} at ${size}`, async () => {
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>(), args = ["-size", size, operand, "out.png"];
-        expect(await runConvertCli(args, { filesystem: fs, cwd: "/" })).toEqual(await runConvertCli(args, files));
+        expect(await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(await runConvertCli(args, files));
         expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
         expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["out.png"]);
     });
 
 it.each(["-fill", "-opaque", "-transparent"])("preserves malformed %s diagnostics before file acquisition", async option => {
     const fs = new MemoryFileSystem(), args = [option, "invalid-color", "missing", "out.png"];
-    expect(await runConvertCli(args, { filesystem: fs, cwd: "/" })).toEqual(await runConvertCli(args, new Map()));
+    expect(await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(await runConvertCli(args, new Map()));
     expect(await fs.readdir("/")).toEqual([]);
 });
 
@@ -136,7 +136,7 @@ for (const [width, height, canvasWidth, canvasHeight, format] of [[3, 7, 19, 23,
         const fs = new MemoryFileSystem(), files = new Map([["input", bytes]]);
         await fs.writeFile("/input", bytes);
         const args = ["-size", `${canvasWidth}x${canvasHeight}`, "tile:input", "-resize", "17x11!", "out.png"];
-        expect(await runConvertCli(args, { filesystem: fs, cwd: "/" })).toEqual(await runConvertCli(args, files));
+        expect(await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(await runConvertCli(args, files));
         expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
     });
 }
@@ -147,12 +147,9 @@ it("observes timer cancellation after loading a tile pattern and before output p
     const bytes = await sharp({ create: { width: 3, height: 2, channels: 4, background: "red" } }).png().toBuffer();
     await fs.writeFile("/input", bytes);
     let publicationStarted = false, closed = 0, timer: ReturnType<typeof setTimeout> | undefined;
-    const filesystem = new Proxy(fs, { get(target, key) {
-        if (key === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-            const handle = await fs.openReadFile(...args);
-            return { stat: handle.stat.bind(handle), read: handle.read.bind(handle), async close() { await handle.close(); closed++; timer = setTimeout(() => controller.abort(reason), 0); } };
-        };
-        if (key === "createStagedFile") return async (...args: Parameters<typeof fs.createStagedFile>) => { publicationStarted = true; return fs.createStagedFile(...args); };
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        if (key === "release") return async (...args: Parameters<typeof target.release>) => {await target.release(...args);closed++;timer=setTimeout(()=>controller.abort(reason),0);};
+        if (key === "publish") return async (...args: Parameters<NonNullable<typeof target.publish>>) => {publicationStarted=true;return target.publish!(...args);};
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
     } });
@@ -186,7 +183,7 @@ for (const retained of [false, true]) {
         const bytes = await sharp(pixels, { raw: { width: 2, height: 2, channels: 4 } }).png().toBuffer();
         const files = new Map([["input", bytes]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input", bytes);
-        const result = await runMagickCli(["input", "-gravity", gravity, "-splice", geometry, "out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(["input", "-gravity", gravity, "-splice", geometry, "out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual([rows[0]!.length, rows.length]);

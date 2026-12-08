@@ -62,7 +62,7 @@ it(`review whole-second creation; strict=${strict}; kind=${kind}; time=${timesta
     await model.save(sink);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Retained destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const options = operation === "comments.add" ? `--select '${select}' --text 'New note' --initials null` : operation === "revisions.add" ? "--paragraph 1 --kind insert --text Pier" : "--paragraph 1 --find Coast --with Shore --first --track-changes";
       const command = route === "cli" ? `docx ${operation.split(".").join(" ")} /input ${options} --author '' --timestamp ${timestamp}` : `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}'${route.endsWith("default") || route === "model-cli" ? ` --author '' --timestamp ${timestamp}` : ""}`;

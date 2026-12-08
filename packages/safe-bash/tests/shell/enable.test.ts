@@ -23,7 +23,7 @@ for (const [name, script, stdout] of [
   test(`enable: ${name}`, async context => {
     const fs = new MemoryFileSystem();
     await fs.mkdir("/work");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(script);
     assert.equal(result.stdout, stdout, result.stderr);
@@ -36,7 +36,7 @@ test("enable: external PATH files take precedence over virtual commands", async 
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/test", new TextEncoder().encode("#!/bin/sh\necho external"), { mode: 0o755 });
-  const shell = new Shell({ fs, env: { PATH: "/work:/bin" } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, env: { PATH: "/work:/bin" } }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("enable -n test; test x; enable test; test x; echo $?");
   assert.equal(result.stdout, "external\n0\n");
@@ -45,7 +45,7 @@ test("enable: external PATH files take precedence over virtual commands", async 
 });
 
 test("enable: session state persists without affecting other sessions", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   const session = shell.createSession();
   assert.equal((await session.exec("enable -n test")).exitCode, 0);
@@ -56,7 +56,7 @@ test("enable: session state persists without affecting other sessions", async co
 
 test("enable: extension builtins can be disabled and restored", async context => {
   let calls = 0;
-  const shell = new Shell({ fs: new MemoryFileSystem(), extensions: [{ name: "sample",
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [{ name: "sample",
     create: () => ({ builtins: [{ name: "sample", execute() { calls++; return 0; } }] }),
   }] }).use(agentCommands());
   context.after(() => shell.dispose());

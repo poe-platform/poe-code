@@ -11,7 +11,7 @@ for (const fixture of numericCases) test(fixture.name, async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/input", new TextEncoder().encode(fixture.input));
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(csplitCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(csplitCommands());
   try {
     const result = await shell.exec(`csplit ${fixture.args.map(quote).join(" ")} < input`);
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {

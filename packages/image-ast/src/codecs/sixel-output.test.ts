@@ -60,7 +60,7 @@ it("rejects truncated storage and honors cancellation before reading", async () 
 it("infers SIXEL from the SDK output filename", async () => {
   const filesystem = new MemoryFileSystem();
   const input = await sharp({ create: { width: 32, height: 16, channels: 3, background: "red" } }).png().toBuffer();
-  const info = await sharp(input, { filesystem }).toFile("/image.sixel");
+  const info = await sharp(input, { filesystem: filesystem.fuse! }).toFile("/image.sixel");
   expect(info).toMatchObject({ format: "sixel", width: 32, height: 16, channels: 3 });
   expect(new TextDecoder().decode(await filesystem.readFile("/image.sixel")).startsWith('\x1bP0;1;0q"1;1;32;16')).toBe(true);
 });

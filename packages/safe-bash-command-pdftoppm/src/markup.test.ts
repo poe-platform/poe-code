@@ -43,7 +43,7 @@ for (const command of ["pdftoppm","pdftocairo"] as const) it(`${command} retains
   for(const hide of [false,true]) {
     const args=createCommandArguments([...(hide?["-hide-annotations"]:[]),"-png","-r","72","input.pdf","page"]);
     let stderr="";
-    const result=await run.execute({command,args:args.args,argumentValues:args,cwd:"/",env:{},fs,stdin:(async function*(){})(),signal:new AbortController().signal,stdout:{write:async()=>{}},stderr:{write:async s=>{stderr+=s;}}});
+    const result=await run.execute({command,args:args.args,argumentValues:args,cwd:"/",env:{},fs:fs.fuse!,stdin:(async function*(){})(),signal:new AbortController().signal,stdout:{write:async()=>{}},stderr:{write:async s=>{stderr+=s;}}});
     expect(result.exitCode,stderr).toBe(0);
     const expectedFiles=new Map([["input.pdf",pdf]]);
     expect((await runPdftoppmCliSync([...(hide?["-hide-annotations"]:[]),"-png","-r","72","input.pdf","page"],expectedFiles)).exitCode).toBe(0);

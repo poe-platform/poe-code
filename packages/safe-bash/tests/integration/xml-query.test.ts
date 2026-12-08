@@ -10,7 +10,7 @@ for (const [name, xml, diagnostic] of [
   ["depth", "<a>".repeat(65) + "</a>".repeat(65), "XML resource limit exceeded"],
   ["content", "<r>" + "<!--x-->".repeat(10_000) + "</r>", "XML content node limit exceeded"],
 ] as const) test(`xmllint --noout bounds configured parsed ${name} independently of output`, async () => {
-  const shell = new api.Shell({ fs: api.createMemoryFileSystem(), limits: api.cloudflareWorkerLimits })
+  const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse!, limits: api.cloudflareWorkerLimits })
     .use(xmlCommands({ limits: { maxOutputBytes: 1024, maxNodes: 10_000, maxDepth: 64 } }));
   try {
     const result = await shell.exec("xmllint --noout", { stdin: Buffer.from(xml) });
@@ -37,7 +37,7 @@ for (const [command, xml, expected] of [
   await fs.writeFile("/input", Buffer.from(xml));
   await fs.writeFile("/other", Buffer.from("<b/>"));
   await fs.writeFile("/filter", Buffer.from(".a"));
-  const shell = new api.Shell({ fs }).use(api.agentCommands());
+  const shell = new api.Shell({ fs: fs.fuse! }).use(api.agentCommands());
   try {
     const result = await shell.exec(command, { stdin: Buffer.from(xml) });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -58,7 +58,7 @@ for (const [command, xml, limits, status, diagnostic] of [
   ["xq --xml-output .", "<a/>", {}, 2, "unsupported option"],
   ["xq --null-input -c '42'", "not XML", {}, 1, "Invalid XML"],
 ] as const) test(`xq preserves bounded failures and jq statuses: ${command} ${JSON.stringify(limits)}`, async () => {
-  const shell = new api.Shell({ fs: api.createMemoryFileSystem() }).use(xmlCommands({ limits }));
+  const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! }).use(xmlCommands({ limits }));
   try {
     const result = await shell.exec(command, { stdin: Buffer.from(xml) });
     assert.equal(result.exitCode, status, result.stderr);
@@ -67,7 +67,7 @@ for (const [command, xml, limits, status, diagnostic] of [
 });
 
 test("xq rejects mismatched closing tags before emitting JSON", async () => {
-  const shell = new api.Shell({ fs: api.createMemoryFileSystem() }).use(xmlCommands());
+  const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! }).use(xmlCommands());
   try {
     const result = await shell.exec("xq .", { stdin: Buffer.from("<a><broken></a>") });
     assert.equal(result.exitCode, 1, result.stderr);
@@ -80,7 +80,7 @@ test("xq counts original XML bytes across files rather than JSON expansion", asy
   const fs = api.createMemoryFileSystem();
   await fs.writeFile("/a", Buffer.from("<a/>"));
   await fs.writeFile("/b", Buffer.from("<b/>"));
-  const shell = new api.Shell({ fs }).use(xmlCommands({ limits: { maxInputBytes: 4 } }));
+  const shell = new api.Shell({ fs: fs.fuse! }).use(xmlCommands({ limits: { maxInputBytes: 4 } }));
   try {
     const single = await shell.exec("xq -c . /a");
     assert.equal(single.exitCode, 0, single.stderr);
@@ -99,7 +99,7 @@ test("xq observes cancellation and closes its XML input", async () => {
     try { yield Buffer.from("<a>"); controller.abort(reason); yield Buffer.from("text</a>"); }
     finally { closed = true; }
   })();
-  const shell = new api.Shell({ fs: api.createMemoryFileSystem() }).use(xmlCommands());
+  const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! }).use(xmlCommands());
   try {
     await assert.rejects(shell.exec("xq .", { stdin, signal: controller.signal }), error => error === reason);
     assert.equal(closed, true);
@@ -116,7 +116,7 @@ for (const backend of ["memory", "s3"] as const) {
     const fs = backend === "memory" ? api.createMemoryFileSystem()
       : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
     await fs.writeFile("/document.xml", new TextEncoder().encode("<root><value>virtual</value></root>"));
-    const shell = new api.Shell({ fs }).use(api.agentCommands());
+    const shell = new api.Shell({ fs: fs.fuse! }).use(api.agentCommands());
     try {
       const result = await shell.exec("xmllint --xpath 'string(/root/value)' /document.xml");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -136,7 +136,7 @@ for (const [axis, value, source, input] of [
   ["maxSteps", 3, "/r", "<r/>"],
 ] as const) {
   test(`XML independently enforces ${axis}`, async () => {
-    const shell = new api.Shell({ fs: api.createMemoryFileSystem() }).use(xmlCommands({ limits: { [axis]: value } }));
+    const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! }).use(xmlCommands({ limits: { [axis]: value } }));
     try {
       const result = await shell.exec(`xmllint --xpath '${source}'`, { stdin: new TextEncoder().encode(input) });
       assert.equal(result.exitCode, 5, result.stderr);
@@ -153,7 +153,7 @@ test("XML configuration is validated and captured before invocation", async () =
   const limits: Partial<XmlQueryLimits> = { maxOutputBytes: 2 };
   const plugin = xmlCommands({ limits });
   Object.assign(limits, { maxOutputBytes: 1000 });
-  const shell = new api.Shell({ fs: api.createMemoryFileSystem() }).use(plugin);
+  const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! }).use(plugin);
   try {
     const result = await shell.exec("xmllint --xpath 'string(/r)'", { stdin: new TextEncoder().encode("<r>long</r>") });
     assert.equal(result.exitCode, 5);
@@ -161,7 +161,7 @@ test("XML configuration is validated and captured before invocation", async () =
 });
 
 test("XML command replacement preflights the whole family", async () => {
-  const shell = new api.Shell({ fs: api.createMemoryFileSystem() });
+  const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! });
   shell.commands.register({ name: "xmllint", execute: async () => ({ exitCode: 0 }) });
   assert.throws(() => xmlCommands().setup(shell), /already registered/u);
   assert.equal(shell.commands.has("xq"), false);
@@ -175,7 +175,7 @@ test("XML charges empty input chunks before exhausting a finite producer", async
   const stdin = { async *[Symbol.asyncIterator]() {
     for (let index = 0; index < 64; index++) { reads++; yield new Uint8Array(); }
   } };
-  const shell = new api.Shell({ fs: api.createMemoryFileSystem() }).use(xmlCommands({ limits: { maxSteps: 8 } }));
+  const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! }).use(xmlCommands({ limits: { maxSteps: 8 } }));
   try {
     const result = await shell.exec("xmllint --xpath '/r'", { stdin });
     assert.equal(result.exitCode, 5, result.stderr);
@@ -190,7 +190,7 @@ test("XML empty-chunk input yields to timer cancellation", async () => {
   } };
   const controller = new AbortController();
   const reason = Object.freeze({ cancelled: "empty-chunk input" });
-  const shell = new api.Shell({ fs: api.createMemoryFileSystem() }).use(xmlCommands());
+  const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! }).use(xmlCommands());
   const timer = setTimeout(() => controller.abort(reason), 0);
   try {
     await assert.rejects(shell.exec("xmllint --xpath '/r'", { stdin, signal: controller.signal }), error => error === reason);
@@ -199,7 +199,7 @@ test("XML empty-chunk input yields to timer cancellation", async () => {
 });
 
 test("XML result limits apply after predicates select the result set", async () => {
-  const shell = new api.Shell({ fs: api.createMemoryFileSystem() }).use(xmlCommands({ limits: { maxResults: 1 } }));
+  const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! }).use(xmlCommands({ limits: { maxResults: 1 } }));
   try {
     const result = await shell.exec("xmllint --xpath '/r/i[1]'", { stdin: new TextEncoder().encode("<r><i/><i/></r>") });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -229,7 +229,7 @@ test("XML retains a leading BOM in a filename as part of its identity", async ()
   const fs = api.createMemoryFileSystem();
   await fs.writeFile("/\ufeffd", new TextEncoder().encode("<r>bom</r>"));
   await fs.writeFile("/d", new TextEncoder().encode("<r>wrong</r>"));
-  const shell = new api.Shell({ fs }).use(xmlCommands());
+  const shell = new api.Shell({ fs: fs.fuse! }).use(xmlCommands());
   try {
     const result = await shell.exec("xmllint --xpath 'string(/r)' '\ufeffd'");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -238,7 +238,7 @@ test("XML retains a leading BOM in a filename as part of its identity", async ()
 });
 
 test("XML serialization escapes decoded carriage returns while string values remain raw", async () => {
-  const shell = new api.Shell({ fs: api.createMemoryFileSystem() }).use(xmlCommands());
+  const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! }).use(xmlCommands());
   try {
     for (const [query, expected] of [["/r", "<r>&#13;</r>\n"], ["/r/text()", "&#13;\n"], ["string(/r)", "\r\n"]]) {
       const result = await shell.exec(`xmllint --xpath '${query}'`, { stdin: new TextEncoder().encode("<r>&#13;</r>") });
@@ -255,7 +255,7 @@ for (const [command, input, stdout] of [
   ["xmllint --xpath '/root/value'", '<root><value a="&amp;">hello</value><value/></root>', '<value a="&amp;">hello</value>\n<value/>\n'],
 ] as const) {
   test(`XML stdin query: ${command}`, async () => {
-    const shell = new api.Shell({ fs: api.createMemoryFileSystem() }).use(api.agentCommands());
+    const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! }).use(api.agentCommands());
     try {
       const result = await shell.exec(command, { stdin: new TextEncoder().encode(input) });
       assert.equal(result.exitCode, 0, result.stderr);
@@ -274,7 +274,7 @@ for (const [command, input, status] of [
   ["xmllint --xpath '/root' /one /two", "<root/>", 1],
 ] as const) {
   test(`XML refuses unsupported input: ${command}: ${input}`, async () => {
-    const shell = new api.Shell({ fs: api.createMemoryFileSystem() }).use(api.agentCommands());
+    const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! }).use(api.agentCommands());
     try {
       const result = await shell.exec(command, { stdin: new TextEncoder().encode(input) });
       assert.equal(result.exitCode, status, result.stderr);
@@ -314,7 +314,7 @@ for (const [flags, input, stdout] of [
   for (const file of [false, true]) test(`xmllint document mode ${flags} from ${file ? "VFS" : "stdin"}: ${input}`, async () => {
     const fs = api.createMemoryFileSystem();
     await fs.writeFile("/input", new TextEncoder().encode(input));
-    const shell = new api.Shell({ fs }).use(api.agentCommands());
+    const shell = new api.Shell({ fs: fs.fuse! }).use(api.agentCommands());
     try {
       const result = await shell.exec(`xmllint ${flags} ${file ? "/input" : "-"}`, { stdin: new TextEncoder().encode(input) });
       assert.equal(result.exitCode, 0, result.stderr);
@@ -326,7 +326,7 @@ for (const [flags, input, stdout] of [
 
 for (const mode of ["--noout", "--format", "--c14n"]) {
   test(`xmllint ${mode} preserves XML refusals and resource limits`, async () => {
-    const shell = new api.Shell({ fs: api.createMemoryFileSystem() }).use(xmlCommands({ limits: { maxDepth: 2, maxOutputBytes: 4 } }));
+    const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! }).use(xmlCommands({ limits: { maxDepth: 2, maxOutputBytes: 4 } }));
     try {
       for (const input of ["<a><b></a>", "<!DOCTYPE a><a/>", "<a>&external;</a>"]) {
         const result = await shell.exec(`xmllint ${mode} -`, { stdin: new TextEncoder().encode(input) });
@@ -343,7 +343,7 @@ for (const mode of ["--noout", "--format", "--c14n"]) {
 }
 
 test("xmllint canonicalization rejects relative namespace URIs", async () => {
-  const shell = new api.Shell({ fs: api.createMemoryFileSystem() }).use(xmlCommands());
+  const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! }).use(xmlCommands());
   try {
     for (const input of ['<a xmlns:p="relative"/>', '<!--pre--><a><b xmlns:p="relative"/></a>']) {
       const result = await shell.exec("xmllint --c14n -", { stdin: new TextEncoder().encode(input) });
@@ -363,7 +363,7 @@ for (const mode of ["--noout", "--format", "--c14n"]) {
     } };
     const controller = new AbortController();
     const reason = Object.freeze({ cancelled: mode });
-    const shell = new api.Shell({ fs: api.createMemoryFileSystem() }).use(xmlCommands());
+    const shell = new api.Shell({ fs: (api.createMemoryFileSystem()).fuse! }).use(xmlCommands());
     const timer = setTimeout(() => controller.abort(reason), 0);
     try {
       await assert.rejects(shell.exec(`xmllint ${mode} -`, { stdin, signal: controller.signal }), error => error === reason);
@@ -377,7 +377,7 @@ test("xmllint document arguments fail before consuming input and admit literal f
   const stdin = { async *[Symbol.asyncIterator]() { reads++; yield new TextEncoder().encode("<a/>"); } };
   const fs = api.createMemoryFileSystem();
   await fs.writeFile("/--input", new TextEncoder().encode("<a/>"));
-  const shell = new api.Shell({ fs }).use(xmlCommands());
+  const shell = new api.Shell({ fs: fs.fuse! }).use(xmlCommands());
   try {
     for (const command of ["xmllint --format --huge -", "xmllint --c14n --schema /schema -"]) {
       const result = await shell.exec(command, { stdin });
@@ -397,7 +397,7 @@ test("xmllint document arguments fail before consuming input and admit literal f
 test("xmllint supports --noout before or after --xpath and validates default document output", async () => {
   const fs = api.createMemoryFileSystem();
   await fs.writeFile("/test.xml", Buffer.from("<root><item id=\"1\">hello</item><item id=\"2\">world</item></root>\n"));
-  const shell = new api.Shell({ fs, cwd: "/" }).use(xmlCommands());
+  const shell = new api.Shell({ fs: fs.fuse!, cwd: "/" }).use(xmlCommands());
   const defaultOut = await shell.exec("xmllint test.xml");
   assert.equal(defaultOut.exitCode, 0);
   assert.equal(defaultOut.stdout, "<?xml version=\"1.0\"?>\n<root><item id=\"1\">hello</item><item id=\"2\">world</item></root>\n");

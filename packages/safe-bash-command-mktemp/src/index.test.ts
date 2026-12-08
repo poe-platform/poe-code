@@ -14,7 +14,7 @@ async function run(args: string[], fs = createMemoryFileSystem(), env: Record<st
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
   const result = await createMktempCommand().execute({
-    command: "mktemp", args: values.args, argumentValues: values, cwd: "/", env, fs,
+    command: "mktemp", args: values.args, argumentValues: values, cwd: "/", env, fs: fs.fuse!,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

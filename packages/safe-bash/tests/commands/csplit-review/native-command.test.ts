@@ -10,7 +10,7 @@ for (const fixture of [...nativeCases, ...finiteCases]) test(`independent comman
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/input", Buffer.from(fixture.inputBase64, "base64"));
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: fixture.locale } }).use(csplitCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: fixture.locale } }).use(csplitCommands());
   try {
     const pattern = `/${fixture.pattern}/`.split("'").join("'\\''");
     const result = await shell.exec(`csplit -k -- input '${pattern}'`);

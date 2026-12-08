@@ -58,7 +58,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
       await result.save({ async write(bytes) { f.volume.appendFileSync("/out", bytes); } });
     } else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", f.input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --json`);
         expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(result.stderr).toBe("");
@@ -89,7 +89,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
       expect(f.volume.readFileSync("/out").length).toBe(0);
     } else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", f.input); await fs.writeFile("/out", new TextEncoder().encode("retained destination"));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         for (const item of bad) {
           const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations: [bootstrap, item] })}' --output /out --force --json`);

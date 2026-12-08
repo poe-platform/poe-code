@@ -44,7 +44,7 @@ const before = Object.fromEntries(await Promise.all(["src/shell/runtime.ts", "sr
 const observations = [];
 try {
   const fs = createMemoryFileSystem(); await fs.mkdir(cwd + "/other", { recursive: true });
-  const shell = new Shell({ fs, cwd, env: environment }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd, env: environment }).use(agentCommands());
   try {
     for (const fixture of cases) {
       const source = fixture.source({ env: "env", bash: "bash", sh: "sh", cat: "cat", cwd });

@@ -1,3 +1,4 @@
+import type { FileSystem, FileStat } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import * as sb from "@poe-platform/safe-bash";
@@ -57,7 +58,7 @@ export interface E2EHarnessOptions {
   readonly cwd?: string;
   readonly env?: Readonly<Record<string, string>>;
   readonly limits?: sb.ShellLimits;
-  readonly fs?: sb.FileSystem;
+  readonly fs?: FileSystem;
   readonly memoryFsOptions?: ConstructorParameters<typeof sb.MemoryFileSystem>[0] & {
     readonly maxFiles?: number;
   };
@@ -87,7 +88,7 @@ export interface TreeSnapshotEntry {
 const utf8Decoder = new TextDecoder("utf-8", { fatal: false });
 const utf8Encoder = new TextEncoder();
 
-async function pathExists(fs: sb.FileSystem, targetPath: string): Promise<boolean> {
+async function pathExists(fs: FileSystem, targetPath: string): Promise<boolean> {
   try {
     if (fs.lstat) await fs.lstat(targetPath);
     else await fs.stat(targetPath);
@@ -108,14 +109,14 @@ function parentDirectories(filePath: string): string[] {
 }
 
 export class SafeBashE2EHarness {
-  readonly fs: sb.FileSystem;
+  readonly fs: FileSystem;
   readonly memoryFs: sb.MemoryFileSystem | undefined;
   readonly shell: sb.Shell;
   readonly recorder: BenchmarkRecorder;
   private readonly warmBeforeExec: boolean;
 
   private constructor(
-    fs: sb.FileSystem,
+    fs: FileSystem,
     memoryFs: sb.MemoryFileSystem | undefined,
     shell: sb.Shell,
     recorder: BenchmarkRecorder,
@@ -141,7 +142,7 @@ export class SafeBashE2EHarness {
       for (const dir of parentDirectories(linkPath)) dirsToCreate.add(dir);
     }
     const sortedDirs = [...dirsToCreate].sort((a, b) => a.length - b.length);
-    const seedIntoFs = async (fs: sb.FileSystem): Promise<void> => {
+    const seedIntoFs = async (fs: FileSystem): Promise<void> => {
       if (!fs.capabilities?.readOnly) {
         for (const dir of sortedDirs) {
           if (dir === "/") continue;
@@ -173,17 +174,11 @@ export class SafeBashE2EHarness {
       }
     };
 
-    const buildTsShell = (fs: sb.FileSystem, memoryFs: sb.MemoryFileSystem | undefined) => {
-      const shellFs =
-        options.mountDev && memoryFs
-          ? sb.createMountFileSystem({
-              root: memoryFs,
-              mounts: { "/dev": createDeviceFileSystem() },
-            })
-          : fs;
+    const buildTsShell = (fs: FileSystem) => {
+      const shellFs = fs;
       const shell = new sb.Shell({
-        fs: shellFs,
-        ...(options.mountDev && memoryFs ? { deviceView: "provided" as const } : {}),
+        fs: options.mountDev ? createDeviceFileSystem(fs.fuse!) : fs.fuse!,
+        ...(options.mountDev ? { deviceView: "provided" as const } : {}),
         cwd: options.cwd ?? "/workspace",
         ...(options.bareShell && !options.env
           ? {}
@@ -308,10 +303,10 @@ export class SafeBashE2EHarness {
         ...(!forceNative && {
           companionFactory: () => {
             const mfs = options.fs ? undefined : new sb.MemoryFileSystem(options.memoryFsOptions);
-            const { shell, shellFs } = buildTsShell(options.fs ?? mfs!, mfs);
+            const { shell, shellFs } = buildTsShell(options.fs ?? mfs!);
             return { shell, fs: shellFs };
           },
-          companionSeed: options.fs ? undefined : (fs: unknown) => seedIntoFs(fs as sb.FileSystem),
+          companionSeed: options.fs ? undefined : (fs: unknown) => seedIntoFs(fs as FileSystem),
         }),
         env: options.bareShell && !options.env
           ? {}
@@ -324,7 +319,7 @@ export class SafeBashE2EHarness {
               ...options.env,
             },
       });
-      const fs = rustBash.fs as unknown as sb.FileSystem;
+      const fs = rustBash.fs as unknown as FileSystem;
       if (options.fs) {
         await seedIntoFs(options.fs);
       } else {
@@ -365,7 +360,7 @@ export class SafeBashE2EHarness {
     const fs = options.fs ?? memoryFs!;
     const recorder = options.benchmarkRecorder ?? new BenchmarkRecorder();
     await seedIntoFs(fs);
-    const { shell, shellFs } = buildTsShell(fs, memoryFs);
+    const { shell, shellFs } = buildTsShell(fs);
     return new SafeBashE2EHarness(shellFs, memoryFs, shell, recorder, options.warmBeforeExec ?? Boolean(options.bareShell));
   }
 
@@ -375,7 +370,7 @@ export class SafeBashE2EHarness {
   ): Promise<E2EExecResult> {
     let shellOptions: sb.ShellExecOptions | undefined;
     if (options !== undefined) {
-      const { label: _l, allowStderr: _a, ...rest } = options;
+      const { label: ignoredLabel, allowStderr: ignoredAllowStderr, ...rest } = options;
       if (Object.keys(rest).length > 0) {
         shellOptions = rest;
       }
@@ -508,11 +503,11 @@ export class SafeBashE2EHarness {
     return pathExists(this.fs, sb.normalizePath(filePath));
   }
 
-  async stat(filePath: string): Promise<sb.FileStat> {
+  async stat(filePath: string): Promise<FileStat> {
     return this.fs.stat(sb.normalizePath(filePath));
   }
 
-  async lstat(filePath: string): Promise<sb.FileStat> {
+  async lstat(filePath: string): Promise<FileStat> {
     return this.fs.lstat
       ? this.fs.lstat(sb.normalizePath(filePath))
       : this.fs.stat(sb.normalizePath(filePath));
@@ -536,7 +531,7 @@ export class SafeBashE2EHarness {
           ? fullPath.slice(normalizedRoot.length + 1)
           : fullPath;
         const st = await this.lstat(fullPath);
-        const anySt = st as sb.FileStat & {
+        const anySt = st as FileStat & {
           readonly isSymbolicLink?: boolean;
           readonly isDirectory?: boolean;
           readonly isFile?: boolean;
@@ -602,7 +597,7 @@ export async function withE2EHarness<T>(
 }
 
 export async function seedFilesOnFs(
-  fs: sb.FileSystem,
+  fs: FileSystem,
   files: Readonly<Record<string, E2EFileInit>>,
 ): Promise<void> {
   const dirs = new Set<string>();
@@ -640,7 +635,7 @@ export async function seedFilesOnFs(
 }
 
 export async function snapshotFsTree(
-  fs: sb.FileSystem,
+  fs: FileSystem,
   rootDir = "/workspace",
 ): Promise<Record<string, TreeSnapshotEntry>> {
   const h = await SafeBashE2EHarness.create({ fs, cwd: rootDir });

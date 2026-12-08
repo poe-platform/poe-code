@@ -7,7 +7,7 @@ import { createStreamFormatCommands } from "../../src/commands/stream-format/ind
 import { CommandRegistry } from "../../src/contracts/index.js";
 
 async function run(source: string, bounded = false) {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands()]) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands()]) });
   try { return await shell.exec(source, bounded ? { limits: { maxExpansionBytes: 4096 } } : {}); }
   finally { await shell.dispose(); }
 }

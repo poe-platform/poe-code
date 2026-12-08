@@ -23,7 +23,7 @@ for (const { visual, lr, logical } of cases) {
     // Every UTF-8 byte arrives separately, including supplementary characters.
     async function* input() { for (const byte of new TextEncoder().encode(visual)) yield new Uint8Array([byte]); }
     const output: Uint8Array[] = [];
-    for await (const bytes of streamBidiText(input(), { fs, directory: "/scratch" }, lr, false, { chunkBytes: 8 })) {
+    for await (const bytes of streamBidiText(input(), { fs: fs.fuse!, directory: "/scratch" }, lr, false, { chunkBytes: 8 })) {
       expect(bytes.length).toBeLessThanOrEqual(8); output.push(bytes.slice());
     }
     expect(Buffer.concat(output).toString()).toBe(logical);
@@ -37,7 +37,7 @@ it.each(["return", "abort", "budget"])("retires RTL scratch after %s", async out
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   const controller = new AbortController(); let closed = false;
   async function* input() { try { yield new TextEncoder().encode("اب".repeat(5000)); } finally { closed = true; } }
-  const stream = streamBidiText(input(), { fs, directory: "/scratch" }, false, false,
+  const stream = streamBidiText(input(), { fs: fs.fuse!, directory: "/scratch" }, false, false,
     { signal: controller.signal, ...(outcome === "budget" ? { maxWorkingBytes: 0 } : {}) });
   if (outcome === "budget") await expect(stream.next()).rejects.toMatchObject({ code: "E_LIMIT" });
   else {
@@ -52,7 +52,7 @@ it("streams a long RTL run across backing pages without splitting code points", 
   const visual = "اب𞤀".repeat(1200);
   async function* input() { yield new TextEncoder().encode(visual); }
   const output: Uint8Array[] = [];
-  for await (const bytes of streamBidiText(input(), { fs, directory: "/scratch" }, false, false, { chunkBytes: 32 })) {
+  for await (const bytes of streamBidiText(input(), { fs: fs.fuse!, directory: "/scratch" }, false, false, { chunkBytes: 32 })) {
     expect(bytes.length).toBeLessThanOrEqual(32); output.push(bytes.slice());
   }
   expect(Buffer.concat(output).toString()).toBe("\u202b" + Array.from(visual).reverse().join("") + "\u202c");
@@ -81,7 +81,7 @@ it.each([1, 7, 2048])("keeps explicit layout padding outside split bidi segments
     }
   }
   const output: Uint8Array[] = [];
-  for await (const bytes of streamBidiText(input(), { fs, directory: "/scratch" }, false, false, { chunkBytes: 32 })) {
+  for await (const bytes of streamBidiText(input(), { fs: fs.fuse!, directory: "/scratch" }, false, false, { chunkBytes: 32 })) {
     expect(bytes.length).toBeLessThanOrEqual(32); output.push(bytes.slice());
   }
   expect(Buffer.concat(output).toString()).toBe(segments.map(text => "   " + formatBidiText(text, false)).join(""));

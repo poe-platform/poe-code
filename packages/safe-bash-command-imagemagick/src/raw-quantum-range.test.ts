@@ -39,7 +39,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
                 const stdout: Uint8Array[] = [];
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: new AbortController().signal,
+                    command: "magick", args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }) : mode === "sync" ? runMagickCliSync(args, new Map()) : await runMagickCli(args, new Map());
@@ -65,7 +65,7 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
             "-define", "quantum:minimum=-1", "-define", "quantum:maximum=255", "-define", "quantum:scale=2",
             "-write", "rgb:/ranged", "+define", "quantum:scale", "+define", "quantum:minimum", "+define", "quantum:maximum", "rgb:/reset"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const read = async (path: string) => Buffer.from(mode === "retained" ? await filesystem.readFile(path) : files.get(path)!).toString("hex");
         expect(await read("/ranged")).toBe(fixtures[4]!.hex[depth === 32 ? 1 : 2]);
@@ -76,7 +76,7 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
         const args = ["xc:#12345680", "xc:#12345680", "-depth", "32", "-endian", "MSB", "-define", "quantum:format=floating-point",
             "-define", "quantum:maximum=255", "+adjoin", ...(intermediate ? ["-write", "rgb:/out", "null:"] : ["rgb:/out"])];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/out-0", "/out-1"]) {
             expect(Buffer.from(mode === "retained" ? await filesystem.readFile(path) : files.get(path)!).toString("hex")).toBe(fixtures[1]!.hex[1]);

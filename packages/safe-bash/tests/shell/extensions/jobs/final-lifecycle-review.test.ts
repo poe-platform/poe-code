@@ -32,7 +32,7 @@ for (const alias of [false, true]) {
       assert.equal(active, 0);
       assert.equal(cleaned, 1);
     });
-    const shell = owned.shell = new Shell({ fs, extensions: [jobsExtension()], limits: { maxWallClockMs: 1000, maxOutputBytes: 65536 } });
+    const shell = owned.shell = new Shell({ fs: fs.fuse!, extensions: [jobsExtension()], limits: { maxWallClockMs: 1000, maxOutputBytes: 65536 } });
     for (const command of basicCommands()) shell.register(command);
     shell.register({ name: "review_hold", async execute(invocation) {
       let admitted = false;

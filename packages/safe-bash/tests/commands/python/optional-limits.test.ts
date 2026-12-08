@@ -18,7 +18,7 @@ for (const maxConcurrentWorkers of [undefined, 70]) test(`Python accepts concurr
   let finish!: () => void;
   const ready = new Promise<void>(resolve => { entered = resolve; });
   const done = new Promise<void>(resolve => { finish = resolve; });
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({ ...maxConcurrentWorkers === undefined ? {} : { maxConcurrentWorkers },
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({ ...maxConcurrentWorkers === undefined ? {} : { maxConcurrentWorkers },
     createExecutor: () => ({ async run() { if (++count === 5) entered(); await done; return 0; }, terminate() { finish(); } }),
   }));
   const pending = Array.from({ length: 5 }, () => shell.exec('python -c pass').then(result => { if (result.exitCode !== 0) entered(); return result; }));
@@ -48,7 +48,7 @@ for (const maxDirectoryEntries of [undefined, 1]) test(`Python command forwards 
   await fs.writeFile('/data/one', new Uint8Array());
   await fs.writeFile('/data/two', new Uint8Array());
   let checked = false;
-  const shell = new Shell({ fs }).use(pythonCommands({ ...maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries },
+  const shell = new Shell({ fs: fs.fuse! }).use(pythonCommands({ ...maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries },
     createExecutor: () => ({ async run(start) {
       start.onReady();
       if (maxDirectoryEntries === undefined) assert.deepEqual(await start.dispatch({ op: 'readdir', args: ['/data'] }), [{ name: 'one', type: 'file' }, { name: 'two', type: 'file' }]);
@@ -80,7 +80,7 @@ test('a download budget does not impose a requirements or manifest budget', asyn
 
 for (const maxTransferBytes of [undefined, Infinity]) test(`Python output exceeds one MiB with unlimited transfer quota: ${maxTransferBytes}`, async () => {
   const chunk = Array<number>(65_536).fill(120);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({
     ...maxTransferBytes === undefined ? {} : { maxTransferBytes },
     createExecutor: () => ({ async run(start) {
       start.onReady();

@@ -9,7 +9,7 @@ it.each([false, true])("applies ordered dither in retained=%s", async retained =
         const input = await sharp(new Uint8Array([100, 150, 200, 255]), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
         const files = new Map([["input", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/input", input);
-        const result = await runConvertCli(["input", "-ordered-dither", argument, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["input", "-ordered-dither", argument, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data)).toEqual(expected);
     }
@@ -101,7 +101,7 @@ it.each([false, true])("matches native threshold maps in retained=%s", async ret
     for (const [args, expected] of nativeCases) {
         const files = new Map([["input", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/input", input);
-        const filesystem = new Proxy(fs, { get(target, key) {
+        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file dither I/O forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
@@ -117,7 +117,7 @@ it.each([false, true])("rejects unsupported maps and invalid levels without repl
         const original = new Uint8Array([1, 2, 3]);
         const files = new Map([["out.png", original]]), fs = new MemoryFileSystem();
         await fs.writeFile("/out.png", original);
-        const result = await runConvertCli(["xc:red", "-ordered-dither", argument, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runConvertCli(["xc:red", "-ordered-dither", argument, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).not.toBe(0);
         expect(result.stderr).toContain("ordered-dither");
         expect(retained ? await fs.readFile("/out.png") : files.get("out.png")).toEqual(original);
@@ -128,7 +128,7 @@ it.each([false, true])("preserves map coordinates across pixel chunks, retained=
     const input = await sharp(Uint8Array.from({ length: 1031 * 2 * 4 }, (_, i) => i * 37 % 256), { raw: { width: 1031, height: 2, channels: 4 } }).png().toBuffer();
     const files = new Map([["input", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input", input);
-    expect((await runConvertCli(["input", "-ordered-dither", "o8x8,4", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect((await runConvertCli(["input", "-ordered-dither", "o8x8,4", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(createHash("sha256").update(output.data).digest("hex")).toBe("e9806f6e3970d6abe3eb00be31d2bf76f1b56ffedf3c0f3901166d879ca7ecb3");
 });

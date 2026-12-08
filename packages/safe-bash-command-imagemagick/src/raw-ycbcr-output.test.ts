@@ -19,11 +19,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "retained" ? await runMagickCli(args, { filesystem: fs, cwd: "/" })
+        }) : mode === "retained" ? await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" })
             : mode === "buffered" ? await runMagickCli(args, files) : runMagickCliSync(args, files);
         if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) chunks.push(result.stdoutBytes);
         if ("stderr" in result) stderr = result.stderr as string;
@@ -39,7 +39,7 @@ for (const retained of [false, true]) {
     it.each(cases.slice(0, 2))(`recognizes $coder extensions and explicit coder prefixes in intermediate writes, retained=${retained}`, async ({ coder, options, hex }) => {
         const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.ppm", input);
-        const result = await runMagickCli(["/in.ppm", ...options, "-depth", "8", "-write", `${coder.toUpperCase()}:/out.png`, "+write", `/out.${coder}`, "rgb:-"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.ppm", ...options, "-depth", "8", "-write", `${coder.toUpperCase()}:/out.png`, "+write", `/out.${coder}`, "rgb:-"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(cases[3]!.hex);
         for (const path of ["/out.png", `/out.${coder}`]) {

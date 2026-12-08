@@ -19,7 +19,7 @@ for (const [width, height] of [[512, 1], [513, 1], [64, 32]] as const) {
                 const args = ["in.png", "-colorspace", space, ...(explicitSrgb ? ["-colorspace", "sRGB"] : []), "PNG32:out.png"];
                 let stderr = "";
                 const result = await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { write: async () => {} },
                     stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },

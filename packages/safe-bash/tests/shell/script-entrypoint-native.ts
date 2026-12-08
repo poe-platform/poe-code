@@ -54,7 +54,7 @@ for (const profile of profiles) {
       const nativeResult = { stdoutBase64: native.stdout.toString("base64"), stderrBase64: native.stderr.toString("base64"), exitCode: native.status, files: Object.fromEntries(readdirSync(directory).sort().map(name => [name, readFileSync(join(directory, name)).toString("base64")])) };
       const fs = new MemoryFileSystem();
       await fs.writeFile("/program", new TextEncoder().encode(fixture.body), { mode: 0o600 });
-      const shell = new Shell({ fs, commands: new CommandRegistry(createStandardCommands()), env: { LC_ALL: "C", LANG: "C", TZ: "UTC", PUBLIC: "exported" } });
+      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()), env: { LC_ALL: "C", LANG: "C", TZ: "UTC", PUBLIC: "exported" } });
       const virtual = await shell.exec(`bash -- program ${fixture.args.map(quote).join(" ")}`, { stdin: fixture.input, signal: AbortSignal.timeout(2000) });
       const virtualResult = { stdoutBase64: Buffer.from(virtual.stdoutBytes).toString("base64"), stderrBase64: Buffer.from(virtual.stderrBytes).toString("base64"), exitCode: virtual.exitCode, files: Object.fromEntries(await Promise.all((await fs.readdir("/")).sort((left, right) => left.name.localeCompare(right.name)).map(async entry => [entry.name, Buffer.from(await fs.readFile(`/${entry.name}`)).toString("base64")]))) };
       comparisons.push({ name: fixture.name, native: nativeResult, virtual: virtualResult });

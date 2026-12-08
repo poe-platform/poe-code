@@ -13,10 +13,10 @@ import {initialRtfState, type RtfState} from "./rtf-profile.js";
 import {convert} from "./index.js";
 import type {ConversionContext} from "./types.js";
 async function compare(source: string, run: (flow: RetainedRtfFlow, state: RtfState, context: ExecutionContext) => Promise<void>, limits?: ConversionContext["limits"]) {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {yield: async () => {}, limits: limits ?? {}});
-  const owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal}, storage = new PagedStorage(owner, 1), output = new PagedStorage(owner, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {yield: async () => {}, limits: limits ?? {}});
+  const owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, storage = new PagedStorage(owner, 1), output = new PagedStorage(owner, 1);
   try {
-    const bytes = new TextEncoder().encode(source), syntax = await RetainedRtfSyntax.acquire({bytes}, context, {fs, directory: "/", cacheBytes: 16384});
+    const bytes = new TextEncoder().encode(source), syntax = await RetainedRtfSyntax.acquire({bytes}, context, {fs: nativeFs, directory: "/", cacheBytes: 16384});
     const definitions = new RetainedRtfDefinitions(syntax, storage, context), lists = new RetainedRtfLists(syntax, storage, context), state = initialRtfState();
     for await (const node of syntax.children(syntax.root)) if ((await syntax.token(node)).kind === "group") {await definitions.read(node, state); await lists.read(node);}
     const ast = new RetainedRtfAst(storage, units => context.cooperate(units)), flow = await RetainedRtfFlow.create(ast, definitions, lists, context);

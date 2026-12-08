@@ -13,7 +13,7 @@ it.each(fixtures.cases)("preserves wave wavelength $geometry", async ({ geometry
     const argv = ["/input.png", "-wave", geometry, "/output.png"];
     const args = createCommandArguments(argv);
     expect((await createImagemagickCommand().execute({
-        command: "magick", args: args.args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
     })).exitCode).toBe(0);

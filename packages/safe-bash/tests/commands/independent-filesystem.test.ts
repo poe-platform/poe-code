@@ -7,7 +7,7 @@ import { agentCommands } from "../../src/plugins/index.js";
 for (const option of ["--target-directory=target", "--target-directory target", "-t target", "-ttarget", "-vt target"]) {
   test(`cp copies multiple sources with ${option}`, async () => {
     const fs = await fixture({ input: "abc\n", second: "def\n" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`mkdir target; cp ${option} input second`);
     assert.equal(result.exitCode, 0, result.stderr);
     for (const [name, bytes] of [["input", "abc\n"], ["second", "def\n"]]) {
@@ -22,7 +22,7 @@ for (const option of ["--target-directory=target", "--target-directory target", 
 for (const option of ["--no-target-directory", "-T"]) {
   test(`cp treats the destination as a single path with ${option}`, async () => {
     const fs = await fixture({ input: "abc\n", "source/child": "nested" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`cp ${option} input output`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(Buffer.from(await fs.readFile("/work/output")).toString(), "abc\n");

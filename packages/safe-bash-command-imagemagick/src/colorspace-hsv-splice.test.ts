@@ -17,11 +17,11 @@ for (const mode of ["buffered", "retained", "sync", "command"]) for (const opera
                 : ["-background", "#ef218b80", "-splice", "3x2+2+1", "-colorspace", "sRGB", "PNG32:out.png"])];
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", ...createCommandArguments(args), cwd: "/", env: {}, fs: filesystem,
+                command: "magick", ...createCommandArguments(args), cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(chunk) { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-            }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
             if (operation === "inspect") {
                 expect(("stdout" in result && typeof result.stdout === "string" ? result.stdout : stdout).trim()).toBe(`${space.toUpperCase()}|${space.toLowerCase()}a(210,100%,29.0196%,0.435294)`);

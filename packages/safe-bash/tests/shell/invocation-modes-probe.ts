@@ -57,7 +57,7 @@ if (scenario?.startsWith("recursive-")) {
     },
     async return() { return { done: true, value: undefined }; },
   }; } };
-  if (scenario === "cancel-lookup") { source = "PATH=/blocked; tool"; fs.stat = async (_path, options) => { assert.ok(options?.signal); return block(options.signal); }; }
+  if (scenario === "cancel-lookup") { source = "PATH=/blocked; tool"; fs.fuse!.lookup = async (_parent, _name, options) => { assert.ok(options?.signal); return block(options.signal); }; }
   else if (scenario === "cancel-command") commands.register({ name: "block", execute: async context => block(context.signal) });
   else assert.ok(["cancel-source", "cancel-drain", "late-source"].includes(scenario ?? ""));
   await assert.rejects(shell.exec(source, { stdin, signal: controller.signal }), error => error === reason);

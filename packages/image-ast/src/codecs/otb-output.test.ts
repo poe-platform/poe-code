@@ -41,7 +41,7 @@ for (const [width, height] of [[1, 1], [255, 2], [256, 2], [1, 256], [1025, 3], 
 
 it("infers OTB from the SDK output filename", async () => {
   const filesystem = new MemoryFileSystem();
-  const info = await sharp(image.data, { raw: { width: 1, height: 1, channels: 4 }, filesystem }).toFile("/out.otb");
+  const info = await sharp(image.data, { raw: { width: 1, height: 1, channels: 4 }, filesystem: filesystem.fuse! }).toFile("/out.otb");
   expect(info).toMatchObject({ format: "otb", channels: 1 });
   expect([...(await filesystem.readFile("/out.otb"))]).toEqual([0, 1, 1, 1, 128]);
 });

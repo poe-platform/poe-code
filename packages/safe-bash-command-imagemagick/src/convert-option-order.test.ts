@@ -13,14 +13,14 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             const argv = entry === "convert" ? args : ["convert", ...args];
             if (mode !== "command") {
                 return mode === "sync" ? (entry === "convert" ? runConvertCliSync : runMagickCliSync)(argv, files)
-                    : (entry === "convert" ? runConvertCli : runMagickCli)(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                    : (entry === "convert" ? runConvertCli : runMagickCli)(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             }
             const stdout: Uint8Array[] = [];
             let stderr = "";
             const argumentValues = createCommandArguments(argv);
             const result = await (entry === "convert" ? createConvertCommand() : createMagickCommand()).execute({
                 command: entry === "convert" ? "convert" : "magick", args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             });

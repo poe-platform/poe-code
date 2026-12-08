@@ -36,7 +36,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
       const bytes = new TextEncoder().encode(fixture.text);
       const files = new Map([["/native.dat", bytes]]), filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/native.dat", bytes);
-      const input = mode === "retained" ? { filesystem, cwd: "/" } : files;
+      const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
       const args = [prefix + "/native.dat", "-colorspace", "sRGB", "-depth", String(fixture.depth), "-endian", "MSB", `${fixture.format}:/out`];
       const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, input);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });

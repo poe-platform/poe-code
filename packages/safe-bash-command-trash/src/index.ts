@@ -1,3 +1,4 @@
+import { resolveFuseParent, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { getCommandArguments, writeText, type CommandContext, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 
 export interface TrashItem { readonly item: string; readonly path: string; readonly deletionDate: string }
@@ -17,15 +18,21 @@ export interface TrashCommandsOptions {
 const filesystemBackend: TrashBackend = {
   async put(path, context) {
     if (!context.fs.trashPut) throw new Error("filesystem does not support atomic trash");
-    await context.fs.trashPut(path, {signal: context.signal});
+    const parent = await resolveFuseParent(context.fs, path, { signal: context.signal });
+    try { await context.fs.trashPut(parent.ino, parent.name, { signal: context.signal }); }
+    finally { await parent.forget(); }
   },
   async list(context) {
     if (!context.fs.trashList) throw new Error("filesystem does not support atomic trash");
-    return context.fs.trashList(context.cwd, {signal: context.signal});
+    const directory = await resolveFusePath(context.fs, context.cwd, { signal: context.signal });
+    try { return await context.fs.trashList(directory.ino, { signal: context.signal }); }
+    finally { await directory.forget(); }
   },
   async restore(item, context) {
     if (!context.fs.trashRestore) throw new Error("filesystem does not support atomic trash");
-    await context.fs.trashRestore(context.cwd, item, {signal: context.signal});
+    const directory = await resolveFusePath(context.fs, context.cwd, { signal: context.signal });
+    try { await context.fs.trashRestore(directory.ino, item, { signal: context.signal }); }
+    finally { await directory.forget(); }
   },
 };
 export function createTrashCommand(options: TrashCommandsOptions = {}, name = "trash-put"): CommandDefinition {

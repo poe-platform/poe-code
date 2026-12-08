@@ -165,7 +165,7 @@ const fixtures = [
 for (const fixture of fixtures) test(`code selector ${JSON.stringify(fixture.argv)}`, async () => {
   let stdout = "", stderr = "";
   const result = await mdq({
-    command: "mdq", args: fixture.argv, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "mdq", args: fixture.argv, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     signal: new AbortController().signal,
     stdin: toByteSource(new TextEncoder().encode(fixture.stdin)),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

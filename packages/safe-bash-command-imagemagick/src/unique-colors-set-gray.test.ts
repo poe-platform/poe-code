@@ -16,7 +16,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         await filesystem.writeFile("/in.png", indexed);
         const args = [...input, ...operation, "-unique-colors", "-depth", "8", "rgba:/out"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
         const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);

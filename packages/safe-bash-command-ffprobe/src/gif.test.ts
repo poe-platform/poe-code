@@ -22,7 +22,7 @@ it.each([
   const result = await createFfprobeCommand().execute({
     command: "ffprobe",
     ...createCommandArguments(["-v", "error", "-show_streams", "-show_format", "-show_frames", "-show_entries", "stream=codec_name,pix_fmt,avg_frame_rate,r_frame_rate,duration,nb_frames:format=duration,size,bit_rate:frame=pix_fmt", "-of", "json", "/input.gif"]),
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { throw new Error(new TextDecoder().decode(chunk)); } }

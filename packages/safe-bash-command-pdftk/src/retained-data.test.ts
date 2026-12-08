@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, dictSet, dictDelete } from "@poe-code/pdf-ast";
@@ -34,7 +35,7 @@ for (const mode of ["basic", "utf8", "info", "empty", "bookmarks", "cycle", "nam
   const args = [mode === "stdin" ? "-" : "in.pdf", ...(mode === "encrypted" ? ["input_pw", "secret"] : []), mode === "utf8" ? "dump_data_utf8" : "dump_data", ...(mode === "file" ? ["output", "out.txt"] : [])];
   const files = new Map([[mode === "stdin" ? "-" : "in.pdf", bytes]]), expected = await runPdftkCli(args, files);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", bytes);
-  const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file report I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file report I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args), decoder = new TextDecoder(); let actual = "", errors = "";
   const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
     signal: new AbortController().signal, stdin: (async function* () { if (mode === "stdin") yield bytes; })(), stdout: { async write(chunk) { expect(chunk.buffer.byteLength).toBeLessThanOrEqual(65536); actual += decoder.decode(chunk, { stream: true }); await Promise.resolve(); } }, stderr: { async write(chunk) { errors += new TextDecoder().decode(chunk); } } });
@@ -48,22 +49,21 @@ for (const mode of ["slow", "cancel", "write", "input-limit", "sink", "missing-p
   const bytes = doc.save(), fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", bytes); await fs.writeFile("/out.txt", new TextEncoder().encode("original"));
   const controller = new AbortController(), reason = new Error("injected report failure");
   let outstanding = 0, peak = 0, opens = 0, closes = 0, injected = false, written = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file inspection I/O forbidden"); };
-    if (key === "openReadFile") return async (...args: Parameters<NonNullable<typeof fs.openReadFile>>) => { const handle = await fs.openReadFile!(...args); opens++; return { ...handle, async close() { closes++; await handle.close(); } }; };
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const staged = await fs.createStagedFile!(...args), writer = staged.writer; if (!writer) return staged;
-      return { ...staged, writer: { ...writer, async write(chunk: Uint8Array, options: Parameters<typeof writer.write>[1]) {
+    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await owner.open(...args); opens++; return handle; };
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await owner.createAnonymous!(...args); opens++; return entry; };
+    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closes++; await owner.release(...args); };
+    if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const chunk=nativeArgs[3];
         outstanding += chunk.length; peak = Math.max(peak, outstanding); expect(chunk.buffer.byteLength).toBeLessThanOrEqual(65536);
         try {
           if (!injected && new TextDecoder().decode(chunk).includes("InfoValue:")) {
             if (mode === "cancel") { injected = true; controller.abort(reason); }
             else if (mode === "write") { injected = true; throw reason; }
           }
-          await Promise.resolve(); return await writer.write(chunk, options);
+          await Promise.resolve(); return await owner.write!(...nativeArgs);
         } finally { outstanding -= chunk.length; }
-      } } };
-    };
+      };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const args = ["in.pdf", "dump_data", "output", mode === "slow" || mode === "sink" ? "-" : mode === "missing-parent" ? "/missing/out.txt" : "out.txt"], carrier = createCommandArguments(args);
@@ -85,19 +85,15 @@ for (const count of [1200, 2400]) it(`spills ${count} pending label branches thr
   const input = doc.save(), args = createCommandArguments(["in.pdf", "dump_data"]), expected = await runPdftkCli(args.args, new Map([["in.pdf", input]]));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
   let backingBytes = 0, peak = 0, pending = 0, opened = 0, closed = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file worklist I/O forbidden"); };
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args); opened++;
-      return new Proxy(handle, { get(target, property) {
-        if (property === "write") return async (...args: Parameters<typeof handle.write>) => {
-          const bytes = args[0].byteLength; pending += bytes; backingBytes += bytes; peak = Math.max(peak, pending);
-          try { await Promise.resolve(); return await handle.write(...args); } finally { pending -= bytes; }
+    if (key === "write") return async (...nativeArgs: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+          const bytes = nativeArgs[3].byteLength; pending += bytes; backingBytes += bytes; peak = Math.max(peak, pending);
+          try { await Promise.resolve(); return await owner.write!(...nativeArgs); } finally { pending -= bytes; }
         };
-        if (property === "close") return async (...args: Parameters<typeof handle.close>) => { closed++; await handle.close(...args); };
-        const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
+    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await owner.open(...args); opened++; return handle; };
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await owner.createAnonymous!(...args); opened++; return entry; };
+    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closed++; await owner.release(...args); };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const output: Uint8Array[] = [];

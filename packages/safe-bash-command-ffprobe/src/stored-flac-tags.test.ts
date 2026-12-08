@@ -15,15 +15,28 @@ function fixture(groups: string[][]) {
 async function run(bytes: Uint8Array, writer: string, route: "retained" | "stream" | "stdin", extra: string[] = [], fallback = false) {
   const base = new MemoryFileSystem(); await base.writeFile("/input.flac", bytes);
   let output = "", closed = false, opened = 0, retired = 0; const decoder = new TextDecoder();
-  const capabilities = { ...base.capabilities, retainedRead: route === "retained", streamingRead: route !== "retained" };
   async function* chunks() { const borrowed = new Uint8Array(8191); try { for (let at = 0; at < bytes.length; at += borrowed.length) { const size = Math.min(borrowed.length, bytes.length - at); borrowed.set(bytes.subarray(at, at + size)); yield borrowed.subarray(0, size); } } finally { closed = true; } }
-  const fs = new Proxy(base, { get(target, key) {
-    if (key === "capabilities") return capabilities; if (key === "capabilitiesFor") return async () => capabilities;
-    if (key === "readFile") return () => { throw new Error("buffered input forbidden"); }; if (key === "readStream") return () => chunks();
-    if (key === "openReadFile") return async () => ({ stat: () => base.stat("/input.flac"), async read(offset: number, length: number) { expect(length).toBeLessThanOrEqual(16384); return bytes.slice(offset, offset + length); }, async close() { closed = true; } });
-    if (key === "open") return async (...args: Parameters<typeof base.open>) => { const handle = await base.open(...args); opened++; return new Proxy(handle, { get(resource, name) { if (name === "close") return async () => { retired++; await handle.close(); }; const value = Reflect.get(resource, name, resource); return typeof value === "function" ? value.bind(resource) : value; } }); };
+  const core = base.fuse!;
+  const inputs = new Set<Awaited<ReturnType<typeof core.open>>>(), active = new Set<Awaited<ReturnType<typeof core.open>>>();
+  const scratch = new Set<Awaited<ReturnType<typeof core.open>>>();
+  const fs = new Proxy(core, { get(target, key) {
+    if (key === "open") return async (...args: Parameters<typeof core.open>) => { const handle = await target.open(...args); inputs.add(handle); return handle; };
+    if (key === "fileInfo") return async (...args: Parameters<NonNullable<typeof core.fileInfo>>) => {
+      const info = await target.fileInfo!(...args); return inputs.has(args[1]) && route === "stream" ? { ...info, seekable: false } : info;
+    };
+    if (key === "read") return async (...args: Parameters<typeof core.read>) => {
+      if (inputs.has(args[1])) { active.add(args[1]); if (route === "stream") args[3] = Math.min(args[3], 8191); else expect(args[3]).toBeLessThanOrEqual(16384); }
+      return target.read(...args);
+    };
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<typeof core.createAnonymous>>) => {
+      const entry = await target.createAnonymous!(...args); scratch.add(entry.fh); opened++; return entry;
+    };
+    if (key === "release") return async (...args: Parameters<typeof core.release>) => {
+      inputs.delete(args[1]); if (active.delete(args[1])) { closed = true; } if (scratch.delete(args[1])) retired++; await target.release(...args);
+    };
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
   } });
+
   const args = ["-of", writer, ...extra, route === "stdin" ? "-" : "/input.flac"];
   const result = await createFfprobeCommand({ limits: { maxOutputBytes: 4000000 } }).execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs, signal: new AbortController().signal,
     // Output backing can remain open while publishing; source and tag backing must be closed.

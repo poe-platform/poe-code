@@ -6,7 +6,7 @@ Run `touch` against your Safe Bash virtual filesystem, with streaming I/O and co
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { touchCommands } from "@poe-platform/safe-bash/commands/touch";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(touchCommands());
 const result = await shell.exec("touch --help");
 ```

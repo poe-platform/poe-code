@@ -22,7 +22,7 @@ for (const mode of ["public", "memory", "sync"] as const) {
         const args = ["/input.png", ...operation, "PNG32:/out.png"];
         let stderr = "";
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);

@@ -1,6 +1,6 @@
 import type { CommandContext, CommandResult } from "./command.js";
 import { yieldTurn } from "./yield.js";
-import { collectBytes, readBytes, retainFileSystemCleanup, scopeFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { collectBytes, readBytes, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { ByteSource, CollectOptions } from "@poe-code/safe-fs/runtime-core";
 export { collectBytes, readBytes, toByteSource } from "@poe-code/safe-fs/runtime-core";
 export type { ByteSource, CollectOptions } from "@poe-code/safe-fs/runtime-core";
@@ -1033,61 +1033,18 @@ export class InputByteBudget {
   }
 
   async run(context: CommandContext, execute: (context: CommandContext) => Promise<CommandResult>): Promise<CommandResult> {
-    const fs = context.fs;
-    // Keep the host view in the prototype chain so its admission remains active.
-    const backingFuse = fs.fuse;
-    const fuse = backingFuse === undefined ? undefined
-      : scopeFileSystem(Object.create(fs, { fuse: { value: backingFuse } }) as typeof fs, () => this.assertOpen(), context.signal).fuse!;
-    const limitedFuse = fuse === undefined ? undefined : new Proxy(Object.create(fuse) as typeof fuse, {
-      get: (_target, key) => {
-        if (key === "read") return async (...args: Parameters<typeof fuse.read>) => {
-          this.assertOpen();
-          const bytes = await fuse.read(...args);
-          this.charge(bytes.byteLength);
-          return bytes;
-        };
-        const value: unknown = Reflect.get(fuse, key, fuse);
-        return typeof value === "function" ? value.bind(fuse) : value;
-      },
-    });
+    const fuse = scopeFuseFileSystem(context.fs, () => this.assertOpen(), context.signal);
+    const cleanup = (): Promise<void> => fuse.destroy();
+    context.registerCleanup?.(cleanup);
     const limited: CommandContext = {
       ...context,
       stdin: this.read(context.stdin, context.signal),
-      fs: new Proxy(Object.create(fs, {
-        ...(limitedFuse === undefined ? {} : { fuse: { value: limitedFuse, configurable: true } }),
-        readFile: { configurable: true, value: async (...args: Parameters<typeof fs.readFile>) => {
-          this.assertOpen();
-          const bytes = await fs.readFile(...args);
-          this.charge(bytes.byteLength);
-          return bytes;
-        } },
-        ...(fs.openReadFile ? { openReadFile: { configurable: true, value: async (...args: Parameters<NonNullable<typeof fs.openReadFile>>) => {
-          this.assertOpen();
-          const handle = await fs.openReadFile!(...args);
-          return new Proxy(Object.create(handle) as typeof handle, {
-            get: (_target, key) => {
-              if (key === "read") return async (...readArgs: Parameters<typeof handle.read>) => {
-                this.assertOpen();
-                const bytes = await handle.read(...readArgs);
-                this.charge(bytes.byteLength);
-                return bytes;
-              };
-              const value: unknown = Reflect.get(handle, key, handle);
-              return typeof value === "function" ? value.bind(handle) : value;
-            },
-          });
-        } } } : {}),
-        ...(fs.readStream ? { readStream: { configurable: true, value: (...args: Parameters<NonNullable<typeof fs.readStream>>) => {
-          this.assertOpen();
-          return this.read(fs.readStream!(...args), context.signal);
-        } } } : {}),
-      }), {
-        get(target, key) {
-          if (Object.hasOwn(target, key)) return Reflect.get(target, key, target);
-          const value: unknown = Reflect.get(fs, key, fs);
-          return typeof value === "function" ? value.bind(fs) : value;
-        },
-      }),
+      fs: { ...context.fs, ...fuse, read: async (...args: Parameters<typeof fuse.read>) => {
+        this.assertOpen();
+        const bytes = await fuse.read(...args);
+        this.charge(bytes.byteLength);
+        return bytes;
+      } },
       inputBudget: {
         maxBytes: Math.min(this.maximum, context.inputBudget?.maxBytes ?? Infinity),
         check: (total: number) => {
@@ -1097,22 +1054,13 @@ export class InputByteBudget {
         },
       },
     };
-    // This trusted input wrapper must retain cleanup against the original scope.
-    // Inherited bindings intentionally cannot authorize a different filesystem.
-    const retain: typeof retainFileSystemCleanup = (filesystem, callback, options) => {
-      if (filesystem !== limited.fs) throw new TypeError("Invalid input-budget cleanup filesystem");
-      return retainFileSystemCleanup(fs, callback, options);
-    };
-    Object.defineProperty(limited.fs, Symbol.for("safe-fs.retainedCleanup"), {
-      value: Object.freeze({ filesystem: limited.fs, retain }),
-    });
     let result!: CommandResult;
     let failure: { error: unknown } | undefined;
     try { result = await execute(limited); }
     catch (error) { failure = { error }; }
     try { context.signal.throwIfAborted(); this.assertOpen(); }
     catch (error) { failure = { error }; }
-    try { await fuse?.destroy(); }
+    try { await cleanup(); }
     catch (error) { failure ??= { error }; }
     if (failure) throw failure.error;
     return result;

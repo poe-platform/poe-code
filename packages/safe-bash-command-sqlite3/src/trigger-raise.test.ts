@@ -36,7 +36,7 @@ for (const action of ["ABORT", "FAIL", "IGNORE", "ROLLBACK"]) for (const timing 
       let stdout = "", stderr = "";
       const result = await createSqlite3Command().execute({
         command: "sqlite3", ...createCommandArguments(["/db", sql]),
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: {async *[Symbol.asyncIterator]() {}},
         stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
         stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}

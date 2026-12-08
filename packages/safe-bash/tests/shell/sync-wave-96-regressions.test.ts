@@ -30,7 +30,7 @@ for (const [name, source, expected] of [
   ]),
 ] as const) {
   test(name!, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(source!);
       assert.equal(result.exitCode, 0, result.stderr);

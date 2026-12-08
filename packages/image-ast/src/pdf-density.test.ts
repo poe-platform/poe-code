@@ -25,7 +25,7 @@ for (const retained of [false, true]) {
                     allocate() { throw new Error("unexpected allocation"); },
                     async write() { throw new Error("unexpected write"); },
                     async read(position, length) { return data.subarray(position, position + length); },
-                }, async close() {} }, "/output.pdf", { filesystem: fs, workingDirectory: "/" }, { format: "pdf" });
+                }, async close() {} }, "/output.pdf", { filesystem:fs.fuse!, workingDirectory: "/" }, { format: "pdf" });
                 bytes = await fs.readFile("/output.pdf");
             } else bytes = encodeImage({ ...image, data }, { format: "pdf" }).data;
             const document = PdfDocument.load(bytes), page = document.getPage(0);

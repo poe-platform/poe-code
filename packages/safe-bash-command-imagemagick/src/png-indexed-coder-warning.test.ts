@@ -23,11 +23,11 @@ it(`${mode}: ${coder} indexed${depth}, flags=${flags.join(" ")}, intermediate=${
   const argumentValues = createCommandArguments(argv);
   const errors: Uint8Array[] = [];
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } }
   }) : mode === "sync" ? runMagickCliSync(argv, files)
-    : await runMagickCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" });
+    : await runMagickCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
   expect(result.exitCode).toBe(!intermediate && effectiveDepth === 16 && flags.includes("-regard-warnings") ? 1 : 0);
   expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toBe(effectiveDepth === 16 && !flags.includes("-quiet")
     ? "magick: Cannot write image with defined png:bit-depth or png:color-type\n" : "");

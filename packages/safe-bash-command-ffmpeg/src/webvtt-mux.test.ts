@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { mkvAst } from "@poe-code/mp4-ast";
@@ -22,16 +23,12 @@ for (const sync of [false, true]) {
             assert.equal(evalSyncFfmpeg(args, undefined, read, write), "");
           } else {
             let stderr = "";
-            const result = await createFfmpegCommand().execute({
+            const result = await executeWithVolume(createFfmpegCommand(), {
               args, cwd: "/", env: {}, signal: new AbortController().signal,
-              fs: {
-                async readFile(path: string) { return volume.readFileSync(path); },
-                async writeFile(path: string, bytes: Uint8Array) { write(path, bytes); },
-                async stat(path: string) { return volume.statSync(path); }
-              },
+
               stdin: (async function* () {})(), stdout: { async write() {} },
               stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-            } as never);
+            } as never, volume);
             assert.equal(result.exitCode, 0, stderr);
           }
           const bytes = volume.readFileSync(target) as Buffer;
@@ -56,16 +53,12 @@ it("scopes WebVTT kind to the next input and rejects invalid kinds without repla
   const scoped = ["-kind", "captions", "-i", "/in.vtt", "-i", "/in.vtt", "-map", "1:s:0", "-c", "copy", "/out.webm"];
   for (const args of [["-kind", "unknown", "-i", "/in.vtt", "/out.webm"], scoped]) {
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", ...args], cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     if (args === scoped) {
       assert.equal(result.exitCode, 0, stderr);
       assert.ok((volume.readFileSync("/out.webm") as Buffer).includes(Buffer.from("D_WEBVTT/SUBTITLES")));

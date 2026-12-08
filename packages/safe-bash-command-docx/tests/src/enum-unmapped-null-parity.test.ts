@@ -23,7 +23,7 @@ it(`${route} rejects undeclared numeric-only XML route before conversion for ${f
   expect(() => api.validateDocxBatch(batch)).toThrow("Unknown document operation.");
   if (route === "sdk") await expect(api.applyStyleModelBatch(input, batch, textContext)).rejects.toMatchObject({ code: "usage", message: "Unknown document operation." });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(2); const envelope = JSON.parse(result.stdout); expect(envelope.errors[0]).toMatchObject({ code: "usage", message: "Unknown document operation." }); expect(await fs.readFile("/input")).toEqual(original); } finally { await shell.dispose(); }
   }
   expect(input).toEqual(original); expect(volume.readFileSync("/out").length).toBe(0);

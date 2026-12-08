@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { createCommandArguments, FsError, toByteSource, type FileSystem } from "safe-bash-contracts";
+import { createCommandArguments, FsError, toByteSource } from "safe-bash-contracts";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createSha512sumCommand, type Sha512sumCommandsOptions } from "./index.js";
 
 async function run(fs: FileSystem, args: string[], signal = new AbortController().signal, options: Sha512sumCommandsOptions = {}, stdin = toByteSource("")) {

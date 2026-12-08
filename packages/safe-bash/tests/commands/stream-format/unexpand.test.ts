@@ -10,7 +10,7 @@ test("unexpand preserves retained sink chunks across repeated scratch-buffer flu
   const chunks: Uint8Array[] = [];
   const command = createStreamFormatCommands().find(candidate => candidate.name === "unexpand")!;
   const result = await command.execute({
-    command: "unexpand", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem(),
+    command: "unexpand", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal,
     stdin: toByteSource(lines.map(line => `        ${line}`).join("")),
     stdout: { async write(chunk) { chunks.push(chunk); } },

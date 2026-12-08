@@ -1,5 +1,6 @@
 import {withPythonManifestPublication} from './manifest-publication.js';
 import {createConfiguredPythonManifestStore} from './manifest-configured.js';
+import {pythonStorageDirectory} from './storage-directory.js';
 import {serializeLlmJsonValue} from 'safe-bash-command-llm';
 import {createPythonRecordReader} from './record-reader.js';
 import {createDefaultPythonManifestStore} from './manifest-default.js';
@@ -11,7 +12,7 @@ import {publishPythonBuildWheel} from './build-wheel.js';
 import {stagePythonPackage} from "./package-download.js";
 import {openPythonPackageFile} from './package-file.js';
 import { sha256 } from 'safe-bash-checksum-engine/sha256';
-import type { FileSystem } from "safe-bash-contracts/filesystem";
+import {readFuseFile,writeFuseFile,mkdirFusePath,realpathFusePath,type FuseFileSystem} from '@poe-code/safe-fs/runtime-core';
 import { resolvePath as resolve, dirname, basename } from "safe-bash-contracts/path";
 import type { HttpTransport, NetworkAuthorizer } from "safe-bash-network-engine/types";
 import { inheritYieldCheckpoint } from "safe-bash-contracts/yield";
@@ -95,7 +96,7 @@ export interface PythonPackageStart extends Omit<PythonPackageInstallOptions, 'n
  readonly uninstall?: { readonly packages: readonly string[]; readonly yes: boolean };
  readonly offline: boolean;
 }
-export interface PythonPackageContext { readonly fs: FileSystem; readonly cwd: string; readonly signal: AbortSignal }
+export interface PythonPackageContext { readonly fs: FuseFileSystem; readonly cwd: string; readonly signal: AbortSignal }
 export interface PythonPackagePrepareContext extends PythonPackageContext, PythonPackageInstallOptions, Partial<Pick<import('safe-bash-contracts').CommandContext,'env'|'stdout'|'stderr'|'registerCleanup'|'args'>> {
  /** Keep metadata in the host session instead of copying it into startup. */
  readonly recordTransport?: 'host'|'inline';
@@ -288,8 +289,8 @@ export function createPythonPackageEnvironment(options: PythonPackageOptions = {
   // payloads default to caller storage instead of an unbounded memory cache.
   const artifactDirectory=directory??(!options.cache&&options.maxCacheBytes===undefined&&!noCache?resolve(context.cwd,'.python-packages','cache',runtimeKey):undefined);
   const cache = options.cache ?? (!artifactDirectory ? defaultCache : {
-   async get(key: string) { try { return await context.fs.readFile(resolve(artifactDirectory,key),{signal}); } catch(error) { if(missing(error))return undefined;throw error; } },
-   async set(key: string,bytes:Uint8Array) { await context.fs.mkdir(artifactDirectory,{recursive:true,signal});await context.fs.writeFile(resolve(artifactDirectory,key),bytes,{signal}); },
+   async get(key: string) { try { return await readFuseFile(context.fs,resolve(artifactDirectory,key),{signal,maxBytes:Math.min(maxMetadataBytes,Number.MAX_SAFE_INTEGER)}); } catch(error) { if(missing(error))return undefined;throw error; } },
+   async set(key: string,bytes:Uint8Array) { await mkdirFusePath(context.fs,artifactDirectory,{recursive:true,signal});await writeFuseFile(context.fs,resolve(artifactDirectory,key),bytes,{signal}); },
   });
   const store=manifestStore??(directory?await createConfiguredPythonManifestStore(context,directory,manifestKey,maxManifestBytes,options.maxCacheBytes):(ownedManifest??=createDefaultPythonManifestStore(options.maxCacheBytes)).forContext(context));
   const open=input.recordTransport==='host'?store.openSnapshot:undefined;
@@ -322,10 +323,10 @@ export function createPythonPackageEnvironment(options: PythonPackageOptions = {
    signal.throwIfAborted();
    let source:string,identity:string;
    try {
-    identity=await context.fs.realpath(path,{signal});
+    identity=await realpathFusePath(context.fs,path,{signal});
     if(activeFiles.has(identity))throw failure(`Recursive Python requirements: ${path}`);
     activeFiles.add(identity);
-    const bytes=await context.fs.readFile(path,{signal,...options.maxRequirementBytes!==undefined?{maxBytes:options.maxRequirementBytes-requirementBytes}:{}});
+    const bytes=await readFuseFile(context.fs,path,{signal,maxBytes:Math.min(options.maxRequirementBytes??Infinity,Number.MAX_SAFE_INTEGER)-requirementBytes});
     requirementBytes+=bytes.length;
     if(requirementBytes>(options.maxRequirementBytes??Infinity))throw failure('Python requirements byte limit exceeded');
     source=decoder.decode(bytes);
@@ -419,15 +420,12 @@ export function createPythonPackageEnvironment(options: PythonPackageOptions = {
   const kind=prefix==='names'||prefix==='records'?prefix:'wheel';
   const operation=kind==='wheel'?args[1]:(args[1] as string).slice(prefix!.length+1);
   if(root||op==='package-index'&&operation==='start'){
-   if(root&&session.installationRoot)return session.installationRoot.path();
-   let directory=configuredCache?dirname(configuredCache):cwd;
-   if(configuredCache){
-    const caps=await fs.capabilitiesFor?.(directory,{signal,create:true})??fs.capabilities;
-    if(root?!caps.atomicTreeRemoval:!caps.retainedRead||!caps.retainedStagingWrite||!caps.retainedStagingCleanup)directory=cwd;
-   }
+   if(root&&session.installationRoot){const path=await session.installationRoot.path();check();return path;}
+   const directory=configuredCache?await pythonStorageDirectory(session,dirname(configuredCache),root?'treeCleanup':'anonymousFiles'):cwd;
+
    check();
    const storage={fs,signal,cwd:directory};
-   if(root)return (session.installationRoot??=new PythonInstallationRoot(storage)).path();
+   if(root){const path=await (session.installationRoot??=new PythonInstallationRoot(storage)).path();check();return path;}
    if(session.indexes[kind])throw failure('Python package index already open');
    session.indexes[kind]=new PythonPackageIndex(storage,kind);
    return null;
@@ -453,21 +451,11 @@ export function createPythonPackageEnvironment(options: PythonPackageOptions = {
     const source=artifact;
     const retaining=(async()=>{
     const path=decodeURIComponent(new URL(source.url!).pathname);
-    if(!fs.confineExtraction||!fs.prepareDirectory)return;
     const fallback=resolve(cwd,'.python-packages','installed');
-    let directory=configuredCache?resolve(configuredCache,'installed'):fallback,probe=directory;
-    const required=['retainedStagingWrite','retainedStagingCleanup','retainedRead','atomicFileStaging'] as const;
-    for(;;){
-     try{
-      const capabilities=await fs.capabilitiesFor?.(probe,settings)??fs.capabilities;
-      if(required.every(key=>capabilities[key]))break;
-      if(directory===fallback)return;
-      probe=directory=fallback;
-     }catch(error){check();if(!missing(error)||dirname(probe)===probe)throw error;probe=dirname(probe);}
-    }
-    await fs.mkdir(directory,{recursive:true,signal});
+    const directory=configuredCache?await pythonStorageDirectory({...session,cwd:fallback},resolve(configuredCache,'installed'),'anonymousFiles'):fallback;
+    await mkdirFusePath(fs,directory,{recursive:true,signal});
     const target=resolve(directory,source.key,basename(path));
-    if(path!==target||probe!==directory){
+    if(path!==target){
      check();
      session.opened=undefined;
      const published=await publishPythonBuildWheel({filename:basename(path),artifact:source},directory,maxBytes,session);
@@ -510,19 +498,7 @@ export function createPythonPackageEnvironment(options: PythonPackageOptions = {
    try{check();await ready();check();return {key:artifact.key,size:artifact.size,headers,url:responseUrl};}
    catch(error){await release(session);throw error;}
   };
-  const openArtifact=async(source:string)=>{
-   const retained=await openPythonPackageFile(session,source,maxBytes);
-   if(retained)return retained;
-   const capabilities=await fs.capabilitiesFor?.(source,settings)??fs.capabilities;
-   if(capabilities.streamingRead&&fs.readStream){
-    for(const directory of configuredCache?[configuredCache,cwd]:[cwd]){
-     if(directory!==cwd)await fs.mkdir(directory,{recursive:true,signal});
-     const body=(async function*(){yield* fs.readStream!(source,settings);})();
-     const staged=await stagePythonPackage(session,directory,body,maxBytes);
-     if(staged)return staged;
-    }
-   }
-  };
+  const openArtifact=(source:string)=>openPythonPackageFile(session,source,maxBytes);
   if(metadata){
    checkMetadata(metadata);
    let record: {digest:string,url?:string,headers:readonly(readonly[string,string])[]} | undefined;
@@ -552,10 +528,8 @@ export function createPythonPackageEnvironment(options: PythonPackageOptions = {
     try {
      const source=decodeURIComponent(path.pathname);
      const artifact=await openArtifact(source);
-     if(artifact){
-      return await adopt(artifact,()=>verifyIntegrity(artifact.key));
-     }
-     bytes=Uint8Array.from(await fs.readFile(source,{signal,...Number.isFinite(maxBytes)?{maxBytes}:{} })); } catch(error) { check();throw failure(`Cannot read canonical Python wheel ${path.pathname}: ${error instanceof Error ? error.message : String(error)}`); }
+     return await adopt(artifact,()=>verifyIntegrity(artifact.key));
+ } catch(error) { check();throw failure(`Cannot read canonical Python wheel ${path.pathname}: ${error instanceof Error ? error.message : String(error)}`); }
    }else{
     if(session.offline)throw failure(`Offline package cache miss: ${url}`);
     if(!options.transport||!options.authorize)throw failure('Python package download requires configured transport and authorization');
@@ -585,26 +559,19 @@ export function createPythonPackageEnvironment(options: PythonPackageOptions = {
       const progress=(count:number)=>options.onProgress?.({phase:'download',url,bytes:count,...Number.isSafeInteger(total)?{totalBytes:total!}:{}});
       if(cacheDirectory||noCache){
        const directory=cacheDirectory??cwd;
-       if(cacheDirectory)await fs.mkdir(directory,{recursive:true,signal});
+       if(cacheDirectory)await mkdirFusePath(fs,directory,{recursive:true,signal});
        let metadataBytes:Uint8Array|undefined;
        const verify=(key:string)=>{
         verifyIntegrity(key);
         if(!noCache)metadataBytes=cacheRecord(key,headers,responseUrl);
        };
        const destination=(key:string)=>resolve(directory,artifactKey(key));
-       let artifact=await stagePythonPackage(session,directory,response.body,maxBytes,progress,verify,noCache?undefined:destination);
-       let streamed=false;
-       if(!artifact&&directory!==cwd&&(noCache||fs.writeStream&&(await fs.capabilitiesFor?.(directory,settings)??fs.capabilities).streamingWrite)){
-        artifact=await stagePythonPackage(session,cwd,response.body,maxBytes,progress,verify);
-        streamed=true;
-       }
+       const artifact=await stagePythonPackage(session,directory,response.body,maxBytes,progress,verify,noCache?undefined:destination);
        if(artifact){
         const retained=artifact;
         return await adopt(retained,async()=>{
          if(!noCache){
-          if(streamed)await fs.writeStream!(destination(retained.key),(async function*(){
-           for(let offset=0;offset<retained.size;){const chunk=await retained.read(offset,65536);offset+=chunk.length;yield chunk;}
-          })(),settings);
+
           check();
           await session.cache.set(address,metadataBytes!);
          }

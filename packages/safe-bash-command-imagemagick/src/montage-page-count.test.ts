@@ -29,14 +29,14 @@ for (const mode of ["buffered", "sync", "retained", "magick", "montage"] as cons
           const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
           const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
           const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
           });
           result = { ...status, stdout, stderr };
         } else result = mode === "sync" ? runMontageCliSync(args, files)
-          : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+          : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         const fileOutput = target === "info:/pages.txt";
         expect(result).toEqual({ exitCode: 0, stdout: fileOutput ? "" : expected, stderr: "" });
         if (fileOutput) expect(new TextDecoder().decode(mode === "buffered" || mode === "sync"

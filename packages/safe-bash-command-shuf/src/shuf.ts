@@ -2,7 +2,7 @@ import {
   builtInDirectContextExecutors, commandRuntimeIdentity, createBufferedOutput, getCommandArguments, InputByteBudget, isFsError, writeBytes,
   type ByteSource, type CommandContext, type CommandDefinition,
 } from "safe-bash-contracts";
-import { openFileOutput, type FileOutput } from "./filesystem-output.js";
+import { openFileOutput, type FileOutput } from "safe-bash-contracts/filesystem-output";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { countMax, Diagnostic, fileQuote, parse, quote, unicodeLocale } from "./args.js";
 import { FileInput, ownedBytes, virtualPath } from "./input.js";
@@ -96,7 +96,7 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
               fileInput = new FileInput({ ...context, signal: inputSignal }, limits.maxInputBytes);
               await fileInput.open(name);
               const stat = fileInput.stat;
-              if (stat?.type === "file" && Number.isSafeInteger(stat.size) && stat.size >= 0) inputSize = stat.size;
+              if (stat?.type === "file" && stat.size >= 0n && stat.size <= BigInt(Number.MAX_SAFE_INTEGER)) inputSize = Number(stat.size);
               input = fileInput;
             }
             inputSource = ownedBytes(input, inputSignal, budget);
@@ -179,7 +179,7 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
         if (parsed.output !== undefined) {
           diagnostic = fileQuote(parsed.output, unicode);
           openingRootOutput = parsed.output.length > 0 && Array.from(parsed.output).every(character => character === "/");
-          output = await openFileOutput(context, virtualPath(context.cwd, parsed.output), "w");
+          output = await openFileOutput(context, virtualPath(context.cwd, parsed.output), { flag: "w" });
           openingRootOutput = false;
         }
         if (parsed.repeat && parsed.count > 0n && size === 0n) throw new Diagnostic("shuf: no lines to repeat\n");

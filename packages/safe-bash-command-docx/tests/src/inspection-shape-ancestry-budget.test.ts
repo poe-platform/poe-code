@@ -29,7 +29,7 @@ it(`inspects an original minimal ${kind} selected paragraph under unchanged 5000
   const inventory = await inspectDocument(input, { limits, signal });
   expect(inventory.counts.paragraphs).toBe(1);
   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Original retained destination"));
-  const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
+  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
   try {
     const result = await shell.exec("docx inspect /input --paragraph 1 --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(0);
@@ -47,7 +47,7 @@ it("reuses admitted XML for original invalid-grid SDK and selected CLI inventory
   const inventory = await inspectDocument(new Uint8Array(memory.readFileSync("/input") as Buffer), { limits, signal });
   expect(inventory.counts.tables).toBe(2);
   const fs = new MemoryFileSystem(); await fs.writeFile("/input", bytes);
-  const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
+  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
   try {
     const result = await shell.exec("docx inspect /input --paragraph 1 --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(0);

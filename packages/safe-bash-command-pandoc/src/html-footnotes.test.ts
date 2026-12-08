@@ -12,7 +12,7 @@ for (const workingFiles of [false, true]) {
   it(`maps semantic HTML footnotes through the normal Session flow (workingFiles=${workingFiles})`, async () => {
     const chunks: Uint8Array[] = [];
     await convertToOutput([input(basic)], {from: "html", to: "docx"}, {
-      ...(workingFiles ? {workingFiles: {fs: new MemoryFileSystem(), directory: "/", cacheBytes: 16384}} : {}),
+      ...(workingFiles ? {workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384}} : {}),
       output: {async write(bytes) {chunks.push(bytes.slice());}, async close() {}, async abort() {}}
     });
     const parts = readZipArchiveEntries(Buffer.concat(chunks));

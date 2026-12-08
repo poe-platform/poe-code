@@ -20,11 +20,11 @@ it.each([
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = backend === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : backend === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, backend === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(argv, backend === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
     const output = backend === "retained" || backend === "command" ? await filesystem.readFile("/out") : files.get("/out")!;
     expect(output.length).toBe(6 * 4 * 4);

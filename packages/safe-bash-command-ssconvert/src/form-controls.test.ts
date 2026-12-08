@@ -12,7 +12,7 @@ it("keeps the Excel checkbox through ordinary ssconvert XLSX conversion", async 
   const signal = new AbortController().signal;
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
       ...createCommandArguments(["checklist.xlsx", "saved.xlsx"]), signal,
       stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },

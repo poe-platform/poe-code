@@ -20,9 +20,9 @@ it(`morphs mixed CMYK/sRGB channels (${mode}, reverse=${reverse}, convertFirst=$
     let stderr = "";
     const argumentValues = createCommandArguments(args);
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues,
-        fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+        fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
-        : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     expect(stderr).toBe("");
     const image = decodeImage(mode === "map" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
@@ -42,7 +42,7 @@ it(`keeps ink and alpha planes independent (retained=${retained}, resized=${resi
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const args = [...(scenario === "reverse" ? ["/b.pam", "/a.pam"] : ["/a.pam", "/b.pam"]),
         ...(scenario === "red-only" ? ["-channel", "R"] : []), "-morph", "1", "-delete", "0,2", "/out.pam"];
-    expect(await runConvertCli(args, retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(await runConvertCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0, stderr: "" });
     const output = decodeImage(retained ? await fs.readFile("/out.pam") : files.get("/out.pam")!);
     const pixels = resized ? 4 : 1;
     expect([output.width, output.height]).toEqual(resized ? [2, 2] : [1, 1]);

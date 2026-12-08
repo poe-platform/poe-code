@@ -61,7 +61,7 @@ for (const retained of [false, true]) for (const flag of ["--check", "--check-li
           if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
           const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
         } });
-        const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
+        const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
         results.push({ ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() });
         assert.deepEqual(await fs.readdir("/scratch"), []);

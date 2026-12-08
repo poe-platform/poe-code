@@ -2,7 +2,7 @@ import { evalSyncDd } from "./sync.js";
 import type { CommandDefinition } from "safe-bash-contracts/command";
 import { commandRuntimeIdentity, getCommandArguments, registerDefaultExecutor } from "safe-bash-contracts/command";
 import { shellValueByteLength } from "safe-bash-contracts/value";
-import { assertCountedFileOutput, writeFileOutputCounted } from "./filesystem-output.js";
+import { assertCountedFileOutput, writeFileOutputCounted } from "safe-bash-contracts/filesystem-output-budget";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import { FsError } from "@poe-code/safe-fs/core";
 import { writeBytes } from "safe-bash-contracts/io";

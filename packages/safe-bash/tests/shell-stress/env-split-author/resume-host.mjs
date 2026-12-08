@@ -16,7 +16,7 @@ async function runScenario(scenario) {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
     await fs.mkdir("/other");
-    const shell = new Shell({ fs, cwd: "/work", env: { PUBLIC: "parent value", A: "ancestor", PATH: "" } }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse, cwd: "/work", env: { PUBLIC: "parent value", A: "ancestor", PATH: "" } }).use(agentCommands());
     const calls = [];
     let entered = 0;
     shell.use(async (context, next) => { calls.push(context.command); return next(); });
@@ -47,7 +47,7 @@ async function runScenario(scenario) {
             const lines = result.stdout.trimEnd().split("\n");
             assert.deepEqual(JSON.parse(lines[0]), { env: { PWD: "caller" }, args: ["parent value"], cwd: "/other", origin: true });
             assert.equal(lines[1], "private|local|/work");
-            assert.deepEqual(JSON.parse(lines[2]), { env: { PUBLIC: "parent value", A: "ancestor", PATH: "", PWD: "/work" }, args: [], cwd: "/work", origin: true });
+            assert.deepEqual(JSON.parse(lines[2]), { env: { PUBLIC: "parent value", A: "ancestor", PATH: "", PWD: "/work", SHLVL: "1" }, args: [], cwd: "/work", origin: true });
             assert.equal(entered, 2);
         }
         else if (scenario === "prefix-assignment-before-clear") {

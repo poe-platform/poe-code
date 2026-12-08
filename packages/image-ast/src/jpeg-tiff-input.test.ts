@@ -210,7 +210,7 @@ it.each([false, true])(
       tablePadding: 20000
     });
     await fs.writeFile("/in", bytes);
-    const guarded = new Proxy(fs, {
+    const guarded = new Proxy(fs.fuse!, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -249,31 +249,18 @@ it.each(["cancel", "identity"] as const)(
     await fs.writeFile("/out", Uint8Array.of(42));
     let reads = 0,
       closed = 0;
-    const guarded = new Proxy(fs, {
+    const guarded = new Proxy(fs.fuse!, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
             throw new Error("whole-file I/O forbidden");
           };
-        if (key === "openReadFile")
-          return async (...args: Parameters<typeof fs.openReadFile>) => {
-            const handle = await fs.openReadFile(...args);
-            return {
-              stat: handle.stat.bind(handle),
-              async read(...options: Parameters<typeof handle.read>) {
-                const result = await handle.read(...options);
-                if (++reads === 3) {
-                  if (mode === "cancel") controller.abort(reason);
-                  else await fs.writeFile("/in", bytes);
-                }
-                return result;
-              },
-              async close() {
-                closed++;
-                await handle.close();
-              }
-            };
-          };
+        if (key === "read") return async (...args: Parameters<typeof target.read>) => {
+          const result=await target.read(...args);
+          if(++reads===3){if(mode==="cancel")controller.abort(reason);else await fs.writeFile("/in",bytes);}
+          return result;
+        };
+        if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
       }

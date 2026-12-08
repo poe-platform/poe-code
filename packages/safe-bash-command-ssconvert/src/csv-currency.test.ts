@@ -18,7 +18,7 @@ it.each(["xlsx", "html"])("preserves cents in mixed CSV columns exported to %s",
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [csvFormat, xlsxFormat, htmlFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
       ...createCommandArguments(["prices.csv", `prices.${extension}`]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },

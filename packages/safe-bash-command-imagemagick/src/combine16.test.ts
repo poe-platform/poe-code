@@ -28,11 +28,11 @@ it(`preserves external 16-bit channel planes (${mode}, planes=${count})`, async 
     const argv = [...names, "-combine", "/out.png"];
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
     const expected = [0x1234, 0x4567, (count === 2 ? 0x1234 : 0x789a), count === 4 ? 0x8001 : 65535, 0xabcd, 0xef01, (count === 2 ? 0xabcd : 0x5678), count === 4 ? 0xc003 : 65535];

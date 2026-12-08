@@ -26,7 +26,7 @@ for (const mode of ["buffered", "source"] as const) {
       }] });
       let stdout = "", stderr = "";
       const result = await command.execute({ command: "llm", args: fixture.prompt ? [fixture.prompt] : [],
-        fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+        fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: toByteSource(fixture.stdin), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       });

@@ -20,12 +20,12 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
         const args = ["-size", "3x2", "xc:red", "-format", "%wx%h", "-depth", "8", option, output, "-negate", "rgb:end.raw"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toEqual({ exitCode: 0, stdout: output === "txt:-" ? enumeration : "", stderr: "" });
         const buffered = mode === "buffered" || mode === "sync";
         const report = output === "report.TXT" ? output : "report.txt";
@@ -39,7 +39,7 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
 
 it.each([false, true])("preserves sequence order, alpha, and the depth at the write retained=%s", async retained => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-    const input = retained ? { filesystem, cwd: "/" } : files;
+    const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     const images = ["xc:#12345680", "xc:#abcdef40", "-depth", "16"];
     const expected = await runConvertCli([...images, "txt:-"], new Map());
     expect(expected.exitCode).toBe(0);

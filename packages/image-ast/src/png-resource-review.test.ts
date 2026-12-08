@@ -1,7 +1,7 @@
 import {createHash} from "node:crypto";
 import {expect,it,vi} from "vitest";
 import {MemoryFileSystem} from "@poe-code/safe-fs/core";
-import type {FileSystem} from "@poe-code/safe-fs/contracts";
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import type {ImageAstNode,RgbaImage} from "./ast.js";
 import type {StoredRgbaImage} from "./codecs/png-storage.js";
 import sharp from "./index.js";
@@ -82,33 +82,34 @@ it("keeps Boolean operand caches and join chunks bounded across borrowed pages",
  vi.stubGlobal("Uint8Array",new Proxy(Original,{construct(target,args){const length=typeof args[0]==="number"?args[0]:args[0]?.length??0;if(length>4096)throw new Error("unbounded channel bytes");return Reflect.construct(target,args);}}));
  try{const op:Operation=kind==="boolean"?{kind,operand:"0",op:"eor"}:join,actual=await transformStoredImage(stored,storage,op,new AbortController().signal,resolver);expect(Buffer.compare(memory.subarray(actual.position,actual.position+base.data.length),expected.data)).toBe(0);expect(storage.read.mock.calls.length).toBeGreaterThan(32);}finally{vi.unstubAllGlobals();}}
 });
-function injected(fs:MemoryFileSystem,overrides:Partial<FileSystem>={},whole=false):FileSystem{return new Proxy(fs,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(!whole&&(key==="readFile"||key==="writeFile"))return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});}
+function injected(fs:MemoryFileSystem,overrides:Partial<FuseFileSystem>={},whole=false):FuseFileSystem{return new Proxy(fs.fuse!,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(!whole&&(key==="readFile"||key==="writeFile"))return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});}
 async function files(large=false){const fs=new MemoryFileSystem(),width=large?513:17,height=large?513:11,bytes=sharp({create:{width,height,channels:4,background:"red"}}).png().toBufferSync();await fs.writeFile("/in.png",bytes);await fs.writeFile("/extra.png",bytes);await fs.writeFile("/out.png",Uint8Array.of(42));return {fs,bytes};}
-it.each(["identity","version"])("rejects secondary %s drift and preserves destination",async kind=>{
- const {fs}=await files(),close=vi.fn(),filesystem=injected(fs,{openReadFile:async(path,options)=>{const handle=await fs.openReadFile(path,options);if(path!=="/extra.png")return handle;let stats=0;return {read:handle.read.bind(handle),stat:async io=>{const stat=await handle.stat(io);return stats++===0?stat:kind==="identity"?{...stat,ino:stat.ino!+1}:{...stat,mtimeMs:stat.mtimeMs+1};},close:async()=>{close();await handle.close();}};}});
- await expect(sharp("/in.png",{filesystem}).boolean("/extra.png","and").png().toFile("/out.png")).rejects.toMatchObject({code:"EAGAIN"});expect(close).toHaveBeenCalledTimes(1);expect(await fs.readFile("/out.png")).toEqual(Uint8Array.of(42));expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["extra.png","in.png","out.png"]);
+it("rejects secondary revision drift and preserves destination",async()=>{
+ const {fs}=await files(),close=vi.fn(),native=fs.fuse!,extra=await native.lookup(native.root,new TextEncoder().encode("extra.png"));let stats=0;
+ const filesystem=injected(fs,{getattr:async(...args)=>{const attr=await native.getattr(...args);return args[0]===extra.ino&&args[1]&&++stats>2?{...attr,revision:{} as NonNullable<typeof attr.revision>}:attr;},release:async(...args)=>{if(args[0]===extra.ino)close();await native.release(...args);}});
+ await expect(sharp("/in.png",{filesystem}).boolean("/extra.png","and").png().toFile("/out.png")).rejects.toMatchObject({code:"EAGAIN"});expect(close).toHaveBeenCalledTimes(1);expect(await fs.readFile("/out.png")).toEqual(Uint8Array.of(42));expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["extra.png","in.png","out.png"]);await native.forget(extra.ino,1);
 });
 it("preserves abort reason over secondary close failure and closes spilled scratch",async()=>{
- const {fs}=await files(true),controller=new AbortController(),reason={cancel:"extra"};let opened=0,closed=0,extraClosed=0;
- const filesystem=injected(fs,{open:async(...args)=>{const descriptor=await fs.open(...args);opened++;return new Proxy(descriptor,{get(target,key){if(key==="close")return async()=>{closed++;await descriptor.close();};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});},openReadFile:async(path,options)=>{const handle=await fs.openReadFile(path,options);if(path!=="/extra.png")return handle;controller.abort(reason);return {read:handle.read.bind(handle),stat:handle.stat.bind(handle),close:async()=>{extraClosed++;await handle.close();throw new Error("close failed");}};}});
- await expect(sharp("/in.png",{filesystem,signal:controller.signal}).joinChannel("/extra.png").png().toFile("/out.png")).rejects.toBe(reason);expect(opened).toBeGreaterThan(0);expect(closed).toBe(opened);expect(extraClosed).toBe(1);expect(await fs.readFile("/out.png")).toEqual(Uint8Array.of(42));
+ const {fs}=await files(true),controller=new AbortController(),reason={cancel:"extra"},native=fs.fuse!,extra=await native.lookup(native.root,new TextEncoder().encode("extra.png"));let opened=0,closed=0,extraClosed=0;const scratch=new Set<unknown>();
+ const filesystem=injected(fs,{createAnonymous:async(...args)=>{const entry=await native.createAnonymous!(...args);opened++;scratch.add(entry.fh);return entry;},open:async(...args)=>{const handle=await native.open(...args);if(args[0]===extra.ino)controller.abort(reason);return handle;},release:async(...args)=>{if(scratch.has(args[1]))closed++;await native.release(...args);if(args[0]===extra.ino){extraClosed++;throw new Error("close failed");}}});
+ await expect(sharp("/in.png",{filesystem,signal:controller.signal}).joinChannel("/extra.png").png().toFile("/out.png")).rejects.toBe(reason);expect(opened).toBeGreaterThan(0);expect(closed).toBe(opened);expect(extraClosed).toBe(1);expect(await fs.readFile("/out.png")).toEqual(Uint8Array.of(42));await native.forget(extra.ino,1);
 });
 it("uses the parent filesystem authority for a secondary path",async()=>{
- const {fs}=await files(),foreign={readFile:vi.fn(async()=>{throw new Error("foreign authority");}),writeFile:vi.fn(async()=>{})};
- await sharp("/in.png",{filesystem:injected(fs)}).boolean("/extra.png","and",{filesystem:foreign}).png().toFile("/out.png");expect(foreign.readFile).not.toHaveBeenCalled();
+ const {fs}=await files(),foreign=new MemoryFileSystem().fuse!,lookup=vi.spyOn(foreign,"lookup");
+ await sharp("/in.png",{filesystem:injected(fs)}).boolean("/extra.png","and",{filesystem:foreign}).png().toFile("/out.png");expect(lookup).not.toHaveBeenCalled();
 });
-it("closes unsupported resources and scratch before buffered fallback",async()=>{
- const {fs}=await files(true),resource=sharp({create:{width:3,height:2,channels:4,background:"blue"}}).toFormat("pdf").toBufferSync();await fs.writeFile("/extra.png",resource);let opened=0,closed=0,extraClosed=false,fallback=0;
- const filesystem=injected(fs,{capabilitiesFor:async(_path,options)=>({...fs.capabilities,retainedStagingWrite:options?.create?false:fs.capabilities.retainedStagingWrite}),open:async(...args)=>{const descriptor=await fs.open(...args);opened++;return new Proxy(descriptor,{get(target,key){if(key==="close")return async()=>{closed++;await descriptor.close();};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});},openReadFile:async(path,options)=>{const handle=await fs.openReadFile(path,options);return {read:handle.read.bind(handle),stat:handle.stat.bind(handle),close:async()=>{if(path==="/extra.png")extraClosed=true;await handle.close();}};},readFile:async(...args)=>{fallback++;expect(extraClosed).toBe(true);expect(closed).toBe(opened);return fs.readFile(...args);}},true);
- const expected=sharp(await fs.readFile("/in.png")).joinChannel(resource).png().toBufferSync();await sharp("/in.png",{filesystem}).joinChannel("/extra.png").png().toFile("/out.png");expect(fallback).toBeGreaterThan(0);expect(opened).toBeGreaterThan(0);expect(Buffer.compare(sharp(await fs.readFile("/out.png")).raw().toBufferSync(),sharp(expected).raw().toBufferSync())).toBe(0);
+it("closes native PDF resources and spilled scratch after secondary decoding",async()=>{
+ const {fs}=await files(true),resource=sharp({create:{width:3,height:2,channels:4,background:"blue"}}).toFormat("pdf").toBufferSync();await fs.writeFile("/extra.png",resource);let opened=0,closed=0;const native=fs.fuse!;
+ const filesystem=injected(fs,{createAnonymous:async(...args)=>{opened++;return native.createAnonymous!(...args);},open:async(...args)=>{opened++;return native.open(...args);},release:async(...args)=>{closed++;await native.release(...args);}});
+ const expected=sharp(await fs.readFile("/in.png")).joinChannel(resource).png().toBufferSync();await sharp("/in.png",{filesystem}).joinChannel("/extra.png").png().toFile("/out.png");expect(closed).toBe(opened);expect(opened).toBeGreaterThan(0);expect(Buffer.compare(sharp(await fs.readFile("/out.png")).raw().toBufferSync(),sharp(expected).raw().toBufferSync())).toBe(0);
 });
-it("reports close failure instead of falling back from unsupported secondary format",async()=>{
- const {fs}=await files(),reason=new Error("resource close failed");await fs.writeFile("/extra.png",Uint8Array.of(1,2,3));const fallback=vi.fn(async()=>new Uint8Array());
- const filesystem=injected(fs,{readFile:fallback,openReadFile:async(path,options)=>{const handle=await fs.openReadFile(path,options);if(path!=="/extra.png")return handle;return {read:handle.read.bind(handle),stat:handle.stat.bind(handle),close:async()=>{await handle.close();throw reason;}};}},true);
- await expect(sharp("/in.png",{filesystem}).joinChannel("/extra.png").png().toFile("/out.png")).rejects.toBe(reason);expect(fallback).not.toHaveBeenCalled();expect(await fs.readFile("/out.png")).toEqual(Uint8Array.of(42));
+it("reports release failure after unsupported secondary decoding",async()=>{
+ const {fs}=await files(),reason=new Error("resource close failed"),native=fs.fuse!;await fs.writeFile("/extra.png",Uint8Array.of(1,2,3));const extra=await native.lookup(native.root,new TextEncoder().encode("extra.png"));let released=0;
+ const filesystem=injected(fs,{release:async(...args)=>{await native.release(...args);if(args[0]===extra.ino){released++;throw reason;}}});
+ await expect(sharp("/in.png",{filesystem}).joinChannel("/extra.png").png().toFile("/out.png")).rejects.toBe(reason);expect(released).toBe(1);expect(await fs.readFile("/out.png")).toEqual(Uint8Array.of(42));await native.forget(extra.ino,1);
 });
 it("decodes sliced Buffer PNG input with owned range bytes",async()=>{
  const {bytes}=await files(),buffer=Buffer.alloc(bytes.length+22);buffer.set(bytes,11);const input=buffer.subarray(11,11+bytes.length),{storage,memory}=backing();
- const actual=await readImageResource(input,undefined,new MemoryFileSystem(),storage,new AbortController().signal),expected=sharp(bytes).raw().toBufferSync();expect(Buffer.compare(memory.subarray(actual.position,actual.position+expected.length),expected)).toBe(0);expect(input).toEqual(Buffer.from(bytes));
+ const actual=await readImageResource(input,undefined,new MemoryFileSystem().fuse!,storage,new AbortController().signal),expected=sharp(bytes).raw().toBufferSync();expect(Buffer.compare(memory.subarray(actual.position,actual.position+expected.length),expected)).toBe(0);expect(input).toEqual(Buffer.from(bytes));
 });
-it("rejects unsupported byte resources without acquiring filesystem authority",async()=>{const {storage}=backing(),fs=new MemoryFileSystem(),open=vi.spyOn(fs,"openReadFile");await expect(readImageResource(Uint8Array.of(1,2,3),undefined,fs,storage,new AbortController().signal)).rejects.toBeInstanceOf(UnsupportedStoredResource);expect(open).not.toHaveBeenCalled();});
+it("rejects unsupported byte resources without acquiring filesystem authority",async()=>{const {storage}=backing(),fs=new MemoryFileSystem(),open=vi.spyOn(fs.fuse!,"open");await expect(readImageResource(Uint8Array.of(1,2,3),undefined,fs.fuse!,storage,new AbortController().signal)).rejects.toBeInstanceOf(UnsupportedStoredResource);expect(open).not.toHaveBeenCalled();});

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { MemoryFileSystem } from "@poe-code/safe-fs";
 import { Shell, agentCommands, createMemoryFileSystem, createMountFileSystem, FsError, type FileSystem } from "../../src/index.js";
 import { run } from "./helpers.js";
 import { evaluateCommandSupport } from "../../src/contracts/command-requirements.js";
@@ -13,13 +14,12 @@ function inject(base: FileSystem, methods: Partial<FileSystem>): FileSystem {
   } });
 }
 
-test("mv declares its atomic no-replace requirement for capability inspection", () => {
+test("mv declares rename and leaves per-mount no-replace support unknown", () => {
   const command = filesystemCommands().find(command => command.name === "mv")!;
-  for (const [capability, expected] of [[true, "supported"], [false, "unsupported"], [undefined, "unknown"]] as const) {
-    const capabilities: FileSystem["capabilities"] = { stat: true, rename: true, ...(capability === undefined ? {} : { atomicRenameNoReplace: capability }) };
-    const support = evaluateCommandSupport(command, capabilities);
-    assert.equal(support.modes.find(mode => mode.id === "no-replace")?.status, expected);
-  }
+  const fs = new MemoryFileSystem().fuse!;
+  assert.equal(evaluateCommandSupport(command, fs).modes.find(mode => mode.id === "no-replace")?.status, "unknown");
+  const restricted = new Proxy(fs, { get(target, key) { return key === "rename" ? undefined : Reflect.get(target, key); } });
+  assert.equal(evaluateCommandSupport(command, restricted).modes.find(mode => mode.id === "no-replace")?.status, "unsupported");
 });
 
 test("public mv -n preserves a destination published after its final stat", async () => {

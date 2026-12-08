@@ -30,7 +30,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
                 command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-                fs: new MemoryFileSystem(), signal: new AbortController().signal,
+                fs: (new MemoryFileSystem()).fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

@@ -19,11 +19,11 @@ it.each(cases)(`matches native seeded rotational blur with $method pixels (${mod
         const args = ["-limit", "thread", "1", "-seed", "42", "in.ppm", "-virtual-pixel", method, "-rotational-blur", "130", ...(repeat === 2 ? ["-seed", "7"] : []), "-depth", "8", "rgb:out.rgb"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = mode === "buffered" || mode === "sync" ? files.get("out.rgb")! : await fs.readFile("/out.rgb");

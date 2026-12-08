@@ -15,7 +15,7 @@ it.each(["odf", "openoffice"])("preserves XLSX elapsed-time styles in %s output"
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat, odsFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs, signal,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!, signal,
       ...createCommandArguments(["-T", `Gnumeric_OpenCalc:${profile}`, "in.xlsx", "out.ods"]),
       stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },

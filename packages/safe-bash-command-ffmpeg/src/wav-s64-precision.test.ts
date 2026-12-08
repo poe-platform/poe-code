@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -21,18 +22,14 @@ for (const channels of [1, 2]) {
       const volume = Volume.fromJSON({});
       volume.writeFileSync("/in.raw", input);
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-f", "wav", "-i", "/in.raw",
           ...(filter === "copy" ? ["-c:a", "copy"] : ["-af", filter, "-c:a", "pcm_s64le"]), "-f", "wav", "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const track = parseWav(volume.readFileSync("/out.raw") as Buffer, { decodeAudio: false }).tracks[0]!;
       const actual = Buffer.concat(track.samples.map(sample => sample.data));

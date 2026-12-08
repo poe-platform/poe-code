@@ -16,7 +16,7 @@ it('matches Poppler Type 3 word and line grouping in buffered and retained extra
   const options = { mode: 'logical' as const };
   expect(formatExtractedPageText(extractPageFromDisplayList(display, options), options)).toBe(expected);
   const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
-  const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: '/scratch' }, { ...options, pageWidth: 300 });
+  const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: '/scratch' }, { ...options, pageWidth: 300 });
   try {
     let result = ''; const decoder = new TextDecoder();
     for await (const part of streamLogicalTextChunks(index)) result += decoder.decode(part);
@@ -33,7 +33,7 @@ for (const fixedPitch of [undefined, 8]) it(`preserves variable Type 3 spacing i
   expect(new Set(buffered.split('\n').map(line => line.trim())).size).toBeGreaterThan(3);
   expect([...buffered].filter(char => char === 'a' || char === 'b')).toHaveLength(48);
   const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
-  const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: '/scratch' }, options);
+  const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: '/scratch' }, options);
   try {
     let result = '';
     for await (const part of index.layoutText(options)) result += part;
@@ -45,7 +45,7 @@ for (const fixedPitch of [undefined, 8]) it(`preserves variable Type 3 spacing i
 it('releases Type 3 storage on limits and cancellation', async () => {
   const glyphs = PdfDocument.load(bytes).getPage(0).evaluateDisplayList().glyphs;
   const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
-  const storage = { fs, directory: '/scratch' };
+  const storage = { fs: fs.fuse!, directory: '/scratch' };
   await expect(PdfRawTextIndex.create(glyphs, storage, { mode: 'logical', maxStorageBytes: 16384 })).rejects.toMatchObject({ code: 'E_LIMIT' });
   const controller = new AbortController();
   const input = (async function* () { yield* glyphs; controller.abort(); })();
@@ -56,7 +56,7 @@ it('releases Type 3 storage on limits and cancellation', async () => {
 for (const frozen of [false, true]) it(`cancels indexed Type 3 selection and closes sort storage (frozen clock=${frozen})`, async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
   const controller = new AbortController();
-  const backing = new PagedStorage({ fs, cwd: '/scratch', env: {}, signal: controller.signal }, 4);
+  const backing = new PagedStorage({ fs: fs.fuse!, cwd: '/scratch', env: {}, signal: controller.signal }, 4);
   const template = PdfDocument.load(bytes).getPage(0).evaluateDisplayList().glyphs[0]!;
   const glyphs = Array.from({ length: 128 }, (_, i) => ({ ...template, unicode: 'a', baselineY: i * 12 }));
   let reads = 0, clock = 0;
@@ -70,7 +70,7 @@ for (const frozen of [false, true]) it(`cancels indexed Type 3 selection and clo
       if (length === TYPE3_WORD_BYTES && ++reads === 1) timer = setTimeout(() => controller.abort(abort), 0);
       return backing.read(position, length);
     },
-  }, { fs, directory: '/scratch' }, { signal: controller.signal });
+  }, { fs: fs.fuse!, directory: '/scratch' }, { signal: controller.signal });
   try {
     await expect(input.next()).rejects.toBe(abort);
     expect(reads).toBeGreaterThan(0);

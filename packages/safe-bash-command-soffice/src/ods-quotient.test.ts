@@ -23,7 +23,7 @@ for (const format of ["csv", "pdf"]) for (const route of ["buffered", "command"]
     await fs.writeFile("/input.ods", input);
     const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.ods"];
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "");
@@ -83,7 +83,7 @@ for (const format of ["csv", "pdf"]) for (const route of ["command", "sdk"]) {
     const args = ["--headless", "--convert-to", format, "/input.ods"];
     let stderr = "";
     const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);

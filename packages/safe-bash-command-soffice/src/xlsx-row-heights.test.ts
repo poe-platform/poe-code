@@ -16,7 +16,7 @@ for (const height of [13, 26]) it(`preserves XLSX default and explicit row heigh
     await fs.writeFile("/input.xlsx", source);
     const args = ["--convert-to", "html", "/input.xlsx"];
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });

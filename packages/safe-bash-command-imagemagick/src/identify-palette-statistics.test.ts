@@ -11,7 +11,7 @@ for (const route of ["sync", "map", "sdk"] as const) {
         const files = new Map([[path, bytes]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile(path, bytes);
         const identify = (args: string[]) => route === "sync" ? runIdentifyCliSync(args, files)
-            : runIdentifyCli(args, route === "map" ? files : { filesystem, cwd: "/" });
+            : runIdentifyCli(args, route === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         const verbose = await identify(["-verbose", path]);
         expect(verbose).toMatchObject({ exitCode: 0, stderr: "" });
         expect(verbose.stdout).toContain(`  Depth: ${depth}-bit\n`);

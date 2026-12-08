@@ -18,7 +18,7 @@ for (const route of ["buffered", "shell"] as const) it(`preserves ODS number for
   const signal = new AbortController().signal;
   await fs.writeFile("/formats.ods", source);
   const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal, stdin: toByteSource(""),
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   });
   assert.equal(result.exitCode, 0);
@@ -44,7 +44,7 @@ it("exports LibreOffice fraction and scientific formats with quoted literals to 
   await fs.mkdir("/out", { recursive: true });
   const args = ["--headless", "--convert-to", "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,true,false,false,0", "--outdir", "/out", "/input.ods"];
   const result = await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   });

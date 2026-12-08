@@ -10,10 +10,10 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const run = async (args: string[]) => {
             if (mode !== "command") return mode === "sync" ? runConvertCliSync(args, files)
-                : runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+                : runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
             const result = await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr.push(bytes.slice()); } },

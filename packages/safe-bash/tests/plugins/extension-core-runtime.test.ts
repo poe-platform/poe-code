@@ -9,7 +9,7 @@ describe("compiled extension binding and input contracts", { skip: selected === 
     test(`public declaration metadata preserves canonical values through ${prefix || "direct invocation"}`, async () => {
       const published = await import("poe-code/safe-bash");
       const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-      const shell = new published.Shell({ fs: createMemoryFileSystem(), extensions: [{
+      const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{
         name: "capture-declaration", runtimeIdentity: published.commandRuntimeIdentity,
         create: () => ({ builtins: [{ name: "capture", expansion: "declaration", async execute(context) {
           const transaction = await context.bindings.prepare("captured", { kind: "indexed", clear: true });
@@ -35,7 +35,7 @@ describe("compiled extension binding and input contracts", { skip: selected === 
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", Uint8Array.of(255, 10, 116, 97, 105, 108, 10));
-    const shell = new published.Shell({ fs, extensions: [{
+    const shell = new published.Shell({ fs: fs.fuse!, extensions: [{
       name: "borrowed-input", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "consume", async execute(context) {
         for (const [descriptor, name] of [[3, "first"], [4, "second"]] as const) {
@@ -62,7 +62,7 @@ describe("compiled extension binding and input contracts", { skip: selected === 
     test(`public positional length expansion respects ${locale}`, async () => {
       const published = await import("poe-code/safe-bash");
       const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-      const shell = new published.Shell({ fs: createMemoryFileSystem() }).use(published.agentCommands());
+      const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
       try {
         const result = await shell.exec('bash -c \'printf "%s" "${#1}"\' child "é"', { env: { LC_ALL: locale } });
         assert.equal(result.exitCode, 0, result.stderr);
@@ -76,7 +76,7 @@ describe("compiled extension binding and input contracts", { skip: selected === 
     test(`public zero-prefixed positionals retain raw values and lengths in ${locale}`, async () => {
       const published = await import("poe-code/safe-bash");
       const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-      const shell = new published.Shell({ fs: createMemoryFileSystem() }).use(published.agentCommands());
+      const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
       try {
         const result = await shell.exec("bash -c 'printf \"%s:%s:%s\" \"${01}\" \"${#01}\" \"${#0001}\"' child $'\\xff'", { env: { LC_ALL: locale } });
         assert.equal(result.exitCode, 0, result.stderr);

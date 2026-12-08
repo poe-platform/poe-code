@@ -14,14 +14,14 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
    const argumentValues = createCommandArguments(args);
    let stdout = "", stderr = "";
    const result = await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
    });
    return { result: { exitCode: result.exitCode, stdout, stderr }, bytes: await fs.readFile("/out.raw") };
   }
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   return { result, bytes: mode === "retained" ? await fs.readFile("/out.raw") : files.get("out.raw")! };
  }
  for (const [threshold, ids, hex] of [

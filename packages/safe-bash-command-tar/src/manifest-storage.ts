@@ -1,19 +1,19 @@
-import { compareIdentity } from "@poe-code/safe-fs/contracts";
-import type { CommandContext, FileStat } from "safe-bash-contracts";
+import type { FuseEntry, FuseInode, FuseRevision, FuseStat } from "@poe-code/safe-fs/runtime-core";
+import type { CommandContext } from "safe-bash-contracts";
 import { ArchiveMetadataMap, type ArchiveMetadataFactory } from "safe-bash-io-engine/commands/archive/metadata";
 import type { Entry } from "./format.js";
 
-export interface SourceEntry { readonly path: string; readonly canonical: string; readonly stat: FileStat; readonly entry: Entry; readonly sourceLink?: string }
-export interface ManifestBacking { readonly factory: ArchiveMetadataFactory; readonly ownsPath: (path: string) => boolean }
+export interface SourceEntry { readonly path: string; readonly canonical: string; readonly stat: FuseStat; readonly ino: FuseInode; readonly entry: Entry; readonly sourceLink?: string }
+export interface ManifestBacking { readonly factory: ArchiveMetadataFactory }
 type Store<Value> = Map<string, Value> | ArchiveMetadataMap<Value>;
 interface Binding { identity: string; name: string; previous?: string | undefined; next?: string | undefined }
 interface Identity { head: string; tail: string }
-interface StoredEntry extends Omit<SourceEntry, "stat"> { stat: Omit<FileStat, "identityScope">; scope?: number }
+interface StoredEntry extends Omit<SourceEntry, "stat" | "ino"> { stat: Omit<FuseStat, "revision">; authority: number }
 
 /** Preserve opaque namespace authorities separately from serialized file records. */
 export class ManifestStorage implements AsyncIterable<SourceEntry> {
-  private readonly scopes: Array<object | symbol> = [];
-  private readonly scopeIds = new Map<object | symbol, number>();
+  private readonly authorities: Array<{ ino: FuseInode; revision?: FuseRevision }> = [];
+  private readonly inodeIds = new Map<FuseInode, number>();
   private readonly bindings: Store<Binding>;
   private readonly identities: Store<Identity>;
   private readonly records: ArchiveMetadataMap<StoredEntry> | undefined;
@@ -24,12 +24,7 @@ export class ManifestStorage implements AsyncIterable<SourceEntry> {
     this.identities = backing ? new ArchiveMetadataMap(backing.factory, context.signal) : new Map();
     this.records = backing ? new ArchiveMetadataMap(backing.factory, context.signal) : undefined;
   }
-  private scopeId(scope: object | symbol): number {
-    let id = this.scopeIds.get(scope);
-    if (id === undefined) { id = this.scopes.length; this.scopes.push(scope); this.scopeIds.set(scope, id); }
-    return id;
-  }
-  async bind(path: string, stat: FileStat, entry: Entry): Promise<void> {
+  async bind(path: string, node: FuseEntry, entry: Entry): Promise<void> {
     const old = await this.bindings.get(path);
     if (old) {
       const identity = (await this.identities.get(old.identity))!;
@@ -45,9 +40,10 @@ export class ManifestStorage implements AsyncIterable<SourceEntry> {
       else await this.identities.set(old.identity, identity);
       await this.bindings.delete(path);
     }
-    if (stat.type !== "file" || stat.identityScope === undefined || compareIdentity(stat, stat) !== "same") return;
-    const identityKey = `${this.scopeId(stat.identityScope)}:${Number.isSafeInteger(stat.dev) && stat.dev! >= 0 && Number.isSafeInteger(stat.ino) && stat.ino! >= 0
-      ? `native:${stat.dev}:${stat.ino}` : `opaque:${stat.opaqueIdentity}`}`;
+    if (node.attr.type !== "file") return;
+    let id = this.inodeIds.get(node.ino);
+    if (id === undefined) { id = this.inodeIds.size; this.inodeIds.set(node.ino, id); }
+    const identityKey = String(id);
     const identity = await this.identities.get(identityKey);
     if (identity) {
       const first = (await this.bindings.get(identity.head))!;
@@ -63,14 +59,18 @@ export class ManifestStorage implements AsyncIterable<SourceEntry> {
   }
   async append(source: SourceEntry): Promise<void> {
     if (!this.records) { this.entries.push(source); return; }
-    const { identityScope, ...stat } = source.stat;
-    await this.records.set(String(this.count++), { ...source, stat, ...(identityScope === undefined ? {} : { scope: this.scopeId(identityScope) }) });
+    const { revision, ...stat } = source.stat;
+    const { ino, ...record } = source;
+    const authority = this.authorities.length;
+    this.authorities.push({ ino, ...(revision === undefined ? {} : { revision }) });
+    await this.records.set(String(this.count++), { ...record, stat, authority });
   }
   async *[Symbol.asyncIterator](): AsyncIterator<SourceEntry> {
     if (!this.records) { yield* this.entries; return; }
     for await (const source of this.records.values()) {
-      const { scope, ...record } = source;
-      yield { ...record, stat: { ...source.stat, ...(scope === undefined ? {} : { identityScope: this.scopes[scope]! }) } };
+      const { authority, ...record } = source;
+      const { ino, revision } = this.authorities[authority]!;
+      yield { ...record, ino, stat: { ...record.stat, ...(revision === undefined ? {} : { revision }) } };
     }
   }
 }

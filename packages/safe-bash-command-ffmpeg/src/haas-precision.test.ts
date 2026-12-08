@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -12,19 +13,15 @@ for (const graph of [false, true]) for (const filter of ["anull", "haas"]) {
     const fs = Volume.fromJSON({});
     fs.writeFileSync("/in.wav", encodeWav({ sampleRate: 44100, channels }, { float: true, bitsPerSample: 64 }));
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-i", "/in.wav", ...(graph
         ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
         "-c:a", "pcm_f64le", "/out.wav"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return fs.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-        async stat(path: string) { return fs.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, 0, stderr);
     const audio = parseAudio(fs.readFileSync("/out.wav") as Buffer);
     assert.equal(audio.streams[0]!.bitsPerSample, 64);

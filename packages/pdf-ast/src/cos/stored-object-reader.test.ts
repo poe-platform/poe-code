@@ -8,7 +8,7 @@ import { copyRetainedPagesChunks } from "../edit/retained-page-copy.js";
 
 describe("stored retained document", () => {
   it("keeps indirect stream lengths when copying an unsaved graph", async () => {
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs, directory: "/scratch" };
+    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" };
     const store = new PdfMutableObjectStore(storage), payload = new TextEncoder().encode("q Q");
     await store.set({ objectNumber: 1, generationNumber: 0, value: cosDict({ Type: cosName("Catalog"), Pages: cosRef(2) }) });
     await store.set({ objectNumber: 2, generationNumber: 0, value: cosDict({ Type: cosName("Pages"), Count: cosNumber(1), Kids: cosArray([cosRef(3)]) }) });
@@ -32,7 +32,7 @@ describe("stored retained document", () => {
 });
 
 it("indexes stored identities without parsing their structural values", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs, directory: "/scratch" }, store = new PdfMutableObjectStore(storage, { maxNodes: 1 });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" }, store = new PdfMutableObjectStore(storage, { maxNodes: 1 });
   await store.set({ objectNumber: 1, generationNumber: 0, value: cosDict({ Values: cosArray(Array.from({ length: 100 }, (_, i) => cosNumber(i))) }) });
   let document: PdfRetainedDocument | undefined;
   try { document = await PdfRetainedDocument.openStore(store, storage, { rootRef: cosRef(1) }); expect((await document.crossReference.index.get(1))?.objectNumber).toBe(1); }
@@ -41,7 +41,7 @@ it("indexes stored identities without parsing their structural values", async ()
 });
 
 it("decodes indirect filters, validates generations and retains caller ownership", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs, directory: "/scratch" }, store = new PdfMutableObjectStore(storage);
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" }, store = new PdfMutableObjectStore(storage);
   await store.set({ objectNumber: 1, generationNumber: 0, value: cosDict({}) });
   await store.set({ objectNumber: 2, generationNumber: 4, value: cosDict({ Filter: cosRef(3) }), stream: { length: 7, chunks: [new TextEncoder().encode("616263>")] } });
   await store.set({ objectNumber: 3, generationNumber: 0, value: cosName("ASCIIHexDecode") });
@@ -58,7 +58,7 @@ it("decodes indirect filters, validates generations and retains caller ownership
 });
 
 it("retains logical page identities when edits clear an aliased page tree", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs, directory: "/scratch" }, store = new PdfMutableObjectStore(storage);
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" }, store = new PdfMutableObjectStore(storage);
   await store.set({ objectNumber: 1, generationNumber: 0, value: cosDict({ Type: cosName("Catalog") }) });
   await store.set({ objectNumber: 2, generationNumber: 0, value: cosDict({ Type: cosName("Page"), MediaBox: cosArray([0,0,100,200].map(value => cosNumber(value))) }) });
   const document = await PdfRetainedDocument.openStore(store, storage, { rootRef: cosRef(1), pageReferences: async function* () { yield cosRef(2); } });
@@ -73,11 +73,11 @@ it("keeps lookup path context local while preserving default backing across refe
   const target = original.cos.allocateObject(cosDict({ D: cosArray([cosArray([cosNumber(2),cosNumber(3)]),cosNumber(0)]), Widths: cosArray([cosNumber(500)]) }));
   const alias = original.cos.allocateObject(target);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input",original.save());
-  const source = await PdfFileSource.open(fs,"/input");
+  const source = await PdfFileSource.open(fs.fuse!,"/input");
   const bytes = new Uint8Array(65536); let end = 0;
   const backing = { allocate(n:number) { const at=end; end+=n; return at; }, async read(at:number,n:number) { return bytes.subarray(at,at+n); }, async write(at:number,part:Uint8Array) { bytes.set(part,at); } };
   const options = { arrayStorage:backing, storedArrayKeys:["Widths"], storedArrayPaths:[["ExtGState","*","D"]] };
-  const document = await PdfRetainedDocument.open(source,{fs,directory:"/scratch"},{valueArrays:options});
+  const document = await PdfRetainedDocument.open(source,{fs:fs.fuse!,directory:"/scratch"},{valueArrays:options});
   try {
     for (const prefix of [undefined,["ExtGState","GS"],undefined]) {
       const result = await document.lookup(alias,undefined,prefix);
@@ -97,8 +97,8 @@ it.each(["explicit", "default"])("honors %s caller-backed values when reading ed
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
   const { cosString, decodeStoredPdfString } = await import("../ast.js");
   const { readPdfDictionaryValue } = await import("../content/stored-dictionary.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs, directory: "/scratch" }, store = new PdfMutableObjectStore(storage);
-  const signal = new AbortController().signal, backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal }, 2);
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" }, store = new PdfMutableObjectStore(storage);
+  const signal = new AbortController().signal, backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal }, 2);
   const values = { dictionaryStorage: backing, arrayStorage: backing, stringStorage: backing, containerStorage: backing, deferDictionaryValues: true, storeRootDictionary: true, storeRootString: true };
   const title = "large😀".repeat(8192), reference = await store.allocate(cosDict({ Title: cosString(title) }));
   const document = await PdfRetainedDocument.openStore(store, storage, { rootRef: reference, ...(mode === "default" ? { valueArrays: values } : {}) });

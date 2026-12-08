@@ -27,7 +27,7 @@ it(`${route} preserves ${embedding} definition for ${mutation}; ${kind} strict=$
     else expect(await pending).toMatchObject({ changed: mutation === "unembedded" });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement); await fs.writeFile("/output", enc("Existing destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: chartContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: chartContext.limits }) }));
     try {
       const result = await shell.exec("docx xml set /input --part /fonts/table.xml --file /replacement --output /output --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(rejected ? 1 : 0);

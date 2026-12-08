@@ -1,5 +1,6 @@
 import {yieldTurn} from 'safe-bash-contracts/yield';
 import {FsError} from 'safe-bash-contracts';
+import {openFuseFile} from '@poe-code/safe-fs/core';
 import {withSqliteInputSnapshots,type SqliteInputSnapshotsOptions} from './sqlite-input-snapshots.js';
 import {withPrivateSqliteSession} from './sqlite-session.js';
 import {withSqliteStatement} from './sqlite-statement.js';
@@ -15,7 +16,8 @@ import {sqliteRecord,type SqliteRecordValue} from './sqlite-record.js';
 export async function withSqliteQueryRecords<T>(options:SqliteInputSnapshotsOptions&{sql:string},operation:(rows:AsyncIterable<SqliteRecordValue[]>,columns:readonly string[])=>Promise<T>):Promise<T>{
  const {signal}=options;
  return withSqliteInputSnapshots(options,async(storage,inputs)=>{
-  const file=await storage.fs.open!(storage.directory+'/results',{access:'readwrite',creation:'exclusive',signal});
+  const opened=await openFuseFile(storage.fs,storage.directory+'/results',{access:'readwrite',flag:'wx',signal});
+  const file={...opened,fs:storage.fs};
   let accepting=true,size=0,iterator:AsyncGenerator<SqliteRecordValue[]>|undefined,value!:T;
   const errors:unknown[]=[];
   const check=()=>{signal.throwIfAborted();if(!accepting)throw new FsError('EBADF',{message:'SQLite query results are closed'});};
@@ -38,19 +40,19 @@ export async function withSqliteQueryRecords<T>(options:SqliteInputSnapshotsOpti
        const record=sqliteRecord(row),end=size+8+record.size;
        if(!Number.isSafeInteger(end)||end>options.maxFileBytes)throw new FsError('EFBIG',{message:'SQLite query results exceed file budget'});
        const header=new Uint8Array(8);new DataView(header.buffer).setBigUint64(0,BigInt(record.size));
-       await writeSqliteFile(file,header,size,signal);size+=8;
-       for await(const bytes of record.bytes(signal)){await writeSqliteFile(file,bytes,size,signal);size+=bytes.length;}
+       await writeSqliteFile(file,header,BigInt(size),signal);size+=8;
+       for await(const bytes of record.bytes(signal)){await writeSqliteFile(file,bytes,BigInt(size),signal);size+=bytes.length;}
        if(size!==end)throw new FsError('EIO',{message:'Invalid SQLite query record size'});
       }
      });
     }catch(error){if(progressFailure!==undefined)throw progressFailure;throw error;}
     finally{session.module.progress_handler(session.database,0,null,0);}
    });
-   const snapshot=await file.stat({signal});verifySqliteSnapshot(snapshot,snapshot);
+   const snapshot=await storage.fs.getattr(file.ino,file.fh,{signal});verifySqliteSnapshot(snapshot,snapshot);
    const read=async(bytes:Uint8Array,position:number)=>{
-    check();verifySqliteSnapshot(await file.stat({signal}),snapshot);
-    const complete=await readSqliteFile(file,bytes,position,signal);
-    check();verifySqliteSnapshot(await file.stat({signal}),snapshot);
+    check();verifySqliteSnapshot(await storage.fs.getattr(file.ino,file.fh,{signal}),snapshot);
+    const complete=await readSqliteFile(file,bytes,BigInt(position),signal);
+    check();verifySqliteSnapshot(await storage.fs.getattr(file.ino,file.fh,{signal}),snapshot);
     if(!complete)throw new FsError('EIO',{message:'Truncated SQLite query record'});
    };
    const rows=async function*():AsyncGenerator<SqliteRecordValue[]>{
@@ -74,7 +76,7 @@ export async function withSqliteQueryRecords<T>(options:SqliteInputSnapshotsOpti
   }catch(error){errors.push(error);}
   accepting=false;
   try{await iterator?.return(undefined);}catch(error){if(!errors.includes(error))errors.push(error);}
-  try{await file.close();}catch(error){errors.push(error);}
+  try{await opened.release();}catch(error){errors.push(error);}
   if(errors.length===1)throw errors[0];
   if(errors.length)throw new AggregateError(errors,'SQLite query result cleanup failed');
   return value;

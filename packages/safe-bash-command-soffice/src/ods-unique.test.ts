@@ -21,7 +21,7 @@ for (const cached of [false, true]) it(`exports a qualified fixed UNIQUE array (
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.ods", input);
   const command = await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   });
   assert.equal(command.exitCode, 0);

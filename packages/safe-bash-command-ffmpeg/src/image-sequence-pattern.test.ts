@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -25,17 +26,13 @@ for (const { pattern, inputs, output, outputs: expected } of cases) {
       volume.writeFileSync(`/${inputs[i]}`, image);
     });
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-i", `/${pattern}`, `/${output}`],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     const outputs = volume.readdirSync("/").filter(name => String(name).startsWith("o"));
     assert.deepEqual(outputs, expected);
@@ -66,17 +63,13 @@ for (const [pattern, names] of [
       }, { format: "png" }).data;
       for (const name of [...names, pattern]) volume.writeFileSync(`/${name}`, image);
       const errors: Uint8Array[] = [];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: [...(mode ? ["-f", "image2", "-pattern_type", mode] : []), "-i", `/${pattern}`, "/out%02d.png"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-      } as never);
+      } as never, volume);
       if (mode === "none") {
         assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
         assert.deepEqual([...decodeImage(volume.readFileSync("/out01.png") as Buffer).data.slice(0, 4)], [40, 0, 0, 255]);

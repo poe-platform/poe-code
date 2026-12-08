@@ -25,7 +25,7 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
         const files = new Map([["/input.gif", input]]);
         const argv = ["/input.gif", "-coalesce", "-format", "%s %r %T %D %g\n", "info:"];
         const result = mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: Array.from({ length: 5 }, (_, i) => `${i} DirectClass sRGB  100 None 100x100+0+0\n`).join("") });
     });
     for (const [name, operators] of Object.entries(cases)) {
@@ -35,7 +35,7 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
             const files = new Map([["/input.gif", input]]);
             const argv = ["/input.gif", ...operators, "-depth", "8", "PNG32:/frame-%d.png"];
             const result = mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const actual = [];
             for (let i = 0; i < 5; i++) {

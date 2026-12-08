@@ -10,7 +10,7 @@ for (const item of cases) test(`yq tostring: ${item.name}`, async () => {
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -25,7 +25,7 @@ for (const inplace of [false, true]) test(`yq tostring bounds collection strings
   const args = inplace ? ["-i", ".a |= tostring", "/input.yaml"] : [".a | tostring"];
   const result = await createYqCommand({limits: {maxScalarBytes: 3}}).execute({
     command: "yq", ...createCommandArguments(args),
-    cwd: "/", env: {}, fs, stdin: toByteSource(input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs.fuse, stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

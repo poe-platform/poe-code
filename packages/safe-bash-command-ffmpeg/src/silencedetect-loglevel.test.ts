@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { it } from "node:test";
@@ -22,20 +23,16 @@ async function run(levelArgs: readonly string[], graph = false) {
   fs.writeFileSync("/in.wav", input);
   let stderr = "";
   const stdout: Uint8Array[] = [];
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-hide_banner", "-nostats", ...levelArgs, "-i", "/in.wav",
       ...(graph ? ["-filter_complex", "[0:a]silencedetect=d=0.25[out]", "-map", "[out]"]
         : ["-af", "silencedetect=d=0.25"]), "-f", "s16le", "-"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return fs.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-      async stat(path: string) { return fs.statSync(path); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, fs);
   assert.deepEqual(fs.readFileSync("/in.wav"), Buffer.from(input));
   return { exitCode: result.exitCode, stderr, stdout: Buffer.concat(stdout) };
 }

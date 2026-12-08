@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { FsError, type ByteSource, type FileSystem } from "safe-bash-contracts";
+import { FsError, type ByteSource } from "safe-bash-contracts";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { contents, filesystem, replacement, run, type Files } from "./helpers.test.js";
 const twoHunks = replacement + "@@ -3 +3 @@\n-tail\n+TAIL\n";
 
@@ -139,10 +140,10 @@ test("quiet does not relax input, output, work or line limits", async () => {
 
 test("quiet reports publication failure and preserves the completed prefix", async () => {
   const fs = await filesystem({ target: "old\n", second: "old\n" });
-  const write = fs.publishStagedFile.bind(fs);
-  fs.publishStagedFile = async (staging, path, options) => {
-    if (path === "/work/second") throw new FsError("ENOSPC", { path });
-    return write(staging, path, options);
+  const core = fs.fuse!, write = core.publish!.bind(core);
+  core.publish = async (parent, name, source, options) => {
+    if (new TextDecoder().decode(name) === "second") throw new FsError("ENOSPC");
+    return write(parent, name, source, options);
   };
   const result = await run("patch", ["-s"], { fs, input: replacement + replacement.replaceAll("target", "second") });
   assert.equal(result.exitCode, 2);

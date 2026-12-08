@@ -5,7 +5,7 @@ import {createPythonBuildBackend, type PythonBuildHookRequest} from './build-bac
 import {createPythonBuildEnvironment} from './build-environment.js';
 import type {PythonExecutorStart} from './executor.js';
 
-const context=()=>({fs:new MemoryFileSystem(),cwd:'/work',env:{},signal:new AbortController().signal,maxBytes:4096,stdout:{async write(){}},stderr:{async write(){}}});
+const context=()=>({fs:new MemoryFileSystem().fuse!,cwd:'/work',env:{},signal:new AbortController().signal,maxBytes:4096,stdout:{async write(){}},stderr:{async write(){}}});
 const request:PythonBuildHookRequest={hook:'get_requires_for_build_wheel',source:'/project',backend:'backend:factory',backendPath:['.'],configSettings:{feature:['one','two']}};
 const send=(start:PythonExecutorStart,value:any)=>start.host!.request({version:1,operation:'call',capability:'python_build',value});
 

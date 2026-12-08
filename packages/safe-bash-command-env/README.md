@@ -6,7 +6,7 @@ Run `env` against your Safe Bash virtual filesystem, with streaming I/O and conf
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { envCommands } from "@poe-platform/safe-bash/commands/env";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(envCommands());
 const result = await shell.exec("env --help");
 ```

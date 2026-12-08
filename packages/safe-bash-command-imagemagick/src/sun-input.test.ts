@@ -24,7 +24,7 @@ for (const spelling of ["in.sun", "sun:in.sun", "in.png", "png:in.png"]) {
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-          command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem,
+          command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -34,11 +34,11 @@ for (const spelling of ["in.sun", "sun:in.sun", "in.png", "png:in.png"]) {
         expect(new TextDecoder().decode(await filesystem.readFile("/metadata"))).toBe("1|8|4");
       } else {
         const result = mode === "sync" ? runConvertCliSync(args, files)
-          : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+          : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         expect(Buffer.from(mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!)).toEqual(rgb);
       }
-      expect(await runConvertCli([spelling, "-format", "%n|%w|%h\\n", "info:"], { filesystem, cwd: "/" }))
+      expect(await runConvertCli([spelling, "-format", "%n|%w|%h\\n", "info:"], { filesystem:filesystem.fuse!, cwd: "/" }))
         .toEqual({ exitCode: 0, stdout: "1|8|4\n", stderr: "" });
     });
   }

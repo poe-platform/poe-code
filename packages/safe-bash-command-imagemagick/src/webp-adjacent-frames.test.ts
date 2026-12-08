@@ -24,7 +24,7 @@ for (const mode of ["buffered", "retained"] as const) {
             ...sample.colors.flatMap((color, index) => ["-delay", String(sample.delays[index]), `xc:${color}`]),
             "-loop", "3",
             ...(write ? ["-write", "/out.webp", "-format", "%T;", "info:"] : ["/out.webp"])
-          ], mode === "buffered" ? files : { filesystem, cwd: "/" });
+          ], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
           expect(result).toMatchObject({ exitCode: 0 });
           if (write) expect(result.stdout).toBe(sample.delays.map(delay => `${delay};`).join(""));
           const bytes = mode === "buffered" ? files.get("/out.webp")! : await filesystem.readFile("/out.webp");
@@ -64,7 +64,7 @@ for (const mode of ["buffered", "retained"] as const) {
     const result = await runConvertCli([
       "-size", "8x6", "-delay", "7", "xc:red", "-delay", "-1", "xc:red", "-delay", "31", "xc:blue",
       "-define", "webp:lossless=true", "/out.webp"
-    ], mode === "buffered" ? files : { filesystem, cwd: "/" });
+    ], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("Invalid WebP frame duration");
     expect(mode === "buffered" ? files.get("/out.webp") : await filesystem.readFile("/out.webp")).toEqual(keep);

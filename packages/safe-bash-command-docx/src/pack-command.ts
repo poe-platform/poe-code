@@ -1,5 +1,6 @@
-import { readFileStream } from "@poe-code/safe-fs/core";
-import { dirname, resolvePath, type FileSystem } from "@poe-code/safe-fs/core";
+import {statFusePath, realpathFusePath} from "@poe-code/safe-fs/core";
+import { readFuseFileStream } from "@poe-code/safe-fs/core";
+import { dirname, resolvePath } from "@poe-code/safe-fs/core";
 import { SourceError, type DocxInvocation } from "./command.js";
 import { parseDocxJson } from "safe-bash-docx-engine/argument-json";
 import type { ArchiveContext } from "safe-bash-docx-engine/archive";
@@ -14,18 +15,18 @@ export async function executePackCommand(invocation: DocxInvocation, request: Do
   let bytes: Uint8Array;
   try {
     if (path !== undefined) {
-      const fs = request.filesystem as FileSystem;
+      const fs = request.filesystem;
       const segments = path.split("/").slice(1); let current = "";
       for (let i = 0; i < segments.length; i++) {
         current += "/" + segments[i];
-        const stat = await fs.lstat(current, { signal: request.signal });
-        if (stat.type !== (i === segments.length - 1 ? "file" : "directory") || await fs.realpath(current, { signal: request.signal }) !== current)
+        const stat = await statFusePath(fs, current, { signal: request.signal, followFinal: false });
+        if (stat.type !== (i === segments.length - 1 ? "file" : "directory") || await realpathFusePath(fs, current, { signal: request.signal }) !== current)
           throw new SourceError();
       }
     }
     bytes = await io.readBytes({ open(signal) {
       if (path === undefined) return request.stdin;
-      return readFileStream(request.filesystem as FileSystem, path, { signal });
+      return readFuseFileStream(request.filesystem, path, { signal });
     } });
   } catch (error) {
     request.signal.throwIfAborted();
@@ -34,7 +35,7 @@ export async function executePackCommand(invocation: DocxInvocation, request: Do
   }
   const inventory = parseDocxJson(bytes, context.budget);
   const options = { ...invocation.options, ...(typeof invocation.options.output === "string" && invocation.options.output !== "-" ? { output: resolvePath(request.cwd, invocation.options.output) } : {}) } as DocxOperationArguments<"pack">;
-  const data = await packDocumentArchive(inventory, options, { ...context, filesystem: request.filesystem as FileSystem, stdout: request.stdout, ...(path === undefined ? {} : { inventoryDirectory: dirname(path) }) });
+  const data = await packDocumentArchive(inventory, options, { ...context, filesystem: request.filesystem, stdout: request.stdout, ...(path === undefined ? {} : { inventoryDirectory: dirname(path) }) });
   if (options.output === "-" && !data.dryRun) return new Uint8Array();
   return new TextEncoder().encode(options.json ? JSON.stringify({ version: 1, operation: "pack", ok: true, data, warnings: [], errors: [], affected: 1, locations: [] }) + "\n" : `docx pack: ${data.dryRun ? "dry-run; " : ""}1 document created\n`);
 }

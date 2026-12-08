@@ -20,7 +20,7 @@ for(const strict of [false,true])for(const variant of ['normal','long','duplicat
  const bytes=storedArchive([...parts].map(([name,bytes])=>({name:name.slice(1),bytes}))),context=resourceContext({}),fs=createMemoryFileSystem();fs.readFile=async()=>{throw new Error('whole-file read forbidden');};
  const archive={async *parts(){yield* parts.keys();},async has(part:string){return parts.has(part);},async byteLength(part:string){return parts.get(part)!.length;},async *read(part:string){const bytes=parts.get(part)!,reuse=new Uint8Array(4096);for(let p=0;p<bytes.length;p+=reuse.length){const n=Math.min(reuse.length,bytes.length-p);reuse.set(bytes.subarray(p,p+n));yield reuse.subarray(0,n);reuse.fill(255);}}};
  let expected,error;try{expected=await readFonts(bytes,context);}catch(failure){error=failure;}
- const promise=openRetainedFonts(archive,{...context,workingStorage:{fs,directory:'/',cacheBytes:16384}});
+ const promise=openRetainedFonts(archive,{...context,workingStorage:{fs:fs.fuse!,directory:'/',cacheBytes:16384}});
  if(error)await expect(promise).rejects.toMatchObject({code:(error as {code:string}).code,message:(error as Error).message});
  else {const reader=await promise;let json='';for await(const bytes of streamJson({declarations:reader.declarations(),fonts:reader.fonts(),installationPerformed:false}))json+=new TextDecoder().decode(bytes);expect(JSON.parse(json)).toEqual(expected);await reader.close();await reader.close();await expect(reader.declarations().next()).rejects.toMatchObject({code:'invalid-handle'});}
  expect(await fs.readdir('/')).toEqual([]);

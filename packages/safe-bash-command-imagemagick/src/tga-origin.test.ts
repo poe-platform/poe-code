@@ -17,7 +17,7 @@ for (const retained of [false, true]) {
       await filesystem.writeFile("/in.ppm", input);
       const result = await runConvertCli(["/in.ppm", ...page, "-orient", "BottomRight",
         ...(write ? ["-write", "tga:/out.tga", "/final.png"] : ["/out.tga"])],
-      retained ? { filesystem, cwd: "/" } : files);
+      retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
       const output = retained ? await filesystem.readFile("/out.tga") : files.get("/out.tga")!;
       expect([...output.subarray(8, 12)]).toEqual(origin);
@@ -58,7 +58,7 @@ for (const mode of ["buffered", "retained"]) {
           await filesystem.writeFile("/in.png", input);
           const args = ["/in.png", ...(name ? ["-orient", name] : []), "-compress", compression,
             ...(write ? ["-write", "tga:/out.tga", "/final.png"] : ["/out.tga"])];
-          expect(await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+          expect(await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
           const output = mode === "retained" ? await filesystem.readFile("/out.tga") : files.get("/out.tga")!;
           expect(output[17]).toBe(descriptor | (kind === "RGBA" ? 8 : 0));
           expect(decodeImage(output)).toMatchObject({ width: 3, height: 2, data: Uint8Array.from(order.flatMap(i => pixels[i]!)) });

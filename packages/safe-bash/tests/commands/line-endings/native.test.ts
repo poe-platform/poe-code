@@ -9,7 +9,7 @@ import { lineEndingCommands } from "../../../src/commands/line-endings/index.js"
 for (const command of ["dos2unix", "unix2dos"]) {
   const eol = command === "dos2unix" ? "\n" : "\r\n";
   test(`${command} help keeps supported options readable in a terminal`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(lineEndingCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(lineEndingCommands());
     try {
       const result = await shell.exec(`${command} --help`);
       assert.equal(result.exitCode, 0);
@@ -23,7 +23,7 @@ for (const command of ["dos2unix", "unix2dos"]) {
     test(`${command} file mode ordering ${options}`, async () => {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input", Buffer.from("a\r\nlast"));
-      const shell = new Shell({ fs }).use(lineEndingCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(lineEndingCommands());
       try {
         const result = await shell.exec(`${command} ${options}`);
         assert.equal(result.exitCode, 0);
@@ -38,10 +38,10 @@ for (const command of ["dos2unix", "unix2dos"]) {
     test(`${command} ownership permission ${options}`, async () => {
       const memory = new MemoryFileSystem();
       await memory.writeFile("/input", Buffer.from("a\r\nlast"));
-      const fs = new Proxy(memory, { get(target, key) {
-        if (key === "lstat") return async (...args: Parameters<typeof memory.lstat>) => {
-          const stat = await memory.lstat(...args);
-          return args[0] === "/input" ? { ...stat, uid: 12345 } : stat;
+      const fs = new Proxy(memory.fuse!, { get(target, key) {
+        if (key === "lookup") return async (...args: Parameters<NonNullable<typeof memory.fuse>["lookup"]>) => {
+          const entry = await memory.fuse!.lookup(...args);
+          return Buffer.from(args[1]).toString() === "input" ? { ...entry, attr: { ...entry.attr, uid: 12345 } } : entry;
         };
         const value: unknown = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -59,7 +59,7 @@ for (const command of ["dos2unix", "unix2dos"]) {
   }
   for (const [hex, bom] of [["efbbbf610d0a62", "UTF-8"], ["fffe61000d000a006200", "UTF-16LE"], ["feff0061000d000a0062", "UTF-16BE"]]) {
     test(`${command} verbose BOM and final-line conversion ${bom}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: "C" } }).use(lineEndingCommands());
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(lineEndingCommands());
       try {
         const result = await shell.exec(`${command} -v -e`, { stdin: Buffer.from(hex!, "hex") });
         assert.equal(result.exitCode, 0);
@@ -72,7 +72,7 @@ for (const command of ["dos2unix", "unix2dos"]) {
     });
   }
   test(`${command} info refuses truncated BOM without an information record`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(lineEndingCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(lineEndingCommands());
     try {
       const result = await shell.exec(`${command} -i`, { stdin: Uint8Array.of(239) });
       assert.equal(result.stdout, "");
@@ -81,7 +81,7 @@ for (const command of ["dos2unix", "unix2dos"]) {
   });
   for (const option of ["-e", "--add-eol", "--add-eol --no-add-eol", "--allow-chown", "--no-allow-chown", "-v", "--verbose"]) {
     test(`${command} stdin option ${option}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: "C" } }).use(lineEndingCommands());
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(lineEndingCommands());
       try {
         const result = await shell.exec(`${command} ${option}`, { stdin: Buffer.from("a\r\nlast") });
         assert.equal(result.exitCode, 0);
@@ -95,10 +95,8 @@ for (const command of ["dos2unix", "unix2dos"]) {
       const memory = new MemoryFileSystem();
       await memory.writeFile("/input", Buffer.from("a\r\nlast"));
       // Reading must work without staging, ownership or publication capabilities.
-      const fs = new Proxy(memory, { get(target, key) {
-        if (["writeFile", "appendFile", "rename", "chmod", "rm"].includes(String(key))) return () => { assert.fail(`unexpected mutation: ${String(key)}`); };
-        if (key === "capabilitiesFor") return undefined;
-        if (key === "capabilities") return { ...target.capabilities, atomicRename: false, permissions: false };
+      const fs = new Proxy(memory.fuse!, { get(target, key) {
+        if (["createAnonymous", "write", "publish", "setattr", "unlink"].includes(String(key))) return () => { assert.fail(`unexpected mutation: ${String(key)}`); };
         const value: unknown = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
       } });
@@ -121,7 +119,7 @@ for (const command of ["dos2unix", "unix2dos"]) {
   }
   for (const input of ["", "last", "last\n", "last\r\n", "last\r"]) {
     test(`${command} add-eol respects final terminator ${JSON.stringify(input)}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem() }).use(lineEndingCommands());
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(lineEndingCommands());
       try {
         const result = await shell.exec(`${command} -e`, { stdin: Buffer.from(input) });
         assert.equal(result.exitCode, 0);
@@ -147,7 +145,7 @@ for (const fixture of nativeCases) test(`native ${fixture.command}: ${fixture.na
       identities.set(file.inode, path);
     }
   }
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: fixture.locale } }).use(lineEndingCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: fixture.locale } }).use(lineEndingCommands());
   try {
     const args = fixture.args.map(argument => `'${argument.split("'").join("'\\''")}'`).join(" ");
     const result = await shell.exec(`${fixture.command} ${args}`, { stdin: Buffer.from(fixture.inputHex, "hex") });

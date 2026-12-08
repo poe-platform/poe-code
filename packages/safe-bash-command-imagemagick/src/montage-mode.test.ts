@@ -16,7 +16,7 @@ for (const execution of ["sync", "buffered", "retained"] as const) {
             }
             const args = ["-geometry", "+0+0", "-mode", mode, "a.png", "sheet.png"];
             const result = execution === "sync" ? runMontageCliSync(args, files)
-                : await runMontageCli(args, execution === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMontageCli(args, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(1);
             expect(result.stderr).toContain("unrecognized image mode");
             expect(files.get("sheet.png")).toEqual(existing ? input : undefined);
@@ -32,7 +32,7 @@ for (const execution of ["sync", "buffered", "retained"] as const) {
         await filesystem.writeFile("/a.png", input);
         const args = ["-geometry", "+0+0", "-mode", mode, "a.png", "sheet.png"];
         const result = execution === "sync" ? runMontageCliSync(args, files)
-            : await runMontageCli(args, execution === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMontageCli(args, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = execution === "retained" ? await filesystem.readFile("/sheet.png") : files.get("sheet.png")!;
         const image = decodeImage(output);

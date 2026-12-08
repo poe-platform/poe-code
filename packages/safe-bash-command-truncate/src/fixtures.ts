@@ -1,8 +1,8 @@
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import type { CommandContext, FileSystem } from "safe-bash-contracts";
+import type { CommandContext, FuseFileSystem } from "safe-bash-contracts";
 import { createTruncateCommand, type TruncateCommandsOptions } from "./index.js";
 
-export async function run(args: readonly string[], fs: FileSystem = createMemoryFileSystem(), options: TruncateCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
+export async function run(args: readonly string[], fs: FuseFileSystem = createMemoryFileSystem().fuse!, options: TruncateCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const context: CommandContext = {
     command: "truncate", args, fs, cwd: "/", env: {}, signal: new AbortController().signal,
@@ -14,7 +14,7 @@ export async function run(args: readonly string[], fs: FileSystem = createMemory
   return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
 }
 
-export function wrapped(fs: FileSystem, overrides: { [Key in keyof FileSystem]?: FileSystem[Key] | undefined }): FileSystem {
+export function wrapped(fs: FuseFileSystem, overrides: { [Key in keyof FuseFileSystem]?: FuseFileSystem[Key] | undefined }): FuseFileSystem {
   return new Proxy(fs, { get(target, key) {
     if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key);
     const value = Reflect.get(target, key);
@@ -22,10 +22,11 @@ export function wrapped(fs: FileSystem, overrides: { [Key in keyof FileSystem]?:
   } });
 }
 
-export function withoutBlockMetadata(fs: FileSystem): FileSystem {
-  return wrapped(fs, { async stat(path, options) {
-    const metadata = { ...await fs.stat(path, options) };
-    Reflect.deleteProperty(metadata, "ioBlockSize");
+export function withoutBlockMetadata(fs: ReturnType<typeof createMemoryFileSystem>) {
+  const core = fs.fuse!;
+  Object.defineProperty(fs, "fuse", { value: wrapped(core, { async getattr(...args) {
+    const { ioBlockSize: ignoredIo, preferredIoBlockSize: ignoredPreferred, ...metadata } = await core.getattr(...args);
     return metadata;
-  } });
+  } }) });
+  return fs;
 }

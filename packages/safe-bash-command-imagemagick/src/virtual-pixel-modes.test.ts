@@ -26,11 +26,11 @@ for (const mode of ["buffered", "retained", "command"]) {
             if (mode === "command") {
                 const command = createMagickCommand(), argumentValues = createCommandArguments(args);
                 const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
                 exitCode = result.exitCode;
             } else {
-                exitCode = (await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" })).exitCode;
+                exitCode = (await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" })).exitCode;
             }
             const output = mode === "buffered" ? files.get("out.png")! : await filesystem.readFile("/out.png");
             if (method === "bogus") {
@@ -73,7 +73,7 @@ const expressions = [
 for (const retained of [false, true]) it.each(expressions)(`matches native %s %s (retained=${retained})`, async (method, expression, pixels) => {
     const files = new Map<string, Uint8Array>([["in.png", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.png", input);
-    const result = await runMagickCli(["in.png", "-background", "#ef2c98", "-virtual-pixel", method!, "-fx", expression!, "PNG32:out.png"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runMagickCli(["in.png", "-background", "#ef2c98", "-virtual-pixel", method!, "-fx", expression!, "PNG32:out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = retained ? await filesystem.readFile("/out.png") : files.get("out.png")!;
     expect(Buffer.from(decodeImage(output).data).toString("hex")).toBe(pixels);

@@ -10,7 +10,7 @@ import { registerYieldCheckpoint } from "../../src/contracts/yield.js";
 import { agentCommands } from "../../src/index.js";
 
 test("global parameter replacement accepts an unescaped leading slash pattern", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec('t="a/b/c"; echo ${t////-}; echo "${t////}"; p=/usr/local/bin; echo ${p////:}; echo ${t//\\//-}');
     assert.equal(result.stdout, "a-b-c\nabc\n:usr:local:bin\na-b-c\n");
@@ -30,7 +30,7 @@ for (const indexed of [false, true]) for (const operation of operations) {
   const expression = indexed ? operation.expression.replace("VALUE", "items") : operation.expression;
   const setup = indexed ? 'items=("$VALUE"); ' : "";
   test(`${indexed ? "indexed" : "scalar"} ${operation.name} does not materialize source code points`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), env: { VALUE: "é🙂Z", LC_ALL: "en_US.UTF-8" } });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { VALUE: "é🙂Z", LC_ALL: "en_US.UTF-8" } });
     let armed = false;
     let observed: readonly string[] | undefined;
     shell.register({ name: "arm", execute() { armed = true; return { exitCode: 0 }; } });
@@ -50,7 +50,7 @@ for (const indexed of [false, true]) for (const operation of operations) {
   test(`${indexed ? "indexed" : "scalar"} ${operation.name} observes cancellation during a tiny scan`, async context => {
     const controller = new AbortController();
     const reason = new Error("stop string scan");
-    const shell = new Shell({ fs: new MemoryFileSystem(), env: { VALUE: "é🙂Z", LC_ALL: "en_US.UTF-8" } });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { VALUE: "é🙂Z", LC_ALL: "en_US.UTF-8" } });
     let armed = false;
     let visits = 0;
     let calls = 0;
@@ -90,7 +90,7 @@ test("compiled matching does not create a candidate code-point array", async con
 
 for (const indexed of [false, true]) for (const expression of ["${VALUE:1:1}", "${VALUE//x/y}", "${VALUE#?}"]) {
   test(`${indexed ? "indexed" : "scalar"} scratch admission precedes ${expression} materialization`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), env: { VALUE: "é🙂Z", LC_ALL: "en_US.UTF-8" } });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { VALUE: "é🙂Z", LC_ALL: "en_US.UTF-8" } });
     const reason = new ShellLimitError("maxExpansionBytes");
     let armed = false;
     let admissions = 0;
@@ -119,7 +119,7 @@ for (const indexed of [false, true]) for (const expression of ["${VALUE:1:1}", "
 }
 
 test("replacement tilde expansion is admitted before constructing its suffix", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { VALUE: "a", HOME: "/home" } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { VALUE: "a", HOME: "/home" } });
   let admitted = false;
   let observed: readonly string[] | undefined;
   shell.register({ name: "observe", execute(command) { observed = command.args; return { exitCode: 0 }; } });
@@ -189,7 +189,7 @@ test("Unicode scans preserve combining marks and isolated surrogates", async () 
 });
 
 test("no-match replacement never slices the source into candidate or output copies", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { VALUE: "aaaaaa" } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { VALUE: "aaaaaa" } });
   let observed: readonly string[] | undefined;
   shell.register({ name: "observe", execute(command) { observed = command.args; return { exitCode: 0 }; } });
   const original = String.prototype.slice;
@@ -216,7 +216,7 @@ for (const fixture of [
   { value: "", expression: "${VALUE//*/X}", expected: "X" },
   { value: "🙂a🙂", expression: "${VALUE//🙂/&X}", expected: "🙂Xa🙂X" },
 ]) test(`Unicode replacement compatibility: ${fixture.expression}`, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { VALUE: fixture.value } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { VALUE: fixture.value } });
   let observed: readonly string[] | undefined;
   shell.register({ name: "observe", execute(command) { observed = command.args; return { exitCode: 0 }; } });
   try {
@@ -227,7 +227,7 @@ for (const fixture of [
 });
 
 test("selected array element length counts code points without source materialization", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { VALUE: "é🙂Z" } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { VALUE: "é🙂Z" } });
   let observed: readonly string[] | undefined;
   let armed = false;
   shell.register({ name: "arm", execute() { armed = true; return { exitCode: 0 }; } });

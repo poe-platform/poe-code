@@ -14,7 +14,7 @@ function runner(fs: ReturnType<typeof createMemoryFileSystem>, maxOutputBytes?: 
       signal: new AbortController().signal, registerCleanup() {},
       stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } },
-      fs
+      fs:fs.fuse!
     } as unknown as CommandContext;
     const result = await createQpdfCommand(maxOutputBytes === undefined ? {} : { limits: { maxOutputBytes } }).execute(context);
     assert.equal(result.exitCode, 0, new TextDecoder().decode(Buffer.concat(errors)));

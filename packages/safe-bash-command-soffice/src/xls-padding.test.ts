@@ -25,7 +25,7 @@ for (const route of ['bytes', 'command']) test(`XLS trailing padding through ${r
       for (const [name, bytes] of files) await fs.writeFile(name, bytes);
       const args = ['--headless', '--convert-to', format, '/input.xls'];
       const result = route === 'bytes' ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: 'soffice', cwd: '/', env: {}, fs, ...createCommandArguments(args), signal: context.signal,
+        command: 'soffice', cwd: '/', env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: context.signal,
         stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write() {} }
       });
       const output = route === 'bytes' ? files.get(path)! : await fs.readFile(path);

@@ -9,7 +9,7 @@ for (const json of [true, false]) it(`stages complete inspection with buffered b
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
   const index = buildSelectionIndex(reader, fingerprint), records = index.slides;
   const expected = json ? JSON.stringify({ version: 1, operation: 'inspect', ok: true, data: { fingerprint, records, inventory: index.inventory }, warnings: [], errors: [], affected: 0, locations: records.map(record => record.location) }) + '\n' : records.map(record => `${record.kind} ${record.position} ${JSON.stringify(record.name)} id=${JSON.stringify(record.id)} owner=${JSON.stringify(record.part)}\n`).join('');
-  const staged = await stageRetainedInspection(archive, fingerprint, {}, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, { json, maxOutputBytes: 1000000 });
+  const staged = await stageRetainedInspection(archive, fingerprint, {}, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, { json, maxOutputBytes: 1000000 });
   let actual = ''; const decoder = new TextDecoder();
   await staged.write({ async write(bytes) { actual += decoder.decode(bytes, { stream: true }); } }); actual += decoder.decode();
   expect(actual).toBe(expected); await staged.close(); expect(await fs.readdir('/')).toEqual([]);
@@ -26,7 +26,7 @@ for (const mode of ['valid', 'duplicate-override', 'must-understand', 'diagram']
   })), fs = createMemoryFileSystem();
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
   let expected, failure; try { expected = buildSelectionIndex(reader, fingerprint); } catch (error) { failure = error; }
-  const admission = stageRetainedInspection(archive, fingerprint, {}, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, { json: true, maxOutputBytes: 1000000 });
+  const admission = stageRetainedInspection(archive, fingerprint, {}, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, { json: true, maxOutputBytes: 1000000 });
   if (failure) await expect(admission).rejects.toMatchObject({ code: (failure as { code: string }).code });
   else {
     const staged = await admission, chunks: Uint8Array[] = []; await staged.write({ async write(bytes) { chunks.push(new Uint8Array(bytes)); } });

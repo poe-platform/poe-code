@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { standardCommands } from "../../../src/commands/index.js";
 import { FsError } from "../../../src/contracts/errors.js";
-import type { FileSystem } from "../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createMountFileSystem } from "../../../src/fs/mount/index.js";
 import { createS3Transport, MockS3Client, S3FileSystem } from "../../../src/fs/s3/index.js";
@@ -76,7 +76,7 @@ for (const kind of ["s3", "webdav"] as const) {
       assert.equal(contentCalls, 1);
       assert.deepEqual(await memory.readFile("/source"), remainingBytes);
       assert.deepEqual(await memory.readdir("/"), [{ name: "source", type: "file" }]);
-      const result = await new Shell({ fs: filesystem }).use(standardCommands()).exec(`mv ${source} ${target}`);
+      const result = await new Shell({ fs: filesystem.fuse! }).use(standardCommands()).exec(`mv ${source} ${target}`);
       const namespace = await memory.readdir("/");
       context.diagnostic(JSON.stringify({ kind, direction, action: "mv", exitCode: result.exitCode,
         stderr: result.stderr, contentCalls, namespace,
@@ -138,7 +138,7 @@ for (const kind of ["memory", "s3", "webdav"] as const) {
         assert.equal(effects, 1);
         assert.deepEqual(await source.readFile("/source"), sentinel);
         assert.deepEqual(await MemoryFileSystem.prototype.readFile.call(target, "/target"), previous);
-        const result = await new Shell({ fs: filesystem }).use(standardCommands()).exec("mv /remote/source /memory/target");
+        const result = await new Shell({ fs: filesystem.fuse! }).use(standardCommands()).exec("mv /remote/source /memory/target");
         context.diagnostic(JSON.stringify({ kind, phase, action: "mv", exitCode: result.exitCode, stderr: result.stderr, effects,
           source: [...await source.readFile("/source")], target: [...await MemoryFileSystem.prototype.readFile.call(target, "/target")] }));
         assert.equal(result.exitCode, 1);

@@ -46,7 +46,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/new.png", replacement); await fs.writeFile("/output", encode("unchanged"));
     const size = sizing === "width" ? "--width 1in" : sizing === "height" ? "--height 0.5in" : `--width 1in --height 0.5in --fit ${sizing}`;
-    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx images replace /input --image 1 --scope ${scope} --shared --file /new.png ${size} --output - >> /output`);
+    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx images replace /input --image 1 --scope ${scope} --shared --file /new.png ${size} --output - >> /output`);
     expect(result.exitCode, result.stderr).toBe(2); expect(result.stdout).toBe("");
     expect(result.stderr).toContain("Shared replacement cannot resize occurrences.");
     expect(await fs.readFile("/output")).toEqual(new TextEncoder().encode("unchanged"));

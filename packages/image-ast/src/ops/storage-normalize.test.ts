@@ -21,7 +21,7 @@ it("normalizes a PNG through the supplied backing without whole-file I/O",async(
   const data=Uint8Array.from({length:1031*257*4},(_,i)=>(i*43+Math.floor(i/257))%256);
   const input=await sharp(data,{raw:{width:1031,height:257,channels:4}}).png().toBuffer();
   await fs.writeFile("/in.png",input);
-  const guarded=new Proxy(fs,{get(target,key){
+  const guarded=new Proxy(fs.fuse!,{get(target,key){
     if(key==="readFile" || key==="writeFile") return ()=>{throw new Error("whole-file I/O forbidden");};
     const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
   }});

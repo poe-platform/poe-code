@@ -46,7 +46,7 @@ it(`${route} creates an owned detached picture fragment with ${profile.name} dim
     else { await expect(pending).rejects.toBeInstanceOf(api.InvalidValueError); memory.writeFileSync("/output", input); }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations }))); await fs.writeFile("/output", enc("sentinel"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json");
       if (valid) { expect(result.exitCode, result.stdout + result.stderr).toBe(0); fragment = new Uint8Array(Buffer.from(JSON.parse(result.stdout).data.results.at(-1).data.base64, "base64")); memory.writeFileSync("/output", await fs.readFile("/output")); }

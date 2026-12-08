@@ -14,7 +14,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
             const argv = ["in.ppm", "-colorspace", space, "+dither", "-remap", "pal.ppm", "-colorspace", "sRGB", ...output];
             const result = mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             if (output.includes("info:")) expect(result.stdout.trim()).toBe("sRGB|4");
             else {

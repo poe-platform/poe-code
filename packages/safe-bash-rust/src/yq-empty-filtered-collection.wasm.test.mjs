@@ -7,7 +7,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq emits an array
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
     const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
   }
   try {
     for (const mode of ["eval", "eval-all"]) for (const expression of ["select(false) | [.]", 'select(false) | [1 + {}]']) {

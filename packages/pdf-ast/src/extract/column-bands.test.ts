@@ -32,7 +32,7 @@ for (const retained of [false, true]) {
         output = formatExtractedPageText(extractPageFromDisplayList(display, { mode: "logical" }));
       } else {
         const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-        const index = await PdfRawTextIndex.create(glyphs, { fs, directory: "/scratch" }, { mode: "logical", pageWidth: 612 });
+        const index = await PdfRawTextIndex.create(glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode: "logical", pageWidth: 612 });
         output = "";
         try { for await (const chunk of streamLogicalTextChunks(index)) output += new TextDecoder().decode(chunk); }
         finally { await index.close(); }

@@ -17,7 +17,7 @@ for (const [script, stdout, output, size] of [
   test(`dd fills large device blocks: ${script}`, async () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -37,7 +37,7 @@ test("dd remains opt-in and executes through a real Shell", async () => {
   assert.deepEqual(createDdCommands().map(command => command.name), ["dd"]);
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", bytes("abcdef"));
-  const shell = new Shell({ fs }).use(ddCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
   try {
     const result = await shell.exec("dd if=/input of=/output bs=2 count=2 status=none");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -122,7 +122,7 @@ test("virtual script copies binary files, appends, exclusively creates and disca
   const input = new Uint8Array([0, 255, 65, 10, 0, 128]);
   await fs.writeFile("/input", input);
   await fs.writeFile("/copy.sh", bytes("dd if=/input of=/output bs=2 count=2 conv=excl status=none\ndd if=/input skip=4B of=/output oflag=append conv=notrunc status=none\ndd if=/output of=/dev/null status=none\n"));
-  const shell = new Shell({ fs }).use(ddCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
   try {
     const result = await shell.exec("sh /copy.sh");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -242,7 +242,7 @@ test("file output participates in the shell's shared byte budget, including excl
   for (const conversion of ["", "conv=excl"]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", bytes("abcdefghijklmnop"));
-    const shell = new Shell({ fs }).use(ddCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
     try {
       await assert.rejects(shell.exec(`dd if=/input of=/out bs=8 status=none ${conversion}`, { limits: { maxOutputBytes: 8 } }), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
       assert.ok((await fs.readFile("/out")).length <= 8);
@@ -265,7 +265,7 @@ test("downstream closure cancels named-file reads, without waiting for a stalled
       async return() { returned++; return { done: true as const, value: undefined }; },
     };
   } });
-  const shell = new Shell({ fs, limits: { maxWallClockMs: 100 } }).use(ddCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxWallClockMs: 100 } }).use(ddCommands());
   for (const command of streamCommands()) shell.register(command);
   try {
     const result = await shell.exec("dd if=/input bs=4 status=none | head -c 1");
@@ -283,7 +283,7 @@ for (const [script, expected] of [
   test(`dd preserves shared redirected input: ${script}`, async () => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", bytes("0123456789abcdef\n"));
-    const shell = new Shell({ fs }).use(ddCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
     shell.register(printfCommand);
     try {
       const result = await shell.exec(script);
@@ -296,7 +296,7 @@ for (const [script, expected] of [
 test("dd seeks redirected stdout and leaves it usable by the next command", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", bytes("0123456789abcdef\n"));
-  const shell = new Shell({ fs }).use(ddCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
   shell.register(printfCommand);
   try {
     const result = await shell.exec("(dd bs=5 seek=1 count=1 status=none; printf tail) < /input > /output");
@@ -314,12 +314,12 @@ test("dd reports Illegal seek on stdout without a file descriptor", async () => 
 
 test("dd rejects seeking a pipeline and charges redirected padding to the output budget", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(ddCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
   for (const command of streamCommands()) shell.register(command);
   try {
     const piped = await shell.exec("dd seek=1 count=0 status=none | cat");
     assert.match(piped.stderr, /Illegal seek/);
-    const bounded = new Shell({ fs, limits: { maxOutputBytes: 8 } }).use(ddCommands());
+    const bounded = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 8 } }).use(ddCommands());
     try {
       await assert.rejects(bounded.exec("dd bs=1 seek=9 count=0 status=none > /output"), ShellLimitError);
     } finally { await bounded.dispose(); }

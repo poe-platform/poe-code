@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, type EntryComparison, type FileStat, type FileSystem } from "../../src/contracts/index.js";
+import { FsError } from "../../src/contracts/index.js";
+import type { EntryComparison, FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { compareObservedEntries } from "../../src/commands/copy-identity.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import { fixture, run } from "./helpers.js";

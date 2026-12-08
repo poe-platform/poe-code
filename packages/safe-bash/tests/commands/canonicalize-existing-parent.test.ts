@@ -54,7 +54,7 @@ test("canonicalization retains physical/logical selection, missing mode and shel
   const fs = await fixture({ "dir/deep/file": "", file: "" });
   await fs.symlink("dir/deep", "/work/alias");
   await fs.symlink("missing", "/work/dangling");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   for (const [source, expected] of [
     ["readlink -fn dangling", "/work/missing"],

@@ -25,7 +25,7 @@ async function runOpenssl(
     args,
     cwd: "/",
     env,
-    fs,
+    fs: fs.fuse,
     signal: new AbortController().signal,
     stdin: (async function* () {
       if (stdinBytes.byteLength > 0) yield stdinBytes;
@@ -111,7 +111,7 @@ test("invalid signing keys fail before consuming stdin", async () => {
     await fs.writeFile("/signature", Buffer.from("existing signature"));
     let consumed = false, stderr = "";
     const result = await createOpensslCommand().execute({
-      args: ["dgst", "-sign", "/key", "-out", "/signature"], cwd: "/", env: {}, fs,
+      args: ["dgst", "-sign", "/key", "-out", "/signature"], cwd: "/", env: {}, fs: fs.fuse,
       signal: new AbortController().signal,
       stdin: (async function* () { consumed = true; yield new Uint8Array(); throw new Error("input must not be read"); })(),
       stdout: {async write() { throw new Error("unexpected output"); }},

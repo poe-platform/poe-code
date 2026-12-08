@@ -20,7 +20,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/input.png", input);
         const args = ["input.png", "-channel", "RGB", option, contrast, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data]).toEqual([...expected, 0, 255, 0, 160]);

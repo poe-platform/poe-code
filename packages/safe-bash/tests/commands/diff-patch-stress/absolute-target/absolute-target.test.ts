@@ -86,7 +86,7 @@ for (const vector of vectors) {
     await fs.writeFile("/sentinel", Buffer.from([0, 255, 10, 128]));
     await vector.setup?.(fs);
     const before = await snapshot(fs);
-    const shell = new Shell({ fs, cwd: "/fixture", env: {}, limits: { maxOutputBytes: 8192, maxCommands: 8 } });
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/fixture", env: {}, limits: { maxOutputBytes: 8192, maxCommands: 8 } });
     shell.use(diffPatchCommands());
     try {
       const result = await shell.exec(`patch ${vector.args.map(quote).join(" ")}`, { stdin: Buffer.from(vector.input ?? replacement()) });

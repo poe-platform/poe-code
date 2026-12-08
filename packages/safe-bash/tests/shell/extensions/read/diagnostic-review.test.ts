@@ -25,7 +25,7 @@ const operands = [
 for (const [name, args] of operands) test(`diagnostic review native: ${name}`, async context => {
   const source = `value=OLD; values=(KEEP); read ${args}; status=$?; printf 'status:<%s> value:<%s> array:<' "$status" "$value"; printf '<%s>' "\${values[@]}"; printf '>'; read -r rest; printf ' rest:<%s>' "$rest"`;
   const expected = primaryReference("diagnostic-review.test.ts", source, "first word\nremaining\n");
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [readExtension()], limits: { maxWallClockMs: 1500 } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [readExtension()], limits: { maxWallClockMs: 1500 } });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const actual = await shell.exec(source, { stdin: "first word\nremaining\n", env: { LC_ALL: "C" } });
@@ -38,7 +38,7 @@ for (const delta of [0, -1]) test(`diagnostic review: usage and prior stdout sha
   const diagnostic = Buffer.concat([Buffer.from("shell: line 1: read: -"), Buffer.from([255]), Buffer.from(": invalid option\n")]);
   const usage = Buffer.from("read: usage: read [-Eers] [-a array] [-d delim] [-i text] [-n nchars] [-N nchars] [-p prompt] [-t timeout] [-u fd] [name ...]\n");
   const writes: Uint8Array[] = [];
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [readExtension()], limits: { maxOutputBytes: 3 + diagnostic.length + usage.length + delta } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [readExtension()], limits: { maxOutputBytes: 3 + diagnostic.length + usage.length + delta } });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const execution = shell.exec("printf pre; read -$'\\xff'", { stderr: { async write(bytes) { writes.push(bytes.slice()); } } });
@@ -58,7 +58,7 @@ for (const delta of [0, -1]) test(`diagnostic review: usage and prior stdout sha
 for (const maximum of [640, 1024]) test(`diagnostic review: raw diagnostic participates in expansion admission, limit=${maximum}`, async context => {
   let entered = 0; let diagnostics = 0; let writes = 0;
   const definition = readExtension();
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxExpansionBytes: maximum }, extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxExpansionBytes: maximum }, extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, execute(command) {
       entered++;

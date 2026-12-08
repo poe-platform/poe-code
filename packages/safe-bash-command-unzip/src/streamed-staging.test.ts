@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { toByteSource, type ByteSource, type CommandContext, type FileSystem, type FsOptions } from "safe-bash-contracts";
+import { toByteSource, type ByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
 import { Extraction } from "./unzip/safety.js";
 import { settings } from "safe-bash-io-engine/commands/archive/internal";
 
@@ -9,18 +9,20 @@ test("unzip writes retained staging before reading the next payload chunk", asyn
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
   let writes = 0;
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<FileSystem["createStagedFile"]>>) => {
-      const staging = await fs.createStagedFile!(...args);
-      assert.ok(staging.writer);
-      return { ...staging, writer: { ...staging.writer, async write(bytes: Uint8Array, options?: FsOptions) { writes++; await staging.writer!.write(bytes, options); } } };
+  const view = new Proxy(fs.fuse!, { get(target, key) {
+    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
+      const [parent, name, source, options] = args;
+      const input = async function* () {
+        for await (const chunk of source) { yield chunk; writes++; }
+      };
+      return fs.fuse!.publish!(parent, name, input(), options);
     };
     const value: unknown = Reflect.get(target, key);
     return typeof value === "function" ? value.bind(target) : value;
-  } }) as FileSystem;
+  } }) as FuseFileSystem;
   const context: CommandContext = { command: "unzip", args: [], fs: view, cwd: "/work", env: {}, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const extraction = new Extraction(context, settings({}));
-  const parent = await fs.stat("/work");
+  const parent = (await extraction.stat("/work"))!;
   const source: ByteSource = (async function* () {
     yield Uint8Array.of(1, 2, 3);
     assert.equal(writes, 1, "first payload must reach retained staging before another pull");
@@ -49,7 +51,7 @@ test("unzip restores spilled directory identities and deferred symlinks", async 
   }
   await fs.writeFile("/work/archive.zip", await writeZipArchive({ entries, comment: new Uint8Array() }, limits, signal));
   let stderr = "";
-  const result = await createUnzipCommand().execute({ command: "unzip", args: ["-qq", "archive.zip"], fs, cwd: "/work", env: {}, signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  const result = await createUnzipCommand().execute({ command: "unzip", args: ["-qq", "archive.zip"], fs: fs.fuse!, cwd: "/work", env: {}, signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.equal(result.exitCode, 0, stderr);
   for (const index of [0, 31, 69]) {
     const directory = await fs.stat(`/work/dir-${index}`);

@@ -52,7 +52,7 @@ for (const [script, exitCode, stdout] of [
   ["printf -v value -- --help; printf %s \"$value\"", 0, "--help"],
 ] as const) {
   test(`printf builtin help: ${script}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: "C" } }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(standardCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.exitCode, exitCode);

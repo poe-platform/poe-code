@@ -14,7 +14,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
       const args = ["xc:red", "xc:blue", "+append", ...settings, "-connected-components", "4", "null:"];
       const result = mode === "sync"
         ? runConvertCliSync(args, new Map())
-        : await runConvertCli(args, mode === "buffered" ? new Map() : { filesystem: new MemoryFileSystem(), cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? new Map() : { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
       expect(result).toEqual({ exitCode: 0, stderr: "", stdout: verbose ? report : "" });
     });
   }

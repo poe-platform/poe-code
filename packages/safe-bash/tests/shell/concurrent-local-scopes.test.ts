@@ -27,7 +27,7 @@ for (const scope of ["root", "subshell"] as const) {
       ["first-localized", firstLocalized],
     ]);
     const shells = ["first", "second"].map(() => {
-      const shell = new Shell({ fs: createMemoryFileSystem() }).use(standardCommands());
+      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands());
       shell.commands.register({
         name: "pause",
         async execute({ args, signal }) {

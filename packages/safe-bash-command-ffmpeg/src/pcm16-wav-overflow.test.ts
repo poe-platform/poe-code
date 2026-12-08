@@ -20,7 +20,7 @@ for (const gate of [false, true]) {
       args: ["-y", "-v", "error", "-i", "/in.wav", ...(gate ? ["-i", "/key.wav"] : []),
         "-filter_complex", gate ? "[0:a][1:a]sidechaingate=mode=upward:threshold=0.001[o]" : "[0:a]anull[o]",
         "-map", "[o]", "-c:a", "pcm_s16le", "/out.wav"],
-      command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
     });

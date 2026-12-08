@@ -29,7 +29,7 @@ it(`reads stored style role or rejects malformed document data; ${String(type)};
     else { const applied = await run; expect(applied.affected).toBe(0); expect(applied.results.at(-1)!.value).toMatchObject(expected); await applied.save(sink); }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /destination --force --json`);
       expect(r.exitCode, r.stdout + r.stderr).toBe(malformed ? 1 : 0); const result = JSON.parse(r.stdout);

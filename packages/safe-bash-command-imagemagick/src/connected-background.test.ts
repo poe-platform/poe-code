@@ -12,7 +12,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
    const files = new Map([["in.pgm", input], ["out.raw", new TextEncoder().encode("KEEP")]]), fs = new MemoryFileSystem();
    for (const [name, data] of files) await fs.writeFile(`/${name}`, data);
    const args = ["in.pgm", "-define", "connected-components:verbose=true", "-define", "connected-components:area-threshold=3", ...(background === undefined ? [] : ["-define", `connected-components:background-id=${background}`]), "-connected-components", "4", "-depth", "16", "-endian", "MSB", "gray:out.raw"];
-   const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+   const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
    expect(result.stderr).toBe("");
    expect(result.exitCode).toBe(0);
    expect(result.stdout.trim().split("\n").slice(1).map(line => Number(line.split(":")[0]!.trim()))).toEqual(background === 7 ? [0, 4, 6, 7] : [0, 4, 6]);
@@ -27,7 +27,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
    const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
    await fs.writeFile("/input.png", bytes);
    const args = ["input.png", "-define", `connected-components:background-id=${background}`, ...(reset ? ["+define", "connected-components:background-id"] : []), "-define", "connected-components:area-threshold=3", "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"];
-   const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+   const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
    expect(result.stderr).toBe("");
    expect(result.exitCode).toBe(0);
    const id = reset ? 0 : background;

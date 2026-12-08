@@ -144,7 +144,7 @@ it("admits package-open context through actual SDK and CLI batch execution", asy
       ].map((value) => new TextEncoder().encode(value)),
       cwd: "/",
       signal: textContext.signal,
-      filesystem: { readFile, readStream },
+      filesystem: streamingFixture({ readFile, readStream }),
       stdin: {
         [Symbol.asyncIterator]() {
           throw new Error("Undeclared stdin");

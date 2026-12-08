@@ -7,7 +7,7 @@ import { Shell, agentCommands } from "../../../src/core.js";
 test("jq -S reads virtual files and writes exact sorted pretty JSON through Shell", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from('{"z":1,"a":2}\n'));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("jq -S . input");
     assert.equal(result.exitCode, 0, result.stderr);

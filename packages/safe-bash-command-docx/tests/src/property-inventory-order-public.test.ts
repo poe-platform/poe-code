@@ -26,7 +26,7 @@ it(`${route} retains property ${boundary}; ${kind}; strict=${strict}`, async () 
   if (route === "sdk") items = (await api.inspectDocumentProperties(input, { json: true }, textContext)).items;
   else if (route === "sdk-batch") items = ((await api.executeDocumentBatch(input, batch, {}, { ...textContext, encoding: { order: "input", compression: "store" } })).results[0]!.data as api.PropertyInspectionData).items;
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", encode(JSON.stringify(batch))); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", encode(JSON.stringify(batch))); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(route === "cli" ? "docx properties list /input --json" : "docx batch /input --ops-file /ops --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); items = route === "cli" ? envelope.data.items : envelope.data.results[0].data.items; expect(await fs.readFile("/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }

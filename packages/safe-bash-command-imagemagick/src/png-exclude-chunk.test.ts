@@ -46,7 +46,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             const parts: Uint8Array[] = [];
             let stderr = "";
             const result = await createMagickCommand().execute({ command: "magick", args,
-                cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { parts.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -55,7 +55,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             stdout = new Uint8Array(Buffer.concat(parts));
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             stdout = result.stdoutBytes!;
         }
@@ -83,7 +83,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             "-define", "png:exclude-chunk=pHYs", "-write", "/resolution-%d.png",
             "+define", "png:exclude-chunk", "/preserved.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const [path, gamma, resolution] of [["/gamma.png", false, true], ["/resolution-0.png", true, false], ["/preserved.png", true, true]] as const) {
             const output = mode === "retained" ? await fs.readFile(path) : files.get(path)!;

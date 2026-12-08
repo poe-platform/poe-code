@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -15,19 +16,15 @@ for (const target of ["-", "/out.txt"]) {
           "/in.wav": Buffer.from(encodeWav({ sampleRate: 8000, channels: [new Float64Array(1200)] }))
         });
         let stdout = "", stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", "-v", "error", ...(placement === "input" ? flags : []), "-i", "/in.wav",
             ...(placement === "output" ? flags : []), "-c:a", codec, "-f", format, target],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         const output = target === "-" ? stdout : volume.readFileSync(target, "utf8");
         // Match the Lavf version already emulated by the WAV and FFmetadata muxers.

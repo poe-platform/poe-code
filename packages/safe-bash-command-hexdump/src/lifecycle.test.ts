@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
@@ -17,7 +18,7 @@ function fixture() {
   const cleanups: InvocationCleanup[] = [];
   let pulls = 0;
   const context: CommandContext = {
-    command: 'hexdump', args: ['-C'], cwd: '/', env: { LC_ALL: 'C' }, fs: new MemoryFileSystem(), signal: caller.signal,
+    command: 'hexdump', args: ['-C'], cwd: '/', env: { LC_ALL: 'C' }, fs: new MemoryFileSystem().fuse!, signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() { pulls++; yield Uint8Array.of(65); } },
     stdout: { async write() {} }, stderr: { async write() { assert.fail('unexpected stderr'); } },
     registerCleanup(cleanup) { assert.equal(this, context); cleanups.push(cleanup); },
@@ -202,7 +203,7 @@ for (const boundary of ['stderr', 'ownedOutput', 'consumerClosed'] as const) {
     const live = new AbortController(), closed = new AbortController();
     closed.abort(false);
     let reads = 0, writes = 0;
-    await setup.context.fs.writeFile('/good', Uint8Array.of(65));
+    await writeFuseFile(setup.context.fs, '/good', Uint8Array.of(65));
     Object.assign(setup.context, { args: ['-C', '/missing-one', '/missing-two', '/good'] });
     const replacement = { consumerClosed: closed.signal, async write() { assert.fail('replacement diagnostic'); } };
     const capability = { consumerClosed: live.signal, async write() { assert.equal(this, capability); writes++; } };

@@ -25,7 +25,7 @@ for (const mounted of [false, true]) {
         };
         const start = s3.requests.length;
         const mountedFs = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/remote": fs } });
-        const mountedShell = new Shell({ fs: mountedFs }).use(agentCommands());
+        const mountedShell = new Shell({ fs: mountedFs.fuse! }).use(agentCommands());
         const path = mounted ? "/remote/work/empty" : "/work/empty";
         try {
           assert.equal(mountedFs.capabilities.snapshotRmdir, true);
@@ -72,7 +72,7 @@ test("actual aggregate Shell readonly S3 denies both removal commands without tr
     await fs.mkdir("/work/empty");
     const readonly = new ReadOnlyFileSystem(fs);
     const mounted = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/remote": readonly } });
-    const shell = new Shell({ fs: mounted }).use(agentCommands());
+    const shell = new Shell({ fs: mounted.fuse! }).use(agentCommands());
     const start = s3.requests.length;
     try {
       assert.notEqual(readonly.capabilities.snapshotRmdir, true);

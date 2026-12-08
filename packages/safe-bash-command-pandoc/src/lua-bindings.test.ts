@@ -9,8 +9,8 @@ import {LuaMachine} from "./lua-machine.js";
 import {LuaBindings} from "./lua-bindings.js";
 
 async function usingBindings(run: (bindings: LuaBindings, program: LuaProgram, heap: LuaStorage, machine: LuaMachine) => Promise<void>) {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs,cwd:"/",env:{},signal:new AbortController().signal},1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {});
+  const storage = new PagedStorage({fs: nativeFs,cwd:"/",env:{},signal:new AbortController().signal},1);
   const heap = new LuaStorage(storage, units => context.cooperate(units));
   const program = new LuaProgram(storage,heap,units => context.cooperate(units));
   const frames=new LuaFrames(storage,heap,units => context.cooperate(units));

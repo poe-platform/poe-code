@@ -29,7 +29,7 @@ const cases = [
 ] as const;
 
 for (const [source, stdout] of cases) test(`indexed array compatibility: ${source}`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(source);
@@ -50,7 +50,7 @@ for (const source of [
   'a=(x y); printf "%s" "${#a[4294967296]}"',
   'a=(x y); printf "%s" "${a[@]:0:-1}"',
 ]) test(`indexed array compatibility keeps bounds: ${source}`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(source);
@@ -58,7 +58,7 @@ for (const source of [
 });
 
 test("indexed slices preserve raw bytes and empty members", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec('a=(skip $\'\\xff\' "" end); printf "<%s>" "${a[@]:1:2}"');
@@ -67,7 +67,7 @@ test("indexed slices preserve raw bytes and empty members", async context => {
 });
 
 for (const extensions of [[], [arraysExtension()]]) test(`relative indexed reads and writes in ${extensions.length ? "extension" : "default"} profile`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec('a=(x y); a[-1]=z; printf "%s:%s" "${a[1-1]}" "${a[-1]}"');

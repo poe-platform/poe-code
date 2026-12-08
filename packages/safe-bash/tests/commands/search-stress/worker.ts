@@ -39,7 +39,7 @@ for (const probe of probes) {
       import("../../../src/commands/index.js"),
       import("../../../src/shell/index.js"),
     ]);
-    const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands({ regexExecutor })).use(searchCommands({ regexExecutor, ...probe.options }));
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands({ regexExecutor })).use(searchCommands({ regexExecutor, ...probe.options }));
     const result = await shell.exec(probe.script, probe.stdin === undefined ? {} : { stdin: bytes(probe.stdin) });
     code = result.exitCode;
     output.push(Buffer.from(result.stdout)); errors.push(Buffer.from(result.stderr));

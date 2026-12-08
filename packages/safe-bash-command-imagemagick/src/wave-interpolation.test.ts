@@ -15,11 +15,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const args = ["/input.png", ...fixture.args, "/out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result, stderr).toMatchObject({ exitCode: 0 });
         const actual = decodeImage(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         const expected = decodeImage(Buffer.from(fixture.output, "base64"));
@@ -35,7 +35,7 @@ for (const retained of [false, true]) {
         const input = Buffer.from(fixtures[0]!.input, "base64"), existing = Buffer.from("existing output");
         const files = new Map([["/input.png", input], ["/out.png", existing]]), filesystem = new MemoryFileSystem();
         for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
-        const result = await runConvertCli(["/input.png", ...operation, "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["/input.png", ...operation, "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr.toLowerCase()).toContain("interpolat");
         expect(Buffer.from(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!)).toEqual(existing);

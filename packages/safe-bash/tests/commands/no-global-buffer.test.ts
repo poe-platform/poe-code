@@ -63,7 +63,7 @@ for (const [name, script, exitCode = 0, stdout] of cases) test(`${name} works wi
       '/in.txt': 'hello\nworld\n', '/f1.txt': 'a\nb\n', '/f2.txt': 'a\nc\n',
       '/data.json': '{"a":1,"b":"héllo"}\n',
     })) await fs.writeFile(path, encoder.encode(value));
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(script);
     assert.equal(globalThis.Buffer, undefined);

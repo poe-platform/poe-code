@@ -1,3 +1,4 @@
+import { executeWithVolume, observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -24,17 +25,13 @@ for (const copy of [false, true]) for (const { pattern, flags, tz, expected, tic
     }, { format: "png" }).data);
     const errors: Uint8Array[] = [];
     const writes: string[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-v", "error", "-framerate", "2", "-i", copy ? "/f0.png" : "/f%d.png", ...(copy ? ["-c:v", "copy"] : []), ...flags, pattern],
       cwd: "/", env: { TZ: tz }, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { writes.push(path); volume.writeFileSync(path, bytes); t.mock.timers.tick(tick); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume, memory => observeFiles(memory, { write(path) { writes.push(path);  t.mock.timers.tick(tick); } }));
     if (invalid) {
       assert.notEqual(result.exitCode, 0);
       assert.deepEqual(writes, []);

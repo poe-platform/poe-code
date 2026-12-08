@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -26,19 +27,15 @@ for (const reverse of [false, true]) {
           decodedAudio: { ...track.decodedAudio!, channelData: [floats] }
         }] }, { audioCodec: "pcm_f32le" }));
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", "-v", "error", "-i", "/integer.wav", "-i", "/float.wav", "-filter_complex",
             `${reverse ? "[1:a][0:a]" : "[0:a][1:a]"}join=map=${swap ? "1.0-FL|0.0-FR" : "0.0-FL|1.0-FR"}${following}[out]`,
             "-map", "[out]", "-c:a", "pcm_f32le", "/out.wav"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         const audio = parseWav(volume.readFileSync("/out.wav") as Buffer).tracks[0]!.decodedAudio!;
         assert.equal(audio.sampleRate, 8000);

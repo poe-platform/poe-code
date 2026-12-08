@@ -13,7 +13,7 @@ function quote(source: string): string {
 }
 
 test("node provides Buffer string and byte conversions through the real SafeJS runtime", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
   try {
     for (const [source, expected] of [
       ['console.log(Buffer.from("abc").toString("hex"))', "616263\n"],
@@ -37,7 +37,7 @@ test("node provides Buffer string and byte conversions through the real SafeJS r
 });
 
 test("node bounds Buffer allocations and rejects invalid inputs without native capabilities", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime, limits: { arrayLength: 64, stringLength: 2048 } }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime, limits: { arrayLength: 64, stringLength: 2048 } }));
   try {
     for (const source of ['Buffer.alloc(65)', 'Buffer.from("a".repeat(65))', 'Buffer.alloc(64).toString("hex").repeat(17)']) {
       assert.equal((await shell.exec("node -e " + quote(source))).exitCode, 124, source);
@@ -53,7 +53,7 @@ test("guest Buffer decodes Unicode hex and base64 with and without host Buffer",
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
   const source = 'console.log(Buffer.from("İf", "hex").toString("hex"), Buffer.from("fŁ", "hex").toString("hex"), Buffer.from("YŁ==", "base64").toString("hex"), Buffer.from("Y😀Q==", "base64").length)';
   for (const absent of [false, true]) {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime }));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
     try {
       if (absent) Reflect.deleteProperty(globalThis, "Buffer");
       const result = await shell.exec("node -e " + quote(source));
@@ -71,7 +71,7 @@ test("guest Buffer decodes Unicode hex and base64 with and without host Buffer",
 test("SafeJS preserves Unicode files and guest Buffer conversions without a host Buffer", async () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(safeJsCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse! }).use(safeJsCommands({ runtime }));
   try {
     Reflect.deleteProperty(globalThis, "Buffer");
     const source = 'const fs = require("node:fs"); const text = fs.readFileSync("/input", "utf8"); fs.writeFileSync("/bytes", text, "utf8"); process.stdout.write(Buffer.from(fs.readFileSync("/bytes", "utf8")).toString("hex"));';

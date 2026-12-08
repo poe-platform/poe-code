@@ -19,12 +19,12 @@ it(`${mode}: preserves ${kind} with PNG depth ${depth}`, async () => {
   const stdout: Uint8Array[] = [];
   let stderr = "";
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+    command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   }) : mode === "sync" ? runMagickCliSync(argv, files)
-    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
   expect(result.exitCode).toBe(0);
   expect("stderr" in result ? result.stderr : stderr).toBe(kind === "exact" || kind === "gray16" ? "" : "magick: Cannot write image with defined png:bit-depth or png:color-type\n");
   const output = mode === "command" ? Buffer.concat(stdout) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();

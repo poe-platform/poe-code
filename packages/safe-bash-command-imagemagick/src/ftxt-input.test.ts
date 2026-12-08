@@ -17,7 +17,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const files = new Map([["/rgb.dat", bytes]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/rgb.dat", bytes);
         const args = ["-size", "2x1", ...(format ? ["-define", `ftxt:format=${format}`] : []), operand, "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files, bytes) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files, bytes);
+        const result = mode === "sync" ? runConvertCliSync(args, files, bytes) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files, bytes);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const image = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([image.width, image.height]).toEqual([2, 1]);
@@ -35,7 +35,7 @@ for (const retained of [false, true]) {
         }).join("\n"));
         const files = new Map([["/in", bytes]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in", bytes);
-        const result = await runConvertCli(["-size", `${width}x2`, "-define", "ftxt:format=\\x/\\y=\\c\\n", "ftxt:/in", "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["-size", `${width}x2`, "-define", "ftxt:format=\\x/\\y=\\c\\n", "ftxt:/in", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect(Array.from(image.data16!)).toEqual(Array.from({ length: width * 2 }, (_, pixel) => [pixel, 32768, 65535, 65535]).flat());
@@ -54,7 +54,7 @@ for (const retained of [false, true]) {
         const files = new Map([["/in", bytes], ["/out.png", original]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in", bytes);
         await filesystem.writeFile("/out.png", original);
-        const result = await runConvertCli([...size, "ftxt:/in", "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli([...size, "ftxt:/in", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(error);
         expect(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(original);
@@ -66,7 +66,7 @@ it.each([false, true])("reads the writer's RGB rows through the public command (
     const format = custom ? ["-define", "ftxt:format=\\x/\\y=\\c\\n"] : [];
     let stdout: number[] = [], stderr = "";
     const context = {
-        command: "magick", cwd: "/", env: {}, fs: filesystem,
+        command: "magick", cwd: "/", env: {}, fs: filesystem.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes: Uint8Array) { stdout.push(...bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }

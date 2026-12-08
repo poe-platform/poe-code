@@ -17,7 +17,7 @@ it("merges original XLSX containsText and x14 rules by priority with byte/file p
     for (const target of ["pdf", "csv"]) {
       const args = ["--headless", "--convert-to", target, "/input.xlsx"];
       const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-        filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+        filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : undefined);
       const output = route === "bytes" ? files.get(`/input.${target}`)! : await filesystem.readFile(`/input.${target}`);
@@ -64,7 +64,7 @@ for (const stop of [false, true]) it(`relocates case-insensitive containsText fo
     for (const target of ["pdf", "csv"]) {
       const args = ["--convert-to", target, "/input.xlsx"];
       const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-        filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+        filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : undefined);
       const output = route === "bytes" ? files.get(`/input.${target}`)! : await filesystem.readFile(`/input.${target}`);

@@ -13,7 +13,7 @@ for (const mode of ["sync", "memory", "retained", "magick"] as const) {
         for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
         const run = (args: string[]) => mode === "sync" ? runCompareCliSync(args, files)
             : mode === "magick" ? runMagickCli(["compare", ...args], files)
-            : runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         const control = await run(["-format", "%[distortion]", "a.png", "b.png", "control.png"]);
         for (const [precision, metric] of [["1", "7e+03 (0.1)"], ["3", "7.27e+03 (0.111)"], ["6", "7269.06 (0.110919)"], ["8", "7269.0577 (0.11091871)"]] as const) {
             expect(await run(["-precision", precision, "-format", "%[distortion]", "a.png", "b.png", "diff.png"]))

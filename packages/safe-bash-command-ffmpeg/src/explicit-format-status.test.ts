@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -30,18 +31,14 @@ for (const [inputFormat, outputFormat] of [
       const volume = Volume.fromJSON(existing ? { "/out.raw": "KEEP" } : {});
       volume.writeFileSync("/in.raw", wav);
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", ...(existing ? ["-y"] : []), "-f", inputFormat, "-i", "/in.raw",
           "-c:a", "pcm_s16le", "-f", outputFormat, "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       const valid = outputFormat === "s16le";
       assert.equal(result.exitCode, valid ? 0 : 234, stderr);
       assert.deepEqual(volume.readFileSync("/in.raw"), wav);

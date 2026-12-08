@@ -1,9 +1,9 @@
 import { adjustDate, isEpochSeconds, type DateAdjustment, parseAdjustment } from "./adjustments.js";
 import { utf8ByteLength } from "safe-bash-byte-engine";
-import { FsError } from "safe-bash-contracts";
+import { FsError, statFusePath } from "safe-bash-contracts";
 import { input as fileInput, lines, pathOf } from "safe-bash-io-engine/internal";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
-import { TimeZone, millisecondsInstant, parseDate } from "safe-bash-calendar-engine/time-env/calendar";
+import { TimeZone, boundedInstant, millisecondsInstant, parseDate } from "safe-bash-calendar-engine/time-env/calendar";
 import { formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { checkSize, command, CommandFailure, emit, ownEnvironment, timeEnvExecutorSettings, type Settings, type TimeEnvLimits } from "safe-bash-calendar-engine/time-env/shared";
 
@@ -149,9 +149,10 @@ export function createDateWithSettings(configuration: Settings) {
     if (parsed.reference !== undefined) {
       try {
         if (!parsed.reference) throw new FsError("ENOENT", { path: parsed.reference });
-        const stat = await context.fs.stat(pathOf(context, parsed.reference), { signal: context.signal });
+        const stat = await statFusePath(context.fs, pathOf(context, parsed.reference), { signal: context.signal });
         context.signal.throwIfAborted();
-        instant = millisecondsInstant(stat.mtimeMs);
+        if (stat.mtimeNs === undefined) throw new FsError("ENOTSUP", { path: parsed.reference, message: "file modification time is unavailable" });
+        instant = boundedInstant(stat.mtimeNs);
       } catch (error) {
         context.signal.throwIfAborted();
         if (error instanceof FsError && error.code === "ENOENT" && parsed.epochReference && isEpochSeconds(parsed.reference)) {

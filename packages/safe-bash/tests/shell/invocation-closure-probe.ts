@@ -18,10 +18,9 @@ if (name === "command-depth" || name === "command-count") {
   const { fs, commands } = setup();
   const controller = new AbortController();
   const reason = new FsError("ENOENT", { path: "cancel lookup" });
-  const wrapped = new Proxy(fs, { get(target, key) {
-    if (key === "stat") return async () => new Promise((_resolve, reject) => { setTimeout(() => controller.abort(reason), 5); setTimeout(() => reject(new Error("late lookup rejection")), 25); });
-    const value: unknown = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const wrapped = { ...fs.fuse!, async lookup(): Promise<never> {
+    return new Promise((_resolve, reject) => { setTimeout(() => controller.abort(reason), 5); setTimeout(() => reject(new Error("late lookup rejection")), 25); });
+  } };
   await assert.rejects(new Shell({ fs: wrapped, commands }).exec("command -v absent", { signal: controller.signal }), error => error === reason);
   await new Promise(resolve => setTimeout(resolve, 40));
 } else if (name === "read-cancel") {

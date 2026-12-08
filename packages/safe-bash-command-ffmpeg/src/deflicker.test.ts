@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { MediaBudgetTracker } from "@poe-code/mp4-ast";
@@ -10,19 +11,15 @@ const fixture = Buffer.from([36, 40, 44, 192, 44, 40, 36, 32, 30].flatMap(v => [
 async function run(filter: string, input = fixture, format = "gray", size = "2x2", graph = false) {
   const volume = Volume.fromJSON({ "/in": input, "/out": "KEEP" });
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "info", "-y", "-f", "rawvideo", "-pixel_format", format, "-video_size", size,
       "-framerate", "4", "-i", "/in", ...(graph ? ["-filter_complex", `[0:v]${filter}[o]`, "-map", "[o]"] : ["-vf", filter]), "-fps_mode", "passthrough",
       "-pix_fmt", format, "-bitexact", "-f", "rawvideo", "/out"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-  } as never);
+  } as never, volume);
   return { ...result, stderr, output: volume.readFileSync("/out") as Buffer };
 }
 

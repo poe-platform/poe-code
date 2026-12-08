@@ -30,7 +30,7 @@ for (const cairo of [false, true]) {
           await fs.writeFile(`/${output}`, original);
           const carrier = createCommandArguments(args);
           let stderr = "", stdout = "";
-          const result = await command.execute({ command: command.name, args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+          const result = await command.execute({ command: command.name, args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
             stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } } });
@@ -75,7 +75,7 @@ for (const command of [createPdftoppmCommand(), createPdftocairoCommand()]) {
       const fs = createMemoryFileSystem();
       await fs.writeFile("/input.pdf", valid);
       const args = createCommandArguments(["-png", "-singlefile", "-r", "72", ...flags, "input.pdf", "out"]);
-      const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } });
       expect(result.exitCode).toBe(flags.includes("-f") ? 99 : 0);

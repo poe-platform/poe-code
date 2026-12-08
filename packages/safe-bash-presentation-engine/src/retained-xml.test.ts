@@ -1,3 +1,4 @@
+import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { openRetainedXml, type XmlRange } from "./retained-xml.js";
@@ -5,23 +6,23 @@ const encode = (text: string) => new TextEncoder().encode(text);
 
 it("stores long XML scalars in caller storage and scans without whole-value strings", async () => {
   const fs = createMemoryFileSystem();
-  const open = fs.open!.bind(fs);
+
   let written = 0, outstanding = 0, peak = 0, closed = 0;
-  fs.readFile = async () => { throw new Error("whole-file read forbidden"); };
-  fs.writeFile = async () => { throw new Error("whole-file write forbidden"); };
-  fs.open = async (...args) => {
-    const descriptor = await open(...args);
+
+
+  observeAnonymousFiles(fs.fuse!, descriptor => {
+
     return new Proxy(descriptor, { get(target, key) {
       if (key === "write") return async (...parameters: Parameters<typeof descriptor.write>) => {
-        outstanding += parameters[0].length; peak = Math.max(peak, outstanding);
-        try { written += parameters[0].length; return await descriptor.write(...parameters); }
-        finally { outstanding -= parameters[0].length; }
+        outstanding += parameters[3].length; peak = Math.max(peak, outstanding);
+        try { written += parameters[3].length; return await descriptor.write(...parameters); }
+        finally { outstanding -= parameters[3].length; }
       };
-      if (key === "close") return async (...parameters: Parameters<typeof descriptor.close>) => { closed++; await descriptor.close(...parameters); };
+      if (key === "release") return async (...parameters: Parameters<typeof descriptor.release>) => { closed++; await descriptor.release(...parameters); };
       const value = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
     } });
-  };
+  });
   const source = (async function* () {
     yield encode('<a value="');
     const chunk = new Uint8Array(16384);
@@ -30,7 +31,7 @@ it("stores long XML scalars in caller storage and scans without whole-value stri
     for (let n = 0; n < 80; n++) { chunk.fill(121); yield chunk; }
     yield encode('</a>');
   })();
-  const xml = await openRetainedXml(source, { workingStorage: { fs, directory: "/", cacheBytes: 16384 } });
+  const xml = await openRetainedXml(source, { workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 } });
   expect(xml.bom).toBe(false);
   const kinds: string[] = [];
   for await (const token of xml.tokens()) {
@@ -58,7 +59,7 @@ it("handles split UTF-16, quoted delimiters, comments, CDATA and instructions", 
   const bytes = new Uint8Array(2 + text.length * 2); bytes.set([255, 254]);
   for (let n = 0; n < text.length; n++) { bytes[2 + n * 2] = text.charCodeAt(n) & 255; bytes[3 + n * 2] = text.charCodeAt(n) >>> 8; }
   const xml = await openRetainedXml((async function* () { for (const byte of bytes) yield new Uint8Array([byte]); })(),
-    { workingStorage: { fs: createMemoryFileSystem(), directory: "/" } });
+    { workingStorage: { fs: createMemoryFileSystem().fuse!, directory: "/" } });
   expect(xml.encoding).toBe("utf-16le"); expect(xml.bom).toBe(true);
   const values: string[] = [];
   const value = async (range: XmlRange) => { let text = ""; for await (const bytes of xml.read(range)) text += new TextDecoder().decode(bytes); return text; };
@@ -71,7 +72,7 @@ it("handles split UTF-16, quoted delimiters, comments, CDATA and instructions", 
 for (const text of ['<a x="unterminated>', '<!-- a--b -->', '<!DOCTYPE a>', '<a / >', '<a x="<"/>', '<![CDATA[no end', '<a x=no/>']) {
   it(`rejects malformed lexical XML: ${text}`, async () => {
     const fs = createMemoryFileSystem();
-    const xml = await openRetainedXml((async function* () { yield encode(text); })(), { workingStorage: { fs, directory: "/" } });
+    const xml = await openRetainedXml((async function* () { yield encode(text); })(), { workingStorage: { fs: fs.fuse!, directory: "/" } });
     await expect((async () => { for await (const token of xml.tokens()) void token; })()).rejects.toMatchObject({ code: "invalid-xml" });
     await xml.close(); expect(await fs.readdir("/")).toEqual([]);
   });
@@ -79,7 +80,7 @@ for (const text of ['<a x="unterminated>', '<!-- a--b -->', '<!DOCTYPE a>', '<a 
 
 it("recognizes overlapping CDATA terminators", async () => {
   const xml = await openRetainedXml((async function* () { yield encode('<a><![CDATA[x]]]></a>'); })(),
-    { workingStorage: { fs: createMemoryFileSystem(), directory: "/" } });
+    { workingStorage: { fs: createMemoryFileSystem().fuse!, directory: "/" } });
   let text = "";
   for await (const token of xml.tokens()) if (token.kind === "cdata") for await (const bytes of xml.read(token.range)) text += new TextDecoder().decode(bytes);
   expect(text).toBe("x]"); await xml.close();
@@ -88,7 +89,7 @@ it("recognizes overlapping CDATA terminators", async () => {
 for (const attribute of [false, true]) it(`streams XML value normalization and entity expansion: attribute=${attribute}`, async () => {
   const text = 'α\r\nβ\rγ\t&amp;&lt;&gt;&quot;&apos;&#13;&#x1F642;';
   const xml = await openRetainedXml((async function* () { yield encode(text); })(),
-    { workingStorage: { fs: createMemoryFileSystem(), directory: "/" } });
+    { workingStorage: { fs: createMemoryFileSystem().fuse!, directory: "/" } });
   let result = "";
   for await (const bytes of xml.value({ start: 0, length: xml.byteLength }, attribute)) result += new TextDecoder().decode(bytes);
   expect(result).toBe((attribute ? 'α β γ ' : 'α\nβ\nγ\t') + '&<>"\'\r🙂');
@@ -97,21 +98,21 @@ for (const attribute of [false, true]) it(`streams XML value normalization and e
 
 for (const text of ['&#65;&;', '&unknown;', '&#0;', '&#xD800;', '&#1114112;', '&#x;', '&amp', 'a]]>b']) it(`rejects invalid XML character content: ${text}`, async () => {
   const xml = await openRetainedXml((async function* () { yield encode(text); })(),
-    { workingStorage: { fs: createMemoryFileSystem(), directory: "/" } });
+    { workingStorage: { fs: createMemoryFileSystem().fuse!, directory: "/" } });
   await expect((async () => { for await (const bytes of xml.value({ start: 0, length: xml.byteLength })) void bytes; })()).rejects.toMatchObject({ code: "invalid-xml" });
   await xml.close();
 });
 
 for (const mode of ["cancel", "source-error", "invalid-encoding", "limit"] as const) it(`retires XML storage after admission ${mode}`, async () => {
   const fs = createMemoryFileSystem(), controller = new AbortController();
-  const open = fs.open!.bind(fs); let opened = 0, closed = 0, returned = false;
-  fs.open = async (...args) => {
-    opened++; const handle = await open(...args);
+   let opened = 0, closed = 0, returned = false;
+  observeAnonymousFiles(fs.fuse!, handle => {
+    opened++;
     return new Proxy(handle, { get(target, key) {
-      if (key === "close") return async (...parameters: Parameters<typeof handle.close>) => { closed++; await handle.close(...parameters); };
+      if (key === "release") return async (...parameters: Parameters<typeof handle.release>) => { closed++; await handle.release(...parameters); };
       const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
     } });
-  };
+  });
   const source = (async function* () {
     try {
       const chunk = new Uint8Array(16384).fill(120);
@@ -121,7 +122,7 @@ for (const mode of ["cancel", "source-error", "invalid-encoding", "limit"] as co
       yield mode === "invalid-encoding" ? new Uint8Array([255]) : chunk;
     } finally { returned = true; }
   })();
-  await expect(openRetainedXml(source, { workingStorage: { fs, directory: "/", cacheBytes: 16384 },
+  await expect(openRetainedXml(source, { workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 },
     signal: controller.signal, xmlLimits: { maxBytes: mode === "limit" ? 65536 : Infinity }
   })).rejects.toMatchObject({ code: mode === "cancel" ? "cancelled" : mode === "source-error" ? "io-failure" : mode === "limit" ? "resource-limit" : "invalid-xml" });
   expect(returned).toBe(true); expect(opened).toBe(1); expect(closed).toBe(1); expect(await fs.readdir("/")).toEqual([]);
@@ -134,7 +135,7 @@ it("decodes arbitrarily long numeric references without retaining digit strings"
     for (let n = 0; n < 80; n++) yield zeros;
     yield encode('65;');
   })();
-  const xml = await openRetainedXml(source, { workingStorage: { fs, directory: "/", cacheBytes: 16384 } });
+  const xml = await openRetainedXml(source, { workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 } });
   let result = "";
   for await (const bytes of xml.value({ start: 0, length: xml.byteLength })) result += new TextDecoder().decode(bytes);
   expect(result).toBe("A"); await xml.close();
@@ -142,7 +143,7 @@ it("decodes arbitrarily long numeric references without retaining digit strings"
 
 it("allows the CDATA terminator as literal attribute content", async () => {
   const xml = await openRetainedXml((async function* () { yield encode(']]>'); })(),
-    { workingStorage: { fs: createMemoryFileSystem(), directory: "/" } });
+    { workingStorage: { fs: createMemoryFileSystem().fuse!, directory: "/" } });
   let result = "";
   for await (const bytes of xml.value({ start: 0, length: xml.byteLength }, true)) result += new TextDecoder().decode(bytes);
   expect(result).toBe(']]>'); await xml.close();

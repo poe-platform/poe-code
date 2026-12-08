@@ -16,11 +16,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             await filesystem.writeFile("/input.png", input);
             const args = ["/input.png", "-background", "#204060", "-set", "option:shadow-size", "80x0+2+1",
                 "-shadow", geometry, "-set", "option:shadow-size", "20x3+5+5", "PNG32:/out.png"];
-            const backend = mode === "retained" ? { filesystem, cwd: "/" } : files;
+            const backend = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
             const argumentValues = createCommandArguments(args);
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, backend);
@@ -39,12 +39,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect("stdout" in result ? result.stdout : stdout).toBe("3x2 0.8\n3x4 0.6\n");

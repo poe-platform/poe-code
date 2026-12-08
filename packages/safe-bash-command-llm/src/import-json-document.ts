@@ -1,4 +1,5 @@
-import type {FileSystem} from 'safe-bash-contracts';
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import {jsonValues} from 'safe-bash-query-engine/input';
 import {Budget,resolveJqLimits} from 'safe-bash-query-engine/limits';
 import {Decimal} from 'safe-bash-query-engine/numbers';
@@ -17,7 +18,7 @@ export interface EmbeddingJsonDocument {
 }
 /** Validate a complete JSON document before exposing caller-backed records.
  * Code points remain distinct even when their JavaScript strings look alike. */
-export interface JsonDocumentOptions {fs:FileSystem;directory:string;signal:AbortSignal;maxFileBytes:number;maxOpenFiles:number;profile?:'python39'|'javascript';maxControlBytes?:number;}
+export interface JsonDocumentOptions {fs:FuseFileSystem;directory:string;signal:AbortSignal;maxFileBytes:number;maxOpenFiles:number;profile?:'python39'|'javascript';maxControlBytes?:number;}
 export async function openJsonDocument(options:JsonDocumentOptions,input:AsyncIterable<Uint8Array>):Promise<EmbeddingJsonDocument&{close():Promise<void>}>{
  const {signal}=options,store=new JsonDocumentStore(options),profile=options.profile??'python39';
  try{

@@ -1,4 +1,4 @@
-import { resolvePath, type FileSystem } from "@poe-code/safe-fs/core";
+import { resolvePath } from "@poe-code/safe-fs/core";
 import { escapeTerminalText } from "@poe-code/terminal-text";
 import { measurePackageResourceSerialization } from "safe-bash-docx-engine/ancillary-resources";
 import { archiveSettings, CancellationError, type ArchiveContext } from "safe-bash-docx-engine/archive";
@@ -154,7 +154,7 @@ export async function executeObjectsCommand(
             ...settings,
             budget,
             encoding: { order: "input", compression: "store" },
-            filesystem: request.filesystem as FileSystem,
+            filesystem: request.filesystem,
             admitPublication
           }
         )

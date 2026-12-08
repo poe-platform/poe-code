@@ -85,7 +85,7 @@ const cases = [
 for (const entry of cases) {
   test(`declared array IFS: ${entry.name}`, async context => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({fs, cwd:"/"}).use(agentCommands());
+    const shell = new Shell({fs: fs.fuse!, cwd:"/"}).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(entry.source, {env:{LC_ALL:"C"}});
     assert.deepEqual([result.stdout,result.stderr,result.exitCode], [entry.stdout,entry.stderr,entry.exitCode]);

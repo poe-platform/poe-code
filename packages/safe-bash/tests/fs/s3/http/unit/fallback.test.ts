@@ -121,7 +121,7 @@ test("fallback self-copy REPLACE preserves bytes and replaces metadata under IfM
 test("Shell cp refuses missing retained reads while direct HTTP fallback remains supported", async context => {
   const fixture = await provider(context);
   const filesystem = new S3FileSystem({ transport: fixture.client, bucket: key.Bucket, allowNonAtomicRename: true });
-  const shell = new Shell({ fs: filesystem }).use(standardCommands());
+  const shell = new Shell({ fs: filesystem.fuse! }).use(standardCommands());
   try {
     for (const target of ["target", "new"]) {
       const before = new Map([...fixture.objects].map(([name, data]) => [name, [...data]]));
@@ -162,7 +162,7 @@ test("mounted cp preserves retained-read refusal while direct exclusive HTTP fal
   const fixture = await provider(context);
   const filesystem = new S3FileSystem({ transport: fixture.client, bucket: key.Bucket, allowNonAtomicRename: true });
   const mounted = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/remote": filesystem } });
-  const shell = new Shell({ fs: mounted }).use(standardCommands());
+  const shell = new Shell({ fs: mounted.fuse! }).use(standardCommands());
   const before = new Map([...fixture.objects].map(([name, data]) => [name, [...data]]));
   try {
     const result = await shell.exec("cp /remote/source /remote/mounted-new");

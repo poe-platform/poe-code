@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -12,20 +13,16 @@ for (const graph of [false, true]) {
       let stderr = "";
       const output: Uint8Array[] = [];
       const filter = "volumedetect@before,volume=0.25,volumedetect@after=";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", level, "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           ...(frames === undefined ? [] : ["-frames:a", String(frames)]), "-f", "s16le", "-"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return fs.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-          async stat(path: string) { return fs.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes.slice()); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(Buffer.concat(output).toString("hex"), frames === 0 ? ""
         : "00100000000800040002000180004000".repeat(repetitions));

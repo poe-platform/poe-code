@@ -53,7 +53,7 @@ test("animation inventory runs from virtual scripts and agrees with the public S
     return data;
   };
   fs.readStream = async function* (path, options) { yield await fs.readFile(path, options); };
-  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 65536 }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 65536 }) }));
   try {
     const result = await shell.exec("sh check.sh");
     assert.equal(result.exitCode, 0, result.stderr);

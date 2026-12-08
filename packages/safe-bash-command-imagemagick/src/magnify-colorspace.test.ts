@@ -15,11 +15,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
                 ...(factor > 1 ? ["-magnify"] : []), "-colorspace", "sRGB", "-depth", "8", "rgba:/out"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+                : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode, stderr).toBe(0);
             const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await filesystem.readFile("/out");
             expect(Buffer.from(output).toString("hex")).toBe(("204080c0".repeat(factor) + "a0403060".repeat(factor)).repeat(factor));
@@ -59,12 +59,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             const filesystem = new MemoryFileSystem();
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString(output === "info" ? "utf8" : "hex"); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runConvertCliSync(args, new Map())
-                : await runConvertCli(args, mode === "buffered" ? new Map() : { filesystem, cwd: "/" });
+                : await runConvertCli(args, mode === "buffered" ? new Map() : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode, stderr).toBe(0);
             expect("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array
                 ? Buffer.from(result.stdoutBytes).toString(output === "info" ? "utf8" : "hex")
@@ -84,12 +84,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             "-format", "%[colorspace] %wx%h", "info:"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(args, new Map())
-            : await runConvertCli(args, mode === "buffered" ? new Map() : { filesystem, cwd: "/" });
+            : await runConvertCli(args, mode === "buffered" ? new Map() : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode, stderr).toBe(0);
         expect("stdout" in result ? result.stdout : stdout).toBe(`${space} 4x2`);
     });

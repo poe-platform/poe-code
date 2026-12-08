@@ -66,7 +66,7 @@ for (const replacement of [false, undefined]) test(`legacy actual-shell invoke m
     { name: "parent", execute(context) { return context.invoke!("child", [], { env: { CHILD: "yes" }, ...(replacement === undefined ? {} : { replaceEnv: replacement }) }); } },
     { name: "child", execute(context) { observations.push({ ...context.env }); return { exitCode: 0 }; } },
   ]);
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands, env: { PARENT: "kept" } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands, env: { PARENT: "kept" } });
   try {
     assert.equal((await shell.exec("parent")).exitCode, 0);
     assert.deepEqual(observations, [{ PARENT: "kept", PWD: "/", CHILD: "yes" }]);
@@ -83,7 +83,7 @@ test("registered commands use optional invoke directly without shell-specific ca
     } },
     { name: "child", execute(context) { mutable.push([...context.args, context.env.CHILD!]); return { exitCode: 7 }; } },
   ]);
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands });
   try {
     assert.equal((await shell.exec("parent")).exitCode, 7);
     assert.deepEqual(received, [["", ";", "$(not-evaluated)", "a b", "yes"]]);

@@ -46,7 +46,7 @@ for (const [query, expected] of [
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const parsed = await parseQuery(query, budget);
   assert.equal(await evaluateScalar(parsed, parseXml(xml), budget), expected);
-  const document = await StoredXmlDocument.parse([xml], { fs: createMemoryFileSystem(), cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([xml], { fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, budget, 1);
   try {
     assert.equal(await new StoredXPath(document, budget).scalar(parsed), expected);
   } finally { await document.close(); }
@@ -56,7 +56,7 @@ test("reverse-axis predicates retain proximity positions after selections spill"
   const signal = new AbortController().signal;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const input = '<r>' + Array.from({ length: 160 }, (_, index) => `<n>${index}</n>`).join('') + '</r>';
-  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFileSystem(), cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, budget, 1);
   try {
     for (const [query, expected] of [
       ['string(/r/n[160]/preceding-sibling::n[position() <= 2][last()])', '157'],

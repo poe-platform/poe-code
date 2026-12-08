@@ -27,14 +27,14 @@ it.each([
     if (mode === "command") {
         let stdout = "", stderr = "";
         const status = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         });
         result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     const { stdout, stderr } = result;
     const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
     expect(stdout).toBe("");
@@ -53,7 +53,7 @@ for (const retained of [false, true])
 it.each(["bogus", "72junk", "144:72", "0x72"])(`mogrify preserves input for invalid resample density %s (retained=${retained})`, async density => {
     const files = new Map([["/im.ppm", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/im.ppm", input);
-    const result = await runMogrifyCli(["-resample", density, "/im.ppm"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runMogrifyCli(["-resample", density, "/im.ppm"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(retained ? await filesystem.readFile("/im.ppm") : files.get("/im.ppm")).toEqual(input);
 });

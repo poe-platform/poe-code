@@ -4,13 +4,14 @@ import { createMemoryFileSystem } from "poe-code/safe-fs";
 import { openFileOutput } from "../../src/contracts/filesystem-output.js";
 import { agentCommands } from "../../src/index.js";
 import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
-import type { ByteSource, FileSystem, WriteFileOptions } from "../../src/contracts/index.js";
+import type { ByteSource, WriteFileOptions } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../src/shell/shell.js";
 import { ShellLimitError } from "../../src/shell/types.js";
 
 test("actual Shell custom output API retains the native-qualified renamed target", async context => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   context.after(() => shell.dispose());
   shell.register({ name: "retained", async execute(invocation) {
     const target = await openFileOutput(invocation, "/out", { flag: "w", descriptor: true });
@@ -37,7 +38,7 @@ test("actual Shell custom output API retains the native-qualified renamed target
 
 for (const maximum of [2, 3]) test(`canonical named bytes and stdout share one actual Shell budget: ${maximum}`, async context => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, limits: { maxOutputBytes: maximum } });
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: maximum } });
   context.after(() => shell.dispose());
   shell.register({ name: "write", async execute(invocation) {
     const target = await openFileOutput(invocation, "/out", { flag: "w", descriptor: true });
@@ -84,7 +85,7 @@ function streamingFixture(preferStreamingRedirection: boolean, maxOutputBytes = 
     const member: unknown = Reflect.get(target, key, target);
     return typeof member === "function" ? member.bind(target) : member;
   } });
-  const shell = new Shell({ fs, limits: { maxFileSystemOperations: 64, maxOutputBytes } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 64, maxOutputBytes } }).use(agentCommands());
   return { backing, fs, shell, state };
 }
 

@@ -20,7 +20,7 @@ for (const delimiter of ["\n", "\0"]) {
         const fs = new MemoryFileSystem();
         await fs.mkdir("/work");
         await fs.writeFile("/work/records", new TextEncoder().encode(input));
-        const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use({ name: "sort-test", setup(host) { for (const command of textCommands()) host.commands.register(command); } });
+        const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use({ name: "sort-test", setup(host) { for (const command of textCommands()) host.commands.register(command); } });
         context.after(() => shell.dispose());
         const result = await shell.exec(`sort ${mode} ${delimiter === "\0" ? "-z" : ""} ${separator ? "-t '|'" : ""} -k ${key} records > actual.bin`);
         assert.equal(result.exitCode, 0);
@@ -37,7 +37,7 @@ test("sort inherits global blank offsets only for keys without local modifiers",
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/records", new TextEncoder().encode("w|\t Q\nx| A\ny|\tM\n"));
-  const shell = new Shell({ fs, cwd: "/work" }).use({ name: "sort-test", setup(host) {
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use({ name: "sort-test", setup(host) {
     for (const command of textCommands()) host.commands.register(command);
   } });
   context.after(() => shell.dispose());

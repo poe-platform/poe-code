@@ -56,7 +56,7 @@ it(`${route} ${action === "get" ? "reads" : "lists"} ${resource} from ${carrier}
   }
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/source", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(`docx ${resource} ${action} /source --scope ${scope}${carrier === "table" ? " --table 1 --cell A1" : ""} --paragraph 1${resource === "runs" ? " --run 1" : ""} --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const resultData = JSON.parse(result.stdout).data; data = action === "get" ? resultData : { item: resultData.items[0] }; if (action === "list") expect(resultData.items).toHaveLength(1); expect(await fs.readFile("/source")).toEqual(input); } finally { await shell.dispose(); }
   }
   expect(data.item.text).toBe(resource === "paragraphs" ? "Harbor 😀 active" : "Harbor 😀");

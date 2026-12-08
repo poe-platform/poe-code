@@ -12,11 +12,11 @@ const signal=new AbortController().signal;
 async function execute(fs:MemoryFileSystem,args:string[],env:Record<string,string>={},onEmbed?:(request:LlmEmbeddingSourceRequest)=>Promise<void>){
  const out:Uint8Array[]=[],err:Uint8Array[]=[];
  const command=createLlmCommand({collections:createLlmCollectionCommands(limits),providers:[{name:'fixture',models:[{id:'e',capabilities:['embed','embed-binary']}],complete(){throw new Error('unexpected completion');},async embedSources(request){await onEmbed?.(request);return {model:'e',vectors:[[1,0.5]]};}}]});
- const result=await command.execute({command:'llm',args,fs,cwd:'/',env:{LLM_USER_PATH:'/config',...env},signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(bytes){out.push(bytes.slice());}},stderr:{async write(bytes){err.push(bytes.slice());}}});
+ const result=await command.execute({command:'llm',args,fs: fs.fuse!,cwd:'/',env:{LLM_USER_PATH:'/config',...env},signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(bytes){out.push(bytes.slice());}},stderr:{async write(bytes){err.push(bytes.slice());}}});
  return {code:result.exitCode,out:Buffer.concat(out).toString(),err:Buffer.concat(err).toString()};
 }
 async function fixture(){
- const fs=new MemoryFileSystem();const options={fs,path:'/data.db',signal,...limits,now:()=>new Date(0)};
+ const fs=new MemoryFileSystem();const options={fs: fs.fuse!,path:'/data.db',signal,...limits,now:()=>new Date(0)};
  await withLlmCollections(options,async catalog=>{await catalog.collection('zed',{model:'e'});await catalog.collection('alpha',{model:'e'});});
  await transactSqlite(options,session=>session.execute("INSERT INTO embeddings(collection_id,id,embedding) VALUES (1,'one',X'0000803F')"));return fs;
 }
@@ -51,7 +51,7 @@ test('stored embed creates collections, deduplicates before transport, and prese
  assert.equal(calls,1);
  assert.deepEqual(await execute(fs,['collections']),{code:0,out:'docs: e\n  1 embedding\n',err:''});
  assert.deepEqual(await execute(fs,['embed','docs','one','-c','hello','--format','json'],{},check),{code:0,out:'null\n',err:''});
- await withLlmCollections({fs,path:'/config/embeddings.db',signal,...limits,now:()=>new Date(0)},async catalog=>{
+ await withLlmCollections({fs: fs.fuse!,path:'/config/embeddings.db',signal,...limits,now:()=>new Date(0)},async catalog=>{
   await catalog.similarById('docs','one',{},()=>{throw new Error('self result');});
   await catalog.similarByVector('docs',[1,0.5],{},async row=>{let metadata='';for await(const bytes of row.metadata!.bytes)metadata+=new TextDecoder().decode(bytes);assert.deepEqual(JSON.parse(metadata),{x:'y'});});
  });
@@ -67,7 +67,7 @@ test('stored embed reads binary files and does not publish on provider failure',
 test('optional collections preserve stateless embed and Python JSON Unicode escaping',async()=>{
  const fs=await fixture();
  assert.deepEqual(await execute(fs,['embed','-m','e','-c','hello']),{code:0,out:'[1.0, 0.5]\n',err:''});
- await withLlmCollections({fs,path:'/data.db',signal,...limits,now:()=>new Date(0)},async catalog=>{await catalog.collection('😀',{model:'mé'});});
+ await withLlmCollections({fs: fs.fuse!,path:'/data.db',signal,...limits,now:()=>new Date(0)},async catalog=>{await catalog.collection('😀',{model:'mé'});});
  const result=await execute(fs,['collections','--json','-d/data.db']);
  assert.equal(result.code,0);assert.ok(result.out.includes('"name": "\\ud83d\\ude00"'));assert.ok(result.out.includes('"model": "m\\u00e9"'));
 });

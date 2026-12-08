@@ -1,4 +1,5 @@
-import { dirname, FsError, joinPath, type CommandContext } from "safe-bash-contracts";
+import { statFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { dirname, joinPath, type CommandContext } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { codeOf } from "safe-bash-io-engine/internal";
 
@@ -17,11 +18,9 @@ export async function canonicalizeReadlinkMissing(context: CommandContext, path:
     const candidate = joinPath(resolved, component);
     let link: string | undefined;
     try {
-      const stat = await context.fs.lstat(candidate, { signal: context.signal });
+      const stat = await statFusePath(context.fs, candidate, { signal: context.signal, followFinal: false });
       if (stat.type === "symlink" && !expanding.has(candidate)) {
-        const capabilities = await context.fs.capabilitiesFor?.(candidate, { signal: context.signal }) ?? context.fs.capabilities;
-        if (!context.fs.readlink || capabilities.readlink === false) throw new FsError("ENOTSUP", { syscall: "readlink", path: candidate });
-        link = await context.fs.readlink(candidate, { signal: context.signal });
+        link = await readlinkFusePath(context.fs, candidate, { signal: context.signal });
       }
     } catch (error) {
       context.signal.throwIfAborted();

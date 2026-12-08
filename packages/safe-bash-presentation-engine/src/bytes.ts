@@ -1,3 +1,4 @@
+import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
 import type {
   BinaryInput,
   ByteContext,
@@ -59,34 +60,11 @@ export function binarySource(
       typeof input.path !== "string" ||
       input.path.length === 0 ||
       !input.fs ||
-      typeof input.fs.readFile !== "function"
+      typeof input.fs.lookup !== "function"
     ) {
       throw new OfficeError("invalid-type", "Expected a capability-scoped path.", "usage");
     }
-    return (async function* () {
-      const options = { maxBytes, ...(signal === undefined ? {} : { signal }) };
-      if (input.fs.readStream) {
-        let emitted = false;
-        try {
-          for await (const chunk of input.fs.readStream(input.path, options)) {
-            if (chunk.byteLength) emitted = true;
-            yield chunk;
-          }
-          return;
-        } catch (error) {
-          checkCancellation(signal, "admit");
-          if (
-            emitted ||
-            !error ||
-            typeof error !== "object" ||
-            !("code" in error) ||
-            error.code !== "ENOTSUP"
-          )
-            throw error;
-        }
-      }
-      yield await input.fs.readFile(input.path, options);
-    })();
+    return readFuseFileStream(input.fs, input.path, { maxBytes, ...(signal === undefined ? {} : { signal }) });
   }
   if (typeof input[Symbol.asyncIterator] !== "function") {
     throw new OfficeError("invalid-type", "Expected a byte source.", "admit");

@@ -12,7 +12,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         for (const [path, data] of files) await filesystem.writeFile(path, data);
         const args = ["/input.png", ...(gamma === undefined ? [] : ["-set", "gamma", String(gamma)]), "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
         const chunks: number[][] = [];

@@ -15,8 +15,8 @@ import {
   type CommandDefinition
 } from "safe-bash-contracts/command";
 import { FsError } from "safe-bash-contracts/errors";
-import { compareEntries } from "@poe-code/safe-fs/core";
-import type { FileStat } from "safe-bash-contracts/filesystem";
+import { readFuseFile, resolveFusePath, resolveFuseParent, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseEntry } from "@poe-code/safe-fs";
 import { writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation, type OutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
@@ -351,30 +351,7 @@ async function readVfsBytes(
   maxBytes: number,
   signal: AbortSignal
 ): Promise<Uint8Array> {
-  if (context.fs.readFile) {
-    return await context.fs.readFile(path, Number.isFinite(maxBytes) ? { signal, maxBytes } : { signal });
-  }
-  if (context.fs.readStream) {
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    for await (const chunk of context.fs.readStream(path, { signal })) {
-      total += chunk.byteLength;
-      if (total > maxBytes) {
-        throw new MermaidError("E_LIMIT", "Input byte limit exceeded", {
-          limit: "maxSourceBytes"
-        });
-      }
-      chunks.push(chunk.slice());
-    }
-    const merged = new Uint8Array(total);
-    let offset = 0;
-    for (const c of chunks) {
-      merged.set(c, offset);
-      offset += c.byteLength;
-    }
-    return merged;
-  }
-  throw new MermaidError("E_IO", "Filesystem does not support reading files");
+  return readFuseFile(context.fs, path, Number.isFinite(maxBytes) ? { signal, maxBytes } : { signal });
 }
 
 async function readStdinBytes(
@@ -415,6 +392,7 @@ export async function runMmdc(
   inheritYieldCheckpoint(context.signal, signal);
   const onContextAbort = (): void => controller.abort(context.signal.reason);
   const budget = new MermaidBudget(hostLimits, signal);
+  const fs = scopeFuseFileSystem(context.fs, () => {}, signal);
 
   let stdout: OutputOperation | undefined;
   let stderr: OutputOperation | undefined;
@@ -426,6 +404,7 @@ export async function runMmdc(
       controller.abort(new MermaidError("E_CANCELLED", "mmdc invocation closed"));
       context.signal.removeEventListener("abort", onContextAbort);
       await Promise.allSettled([stdout?.close(), stderr?.close()]);
+      await fs.destroy();
     })();
     return closing;
   };
@@ -568,41 +547,20 @@ export async function runMmdc(
     const outPath =
       parsedArgs.output === "-" ? "-" : normalizeVfsPath(context.cwd, parsedArgs.output);
 
-    let expectedOutStat: FileStat | null = null;
-    let parentOutStat: FileStat | undefined;
-
+    let destination: FuseEntry | undefined;
+    let parent: Awaited<ReturnType<typeof resolveFuseParent>> | undefined;
     if (outPath !== "-") {
-      if (inPath !== "-" && inPath === outPath) {
-        throw new MermaidError("E_IO", "Input and output file paths must be distinct");
+      if (inPath !== "-" && inPath === outPath) throw new MermaidError("E_IO", "Input and output file paths must be distinct");
+      if (!fs.publish) throw new MermaidError("E_IO", "Filesystem does not support atomic file publication");
+      parent = await resolveFuseParent(fs, outPath, { signal });
+      try { destination = await fs.lookup(parent.ino, parent.name, { signal }); }
+      catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
+      if (destination && destination.attr.type !== "file") throw new MermaidError("E_IO", "Output target must be a regular file");
+      if (inPath !== "-" && destination) {
+        const input = await resolveFusePath(fs, inPath, { signal });
+        if (input.ino === destination.ino) throw new MermaidError("E_IO", "Input and output VFS entries must not alias the same file");
       }
-      if (context.fs.lstat) {
-        try {
-          expectedOutStat = await context.fs.lstat(outPath, { signal });
-        } catch (err) {
-          if (!(err instanceof FsError && err.code === "ENOENT")) throw err;
-        }
-        if (expectedOutStat && expectedOutStat.type !== "file") {
-          throw new MermaidError("E_IO", "Output target must be a regular file");
-        }
-      }
-      if (inPath !== "-" && context.fs.realpath) {
-        const realIn = await context.fs.realpath(inPath, { signal });
-        const outDir = outPath.slice(0, outPath.lastIndexOf("/")) || "/";
-        const realOutDir = await context.fs.realpath(outDir, { signal });
-        const realOut = normalizeVfsPath(realOutDir, outPath.slice(outPath.lastIndexOf("/") + 1));
-        if (
-          realIn === realOut ||
-          (expectedOutStat !== null &&
-            (await compareEntries(context.fs, realIn, context.fs, realOut, { signal })) !==
-              "distinct")
-        ) {
-          throw new MermaidError("E_IO", "Input and output VFS entries must not alias the same file");
-        }
-      }
-      if (context.fs.stat) {
-        const parentDir = outPath.slice(0, outPath.lastIndexOf("/")) || "/";
-        parentOutStat = await context.fs.stat(parentDir, { signal });
-      }
+      if (destination && destination.attr.revision === undefined) throw new FsError("ENOTSUP");
     }
 
     // Read input UTF-8 bytes
@@ -677,21 +635,10 @@ export async function runMmdc(
       await writeBytes(stdout.output, outputBytes, signal);
     } else {
       await writeFileOutput({ signal, ...(context.registerCleanup ? { registerCleanup: context.registerCleanup } : {}) }, outputBytes, async bytes => {
-        if (context.fs.writeFileConditional && parentOutStat) {
-          await context.fs.writeFileConditional(outPath, bytes, {
-            expected: expectedOutStat, parent: parentOutStat, signal
-          });
-        } else if (context.fs.publishFileConditional && parentOutStat) {
-          const stream = (async function* () { yield bytes; })();
-          await context.fs.publishFileConditional(outPath, stream, {
-            expected: expectedOutStat, parent: parentOutStat, signal,
-            maxBytes: hostLimits.maxOutputBytes
-          });
-        } else if (context.fs.writeFile) {
-          await context.fs.writeFile(outPath, bytes, { signal });
-        } else {
-          throw new MermaidError("E_IO", "Filesystem does not support atomic file publication");
-        }
+        await fs.publish!(parent!.ino, parent!.name, (async function* () { yield bytes; })(), {
+          expected: destination?.attr.revision ?? null, signal, maxBytes: hostLimits.maxOutputBytes,
+          ancestors: parent!.ancestors,
+        });
       });
     }
 

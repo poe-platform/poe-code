@@ -15,10 +15,10 @@ for (const execution of ["command", "retained", "buffered", "sync"] as const) {
         const args = ["in.png", ...options, "-posterize", String(levels), "out.png"];
         const argumentValues = createCommandArguments(args);
         const result = execution === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
-        }) : execution === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, execution === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        }) : execution === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, execution === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(execution === "command" || execution === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
         expect(output.data.length).toBe(rgba.length / 2);

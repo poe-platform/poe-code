@@ -25,11 +25,11 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     await fs.writeFile("/input.miff", input);
     const args = ["/input.miff", ...fixture.options, "-write", "/out.miff", "-format", "%x|%y|%U", "info:/density"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const density = mode === "sync" || mode === "buffered" ? files.get("/density")! : await fs.readFile("/density");
     const [x, y, unit] = new TextDecoder().decode(density).split("|");

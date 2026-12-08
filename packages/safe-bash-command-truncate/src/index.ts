@@ -1,18 +1,20 @@
 import { parseSize, type SizeMode } from "./numeric.js";
 import {quoteBytes} from "safe-bash-byte-codec-engine/quote";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
-import { commandRuntimeIdentity, FsError, dirname, getCommandArguments, writeBytes, type CommandContext, type CommandDefinition, type FileReadHandle, type FileResizeHandle, type FileResizeOperation, type FileStat, type VirtualShellPlugin } from "safe-bash-contracts";
+import { commandRuntimeIdentity, FsError, getCommandArguments, writeBytes, type CommandContext, type CommandDefinition, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
+import { openCommandFile, type CommandFileDescriptor } from "safe-bash-contracts/filesystem-descriptor";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { registerDefaultExecutor, pathOf, codeOf } from "safe-bash-io-engine/internal";
-import { argumentBytes, parseArguments, TruncateError, helpText as portableHelp, quote as portableQuote } from "./arguments.js";
+import { argumentBytes, TruncateError, helpText as standaloneHelp } from "./arguments.js";
 export interface TruncateLimits { readonly maxArgumentBytes: number; readonly maxArguments: number; readonly maxOutputBytes: number; readonly maxEntries: number; }
 export interface TruncateCommandsOptions {
  readonly replace?: boolean; readonly umask?: number; readonly limits?: { readonly [K in keyof TruncateLimits]?: TruncateLimits[K] | undefined };
- readonly ioBlockSize?: (path: string, stat: FileStat, context: CommandContext) => number | Promise<number>;
- readonly seekEnd?: (path: string, stat: FileStat, context: CommandContext) => number | Promise<number>;
+ readonly ioBlockSize?: (path: string, stat: FuseStat, context: CommandContext) => bigint | Promise<bigint>;
+ readonly seekEnd?: (path: string, stat: FuseStat, context: CommandContext) => bigint | Promise<bigint>;
 }
 function settings(options: TruncateCommandsOptions) {
  const limits: TruncateLimits = { maxArgumentBytes: Infinity, maxArguments: Infinity, maxOutputBytes: Infinity, maxEntries: Infinity,
@@ -51,7 +53,7 @@ function quote(text: string, filename = false, unicode = false): string {
   return Array.from(quoteBytes(Uint8Array.from(text, character => character.charCodeAt(0)), filename, unicode), byte => String.fromCharCode(byte)).join("");
 }
 
-function parse(context: CommandContext, argumentLimit: number, maximumArguments: number): Settings {
+function parse(context: CommandContext, argumentLimit: number, maximumArguments: number, shellDialect: boolean): Settings {
   if (context.args.length > maximumArguments) throw new PublicDiagnostic("argument limit exceeded");
   let total = 0;
   for (const argument of context.args) {
@@ -82,7 +84,7 @@ function parse(context: CommandContext, argumentLimit: number, maximumArguments:
       const parsed = parseSize(argumentBytes(value), settings.modifier);
       if (parsed.error === 3) throw new TruncateDiagnostic("multiple relative modifiers specified", true);
       if (parsed.error === 4) throw new TruncateDiagnostic("division by zero");
-      if (parsed.error) throw new TruncateDiagnostic(`Invalid number: ${quote(value.slice(parsed.start), false, unicode)}${parsed.error === 2 ? ": Value too large for defined data type" : ""}`);
+      if (parsed.error) throw new TruncateDiagnostic(`Invalid number: ${quote(value.slice(parsed.start), false, unicode)}${parsed.error === 2 ? shellDialect ? ": Value too large for defined data type" : ": Value too large to be stored in data type" : ""}`);
       settings.size = parsed.value;
       settings.modifier = parsed.mode;
     }
@@ -136,8 +138,8 @@ function filePath(context: CommandContext, name: string): string {
   return pathOf(context, decoded);
 }
 
-function ioError(error: unknown, label: string, retained: boolean): unknown {
-  const code = error instanceof FsError ? error.code : retained ? undefined : codeOf(error);
+function ioError(error: unknown, label: string): unknown {
+  const code = error instanceof FsError ? error.code : codeOf(error);
   if (!code) return error;
   const descriptions: Partial<Record<FsError["code"], string>> = {
     ENOENT: "No such file or directory", EACCES: "Permission denied", EPERM: "Operation not permitted", EISDIR: "Is a directory",
@@ -148,23 +150,13 @@ function ioError(error: unknown, label: string, retained: boolean): unknown {
   return descriptions[code as FsError["code"]] ? new TruncateDiagnostic(`${label}: ${descriptions[code as FsError["code"]]}`) : error;
 }
 
-function interrupt<Value>(pending: Promise<Value>, signal: AbortSignal): Promise<Value> {
-  return new Promise((resolve, reject) => {
-    const abort = (): void => { signal.removeEventListener("abort", abort); reject(signal.reason); };
-    signal.addEventListener("abort", abort, { once: true });
-    pending.then(value => { signal.removeEventListener("abort", abort); resolve(value); }, error => { signal.removeEventListener("abort", abort); reject(error); });
-    if (signal.aborted) abort();
-  });
-}
-
-function observedSize(stat: FileStat, label: string): bigint {
+function observedSize(stat: FuseStat, label: string): bigint {
   if (stat.type !== "file") throw new TruncateDiagnostic(`cannot get the size of ${label}: Operation not supported`);
-  if (!Number.isSafeInteger(stat.size)) throw new PublicDiagnostic("file size is not a safe integer");
-  if (stat.size < 0) throw new TruncateDiagnostic(`${label} has unusable, apparently negative size`);
-  return BigInt(stat.size);
+  if (stat.size < 0n) throw new TruncateDiagnostic(`${label} has unusable, apparently negative size`);
+  return stat.size;
 }
 
-function createDefinition(retained: boolean, options: TruncateCommandsOptions = {}): CommandDefinition {
+function createDefinition(shellDialect: boolean, options: TruncateCommandsOptions = {}): CommandDefinition {
   const configured = settings(options);
   const configuredUmask = options.umask === undefined ? undefined : configured.umask;
   const creationMode = (context: CommandContext): number => {
@@ -173,85 +165,11 @@ function createDefinition(retained: boolean, options: TruncateCommandsOptions = 
   };
   const argumentLimit = configured.limits.maxArgumentBytes;
   const outputMaximum = configured.limits.maxOutputBytes;
-  const definition: CommandDefinition = { name: "truncate", runtimeIdentity: commandRuntimeIdentity, filesystemRequirements: retained ? [{ id: "resize", description: "Resize writable VFS entries through retained handles or atomic operations", capabilities: [], anyOf: [["retainedResize"], ["atomicResize"]], mutates: true }] : [{ id: "resize", description: "Resize existing files", capabilities: ["stat", "truncate"], mutates: true }, { id: "create", description: "Create missing files without replacing existing bytes", capabilities: ["stat", "truncate", "append"], mutates: true }], async execute(context) {
+  const definition: CommandDefinition = { name: "truncate", runtimeIdentity: commandRuntimeIdentity, filesystemRequirements: [{ id: "resize", description: "Resize writable retained files", operations: ["setattr"], mutates: true }], async execute(context) {
     context.signal.throwIfAborted();
-    const retirementController = new AbortController();
-    const invocationSignal = retained || !context.registerCleanup ? context.signal : AbortSignal.any([context.signal, retirementController.signal]);
-    const root = createOutputOperation({ signal: invocationSignal, registerCleanup(cleanup) {
-      let retirement: Promise<void> | undefined;
-      context.registerCleanup?.(() => {
-        if (!retained) retirementController.abort(new Error("truncate invocation is closed"));
-        return retirement ??= Promise.resolve(cleanup()).catch(() => { /* Invocation execution reports cleanup failures. */ });
-      });
-    } }, { async write() { throw new Error("resource scope has no output destination"); } });
+    const root = createOutputOperation(context, { async write() { throw new Error("resource scope has no output destination"); } });
     const signal = root.signal;
     const stdout = root.child(context.stdout), stderr = root.child(context.stderr);
-    const closures = new WeakMap<FileReadHandle | FileResizeHandle, Promise<void>>();
-    const active = new WeakMap<FileReadHandle | FileResizeHandle, Promise<void>>();
-    const closeHandle = (handle: FileReadHandle | FileResizeHandle): Promise<void> => {
-      let closing = closures.get(handle);
-      if (!closing) {
-        closing = Promise.resolve().then(async () => { await active.get(handle); await handle.close(); });
-        closures.set(handle, closing);
-      }
-      return closing;
-    };
-    const closeReference = async (handle: FileReadHandle): Promise<void> => {
-      try { await closeHandle(handle); } catch { /* Reference close failures are nonfatal GNU compatibility behavior. */ }
-    };
-    const useHandle = <Value>(handle: FileReadHandle | FileResizeHandle, start: (signal: AbortSignal) => Value | Promise<Value>): Promise<Value> => root.acquire(signal => {
-      let finish!: () => void;
-      active.set(handle, new Promise<void>(resolve => { finish = resolve; }));
-      try { return Promise.resolve(start(signal)).finally(finish); }
-      catch (error) { finish(); throw error; }
-    }, () => {});
-    const seekSize = async (handle: FileReadHandle | FileResizeHandle, label: string): Promise<bigint> => {
-      try {
-        const end = await useHandle(handle, signal => {
-          const seekEnd = handle.seekEnd;
-          signal.throwIfAborted();
-          if (typeof seekEnd !== "function") throw new FsError("ENOTSUP");
-          return Reflect.apply(seekEnd, handle, [{ signal }]);
-        });
-        if (typeof end !== "bigint" || end < 0n || end > signedMaximum) throw new PublicDiagnostic("invalid retained end-seek offset");
-        return end;
-      } catch (error) { signal.throwIfAborted(); throw ioError(error, `cannot get the size of ${label}`, retained); }
-    };
-    const openPortable = async (path: string, label: string, noCreate: boolean): Promise<FileResizeHandle> => {
-      const fs = context.fs;
-      let stat: FileStat | undefined;
-      try { stat = await root.acquire(signal => fs.stat(path, { signal }), () => {}); }
-      catch (error) { signal.throwIfAborted(); if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
-      if (stat === undefined && noCreate) throw new FsError("ENOENT");
-      if (stat?.type === "directory") throw new FsError("EISDIR");
-      const check = (capabilities: typeof fs.capabilities): void => {
-        if (capabilities.readOnly) throw new FsError("EROFS");
-        if (capabilities.truncate === false || typeof fs.truncate !== "function" || capabilities.stat === false || stat === undefined && capabilities.append === false) throw new FsError("ENOTSUP");
-      };
-      check(fs.capabilities);
-      if (fs.capabilitiesFor) {
-        let candidate = path;
-        while (true) {
-          try { check(await root.acquire(signal => fs.capabilitiesFor!(candidate, { signal }), () => {})); break; }
-          catch (error) { signal.throwIfAborted(); if (!(error instanceof FsError) || error.code !== "ENOENT" || candidate === "/") throw error; candidate = dirname(candidate); }
-        }
-      }
-      if (stat === undefined) {
-        await root.acquire(signal => fs.writeFile(path, new Uint8Array(), { flag: "a", mode: creationMode(context), signal }), () => {});
-        stat = await root.acquire(signal => fs.stat(path, { signal }), () => {});
-      }
-      const observed = stat;
-      return { stat: async () => observed,
-        async truncate(length, options) { await fs.truncate!(path, length, !context.registerCleanup ? { ...options, signal: context.signal } : options); },
-        async seekEnd() {
-          if (!options.seekEnd) throw new TruncateDiagnostic(`cannot get the size of ${label}: Operation not supported (seek-end measurement is unavailable)`);
-          const measured = await options.seekEnd(path, observed, { ...context, signal });
-          if (!Number.isSafeInteger(measured) || measured < 0) throw new TruncateDiagnostic(`${label} has unusable size: Operation not supported`);
-          return BigInt(measured);
-        },
-        async close() {},
-      };
-    };
     let outputBytes = 0;
     const outputLimit = new PublicDiagnostic("truncate output limit exceeded");
     const emit = async (text: string, error = true, utf8 = false): Promise<void> => {
@@ -289,64 +207,33 @@ function createDefinition(retained: boolean, options: TruncateCommandsOptions = 
     };
     let outcome: { exitCode: number } | { error: unknown };
     try {
-      let settings: Settings;
-      if (retained) settings = parse(context, argumentLimit, configured.limits.maxArguments);
-      else {
-        const values = getCommandArguments(context);
-        let total = 0;
-        for (const value of values.values) { total += shellValueByteLength(value); if (total > argumentLimit) throw new FsError("EFBIG", { message: "argument byte limit exceeded" }); }
-        if (values.values.length > configured.limits.maxArguments) throw new PublicDiagnostic("argument count limit exceeded");
-        const parsed = parseArguments(context.args, Object.hasOwn(context.env, "POSIXLY_CORRECT"), values);
-        const modifiers = { absolute: "absolute", relative: "relative", "<": "maximum", ">": "minimum", "/": "down", "%": "up" } as const;
-        settings = { size: parsed.size, reference: parsed.reference, modifier: modifiers[parsed.mode], blocks: parsed.ioBlocks, noCreate: parsed.noCreate, operands: [...parsed.files], information: parsed.display };
-      }
+      const settings = parse(context, argumentLimit, configured.limits.maxArguments, shellDialect);
       const unicode = unicodeLocale(context);
       if (settings.information) {
-        await emit(settings.information === "help" ? retained ? helpText : portableHelp : retained ? "truncate (virtual-bash)\n" : "truncate (safe-bash; GNU coreutils 9.7 semantics)\n", false);
+        await emit(settings.information === "help" ? shellDialect ? helpText : standaloneHelp : shellDialect ? "truncate (virtual-bash)\n" : "truncate (safe-bash; GNU coreutils 9.7 semantics)\n", false);
         outcome = { exitCode: 0 };
       } else {
         let reference: bigint | undefined;
         if (settings.reference !== undefined) {
-          const label = retained ? quote(settings.reference, true, unicode) : portableQuote(settings.reference);
-          let stat: FileStat;
-          try {
-            const filesystem = context.fs;
-            const path = filePath(context, settings.reference);
-            const referenceStat = filesystem.stat;
-            signal.throwIfAborted();
-            stat = retained ? await interrupt(Promise.resolve(Reflect.apply(referenceStat, filesystem, [path, { signal }])), signal) : await root.acquire(signal => Reflect.apply(referenceStat, filesystem, [path, { signal }]), () => {});
-          }
-          catch (error) { signal.throwIfAborted(); throw ioError(error, `cannot stat ${label}`, retained); }
-          if (stat.type === "file" || !retained && stat.type === "symlink") reference = observedSize({ ...stat, type: "file" }, label);
+          const label = quote(settings.reference, true, unicode);
+          const path = filePath(context, settings.reference);
+          let stat: FuseStat;
+          try { stat = await root.acquire(signal => statFusePath(context.fs, path, { signal }), () => {}); }
+          catch (error) { signal.throwIfAborted(); throw ioError(error, `cannot stat ${label}`); }
+          if (stat.type === "file") reference = observedSize(stat, label);
           else if (options.seekEnd) {
-            signal.throwIfAborted();
-            try {
-              const measured = await root.acquire(signal => options.seekEnd!(filePath(context, settings.reference!), stat, { ...context, signal }), () => {});
-              signal.throwIfAborted();
-              if (!Number.isSafeInteger(measured) || measured < 0) throw new FsError("EINVAL");
-              reference = BigInt(measured);
-            } catch (error) { signal.throwIfAborted(); throw ioError(error, `cannot get the size of ${label}`, retained); }
-          } else if (!retained) {
-            throw new TruncateDiagnostic(`cannot get the size of ${label}: Operation not supported (seek-end measurement is unavailable)`);
+            try { reference = await root.acquire(signal => options.seekEnd!(path, stat, { ...context, signal }), () => {}); }
+            catch (error) { signal.throwIfAborted(); throw ioError(error, `cannot get the size of ${label}`); }
+            if (typeof reference !== "bigint" || reference < 0n || reference > signedMaximum) throw new FsError("EINVAL");
           } else {
-            let handle: FileReadHandle;
+            let handle: CommandFileDescriptor | undefined;
             try {
-              const filesystem = context.fs;
-              const path = filePath(context, settings.reference);
-              const capabilitiesFor = filesystem.capabilitiesFor;
+              handle = await openCommandFile({ ...context, signal }, path, { flag: "r" });
+              reference = await handle.seekEnd({ signal });
+            } catch (error) {
               signal.throwIfAborted();
-              const capabilities = await interrupt(Promise.resolve((capabilitiesFor == null ? undefined : Reflect.apply(capabilitiesFor, filesystem, [path, { allowDirectory: true, signal }])) ?? filesystem.capabilities), signal);
-              signal.throwIfAborted();
-              const retainedRead = capabilities.retainedRead;
-              signal.throwIfAborted();
-              if (retainedRead !== true) throw new FsError("ENOTSUP");
-              const openReadFile = filesystem.openReadFile;
-              signal.throwIfAborted();
-              if (typeof openReadFile !== "function") throw new FsError("ENOTSUP");
-              handle = await root.acquire(signal => Reflect.apply(openReadFile, filesystem, [path, { allowDirectory: true, signal }]), closeReference);
-            } catch (error) { signal.throwIfAborted(); throw ioError(error, `cannot get the size of ${label}`, retained); }
-            try { reference = await seekSize(handle, label); }
-            finally { await closeReference(handle); }
+              throw ioError(error instanceof FsError && error.code === "EISDIR" ? new FsError("ENOTSUP") : error, `cannot get the size of ${label}`);
+            } finally { await handle?.release().catch(() => {}); }
           }
         }
         let exitCode = 0;
@@ -355,79 +242,43 @@ function createDefinition(retained: boolean, options: TruncateCommandsOptions = 
           signal.throwIfAborted();
           if (index >= configured.limits.maxEntries) throw new PublicDiagnostic("entry limit exceeded");
           const name = settings.operands[index]!;
-          const label = retained ? quote(name, true, unicode) : portableQuote(name);
-          let handle: FileResizeHandle;
+          const label = quote(name, true, unicode);
+          let handle: CommandFileDescriptor;
           try {
-            const path = filePath(context, name);
-            const filesystem = context.fs;
-            if (!retained) {
-              handle = await openPortable(path, label, settings.noCreate);
-            } else {
-            const capabilitiesFor = filesystem.capabilitiesFor;
-            signal.throwIfAborted();
-            const capabilities = await interrupt(Promise.resolve((capabilitiesFor == null ? undefined : Reflect.apply(capabilitiesFor, filesystem, [path, { create: !settings.noCreate, signal }])) ?? filesystem.capabilities), signal);
-            signal.throwIfAborted();
-            const readOnly = capabilities.readOnly;
-            signal.throwIfAborted();
-            if (readOnly === true) throw new FsError("EROFS");
-            const retainedResize = capabilities.retainedResize;
-            signal.throwIfAborted();
-            if (retainedResize !== true && capabilities.atomicResize === true) {
-              signal.throwIfAborted();
-              const resize = filesystem.resizeFile;
-              signal.throwIfAborted();
-              if (typeof resize !== "function") throw new FsError("ENOTSUP");
-              const operation: FileResizeOperation = { size: settings.size ?? reference!, modifier: settings.modifier,
-                ...(reference === undefined ? {} : { referenceSize: reference }), ioBlocks: settings.blocks };
-              await root.acquire(signal => Reflect.apply(resize, filesystem, [path, operation,
-                { create: !settings.noCreate, mode: creationMode(context), signal }]), () => {});
-              signal.throwIfAborted();
-              continue;
-            }
-            if (retainedResize !== true) throw new FsError("ENOTSUP");
-            const openResizeFile = filesystem.openResizeFile;
-            signal.throwIfAborted();
-            if (typeof openResizeFile !== "function") throw new FsError("ENOTSUP");
-            handle = await root.acquire(signal => Reflect.apply(openResizeFile, filesystem, [path, { create: !settings.noCreate, mode: creationMode(context), signal }]), closeHandle);
-            }
+            if (!context.fs.setattr) throw new FsError("ENOTSUP");
+            handle = await openCommandFile({ ...context, signal }, filePath(context, name), {
+              flag: settings.noCreate ? "r" : "a", access: "write", mode: creationMode(context),
+            });
           } catch (error) {
             signal.throwIfAborted();
             if (settings.noCreate && error instanceof FsError && error.code === "ENOENT") continue;
-            await report(ioError(error, `cannot open ${label} for writing`, retained));
+            await report(ioError(error, `cannot open ${label} for writing`));
             exitCode = 1;
             continue;
           }
           try {
             let size = settings.size ?? reference!;
-            let stat: FileStat | undefined;
-            if (!retained || settings.blocks || settings.modifier !== "absolute" && reference === undefined) {
-              try { stat = await useHandle(handle, signal => {
-                const stat = handle.stat;
-                signal.throwIfAborted();
-                return Reflect.apply(stat, handle, [{ signal }]);
-              }); }
-              catch (error) { signal.throwIfAborted(); throw ioError(error, `cannot fstat ${label}`, retained); }
+            let stat: FuseStat | undefined;
+            if (settings.blocks || settings.modifier !== "absolute" && reference === undefined) {
+              try { stat = await handle.getattr({ signal }); }
+              catch (error) { signal.throwIfAborted(); throw ioError(error, `cannot fstat ${label}`); }
             }
             if (settings.blocks) {
-              let hint: number | undefined;
-              try { hint = stat!.ioBlockSize ?? (retained ? stat!.preferredIoBlockSize : undefined) ?? await root.acquire(signal => options.ioBlockSize?.(filePath(context, name), stat!, { ...context, signal }), () => {}); }
-              catch (error) { signal.throwIfAborted(); throw ioError(error, `cannot get the I/O block size of ${label}`, retained); }
-              signal.throwIfAborted();
-              if (!retained && hint === undefined) throw new TruncateDiagnostic(`cannot truncate ${label}: Operation not supported (I/O block size is unavailable)`);
-              if (!retained && (!Number.isSafeInteger(hint) || hint! <= 0)) throw new TruncateDiagnostic(`cannot truncate ${label}: Operation not supported (invalid I/O block size)`);
-              if (hint === undefined || !Number.isSafeInteger(hint) || hint <= 0) throw new TruncateDiagnostic(`cannot get the I/O block size of ${label}: Operation not supported`);
-              const block = BigInt(hint);
+              let block: bigint | undefined;
+              try { block = stat!.ioBlockSize ?? stat!.preferredIoBlockSize ?? await root.acquire(signal => options.ioBlockSize?.(filePath(context, name), stat!, { ...context, signal }), () => {}); }
+              catch (error) { signal.throwIfAborted(); throw ioError(error, `cannot get the I/O block size of ${label}`); }
+              if (typeof block !== "bigint" || block <= 0n) throw new TruncateDiagnostic(`cannot get the I/O block size of ${label}: Operation not supported`);
               if (size < signedMinimum / block || size > signedMaximum / block) throw new TruncateDiagnostic(`overflow in ${size} * ${block} byte blocks for file ${label}`);
               size *= block;
             }
             if (settings.modifier !== "absolute") {
-              const base = reference ?? (stat!.type === "file" ? observedSize(stat!, label) : await seekSize(handle, label));
+              const base = reference ?? (stat!.type === "file" ? observedSize(stat!, label) : await handle.seekEnd({ signal }));
               if (settings.modifier === "minimum") size = base > size ? base : size;
               else if (settings.modifier === "maximum") size = base < size ? base : size;
               else if (settings.modifier === "down") size = base / size * size;
               else if (settings.modifier === "up") {
                 size = (base + size - 1n) / size * size;
-                if (size > signedMaximum) throw new TruncateDiagnostic(retained ? `overflow rounding up size of file ${label}` : `overflow extending size of file ${label}`);
+                if (size > signedMaximum) throw new TruncateDiagnostic(`overflow rounding up size of file ${label}`);
               } else {
                 if (size > signedMaximum - base) throw new TruncateDiagnostic(`overflow extending size of file ${label}`);
                 size += base;
@@ -435,16 +286,11 @@ function createDefinition(retained: boolean, options: TruncateCommandsOptions = 
             }
             if (size < 0n) size = 0n;
             try {
-              if (size > BigInt(Number.MAX_SAFE_INTEGER)) { if (!retained) throw new TruncateDiagnostic(`failed to truncate ${label} at ${size} bytes: Operation not supported (size exceeds exact filesystem integer range)`); throw new FsError("EFBIG"); }
-              await useHandle(handle, signal => {
-                const truncate = handle.truncate;
-                signal.throwIfAborted();
-                return Reflect.apply(truncate, handle, [Number(size), { signal }]);
-              });
-            } catch (error) { signal.throwIfAborted(); throw ioError(error, `failed to truncate ${label} at ${size} bytes`, retained); }
+              await handle.setattr({ size }, { signal });
+            } catch (error) { signal.throwIfAborted(); throw ioError(error, `failed to truncate ${label} at ${size} bytes`); }
           } catch (error) { await report(error); exitCode = 1; }
-          try { await closeHandle(handle); }
-          catch (error) { await report(ioError(error, `failed to close ${label}`, retained)); exitCode = 1; }
+          try { await handle.release(); }
+          catch (error) { await report(ioError(error, `failed to close ${label}`)); exitCode = 1; }
         }
         outcome = { exitCode };
       }
@@ -467,7 +313,6 @@ function createDefinition(retained: boolean, options: TruncateCommandsOptions = 
   return registerDefaultExecutor(definition, options);
 }
 
-// Portable callers retain the path-based filesystem contract; shell defaults require retained identity.
 export const createTruncateCommand = /* @__PURE__ */ createDefinition.bind(undefined, false);
 export const truncateCommand = /* @__PURE__ */ createDefinition.bind(undefined, true);
 export { evalSyncTruncate } from "./sync.js";

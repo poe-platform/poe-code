@@ -29,7 +29,7 @@ for (const mode of ["buffered", "command"] as const) {
     let stderr = "";
     const result = mode === "buffered" ? await runConvertCli(args, files)
       : await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } } });
     expect(result.exitCode).toBe(0);

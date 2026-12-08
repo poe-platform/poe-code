@@ -124,7 +124,7 @@ test("help does not read input, unknown options do not masquerade as success", a
   assert.equal((await convert(source, {}, { args: ["--arbitrary"] })).exitCode, 2);
 });
 test("standalone registration and actual VFS pipeline", async () => {
-  const fs = new MemoryFileSystem(); const shell = new Shell({ fs }).use(standardCommands()).use(htmlToMarkdownCommands());
+  const fs = new MemoryFileSystem(); const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(htmlToMarkdownCommands());
   try {
     const result = await shell.exec("printf '<h1>Release</h1><p>ready</p>' | html-to-markdown | cat > /result");
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(Buffer.from(await fs.readFile("/result")).toString(), "# Release\n\nready\n");
@@ -134,7 +134,7 @@ test("standalone registration and actual VFS pipeline", async () => {
 
 test("explicit curl companion pipeline fetches only through injected authorized transport", async () => {
   const fs = new MemoryFileSystem(); const seen: string[] = [], approved: string[] = []; let disposed = 0;
-  const shell = new Shell({ fs }).use(standardCommands()).use(htmlToMarkdownCommands()).use(networkCommands({
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(htmlToMarkdownCommands()).use(networkCommands({
     authorize: request => { approved.push(request.url); return request.url === "https://page.test/document"; },
     transport: async request => {
       seen.push(request.url);
@@ -150,7 +150,7 @@ test("explicit curl companion pipeline fetches only through injected authorized 
 });
 
 test("normal downstream head closes a finite conversion pipeline", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(htmlToMarkdownCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(htmlToMarkdownCommands());
   try {
     const result = await shell.exec("html-to-markdown | head -n 1", { stdin: "<h1>first</h1>" + "<p>later</p>".repeat(1000) });
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "# first\n");

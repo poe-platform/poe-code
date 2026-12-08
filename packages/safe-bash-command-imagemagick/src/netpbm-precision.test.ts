@@ -10,7 +10,7 @@ it("preserves all 16-bit PPM channel bytes when converting to PNG", async () => 
     const args = createCommandArguments(["in.dat", "out.png"]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
@@ -46,7 +46,7 @@ it.each(["P2", "P3", "P5", "P6"].flatMap(magic => [
     const args = createCommandArguments(["in.pnm", "-depth", "16", "-endian", "MSB", "rgb:out.raw"]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });

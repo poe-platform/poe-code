@@ -240,7 +240,7 @@ for (const tool of ["grep", "rg"] as const) {
 }
 
 test("actual Shell pipeline composes public grep/rg options", { timeout: 5000 }, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands({ regexExecutor: createNodeRegexProvider(), regex: { maxWorkers: 1 } })).use(searchCommands({ regexExecutor: createNodeRegexProvider(), regex: { maxWorkers: 1 } }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands({ regexExecutor: createNodeRegexProvider(), regex: { maxWorkers: 1 } })).use(searchCommands({ regexExecutor: createNodeRegexProvider(), regex: { maxWorkers: 1 } }));
   const result = await shell.exec("printf 'cat\\nno\\n' | grep -E 'c.t' | rg 'cat' -");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "cat\n");

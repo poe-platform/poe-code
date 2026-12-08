@@ -22,7 +22,7 @@ const cases = [
 ];
 for (const namespace of ['http://schemas.openxmlformats.org/drawingml/2006/main', 'http://purl.oclc.org/ooxml/drawingml/main']) for (const [index, body] of cases.entries()) it(`preserves paragraph formatting ${namespace} ${index}`, async () => {
   const source = `<p xmlns="${namespace}">${body}</p>`, fs = createMemoryFileSystem(); fs.readFile = async () => { throw new Error('whole-file read forbidden'); };
-  const document = await openRetainedXmlDocument(literal(source), { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const document = await openRetainedXmlDocument(literal(source), { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   try {
     let expected: unknown, error: unknown;
     try { expected = JSON.parse(JSON.stringify(readParagraphFormatting(parseXmlPart(new TextEncoder().encode(source)).root))); } catch (failure) { error = failure; }

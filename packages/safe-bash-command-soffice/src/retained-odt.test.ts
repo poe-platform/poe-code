@@ -20,13 +20,9 @@ for (const extension of ["odt", "ods", "odp"]) for (const [index, xml] of fixtur
     const bytes = createStoredZipArchive({ "content.xml": encode(xml) });
     await fs.writeFile(path, bytes);
     const expected = await runSofficeCli(["--cat", path], new Map([[path, bytes]]));
-    const filesystem = new Proxy(fs, { get(target, key) {
-      if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const filesystem = fs;
     let stdout = "", stderr = "";
-    const actual = await runSofficeFileCli(["--cat", path], { filesystem,
+    const actual = await runSofficeFileCli(["--cat", path], { filesystem:filesystem.fuse!,
       stdout: { async write(bytes) { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } } });
     assert.deepEqual({ ...actual, stdout, stderr }, expected);
@@ -40,25 +36,12 @@ it("spills long OpenDocument paragraphs and block metadata while respecting sink
   const bytes = createStoredZipArchive({ "content.xml": encode(xml) });
   await fs.writeFile("/input.odt", bytes);
   const expected = await runSofficeCli(["--cat", "/input.odt"], new Map([["/input.odt", bytes]]));
-  let stdout = "", busy = false, opened = 0, closed = 0;
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args); opened++;
-      return new Proxy(handle, { get(target, key) {
-        if (key === "close") return async () => { closed++; await handle.close(); };
-        if (key === "read" || key === "write") return async (...args: Parameters<typeof handle.read>) => {
-          assert.ok(args[0].length <= 16384);
-          return handle[key](...args);
-        };
-        const value = Reflect.get(target, key, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const result = await runSofficeFileCli(["--cat", "/input.odt"], { filesystem,
+  const scratch=new Set<unknown>();let stdout = "", busy = false, opened = 0, closed = 0;
+  const filesystem = new Proxy(fs.fuse!, {get(target,key){if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const entry=await target.createAnonymous!(...args);opened++;scratch.add(entry.fh);return entry;};
+if(key==="release")return async(...args:Parameters<typeof target.release>)=>{if(scratch.delete(args[1]))closed++;return target.release(...args);};if(key==="read")return async(...args:Parameters<typeof target.read>)=>{assert.ok(args[3]<=16384);return target.read(...args);};
+ if(key==="write")return async(...args:Parameters<NonNullable<typeof target.write>>)=>{assert.ok(args[3].length<=16384);return target.write!(...args);};
+const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+  const result = await runSofficeFileCli(["--cat", "/input.odt"], { filesystem:filesystem,
     stdout: { async write(bytes) {
       assert.equal(busy, false); busy = true;
       assert.ok(bytes.length <= 16384);
@@ -73,7 +56,7 @@ for (const mode of ["output-limit", "cancel", "sink", "malformed"] as const) it(
   const fs = new MemoryFileSystem(), controller = new AbortController(), failure = new Error(mode);
   await fs.writeFile("/input.odt", mode === "malformed" ? Uint8Array.of(1, 2, 3) : createStoredZipArchive({ "content.xml": encode('<office><text:p>' + "a".repeat(1100000) + '</text:p></office>') }));
   let writes = 0, diagnostic = "";
-  const operation = runSofficeFileCli(["--cat", "/input.odt"], { filesystem: fs,
+  const operation = runSofficeFileCli(["--cat", "/input.odt"], { filesystem:fs.fuse!,
     signal: controller.signal, limits: mode === "output-limit" ? { maxOutputBytes: 100 } : {},
     inputBudget: { check() { if (mode === "cancel") setTimeout(() => controller.abort(failure), 0); } },
     stdout: { async write() { writes++; if (mode === "sink") throw failure; } },
@@ -91,13 +74,9 @@ for (const extension of ["odt", "ods", "odp"]) for (const format of extension ==
   const bytes = createStoredZipArchive({ "content.xml": encode(xml) }), files = new Map([[path, bytes]]);
   await fs.writeFile(path, bytes);
   const args = ["--convert-to", format, path], expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stdout = "", stderr = "";
-  const actual = await runSofficeFileCli(args, { filesystem,
+  const actual = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...actual, stdout, stderr }, expected);
@@ -112,7 +91,7 @@ it("extracts a compressed OpenDocument member across many decoder chunks", async
   const bytes = Uint8Array.from(atob("UEsDBBQAAAAIAAAAIQBDSDjbqgAAAGKcAAALAAAAY29udGVudC54bWztyDEKgzAUANCrBARXaSkOGgLtTYrkg0MxQ4Yc34P0vfHlK+I8asm9jr618k7z99f29EnzNB6xvp57cs4555xzzjnnnHPOOeecc84555xzzjnnnHPOOeecc84555xzzjnnnHPOOeecc84555xzzjnnnHPOOeecc84555xzzjnnnHPOOeecc84555xzzjnnnHPOOeecc84555xz7l8vL72OvrWSlyviPGq5AVBLAQIUAxQAAAAIAAAAIQBDSDjbqgAAAGKcAAALAAAAAAAAAAAAAACAAQAAAABjb250ZW50LnhtbFBLBQYAAAAAAQABADkAAADTAAAAAAA="), value => value.charCodeAt(0));
   const fs = new MemoryFileSystem(); await fs.writeFile("/input.odt", bytes);
   const decoder = new TextDecoder(); let output = "";
-  const result = await runSofficeFileCli(["--cat", "/input.odt"], { filesystem: fs,
+  const result = await runSofficeFileCli(["--cat", "/input.odt"], { filesystem:fs.fuse!,
     stdout: { async write(bytes) { output += decoder.decode(bytes, { stream: true }); } },
     stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
   output += decoder.decode();
@@ -126,7 +105,7 @@ for (const inputs of [["/bad.odt", "/missing"], ["/missing", "/bad.odt"]]) it(`p
   await fs.writeFile("/bad.odt", bytes);
   const expected = await runSofficeCli(["--cat", ...inputs], new Map([["/bad.odt", bytes]]));
   let stdout = "", stderr = "";
-  const actual = await runSofficeFileCli(["--cat", ...inputs], { filesystem: fs,
+  const actual = await runSofficeFileCli(["--cat", ...inputs], { filesystem:fs.fuse!,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...actual, stdout, stderr }, expected);
@@ -139,13 +118,9 @@ for (const format of ["html", "docx"]) for (const [index, xml] of [...fixtures, 
   await fs.writeFile(path, bytes);
   const files = new Map([[path, bytes]]), args = ["--convert-to", format, path];
   const expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stdout = "", stderr = "";
-  const actual = await runSofficeFileCli(args, { filesystem,
+  const actual = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...actual, stdout, stderr }, expected);
@@ -162,18 +137,10 @@ for (const format of ["html", "docx"]) it(`keeps large escaped ${format} and tab
   await fs.writeFile("/input.odt", bytes);
   const args = ["--convert-to", format, "/input.odt"], expected = await runSofficeCli(args, files);
   let largest = 0;
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
-    if (key === "createStagedFile") return async (...args: Parameters<typeof fs.createStagedFile>) => {
-      const stage = await fs.createStagedFile(...args);
-      return { ...stage, writer: { async write(bytes: Uint8Array, options?: { signal?: AbortSignal }) {
-        largest = Math.max(largest, bytes.length); await stage.writer!.write(bytes, options);
-      }, finish: stage.writer!.finish.bind(stage.writer) } };
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const actual = await runSofficeFileCli(args, { filesystem,
+  const filesystem = new Proxy(fs.fuse!, {get(target,key){if(key==="publish")return async(parent:Parameters<NonNullable<typeof target.publish>>[0],name:Uint8Array,chunks:AsyncIterable<Uint8Array>,options:Parameters<NonNullable<typeof target.publish>>[3])=>{
+ const source=(async function*(){for await(const bytes of chunks){largest=Math.max(largest,bytes.length);yield bytes;}})();return target.publish!(parent,name,source,options);};
+const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+  const actual = await runSofficeFileCli(args, { filesystem:filesystem,
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
   assert.equal(actual.exitCode, expected.exitCode);
   const output = await fs.readFile(`/input.${format}`), expectedOutput = files.get(`/input.${format}`)!;

@@ -18,7 +18,7 @@ for (const extension of [false, true]) {
     ["", "2+3\nMiX\n"],
   ] as const) {
     test(`read -a honors ${attribute || "plain"} array attributes, extension=${extension}`, async t => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()), extensions: extension ? [readExtension()] : [] });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()), extensions: extension ? [readExtension()] : [] });
       t.after(() => shell.dispose());
       const source = `declare -a${attribute} fields; read -a fields <<< '2+3 MiX'; code=$?; printf '%s\\n' "\${fields[@]}"; exit "$code"`;
       const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 10000 });
@@ -57,7 +57,7 @@ for (const [name, setup, command, output, expected] of cases) {
     `for ((j=0;j<1;j++)); do BODY; done`,
   ]) {
     test(`${name} executes once in ${loop.split(" ")[0]}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
       try {
         const source = `${setup} i=0; ${loop.replace("BODY", `i=$((i+1)); ${command}`)}; echo "i=$i ${output}"`;
         const result = await shell.exec(source);
@@ -82,7 +82,7 @@ for (const [name, source, expected] of [
   ["IFS read", 'i=0; for item in 1; do i=$((i+1)); IFS=: read a b <<< "héllo:world"; done; echo "$i:$a:$b"', '1:héllo:world\n'],
 ] as const) {
   test(name, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -97,7 +97,7 @@ for (const command of ['unset TARGET', 'printf -v TARGET "%s" new']) {
     test(`${command} respects ${mode} pathname expansion`, async () => {
       const fs = new MemoryFileSystem();
       if (mode !== "no match") await fs.writeFile("/arr0", new Uint8Array());
-      const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry(basicCommands()) });
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(basicCommands()) });
       try {
         const target = mode === "quoted" ? "'arr[0]'" : mode === "expanded" ? "$target" : "arr[0]";
         const result = await shell.exec(`arr=(keep); arr0=old; target='arr[0]'; ${mode === "noglob" ? "set -f;" : ""} ${command.replace("TARGET", target)}; echo "arr=${'${arr[0]}'} arr0=$arr0"`);
@@ -118,7 +118,7 @@ for (const setup of ["export arr; declare -a arr", "arr=(old); export arr", "dec
       assert.equal(env.arr, undefined, "Bash does not export array values to commands");
       return { exitCode: 0 };
     } });
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
     try {
       const result = await shell.exec(`${setup}; read -a arr <<< "hello world"; declare -p arr; inspect-env`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -145,7 +145,7 @@ for (const [name, args] of printfFallbackCases) {
     for (const destination of ["stdout", "file", "variable"]) {
       test(`loop printf preserves ${name} through ${destination}: ${loop}`, async t => {
         const fs = new MemoryFileSystem();
-        const shell = new Shell({ fs, commands: new CommandRegistry([...basicCommands(), ...streamCommands()]) });
+        const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...basicCommands(), ...streamCommands()]) });
         t.after(() => shell.dispose());
         const setup = `hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0; ${name === "UTF-8 precision" ? "unicode=é;" : ""}`;
         const before = `count=$((count+1)); ${name === "octal argument" ? 'printf -v pad "%04d" "$i";' : ""}`;
@@ -169,7 +169,7 @@ for (const loop of ['for i in 1 2', 'for ((i=1;i<=2;i++))']) {
       test(`redirected loop exposes prior writes to ${predicate}: ${loop} ${redirect}`, async t => {
         const fs = new MemoryFileSystem();
         await fs.writeFile("/result", new Uint8Array());
-        const shell = new Shell({ fs, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+        const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
         t.after(() => shell.dispose());
         const result = await shell.exec(`${loop}; do echo "line:$i"; if ${predicate}; then echo "seen:$i"; fi; done ${redirect} /result`);
         assert.equal(result.exitCode, 0, result.stderr);
@@ -190,7 +190,7 @@ for (const loop of [
   for (const destination of ["stdout", "file", "variable"]) {
     test(`printf preserves signed induction operands through ${destination}: ${loop}`, async t => {
       const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs, commands: new CommandRegistry([...basicCommands(), ...streamCommands()]) });
+      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...basicCommands(), ...streamCommands()]) });
       t.after(() => shell.dispose());
       const args = '"[%u][%x][%X][%o]\\n" "$i" "$i" "$i" "$i"';
       const body = destination === "variable" ? `printf -v formatted ${args}`
@@ -214,7 +214,7 @@ for (const body of [
   'echo "before:$i"; f "$i"; echo "after:$i"',
 ]) {
   test(`loop flush preserves compound output order: ${body}`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
     t.after(() => shell.dispose());
     const source = `f() { echo "function:$1"; }; for ((i=1;i<=2;i++)); do ${body}; done; echo finished`;
     const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
@@ -226,7 +226,7 @@ for (const body of [
 }
 
 test("plain for loop flushes stdout before the next command", async t => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
   t.after(() => shell.dispose());
   const result = await shell.exec('for i in 1 2; do echo "line:$i"; done; echo finished');
   assert.equal(result.exitCode, 0, result.stderr);
@@ -255,7 +255,7 @@ for (const source of [
   'for ((i=1;i<=2;i++)); do echo before; read -ra i <<< 1000000000000000; printf "[%d]\\n" "$i"; done; echo finished',
 ]) {
   test(`printf loop admission preserves values, effects, and status: ${source}`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
     t.after(() => shell.dispose());
     const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.ifError(native.error);

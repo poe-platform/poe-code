@@ -20,7 +20,7 @@ for (const [flags, destination] of [
     const paths = ["/First slot.bin", "/Second slot.bin", "/changed-report.bin"];
     for (const path of paths) await fs.writeFile(path, previous);
     let disposed = 0;
-    const shell = new Shell({ fs }).use(networkCommands({
+    const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
       authorize: () => true,
       transport: async () => ({ status: 200, statusText: "OK", headers: [],
         body: toByteSource(payload), async dispose() { disposed++; } }),
@@ -47,7 +47,7 @@ for (const [flags, stdout, files] of [
   test(`curl associates multiple URL outputs: ${flags}`, async () => {
     const fs = createMemoryFileSystem();
     let disposed = 0;
-    const shell = new Shell({ fs }).use(networkCommands({
+    const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
       authorize: () => true,
       transport: async request => ({ status: 200, statusText: "OK", headers: [],
         body: toByteSource(new URL(request.url).pathname), async dispose() { disposed++; } }),
@@ -70,7 +70,7 @@ test("curl multiple file outputs preserve bytes and authorize each transfer", as
   const authorized: string[] = [];
   let disposed = 0;
   await fs.writeFile("/headers", new TextEncoder().encode("old headers"));
-  const shell = new Shell({ fs, limits: { maxOutputBytes: 0 } }).use(networkCommands({
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 0 } }).use(networkCommands({
     authorize: request => { authorized.push(request.url); return true; },
     transport: async () => ({ status: 200, statusText: "OK", headers: [],
       body: toByteSource(payload), async dispose() { disposed++; } }),

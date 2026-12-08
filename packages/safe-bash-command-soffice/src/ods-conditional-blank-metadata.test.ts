@@ -24,7 +24,7 @@ for (const [formula, count] of [["TRUE()", 9], ["FALSE()", 0], ["[.A1]=1", 1], [
         const args = ["--headless", "--convert-to", "pdf", "/input.ods"];
         let stderr = "";
         const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-          command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+          command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
           signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });

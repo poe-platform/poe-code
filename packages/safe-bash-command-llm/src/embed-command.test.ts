@@ -8,27 +8,26 @@ test('stateless embed output bytes, diagnostics and flags match llm 0.27.1', asy
  const command=createLlmCommand({providers:[{name:'fixture',models:[{id:'fixture',capabilities:['embed']}],complete(){throw Error('must not complete');},async embed(request){return {model:request.model,vectors:[fixture.vectors]};},async embedSources(request){for(const input of request.inputs)for await(const chunk of input.bytes)void chunk;return {model:request.model,vectors:[fixture.vectors]};}}]});
  for(const row of fixture.cases){
   const stdout:Uint8Array[]=[],stderr:Uint8Array[]=[];
-  const result=await command.execute({command:'llm',args:['embed',...row.args],fs:new MemoryFileSystem(),cwd:'/',env:{LLM_USER_PATH:'/config'},signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){yield new TextEncoder().encode(row.stdin);}},stdout:{async write(bytes){stdout.push(bytes.slice());}},stderr:{async write(bytes){stderr.push(bytes.slice());}}});
+  const result=await command.execute({command:'llm',args:['embed',...row.args],fs:new MemoryFileSystem().fuse!,cwd:'/',env:{LLM_USER_PATH:'/config'},signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){yield new TextEncoder().encode(row.stdin);}},stdout:{async write(bytes){stdout.push(bytes.slice());}},stderr:{async write(bytes){stderr.push(bytes.slice());}}});
   assert.deepEqual({code:result.exitCode,stdoutHex:Buffer.concat(stdout).toString('hex'),stderr:Buffer.concat(stderr).toString()}, {code:row.code,stdoutHex:row.stdoutHex,stderr:row.stderr},JSON.stringify(row.args));
  }
 });
 
-import type { CommandContext, FileReadHandle } from 'safe-bash-contracts';
+import type { CommandContext } from 'safe-bash-contracts';
 import type { LlmEmbeddingSourceRequest } from './types.js';
 import { createLlmConfiguration } from './configuration.js';
 async function execute(args:string[],fs:MemoryFileSystem,hook:(request:LlmEmbeddingSourceRequest)=>Promise<void>,extra:Partial<CommandContext>={},limits?:{maxInputBytes?:number;maxBufferedInputBytes?:number;maxOutputBytes?:number}){
  const stdout:Uint8Array[]=[],stderr:Uint8Array[]=[];
  const command=createLlmCommand({...(limits?{limits}:{}),providers:[{name:'fixture',models:[{id:'fixture',aliases:['vectors'],capabilities:['embed','embed-binary']}],complete(){throw Error('unexpected completion');},async embedSources(request){await hook(request);return {model:request.model,vectors:[[1,0.25]]};}}]});
- const result=await command.execute({command:'llm',args:['embed',...args],fs,cwd:'/',env:{LLM_USER_PATH:'/config'},signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(bytes){stdout.push(bytes.slice());}},stderr:{async write(bytes){stderr.push(bytes.slice());}},...extra});
+ const result=await command.execute({command:'llm',args:['embed',...args],fs: fs.fuse!,cwd:'/',env:{LLM_USER_PATH:'/config'},signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(bytes){stdout.push(bytes.slice());}},stderr:{async write(bytes){stderr.push(bytes.slice());}},...extra});
  return {code:result.exitCode,stdout:Buffer.concat(stdout).toString(),stderr:Buffer.concat(stderr).toString()};
 }
 test('embedding files use retained reads bounded to 16 KiB and close on success/failure',async()=>{
  const backing=new MemoryFileSystem();await backing.writeFile('/input',new Uint8Array(100_000).fill(120));
  let closed=0,read=0;
- const fs=new Proxy(backing,{get(target,key){
-  if(key==='openReadFile')return async(...args:Parameters<typeof backing.openReadFile>)=>{const reader=await target.openReadFile(...args);return {...reader,read:async(position:number,length:number,options:Parameters<FileReadHandle['read']>[2])=>{assert.ok(length<=16384);read++;return reader.read(position,length,options);},close:async()=>{closed++;await reader.close();}};};
-  const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
- }});
+ const fs=backing,core=fs.fuse!,readFile=core.read,release=core.release;
+ core.read=async(...args)=>{assert.ok(args[3]<=16384);read++;return readFile(...args);};
+ core.release=async(...args)=>{closed++;await release(...args);};
  const result=await execute(['-m','fixture','-i','/input'],fs,async request=>{let length=0;for await(const chunk of request.inputs[0]!.bytes)length+=chunk.length;assert.equal(length,100_000);},{},{maxBufferedInputBytes:100});
  assert.deepEqual(result,{code:0,stdout:'[1.0, 0.25]\n',stderr:''});assert.ok(read>1);assert.equal(closed,1);
  const failed=await execute(['-m','fixture','-i','/input'],fs,async()=>{throw Error('provider rejected');});
@@ -46,7 +45,7 @@ test('bounded stdin stages on caller storage, validates text and cleans up',asyn
 });
 test('embedding model flag overrides environment then separate default and resolves aliases',async()=>{
  const fs=new MemoryFileSystem(),signal=new AbortController().signal;
- const config=createLlmConfiguration({fs,cwd:'/',env:{LLM_USER_PATH:'/config'},signal});
+ const config=createLlmConfiguration({fs: fs.fuse!,cwd:'/',env:{LLM_USER_PATH:'/config'},signal});
  await config.setDefaultModel('fixture','default_embedding_model.txt');await config.setAlias('mine','fixture');
  for(const [args,env]of [[['-c','hello'],{}],[['-c','hello'],{LLM_EMBEDDING_MODEL:'mine'}],[['-m','mine','-c','hello'],{LLM_EMBEDDING_MODEL:'missing'}]] as const){
   const result=await execute([...args],fs,async request=>{assert.equal(request.model,'fixture');let text='';for await(const bytes of request.inputs[0]!.bytes)text+=new TextDecoder().decode(bytes);assert.equal(text,'hello');},{env:{LLM_USER_PATH:'/config',...env}});

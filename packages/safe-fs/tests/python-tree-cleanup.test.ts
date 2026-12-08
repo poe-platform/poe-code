@@ -13,7 +13,7 @@ it("removes a Python directory tree without following a contained symlink", asyn
   await fs.writeFile("/temporary/nested/file", new Uint8Array([1]));
   await fs.writeFile("/unrelated", new Uint8Array([2]));
   await fs.symlink("/unrelated", "/temporary/link");
-  const service = new PythonFileSystem(fs, { cwd: "/" });
+  const service = new PythonFileSystem( fs.fuse!, { cwd: "/" });
   try {
     await expect(service.dispatch({ op: "rmtree", args: ["/temporary"] })).resolves.toBeUndefined();
     await expect(fs.lstat("/temporary")).rejects.toMatchObject({ code: "ENOENT" });
@@ -25,11 +25,11 @@ it("refuses a replacement tree raced after Python selects its cleanup identity",
   const fs = new MemoryFileSystem();
   await fs.mkdir("/temporary");
   await fs.writeFile("/temporary/owned", new Uint8Array([1]));
-  const original = fs.lstat.bind(fs);
+  const original = fs.fuse!.lookup.bind(fs.fuse!);
   let replaced = false;
-  fs.lstat = async (path, options) => {
-    const stat = await original(path, options);
-    if (path === "/temporary" && !replaced) {
+  fs.fuse!.lookup = async (parent, name, options) => {
+    const stat = await original(parent, name, options);
+    if (new TextDecoder().decode(name) === "temporary" && !replaced) {
       replaced = true;
       await fs.rename("/temporary", "/retained");
       await fs.mkdir("/temporary");
@@ -37,7 +37,7 @@ it("refuses a replacement tree raced after Python selects its cleanup identity",
     }
     return stat;
   };
-  const service = new PythonFileSystem(fs, { cwd: "/" });
+  const service = new PythonFileSystem( fs.fuse!, { cwd: "/" });
   try {
     await expect(service.dispatch({ op: "rmtree", args: ["/temporary"] })).rejects.toMatchObject({ code: "EAGAIN" });
     expect(await fs.readFile("/retained/owned")).toEqual(new Uint8Array([1]));
@@ -50,14 +50,14 @@ it("preserves mounted, readonly, quota and scoped cleanup authority", async () =
   await fs.mkdir("/temporary");
   await fs.writeFile("/temporary/file", new Uint8Array([1]));
   const mount = new DeviceFileSystem(new MountFileSystem({ root: fs }));
-  const readonly = new PythonFileSystem(new ReadOnlyFileSystem(mount), { cwd: "/" });
+  const readonly = new PythonFileSystem( new ReadOnlyFileSystem(mount).fuse!, { cwd: "/" });
   await expect(readonly.dispatch({ op: "rmtree", args: ["/temporary"] })).rejects.toMatchObject({ code: "EROFS" });
   await readonly.close();
   const controller = new AbortController();
   let charged = 0;
   const quota = withFileSystemQuota(mount, { maxBytes: 1 });
   const scoped = scopeFileSystem(quota, () => { charged++; }, controller.signal);
-  const service = new PythonFileSystem(scoped, { cwd: "/" });
+  const service = new PythonFileSystem( scoped.fuse!, { cwd: "/" });
   try {
     await service.dispatch({ op: "rmtree", args: ["/temporary"] });
     expect(charged).toBeGreaterThanOrEqual(4);
@@ -73,7 +73,7 @@ it("refuses removal across a nested mount boundary", async () => {
   const remote = new MemoryFileSystem();
   await remote.writeFile("/unrelated", new Uint8Array([2]));
   const mount = new MountFileSystem({ root: fs, mounts: { "/temporary/nested": remote } });
-  const service = new PythonFileSystem(mount, { cwd: "/" });
+  const service = new PythonFileSystem( mount.fuse!, { cwd: "/" });
   try {
     await expect(service.dispatch({ op: "rmtree", args: ["/temporary"] })).rejects.toMatchObject({ code: "EBUSY" });
     expect(await remote.readFile("/unrelated")).toEqual(new Uint8Array([2]));
@@ -84,10 +84,22 @@ it("refuses removal across a nested mount boundary", async () => {
 it("does not substitute unchecked recursive rm when atomic cleanup is unavailable", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/temporary");
-  Object.defineProperty(fs, "removeTreeConditional", { value: undefined });
-  const service = new PythonFileSystem(fs, { cwd: "/" });
+  Object.defineProperty(fs.fuse!, "removeTree", { value: undefined });
+  const service = new PythonFileSystem( fs.fuse!, { cwd: "/" });
   try {
     await expect(service.dispatch({ op: "rmtree", args: ["/temporary"] })).rejects.toMatchObject({ code: "ENOTSUP" });
     expect(await fs.lstat("/temporary")).toMatchObject({ type: "directory" });
   } finally { await service.close(); }
+});
+
+it("reports atomic tree removal for the selected writable inode only", async () => {
+  const memory = new MemoryFileSystem();
+  await memory.mkdir('/writable');await memory.mkdir('/ancestor');
+  const readonly = new ReadOnlyFileSystem(new MemoryFileSystem());
+  const core = new DeviceFileSystem(new MountFileSystem({root:memory,mounts:{'/ancestor/readonly':readonly}})).fuse!;
+  const service = new PythonFileSystem(core,{cwd:'/'});
+  try {
+    for (const [path,supported] of [['/writable',true],['/ancestor',false],['/ancestor/readonly',false],['/dev',false]] as const)
+      expect(await service.dispatch({op:'rmtreeSupported',args:[path]})).toBe(supported);
+  } finally { await service.close();await core.destroy(); }
 });

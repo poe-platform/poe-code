@@ -27,14 +27,14 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
       if (mode === "command") {
         let stdout = "", stderr = "";
         const result = await (command === "identify" ? createIdentifyCommand() : createMagickCommand()).execute({
-          command, args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          command, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async chunk => { stdout += new TextDecoder().decode(chunk); } }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
         });
         return { ...result, stdout, stderr };
       }
       if (mode === "sync") return command === "identify" ? runIdentifyCliSync(args, files) : runMagickCliSync(args, files);
-      const source = mode === "buffered" ? files : { filesystem: fs, cwd: "/" };
+      const source = mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" };
       return command === "identify" ? runIdentifyCli(args, source) : runMagickCli(args, source);
     };
     expect(await run("identify", ["-format", "%x|%y|%U", "/input.jpg"]))

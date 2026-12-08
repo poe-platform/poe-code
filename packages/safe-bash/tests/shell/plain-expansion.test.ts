@@ -9,7 +9,7 @@ import { agentCommands } from "../../src/plugins/index.js";
 test("alternate parameter operands preserve quoted positional arguments", async context => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work", { recursive: true });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('set -- "a b" c; printf \'<%s>\' ${1+"$@"}; echo; for x in ${1+"$@"}; do echo "[$x]"; done; f(){ echo $#; }; f ${1+"$@"}; v=1; f ${v:+"x y" z}');
   assert.equal(result.exitCode, 0, result.stderr);
@@ -29,7 +29,7 @@ for (const [source, expected] of [
   ['set -- "a b"; f ${0+"$@"}', '1\n<a b>\n'],
   ['set -- "a b" c; v=1; f ${v:+${1+"$@"}}', '2\n<a b>\n<c>\n'],
 ] as const) test(`numbered alternate operand quoting: ${source}`, async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`f(){ echo $#; for x; do printf '<%s>\\n' "$x"; done; }; ${source}`);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -40,7 +40,7 @@ for (const [source, expected] of [
 test("shell PID expands in temporary filenames and quoted pipelines", async context => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work", { recursive: true });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('tmp=/work/tmp.$$; echo x > "$tmp"; cat "$tmp"; echo "pid=$$" | tr 0-9 N | cut -c1-5');
   assert.equal(result.exitCode, 0, result.stderr);
@@ -50,7 +50,7 @@ test("shell PID expands in temporary filenames and quoted pipelines", async cont
 });
 
 test("shell PID remains stable across expansion contexts", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("set -u; echo $$ \"$$\" ${$} \"$BASHPID\"; for i in 1 2; do echo $$; done; (echo $$); echo \"$(echo $$)\"; echo '$$' \\$\\$");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -60,7 +60,7 @@ test("shell PID remains stable across expansion contexts", async context => {
 
 for (const wrap of [(s: string) => s, (s: string) => `for i in 1 2; do ${s}; done`, (s: string) => `f() { ${s}; }; f; f`, (s: string) => `echo "$(${s})"`]) {
   test(`plain case patterns expand home: ${wrap("case")}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     const source = `HOME=/home/alice; ${wrap('case /home/alice/foo in (~/foo) echo matched ;; (*) echo wrong ;; esac')}`;
     const expected = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
@@ -77,7 +77,7 @@ for (const target of ["~/out", "~", "/{a,b}.txt", "/*.log", "/existing.lo?", "/e
     await fs.mkdir("/home/alice", { recursive: true });
     await fs.writeFile("/in.txt", new TextEncoder().encode("line1\nline2\n"));
     await fs.writeFile("/existing.log", new TextEncoder().encode("old\n"));
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`HOME=/home/alice; for i in 1 2; do head -n 1 /in.txt > ${target}; done`);
     if (target === "~" || target.includes("{")) {
@@ -91,7 +91,7 @@ for (const target of ["~/out", "~", "/{a,b}.txt", "/*.log", "/existing.lo?", "/e
 
 for (const [subject, pattern] of [["/home/alice", "~"], ["/", "~+"], ["/old", "~-"], ["~/foo", '"~/foo"'], ["x~y", "x~y"]]) {
   test(`case preserves tilde semantics for ${pattern}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`HOME=/home/alice; OLDPWD=/old; for i in 1 2; do case '${subject}' in ${pattern}) echo matched ;; *) echo wrong ;; esac; done`);
     assert.equal(result.exitCode, 0);

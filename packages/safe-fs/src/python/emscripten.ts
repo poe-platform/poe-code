@@ -1,4 +1,3 @@
-import { translatePythonOpenFlags } from './flags.js';
 
 // Emscripten's FS is a runtime-owned ABI, rather than a canonical FileSystem.
 // Structural values here deliberately follow that external, dynamically installed ABI.
@@ -56,7 +55,7 @@ const nodeOps = {
   mknod(parent: any, name: string, mode: number) {
     const target = `${path(parent)}/${name}`;
     if (FS.isDir(mode)) rpc('mkdir', target, { mode: mode & 4095 & ~(options.getUmask?.() ?? 0), exactMode: true });
-    else { const handle = rpc('open', target, { access: 'write', creation: 'exclusive', mode: mode & 4095 & ~(options.getUmask?.() ?? 0), exactMode: true }); rpc('close', handle); }
+    else { const handle = rpc('open', target, 193, mode & 4095 & ~(options.getUmask?.() ?? 0)); rpc('close', handle); }
     return node(parent, name, rpc('lstat', target));
   },
   rename(n: any, parent: any, name: string) { rpc('rename', path(n), `${path(parent)}/${name}`); n.name = name; n.parent = parent; },
@@ -75,7 +74,7 @@ const streamOps = {
   open(stream: any) {
     if (FS.isDir(stream.node.mode)) return;
     stream.retained = { references: 1 };
-    stream.handle = rpc('open', path(stream.node), { access: (stream.flags & 3) === 0 ? 'read' : (stream.flags & 3) === 1 ? 'write' : 'readwrite', creation: 'never', append: Boolean(stream.flags & 1024) });
+    stream.handle = rpc('open', path(stream.node), stream.flags & (3 | 1024));
   },
   dup: (stream: any) => { if (stream.retained) stream.retained.references++; },
   close: (stream: any) => { if (stream.handle && --stream.retained.references === 0) rpc('close', stream.handle); },
@@ -128,16 +127,13 @@ FS.open = function (inputPath: string, flags: number | string, mode = 438) {
   const exclusive = (flags & 192) === 192;
   if ((flags & 131072) && !exclusive) throw new FS.ErrnoError(138);
   if (flags & 65536) throw new FS.ErrnoError(54);
-  let openOptions;
-  try { openOptions = { ...translatePythonOpenFlags(flags, mode & ~(options.getUmask?.() ?? 0)), exactMode: true }; }
-  catch (error) { throw new FS.ErrnoError(errno[(error as {code: string}).code] ?? errno.EIO); }
-  const handle = rpc('open', absolute, openOptions);
+  const handle = rpc('open', absolute, flags, mode & ~(options.getUmask?.() ?? 0));
   try {
     // Bind the stream to the acquired identity, without re-opening its pathname.
     // A concurrent rename or unlink after acquisition must not invalidate open().
-    const capabilities = rpc('descriptorCapabilities', handle);
-    if ((flags & 1024) && !capabilities.position) throw new FS.ErrnoError(errno.ENOTSUP);
-    const seekable = ((flags & 3) === 1 || capabilities.positionedRead) && ((flags & 3) === 0 || ((flags & 1024) ? capabilities.position : capabilities.positionedWrite));
+    const capabilities = rpc('fileInfo', handle);
+    if ((flags & 1024) && capabilities.appendPosition !== true) throw new FS.ErrnoError(errno.ENOTSUP);
+    const seekable = capabilities.seekable === true;
     const retainedStat = rpc('fstat', handle);
     if (retainedStat.type === 'directory') throw new FS.ErrnoError(errno.ENOTSUP);
     const retainedNode = node(FS.root, absolute.slice(1), retainedStat);
@@ -208,7 +204,7 @@ const originalMknod = FS.mknod.bind(FS);
 FS.mknod = (target: string, mode: number, device: number) => {
   if (bootstrapPath(target)) return originalMknod(target, mode, device);
   if (!FS.isFile(mode)) throw new FS.ErrnoError(errno.ENOTSUP);
-  const handle = rpc('open', absolutePath(target), {access:'write',creation:'exclusive',mode:mode & 4095 & ~(options.getUmask?.() ?? 0),exactMode:true});
+  const handle = rpc('open', absolutePath(target), 193, mode & 4095 & ~(options.getUmask?.() ?? 0));
   rpc('close', handle);
   return node(FS.root, absolutePath(target).slice(1), rpc('lstat', absolutePath(target)));
 };
@@ -236,7 +232,7 @@ const originalWrite = FS.write.bind(FS);
 FS.write = (stream: any, ...args: any[]) => {
   if (stream.fd > 2 && runtimeNode(stream.node)) throw new FS.ErrnoError(errno.EROFS);
   const explicit = typeof args[3] === 'number';
-  if (stream.handle && (stream.flags & 1024) && explicit && !stream.pythonCapabilities.positionedAppendWrite) throw new FS.ErrnoError(errno.EINVAL);
+  if (stream.handle && (stream.flags & 1024) && explicit) throw new FS.ErrnoError(errno.EINVAL);
   const previousPosition = stream.position;
   stream.pythonExplicitPosition = explicit ? args[3] : undefined;
   let written;

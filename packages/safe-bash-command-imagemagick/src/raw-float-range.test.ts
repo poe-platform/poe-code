@@ -38,7 +38,7 @@ for (const depth of [16, 32, 64]) for (const mode of ["sync", "file", "stream"] 
         const args = createCommandArguments(argv), chunks: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal,
             stdin: (async function* () { for (const byte of input) yield Uint8Array.of(byte); })(),
             stdout: { async write(bytes) { chunks.push(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -67,7 +67,7 @@ for (const depth of [32, 64]) for (const retained of [false, true]) {
             `${coder}:/in.raw`, "+define", "quantum:format", "+define", "quantum:maximum", "+interlace", "-depth", "8", "rgba:-"];
         const fs = new MemoryFileSystem();
         await fs.writeFile("/in.raw", input);
-        const result = retained ? await runMagickCli(argv, { filesystem: fs, cwd: "/" }) : runMagickCliSync(argv, new Map([["/in.raw", input]]));
+        const result = retained ? await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" }) : runMagickCliSync(argv, new Map([["/in.raw", input]]));
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(expected);

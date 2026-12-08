@@ -14,7 +14,7 @@ for (const decompress of [false, true]) {
     const sourceBytes = decompress ? encoded.stdout : input;
     await fs.writeFile(`/${source}`, sourceBytes);
     await fs.writeFile(`/later${decompress ? ".bz2" : ""}`, sourceBytes);
-    const result = await run("bzip2", [decompress ? "-dk" : "-k", source, source, `later${decompress ? ".bz2" : ""}`], undefined, { fs });
+    const result = await run("bzip2", [decompress ? "-dk" : "-k", source, source, `later${decompress ? ".bz2" : ""}`], undefined, { fs: fs.fuse! });
     assert.equal(result.exitCode, 1, result.stderr);
     assert.deepEqual(Buffer.from(await fs.readFile(destination)), decompress ? input : encoded.stdout);
     assert.deepEqual(Buffer.from(await fs.readFile(`/${source}`)), sourceBytes);

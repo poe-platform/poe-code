@@ -26,12 +26,12 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
     await fs.writeFile("/second.gif", second);
     const run = async (args: string[]) => mode === "command"
       ? createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
       })
       : mode === "sync" ? runMagickCliSync(args, files)
-      : runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+      : runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     const read = (path: string) => mode === "map" || mode === "sync" ? files.get(path)! : fs.readFile(path);
 
     // Check separate inputs, then read the same frames from one animated input.

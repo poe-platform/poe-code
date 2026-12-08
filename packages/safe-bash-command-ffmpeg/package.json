@@ -35,7 +35,8 @@
     "safe-bash-command-ffprobe": "*",
     "safe-bash-calendar-engine": "*",
     "@noble/hashes": "2.4.0",
-    "safe-bash-checksum-engine": "*"
+    "safe-bash-checksum-engine": "*",
+    "@poe-code/safe-fs": "*"
   },
   "sideEffects": false,
   "imports": {

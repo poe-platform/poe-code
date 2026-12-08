@@ -27,14 +27,10 @@ const cases = [
 ] as const;
 
 for (const [writer, expected] of cases) {
-  for (const route of ["audio", "media", "readFile"] as const) it(`writes literal ${writer} output through ${route}`, async () => {
+  for (const route of ["audio", "media"] as const) it(`writes literal ${writer} output through ${route}`, async () => {
     const base = new MemoryFileSystem();
     await base.writeFile("/input.wav", bytes);
-    const fs = route === "readFile" ? new Proxy(base, { get(target, key) {
-      if (key === "open") return undefined;
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } }) : base;
+    const fs = base.fuse!;
     const args = [...(route === "media" ? ["-f", "wav"] : []), "-v", "error", "-of", writer, "-show_entries", "format_tags=title", "/input.wav"];
     let stdout = "", stderr = "";
     const result = await createFfprobeCommand().execute({
@@ -64,7 +60,7 @@ for (const writer of ["compact=e=invalid", "csv=escape=invalid"]) it(`rejects ${
   await fs.writeFile("/input.wav", bytes);
   let stdout = "";
   const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(["-of", writer, "-show_format", "/input.wav"]), cwd: "/", env: {}, fs,
+    command: "ffprobe", ...createCommandArguments(["-of", writer, "-show_format", "/input.wav"]), cwd: "/", env: {}, fs:fs.fuse!,
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

@@ -11,7 +11,7 @@ async function run(args: string[], input: string | Uint8Array = "", fs = createM
   let stderr = "";
   const result = await createXxdCommand().execute({
     ...context,
-    command: "xxd", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+    command: "xxd", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

@@ -23,8 +23,8 @@ for (const route of ["map", "command", "file"]) test(`preserves XLS rich bold in
   let stderr = "";
   const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
   const result = route === "map" ? await runSofficeCli(args, files) : route === "file"
-    ? await runSofficeFileCli(args, { filesystem: fs, ...io })
-    : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+    ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
+    : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(args), signal: context.signal, stdin: toByteSource(""), ...io });
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
   const output = route === "map" ? files.get("/out/input.xlsx")! : await fs.readFile("/out/input.xlsx");

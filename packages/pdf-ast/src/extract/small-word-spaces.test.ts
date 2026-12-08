@@ -34,7 +34,7 @@ for (const { name, sentence, content } of fixtures) for (const mode of ['logical
     if (!isolated && name === 'pdfbox-3044-ligatures') sentences.push('The key component in exploiting the CMS capabilities in heavy ion collisions is the trigger system, which is crucial');
     for (const expected of sentences) expect(lines).toContain(expected);
     const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
-    const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: '/scratch' }, { ...options, pageWidth: display.width });
+    const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: '/scratch' }, { ...options, pageWidth: display.width });
     const retainedLines: string[] = [];
     try {
       for await (const block of index.blocks()) for await (const line of block.lines()) {

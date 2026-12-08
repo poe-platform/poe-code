@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { FsError } from "safe-bash-contracts/errors";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -10,11 +11,11 @@ import { createPdftohtmlCommand, createPdftotextCommand, runPdftohtmlCli, runPdf
 async function fixture(input: Uint8Array, args: readonly string[], stdin = false) {
   const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input); await fs.writeFile("/output.txt", new TextEncoder().encode("old output"));
   let wholeReads = 0, payloadWrites = 0, published = 0; const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const guarded = new Proxy(Object.create(fs) as typeof fs, { get(_target, key) {
+  const guarded = new Proxy(fs.fuse!, { get(_target, key) {
     if (key === "readFile") return async () => { wholeReads++; throw new Error("whole reads forbidden"); };
     if (key === "writeFile") return async () => { payloadWrites++; throw new Error("whole writes forbidden"); };
-    if (key === "publishStagedFile") return async (...values: Parameters<NonNullable<typeof fs.publishStagedFile>>) => { published++; return fs.publishStagedFile!(...values); };
-    const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
+    if (key === "publish") return async (...values: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result = await fs.fuse!.publish!(...values); published++; return result; };
+    const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
   } });
   const carrier = createCommandArguments(args); const controller = new AbortController();
   const context = { command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
@@ -156,7 +157,7 @@ test("retained HTML cancellation at a slow sink releases staged outputs", async 
 test("retained HTML failed publication keeps the destination and removes staging", async () => {
   const doc = PdfDocument.create(); doc.addPage().drawText("publish", { x: 10, y: 100 });
   const f = await fixture(doc.save(), ["input.pdf", "out.html"]); await f.fs.writeFile("/out.html", new TextEncoder().encode("existing"));
-  f.context.fs = new Proxy(f.context.fs, { get(target, key) { if (key === "publishStagedFile") return async () => { throw new FsError("EIO"); }; return Reflect.get(target, key); } });
+  f.context.fs = new Proxy(f.context.fs, { get(target, key) { if (key === "publish") return async () => { throw new FsError("EIO"); }; return Reflect.get(target, key); } });
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
   assert.equal(new TextDecoder().decode(joined(f.stderr)), "I/O Error: Couldn't open html file 'out.html'\n");
   assert.equal(new TextDecoder().decode(await f.fs.readFile("/out.html")), "existing"); await f.clean();
@@ -172,7 +173,7 @@ test("retained HTML publishes a replaced input before later image map entries", 
   const input = doc.save(), f = await fixture(input, ["report.html", "report.html"]); await f.fs.writeFile("/report.html", input);
   const published: string[] = [], original = f.context.fs;
   f.context.fs = new Proxy(original, { get(target, key) {
-    if (key === "publishStagedFile") return async (...args: Parameters<NonNullable<typeof original.publishStagedFile>>) => { published.push(args[1]); return original.publishStagedFile!(...args); };
+    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { published.push("/"+new TextDecoder().decode(args[1])); return original.publish!(...args); };
     return Reflect.get(target, key);
   } });
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);

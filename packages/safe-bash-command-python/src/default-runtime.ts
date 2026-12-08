@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { basename, resolvePath } from "safe-bash-contracts";
 import type { CommandContext, CommandDefinition, CommandResult } from "safe-bash-contracts/command";
 import { collectBytes, writeBytes } from "safe-bash-contracts/io";
@@ -13,7 +14,7 @@ async function collectVfsSnapshot(
 ): Promise<void> {
   let entries: readonly { name: string; type: string }[];
   try {
-    entries = await context.fs.readdir(dirPath, { signal: context.signal });
+    entries = (await readFuseDirectory(context.fs, dirPath, { signal: context.signal })).map(entry => ({ name: new TextDecoder("utf-8", { fatal: true }).decode(entry.name), type: entry.type }));
   } catch {
     return;
   }
@@ -25,7 +26,7 @@ async function collectVfsSnapshot(
       await collectVfsSnapshot(context, fullPath, relPath, out, budget);
     } else if (entry.type === "file") {
       try {
-        const data = await context.fs.readFile(fullPath, { signal: context.signal });
+        const data = await readFuseFile(context.fs, fullPath, { signal: context.signal });
         if (budget.bytes + data.byteLength <= budget.maxBytes) {
           budget.bytes += data.byteLength;
           out.set(relPath, new Uint8Array(data));
@@ -109,7 +110,7 @@ async function runWasiPythonWorker(
     for (const arg of args) {
       if (arg.startsWith("/") && !arg.startsWith(context.cwd + "/")) {
         try {
-          const data = await context.fs.readFile(arg, { signal: context.signal });
+          const data = await readFuseFile(context.fs, arg, { signal: context.signal });
           if (budget.bytes + data.byteLength <= budget.maxBytes) {
             budget.bytes += data.byteLength;
             initialFiles.set(`__abs__${arg}`, new Uint8Array(data));
@@ -200,9 +201,9 @@ async function runWasiPythonWorker(
       const targetPath = resolvePath(context.cwd, relPath);
       const slashIdx = targetPath.lastIndexOf("/");
       if (slashIdx > 0) {
-        await context.fs.mkdir(targetPath.slice(0, slashIdx), { recursive: true, signal: context.signal });
+        await mkdirFusePath(context.fs, targetPath.slice(0, slashIdx), { recursive: true, signal: context.signal });
       }
-      await context.fs.writeFile(targetPath, bytes, { signal: context.signal });
+      await writeFuseFile(context.fs, targetPath, bytes, { signal: context.signal });
     }
 
     const concat = (arr: Uint8Array[]) => {
@@ -321,8 +322,8 @@ async function executeDefaultPython(context: CommandContext): Promise<CommandRes
       : resolvedInput.replace(/\.[^./]+$/, "");
 
     try {
-      await context.fs.mkdir(resolvedOutDir, { recursive: true, signal: context.signal });
-      const inputBytes = await context.fs.readFile(resolvedInput, { signal: context.signal });
+      await mkdirFusePath(context.fs, resolvedOutDir, { recursive: true, signal: context.signal });
+      const inputBytes = await readFuseFile(context.fs, resolvedInput, { signal: context.signal });
       const [{ runSofficeCliSync }, { runPdftoppmCliSync }] = await Promise.all([
         import("safe-bash-command-soffice"),
         import("safe-bash-command-pdftoppm"),
@@ -356,7 +357,7 @@ async function executeDefaultPython(context: CommandContext): Promise<CommandRes
       }
 
       if (emitPdf) {
-        await context.fs.writeFile(`${resolvedOutDir}/${stem}.pdf`, pdfBytes, { signal: context.signal });
+        await writeFuseFile(context.fs, `${resolvedOutDir}/${stem}.pdf`, pdfBytes, { signal: context.signal });
       }
 
       const ppmFiles = new Map<string, Uint8Array>([
@@ -377,7 +378,7 @@ async function executeDefaultPython(context: CommandContext): Promise<CommandRes
         if (!k.startsWith(`/out/${prefix}`) || !k.endsWith(".png")) continue;
         const match = /-0*([1-9][0-9]*)\.png$/.exec(k);
         const outName = match ? `${prefix}-${match[1]}.png` : basename(k);
-        await context.fs.writeFile(`${resolvedOutDir}/${outName}`, v, { signal: context.signal });
+        await writeFuseFile(context.fs, `${resolvedOutDir}/${outName}`, v, { signal: context.signal });
       }
 
       await writeBytes(context.stdout, encoder.encode(`${label} rendered to ${resolvedOutDir}\n`), context.signal);

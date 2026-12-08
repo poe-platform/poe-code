@@ -6,7 +6,7 @@ Run `timeout` against your Safe Bash virtual filesystem, with streaming I/O and 
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { timeoutCommands } from "@poe-platform/safe-bash/commands/timeout";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(timeoutCommands());
 const result = await shell.exec("timeout --help");
 ```

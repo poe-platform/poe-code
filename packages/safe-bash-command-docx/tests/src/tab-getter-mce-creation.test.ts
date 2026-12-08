@@ -42,7 +42,7 @@ it(`${route} tab getter creates only missing active properties; ${carrier} ${enc
     expect(result.results.map(item => item.affected)).toEqual([0, 0, 1, 0]);
     expect(result.publication?.changed).toBe(true);
   } else {
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops --output /output --json");
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops --output /output --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(0);
     expect(JSON.parse(result.stdout).data.results.map((item: {affected: number}) => item.affected)).toEqual([0, 0, 1, 0]);
     memory.writeFileSync("/output", await fs.readFile("/output"));

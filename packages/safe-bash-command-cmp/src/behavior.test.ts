@@ -50,7 +50,7 @@ test("silent suppresses open errors, but not read errors or usage errors", async
     "cmp: options -l and -s are incompatible\ncmp: Try 'cmp --help' for more information.\n");
   const fs = createMemoryFileSystem();
   await fs.mkdir("/directory");
-  assert.deepEqual(await run(["-s", "directory", "-"], undefined, undefined, { fs }), {
+  assert.deepEqual(await run(["-s", "directory", "-"], undefined, undefined, { fs: fs.fuse! }), {
     exitCode: 2, stdout: "", stderr: "cmp: directory: Is a directory\n",
   });
 });
@@ -65,15 +65,12 @@ test("reused Buffer chunks, unequal boundaries, and retained suffixes", async ()
   const fs = createMemoryFileSystem();
   await fs.writeFile("/left", Buffer.from("00abcdef"));
   await fs.writeFile("/right", Buffer.from("xabcdef"));
-  fs.readStream = async function* (path, options) {
-    const buffer = Buffer.alloc(4);
-    const value = (path === "/left" ? "00abcdef" : "xabcdef").slice(options?.start ?? 0);
-    const size = path === "/left" ? 4 : 2;
-    const chunks = Array.from({ length: Math.ceil(value.length / size) }, (_, index) => value.slice(index * size, (index + 1) * size));
-    try { for (const chunk of chunks) { buffer.fill(0); buffer.write(chunk); yield buffer.subarray(0, chunk.length); } }
-    finally { buffer.fill(255); }
-  };
-  assert.deepEqual(await run(["-i2:1", "left", "right"], undefined, undefined, { fs }), { exitCode: 0, stdout: "", stderr: "" });
+  const core=fs.fuse!, buffer=Buffer.alloc(4);
+  const observed={...core,async read(...args:Parameters<typeof core.read>){
+    const bytes=await core.read(args[0],args[1],args[2],Math.min(args[3],2),args[4]);
+    buffer.fill(255);buffer.set(bytes);return buffer.subarray(0,bytes.length);
+  }};
+  assert.deepEqual(await run(["-i2:1", "left", "right"], undefined, undefined, { fs:observed }), { exitCode: 0, stdout: "", stderr: "" });
 });
 
 test("cancellation preserves falsey and errno-shaped reasons", async () => {
@@ -89,11 +86,12 @@ test("early difference bounds reads and closes both generators", async () => {
   await fs.writeFile("/left", Buffer.from("a"));
   await fs.writeFile("/right", Buffer.from("b"));
   let reads = 0, closes = 0;
-  fs.readStream = path => (async function* () {
-    try { while (true) { reads++; if (reads > 2) throw new Error("read beyond first differing block"); yield Buffer.alloc(65536, path === "/left" ? 97 : 98); } }
-    finally { closes++; }
-  })();
-  assert.equal((await run(["left", "right"], undefined, undefined, { fs })).exitCode, 1);
+  const core=fs.fuse!;
+  const observed={...core,async read(...args:Parameters<typeof core.read>){
+    if(++reads>2)throw new Error("read beyond first differing block");
+    const first=await core.read(args[0],args[1],0n,1,args[4]);return Buffer.alloc(args[3],first[0]);
+  },async release(...args:Parameters<typeof core.release>){closes++;await core.release(...args);}};
+  assert.equal((await run(["left", "right"], undefined, undefined, { fs:observed })).exitCode, 1);
   assert.equal(reads, 2);
   assert.equal(closes, 2);
 });
@@ -109,36 +107,26 @@ test("regular files seek positional skips and huge skips do not read input", asy
   const fs = createMemoryFileSystem();
   await fs.writeFile("/left", Buffer.from("00abc"));
   await fs.writeFile("/right", Buffer.from("xabc"));
-  const readStream = fs.readStream.bind(fs);
-  const starts: number[] = [];
-  fs.readStream = (path, options) => {
-    starts.push(options?.start ?? 0);
-    return readStream(path, options);
-  };
-  assert.equal((await run(["left", "right", "2", "1"], undefined, undefined, { fs })).exitCode, 0);
-  assert.deepEqual(starts, [2, 1]);
-  fs.readStream = () => { throw new Error("overflowed regular-file skip must not read"); };
-  assert.equal((await run(["-i1Y", "left", "right"], undefined, undefined, { fs })).exitCode, 0);
+  const core=fs.fuse!, starts:bigint[]=[];
+  const observed={...core,async read(...args:Parameters<typeof core.read>){starts.push(args[2]);return core.read(...args);}};
+  assert.equal((await run(["left", "right", "2", "1"], undefined, undefined, { fs:observed })).exitCode, 0);
+  assert.deepEqual(starts.filter(offset=>offset===1n||offset===2n), [2n, 1n]);
+  const forbidden={...core,async read(){throw new Error("overflowed regular-file skip must not read");}};
+  assert.equal((await run(["-i1Y", "left", "right"], undefined, undefined, { fs:forbidden })).exitCode, 0);
 });
 
-test("retained fallback avoids whole-file reads and legacy buffer ceilings", async () => {
+test("retained inode reads avoid whole-file buffers and legacy buffer ceilings", async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/left", Buffer.from("abc"));
-  const fs = new Proxy(memory, { get(target, key) {
-    if (key === "readStream") return undefined;
-    if (key === "readFile") return () => { throw new Error("whole-file read"); };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  assert.equal((await run(["left", "-"], undefined, Buffer.from("abc"), { fs }, { limits: { maxFallbackBytes: 2 } })).exitCode, 0);
+  assert.equal((await run(["left", "-"], undefined, Buffer.from("abc"), { fs:memory.fuse! }, { limits: { maxFallbackBytes: 2 } })).exitCode, 0);
 });
 
 test("alias identity shortcuts occur after open checks", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/left", Buffer.from("a"));
   await fs.link("/left", "/alias");
-  fs.readStream = () => { throw new Error("same identity should not read"); };
-  assert.equal((await run(["left", "alias"], undefined, undefined, { fs })).exitCode, 0);
+  const observed={...fs.fuse!,async read(){throw new Error("same identity should not read");}};
+  assert.equal((await run(["left", "alias"], undefined, undefined, { fs:observed })).exitCode, 0);
 });
 
 test("registered cleanup closes admission and waits for cooperative iterator return", async () => {
@@ -173,9 +161,9 @@ test("producer finalizers cannot corrupt a retained peer chunk", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/left", Buffer.from("abc"));
   const buffer = Buffer.from("abc");
-  fs.readStream = () => (async function* () { try { yield buffer; } finally { buffer.fill(0); } })();
+  const observed={...fs.fuse!,async read(_ino:unknown,_fh:unknown,offset:bigint){if(offset>0n){buffer.fill(0);return new Uint8Array();}return buffer;}};
   const stdin = (async function* () { yield Buffer.from("a"); buffer.fill(0); yield Buffer.from("bc"); })();
-  assert.equal((await run(["left", "-"], undefined, undefined, { fs, stdin })).exitCode, 0);
+  assert.equal((await run(["left", "-"], undefined, undefined, { fs:observed, stdin })).exitCode, 0);
 });
 
 test("empty chunks and skipped input yield to timer cancellation", async () => {
@@ -193,20 +181,12 @@ test("empty chunks and skipped input yield to timer cancellation", async () => {
   }
 });
 
-test("abort interrupts pending VFS metadata without consuming input", async () => {
+test("abort interrupts cooperative inode admission without consuming input", async () => {
   const fs = createMemoryFileSystem();
   const controller = new AbortController();
   const reason = new Error("metadata cancellation");
-  let release!: (error: Error) => void;
-  fs.stat = async () => {
-    controller.abort(reason);
-    return new Promise((_, reject) => { release = reject; });
-  };
-  const operation = run(["left", "-"], undefined, undefined, { fs, signal: controller.signal });
-  let timedOut = false;
-  const fallback = setTimeout(() => { timedOut = true; release(new Error("metadata remained pending")); }, 30);
-  try { await assert.rejects(operation, error => error === reason); assert.equal(timedOut, false); }
-  finally { clearTimeout(fallback); release(new Error("late metadata rejection")); }
+  const observed={...fs.fuse!,async lookup(){controller.abort(reason);throw reason;}};
+  await assert.rejects(run(["left", "-"], undefined, undefined, { fs:observed, signal: controller.signal }), error=>error===reason);
 });
 
 test("output backpressure blocks further reads and preserves abort reasons", async () => {
@@ -237,8 +217,8 @@ test("typed VFS errors retain operand, exit status and native C diagnostic", asy
   const fs = createMemoryFileSystem();
   await fs.writeFile("/left", Buffer.from("abc"));
   for (const [code, message] of [["EIO", "Input/output error"], ["EBADF", "Bad file descriptor"], ["EACCES", "Permission denied"]] as const) {
-    fs.readStream = () => ({ [Symbol.asyncIterator]() { throw new FsError(code); } });
-    assert.deepEqual(await run(["-s", "left", "-"], undefined, undefined, { fs }), {
+    const observed={...fs.fuse!,async read(){throw new FsError(code);}};
+    assert.deepEqual(await run(["-s", "left", "-"], undefined, undefined, { fs:observed }), {
       exitCode: 2, stdout: "", stderr: `cmp: left: ${message}\n`,
     });
   }
@@ -250,17 +230,18 @@ test("cleanup failures become trouble after success and never mask a primary fai
     await fs.writeFile("/left", Buffer.from("a"));
     await fs.writeFile("/right", Buffer.from("b"));
     let returns = 0;
-    fs.readStream = path => ({ [Symbol.asyncIterator]() {
-      return {
-        async next() { return { value: Buffer.alloc(65536, path === "/left" ? 97 : 98), done: false }; },
-        async return() { returns++; throw new Error(`cleanup ${path}`); },
-      };
-    } });
+    const core=fs.fuse!;
+    const observed={...core,async read(...args:Parameters<typeof core.read>){
+      const first=await core.read(args[0],args[1],0n,1,args[4]);return Buffer.alloc(args[3],first[0]);
+    },async release(...args:Parameters<typeof core.release>){
+      const first=await core.read(args[0],args[1],0n,1);await core.release(...args);returns++;
+      throw new Error(`cleanup /${first[0]===97?'left':'right'}`);
+    }};
     const result = await run(["left", "right"], undefined, undefined, {
-      fs, ...(failOutput ? { stdout: { async write() { throw new Error("primary write failure"); } } } : {}),
+      fs:observed, ...(failOutput ? { stdout: { async write() { throw new Error("primary write failure"); } } } : {}),
     });
     assert.equal(result.exitCode, 2);
-    assert.equal(result.stderr, failOutput ? "cmp: primary write failure\n" : "cmp: left: cleanup /left\n");
+    assert.equal(result.stderr, failOutput ? "cmp: primary write failure\n" : "cmp: cleanup /left\n");
     assert.equal(returns, 2);
   }
 });

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { setImmediate as yieldTurn } from "node:timers/promises";
 import test from "node:test";
-import { FsError, type FileStat, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError } from "../../../src/contracts/index.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { treeCommands } from "../../../src/commands/tree/index.js";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
@@ -165,7 +166,7 @@ test("pre-aborted invocation and abort during stdout produce no fallback diagnos
 test("actual Shell charges output through shared sinks across two tree invocations", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/fixture");
-  const shell = new Shell({ fs, cwd: "/fixture" }).use(treeCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/fixture" }).use(treeCommands());
   try {
     assert.equal((await shell.exec("tree --noreport", { limits: { maxOutputBytes: 2 } })).stdout, ".\n");
     await assert.rejects(shell.exec("tree --noreport; tree --noreport", { limits: { maxOutputBytes: 3 } }),

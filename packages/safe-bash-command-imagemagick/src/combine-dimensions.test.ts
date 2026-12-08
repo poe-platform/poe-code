@@ -20,7 +20,7 @@ for (const [width, height, sourceWidth, sourceHeight] of [[2, 1, 1, 2], [2, 2, 1
         }
         const args = ["/base.png", "/other.png", "/base.png", "-combine", "/out.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([width, height]);

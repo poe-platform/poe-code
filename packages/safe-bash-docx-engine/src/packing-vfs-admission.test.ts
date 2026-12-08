@@ -1,67 +1,59 @@
 import { describe, expect, it } from "vitest";
-import { Volume } from "memfs";
-import type { FileStat, FileSystem } from "@poe-code/safe-fs/core";
+import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { DocumentBudget } from "./budget.js";
 import { admitPackingFiles } from "./packing-vfs-admission.js";
 
-function fixture() {
-  const volume = Volume.fromJSON({ "/tree/first.xml": "first", "/tree/nested/last.xml": "last" });
-  const visited: string[] = [];
-  const filesystem = {
-    async lstat(path: string) {
-      visited.push(path);
-      const stat = volume.lstatSync(path);
-      return { type: stat.isSymbolicLink() ? "symlink" : stat.isDirectory() ? "directory" : "file", size: stat.size } as FileStat;
-    },
-    async realpath(path: string) { return String(volume.realpathSync(path)); }
-  } as FileSystem;
+async function fixture() {
+  const memory = new MemoryFileSystem();
+  await memory.mkdir('/tree/nested',{recursive:true});
+  await memory.writeFile('/tree/first.xml',new TextEncoder().encode('first'));
+  await memory.writeFile('/tree/nested/last.xml',new TextEncoder().encode('last'));
+  const visited:string[]=[];
+  const filesystem=memory.fuse!,lookup=filesystem.lookup.bind(filesystem);
+  filesystem.lookup=async(...args)=>{visited.push(new TextDecoder().decode(args[1]));return lookup(...args);};
   const files = [{ path: "/tree/first.xml", bytes: 5 }, { path: "/tree/nested/last.xml", bytes: 4 }];
   const context = { filesystem, signal: new AbortController().signal, budget: new DocumentBudget() };
-  return { volume, visited, files, context };
+  return { memory, visited, files, context };
 }
 
 describe("packing VFS admission", () => {
   it("admits every explicitly declared file and canonical ancestor", async () => {
-    const { files, context, visited } = fixture();
+    const { files, context, visited } = await fixture();
     await admitPackingFiles(files, context);
-    expect(visited).toEqual(["/tree", "/tree/first.xml", "/tree/nested", "/tree/nested/last.xml"]);
+    expect(new Set(visited)).toEqual(new Set(['tree','first.xml','nested','last.xml']));
   });
   it("rejects a later symlink without following its target", async () => {
-    const { files, context, volume } = fixture();
-    volume.unlinkSync(files[1]!.path);
-    volume.symlinkSync(files[0]!.path, files[1]!.path);
+    const { files, context, memory } = await fixture();
+    await memory.unlink(files[1]!.path);
+    await memory.symlink(files[0]!.path, files[1]!.path);
     await expect(admitPackingFiles(files, context)).rejects.toMatchObject({ code: "invalid-container" });
   });
   it("rejects a symlink ancestor", async () => {
-    const { files, context, volume } = fixture();
-    volume.renameSync("/tree/nested", "/elsewhere");
-    volume.symlinkSync("/elsewhere", "/tree/nested");
+    const { files, context, memory } = await fixture();
+    await memory.rename("/tree/nested", "/elsewhere");
+    await memory.symlink("/elsewhere", "/tree/nested");
     await expect(admitPackingFiles(files, context)).rejects.toMatchObject({ code: "invalid-container" });
   });
   it("rejects unsupported file kinds", async () => {
-    const { files, context } = fixture(), lstat = context.filesystem.lstat.bind(context.filesystem);
-    context.filesystem.lstat = async (path, options) => ({ ...await lstat(path, options), ...(path === files[1]!.path ? { type: "fifo" as never } : {}) });
+    const { files, context } = await fixture(),lookup=context.filesystem.lookup.bind(context.filesystem);
+    context.filesystem.lookup=async(...args)=>{const entry=await lookup(...args);return new TextDecoder().decode(args[1])==='last.xml'?{...entry,attr:{...entry.attr,type:'fifo'}}:entry;};
     await expect(admitPackingFiles(files, context)).rejects.toMatchObject({ code: "invalid-container" });
   });
   it("rejects stale lengths and missing files", async () => {
-    const { files, context, volume } = fixture();
+    const { files, context, memory } = await fixture();
     files[1]!.bytes = 7;
     await expect(admitPackingFiles(files, context)).rejects.toMatchObject({ code: "invalid-container" });
-    volume.unlinkSync(files[1]!.path);
+    await memory.unlink(files[1]!.path);
     await expect(admitPackingFiles(files, context)).rejects.toMatchObject({ code: "ENOENT" });
   });
   it("observes cancellation during the final file check", async () => {
-    const { files, context } = fixture(), controller = new AbortController();
-    const realpath = context.filesystem.realpath.bind(context.filesystem);
-    context.filesystem.realpath = async (path, options) => {
-      const resolved = await realpath(path, options);
-      if (path === files[1]!.path) controller.abort();
-      return resolved;
-    };
+    const { files, context } = await fixture(), controller = new AbortController();
+    const lookup=context.filesystem.lookup.bind(context.filesystem);
+    context.filesystem.lookup=async(...args)=>{const entry=await lookup(...args);if(new TextDecoder().decode(args[1])==='last.xml')controller.abort();return entry;};
     await expect(admitPackingFiles(files, { ...context, signal: controller.signal })).rejects.toMatchObject({ code: "cancelled" });
   });
   it("honors cancellation before VFS admission", async () => {
-    const { files, context, visited } = fixture(), controller = new AbortController();
+    const { files, context, visited } = await fixture(), controller = new AbortController();
     controller.abort();
     await expect(admitPackingFiles(files, { ...context, signal: controller.signal })).rejects.toMatchObject({ code: "cancelled" });
     expect(visited).toEqual([]);

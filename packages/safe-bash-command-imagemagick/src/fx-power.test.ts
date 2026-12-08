@@ -24,11 +24,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     const args = ["input.png", "-channel", "R", "-fx", expression, "out.png"];
     const argumentValues = createCommandArguments(args);
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
       signal: new AbortController().signal, registerCleanup() {},
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
     expect(Array.from(decodeImage(output).data)).toEqual([red, 64, 128, 112, red, 160, 176, 192]);
@@ -38,7 +38,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
 it.each([false, true])("uses native power precedence in FX properties, retained=%s", async (retained) => {
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/input.png", input);
-  const files = retained ? { filesystem, cwd: "/" } : new Map([["/input.png", input]]);
+  const files = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map([["/input.png", input]]);
   const format = "%[fx:2^3^2]|%[fx:2^(3^2)]|%[fx:-2^2]|%[fx:(-2)^2]|%[fx:2^-2^2]";
   for (const identify of [false, true]) {
     const args = identify ? ["identify", "-format", format, "/input.png"] : ["/input.png", "-format", format, "info:"];

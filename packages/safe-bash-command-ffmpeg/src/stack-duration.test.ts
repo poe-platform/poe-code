@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -17,16 +18,12 @@ for (const filter of ["hstack", "vstack"]) {
           "-filter_complex", `[0:v][1:v]${filter}=${option === ":1" ? "2" : "inputs=2"}${option}`];
         const count = option.endsWith(":shortest=1") || option === ":1" ? 2 : 4;
         for (const output of ["/out_%d.png", "/out.mp4"]) {
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args: [...args, output], cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return volume.readFileSync(path); },
-              async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-          } as never);
+          } as never, volume);
           assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
         }
         assert.equal(Buffer.concat(errors).toString(), "");

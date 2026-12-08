@@ -80,9 +80,9 @@ it("uses caller storage for growing precinct trees and releases scratch on a lat
   await fs.mkdir("/scratch");
   const size = 132, count = treeLength(size / 4);
   await fs.writeFile("/input", precinctFixture(size));
-  const source = await PdfFileSource.open(fs, "/input");
-  const storage = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
-  const opened = vi.spyOn(fs, "open");
+  const source = await PdfFileSource.open(fs.fuse!, "/input");
+  const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+  const native = fs.fuse!, opened = vi.spyOn(native, "createAnonymous");
   const stopped = { reason: "wavelet checkpoint" };
   const allocations: number[] = [];
   let largestWrite = 0;
@@ -107,7 +107,7 @@ it("uses caller storage for growing precinct trees and releases scratch on a lat
     await storage.close(); await source.close();
     for (const result of opened.mock.results) if (result.type === "return") {
       const handle = await result.value;
-      await expect(handle.stat()).rejects.toMatchObject({ code: "EBADF" });
+      await expect(native.getattr(handle.ino,handle.fh)).rejects.toMatchObject({ code: "EBADF" });
     }
     expect(await fs.readdir("/scratch")).toEqual([]);
   }

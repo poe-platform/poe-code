@@ -19,7 +19,7 @@ it(`${mode}: CLUT alpha selection respects source alpha (alpha=${hasAlpha}, dept
     for (const [path, data] of files) await filesystem.writeFile(path, data);
     const args = ["/base.png", "/lut.png", "-channel", "A", "-clut", "/out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
     expect([...output.data]).toEqual([64, 128, 192, hasAlpha ? 64 : 255]);

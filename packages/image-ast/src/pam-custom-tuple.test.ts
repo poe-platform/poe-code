@@ -15,7 +15,7 @@ for (const [tuple, depth, samples, expected] of [
     expect(Buffer.from(decodeImage(input).data).toString("hex")).toBe(expected);
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.pam", input);
-    expect(await sharp("/in.pam", { filesystem }).metadata()).toMatchObject({ channels: tuple === "RGB_ALPHA" ? 4 : 3, hasAlpha: tuple === "RGB_ALPHA" });
-    await sharp("/in.pam", { filesystem }).png().toFile("/out.png");
+    expect(await sharp("/in.pam", { filesystem: filesystem.fuse! }).metadata()).toMatchObject({ channels: tuple === "RGB_ALPHA" ? 4 : 3, hasAlpha: tuple === "RGB_ALPHA" });
+    await sharp("/in.pam", { filesystem: filesystem.fuse! }).png().toFile("/out.png");
     expect(Buffer.from(decodeImage(await filesystem.readFile("/out.png")).data).toString("hex")).toBe(expected);
 });

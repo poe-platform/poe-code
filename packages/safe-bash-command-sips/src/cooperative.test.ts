@@ -14,7 +14,7 @@ test("sips yields and cancels under a frozen workerd clock", async () => {
     let chunks = 0;
     await expect(createSipsCommand().execute({
       command: "sips", args: createCommandArguments(["in", "out"]).args, cwd: "/", env: {},
-      fs: createMemoryFileSystem(), signal: controller.signal,
+      fs:createMemoryFileSystem().fuse!, signal: controller.signal,
       stdin: (async function* () { for (let i = 0; i < 10000; i++) { chunks++; yield new Uint8Array(); } })(),
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     })).rejects.toThrow("timer cancellation");

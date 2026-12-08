@@ -14,7 +14,7 @@ test("first mkdir -p preserves existing descendants", async context => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/app/nested", { recursive: true });
   await fs.writeFile("/app/nested/secret", encoder.encode("keep me"));
-  const shell = new Shell({ fs }).use(standardCommands()).use(searchCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(searchCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("mkdir -p /app");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -23,10 +23,16 @@ test("first mkdir -p preserves existing descendants", async context => {
 
 test("first rm -rf neither creates parents nor repeats filesystem charges", async context => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, limits: { maxFileSystemOperations: 1 } }).use(standardCommands()).use(searchCommands());
+  const lookup = context.mock.method(fs.fuse!, "lookup");
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 16 } }).use(standardCommands()).use(searchCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("rm -rf /ghost_parent/sub/target");
   assert.equal(result.exitCode, 0, result.stderr);
+  const firstLookups = lookup.mock.callCount();
+  assert.ok(firstLookups > 0);
+  lookup.mock.resetCalls();
+  assert.equal((await shell.exec("rm -rf /ghost_parent/sub/target")).exitCode, 0);
+  assert.equal(lookup.mock.callCount(), firstLookups);
   await assert.rejects(fs.stat("/ghost_parent"), { code: "ENOENT" });
 });
 
@@ -34,7 +40,7 @@ for (const destination of ["/dev/stderr", "/out.txt"]) {
   test(`first AWK redirects exactly once to ${destination}`, async context => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/data.txt", encoder.encode("a:b:c\n"));
-    const shell = new Shell({ fs }).use(standardCommands()).use(textProgramCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(textProgramCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`awk -F: '{ print $2 >> "${destination}" }' /data.txt`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -44,8 +50,8 @@ for (const destination of ["/dev/stderr", "/out.txt"]) {
 }
 
 test("AWK ARGV mutations and retained accounting stay within each invocation", async context => {
-  const first = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(textProgramCommands());
-  const second = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(textProgramCommands());
+  const first = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(textProgramCommands());
+  const second = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(textProgramCommands());
   context.after(async () => { await first.dispose(); await second.dispose(); });
   const dirty = await first.exec(`awk 'BEGIN { ARGV[0]="tenant secret"; ARGV["leaked"]="private"; delete ARGV[1] }' argument`);
   assert.equal(dirty.exitCode, 0, dirty.stderr);
@@ -57,7 +63,7 @@ test("AWK ARGV mutations and retained accounting stay within each invocation", a
 });
 
 test("first substitution loop has the same output budget as subsequent runs", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), limits: { maxOutputBytes: 50 } }).use(standardCommands()).use(searchCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxOutputBytes: 50 } }).use(standardCommands()).use(searchCommands());
   context.after(() => shell.dispose());
   for (let run = 0; run < 2; run++) {
     const result = await shell.exec("for i in {1..10}; do x=$(echo $((i + 1))); done; echo $x");
@@ -67,8 +73,8 @@ test("first substitution loop has the same output budget as subsequent runs", as
 });
 
 test("equal output results own their bytes across shells and runs", async context => {
-  const first = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(searchCommands());
-  const second = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(searchCommands());
+  const first = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(searchCommands());
+  const second = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(searchCommands());
   context.after(async () => { await first.dispose(); await second.dispose(); });
   const original = await first.exec("echo HELLO");
   original.stdoutBytes[0] = 88;
@@ -87,7 +93,7 @@ test("RG fallback preserves capture bytes beyond 64 KiB", async context => {
   for (const name of names) await fs.writeFile(`/files/${name}`, encoder.encode("hit\n"));
   const prefix = "prefix".repeat(12000);
   await fs.writeFile("/prefix", encoder.encode(prefix));
-  const shell = new Shell({ fs }).use(standardCommands()).use(searchCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(searchCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("cat /prefix; rg --files /files");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -98,7 +104,7 @@ test("RG fallback preserves capture bytes beyond 64 KiB", async context => {
 test("RG pattern admission works without global Buffer", async context => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/data", encoder.encode("hello\n"));
-  const shell = new Shell({ fs }).use(standardCommands()).use(searchCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(searchCommands());
   context.after(() => shell.dispose());
   const original = globalThis.Buffer;
   try {

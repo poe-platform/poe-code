@@ -25,7 +25,7 @@ const cases = [
 ] as const;
 for (const [name, body, expected] of cases) {
   for (const loop of [false, true]) test(`${name} ${loop ? "loop" : "single"}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createEncodingCommands(), ...createStructuredCommands(), ...createStreamFormatCommands(), ...createStreamInspectionCommands()]) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createEncodingCommands(), ...createStructuredCommands(), ...createStreamFormatCommands(), ...createStreamInspectionCommands()]) });
     try {
       const result = await shell.exec(`pre_a=1; pre_b=2; ${loop ? `for ((i=1;i<=10;i++)); do ${body}; done` : body}; printf '<%s>\\n' "$out"`);
       assert.equal(result.exitCode, 0);
@@ -34,7 +34,7 @@ for (const [name, body, expected] of cases) {
   });
 }
 test("unset local retains assigned saved outer prefix name", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createEncodingCommands(), ...createStructuredCommands(), ...createStreamFormatCommands(), ...createStreamInspectionCommands()]) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createEncodingCommands(), ...createStructuredCommands(), ...createStreamFormatCommands(), ...createStreamInspectionCommands()]) });
   try {
     const result = await shell.exec('pre_a=outer; pre_b=2; f() { local pre_a; unset pre_a; for ((i=1;i<=10;i++)); do x="${!pre@}"; done; printf "<%s>\\n" "$x"; }; f');
     assert.equal(result.stdout, "<pre_a pre_b>\n");

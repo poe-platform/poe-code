@@ -1,3 +1,4 @@
+import type { FuseFileHandle, FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { encodeWav } from "@poe-code/audio-ast";
@@ -24,20 +25,32 @@ async function run(route: "file" | "stdin", mode = "success", extra: string[] = 
       }
     } finally { sourceClosed = true; }
   }
-  const capabilities = { ...base.capabilities, retainedRead: false, streamingRead: true };
-  const fs = new Proxy(base, { get(target, key) {
-    if (key === "capabilities") return capabilities;
-    if (key === "capabilitiesFor") return async () => capabilities;
-    if (key === "openReadFile") return undefined;
-    if (key === "readFile") return () => { throw new Error("whole input forbidden"); };
-    if (key === "readStream") return () => source();
-    if (key === "open") return async (...args: Parameters<typeof base.open>) => {
-      const handle = await base.open(...args); opened++;
-      return new Proxy(handle, { get(resource, name) {
-        if (name === "write") return async (...values: Parameters<typeof handle.write>) => { if (mode === "backing") throw new Error("backing failed"); return handle.write(...values); };
-        if (name === "close") return async () => { closed++; await handle.close(); if (mode === "close") throw new Error("close failed"); };
-        const value = Reflect.get(resource, name, resource); return typeof value === "function" ? value.bind(resource) : value;
-      } });
+  if (route === "file") await base.writeFile("/input.wav", new Uint8Array());
+  const sources = new Map<FuseFileHandle, AsyncGenerator<Uint8Array>>();
+  const scratch = new Set<FuseFileHandle>();
+  const fs = new Proxy(base.fuse!, { get(target, key) {
+    if (key === "fileInfo") return async (...args: Parameters<NonNullable<FuseFileSystem["fileInfo"]>>) => {
+      const info = await target.fileInfo!(...args); return sources.has(args[1]) ? { ...info, seekable: false } : info;
+    };
+    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => {
+      const handle = await target.open(...args); sources.set(handle, source()); return handle;
+    };
+    if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
+      const input = sources.get(args[1]);
+      if (!input) return target.read(...args);
+      const next = await input.next();
+      if (next.done) return new Uint8Array();
+      expect(next.value.length).toBeLessThanOrEqual(args[3]); return next.value;
+    };
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
+      const entry = await target.createAnonymous!(...args); scratch.add(entry.fh); opened++; return entry;
+    };
+    if (key === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+      if (mode === "backing") throw new Error("backing failed"); return target.write!(...args);
+    };
+    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => {
+      const input = sources.get(args[1]); sources.delete(args[1]); await input?.return(undefined); await target.release(...args);
+      if (scratch.delete(args[1])) { closed++; if (mode === "close") throw new Error("close failed"); }
     };
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
   } });
@@ -49,7 +62,7 @@ async function run(route: "file" | "stdin", mode = "success", extra: string[] = 
     stdout: { async write(chunk) { expect(sourceClosed).toBe(true); expect(opened).toBe(closed); if (mode === "sink") throw Object.assign(new Error("sink failed"), { code: "EPIPE" }); output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
   })).catch(reason => { error = reason; });
-  return { result, error, reads, sourceClosed, opened, closed, output, diagnostic, admitted, expected, size: bytes.length, remaining: await base.readdir("/") };
+  return { result, error, reads, sourceClosed, opened, closed, output, diagnostic, admitted, expected, size: bytes.length, remaining: (await base.readdir("/")).filter(entry => entry.name !== "input.wav") };
 }
 for (const route of ["stdin", "file"] as const) {
   for (const mode of ["success", "fallback"]) it(`stages automatic WAV ${route} input with ${mode} schema`, async () => {
@@ -80,7 +93,7 @@ it.each([{ extra: [] }, { extra: ["-show_packets"] }, { extra: ["-of", "json=c=1
   async function* source() { const borrowed = new Uint8Array(3); try {
     for (let offset = 0; offset < bytes.length; offset += 3) { borrowed.set(bytes.subarray(offset, offset + 3)); yield borrowed; }
   } finally { closed = true; } }
-  const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: new AbortController().signal,
+  const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:new MemoryFileSystem().fuse!, signal: new AbortController().signal,
     inputBudget: { maxBytes: bytes.length, check(total) { checks.push(total); } }, stdin: source(),
     stdout: { async write(chunk) { expect(closed).toBe(true); output += new TextDecoder().decode(chunk); } }, stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
   });

@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentCommands, FsError, Shell, ShellLimitError, standardCommands, type ByteSource, type FileSystem, type WriteFileOptions } from "../../src/index.js";
+import { agentCommands, FsError, Shell, ShellLimitError, standardCommands } from "../../src/index.js";
 import { streamCommands } from "../../src/commands/streams.js";
 import { findCommands } from "../../src/commands/find.js";
-import { registerRuntimeBackingFileSystem } from "../../src/fs/creation-mask.js";
 import { chunks, fixture, run } from "./helpers.js";
 
 for (const script of [
@@ -15,7 +14,7 @@ for (const script of [
   "exec 3<&0; head -c 1 /dev/fd/3; exec 3<replacement; cat /dev/fd/3; cat",
 ]) test(`native descriptor aliases retain unread input: ${script}`, async () => {
   const fs = await fixture({ replacement: "new" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands());
   try {
     const result = await shell.exec(script, { stdin: "ABC" });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -25,7 +24,7 @@ for (const script of [
 
 test("native descriptor aliases retain bounded chunks across empty producer fragments", async () => {
   const fs = await fixture({});
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   const content = "a".repeat(65537) + "BC" + "d".repeat(65537);
   const stdin = (async function* () {
     yield new Uint8Array();
@@ -41,7 +40,7 @@ test("native descriptor aliases retain bounded chunks across empty producer frag
 });
 
 test("native descriptor empty-fragment reads yield to cancellation", async () => {
-  const shell = new Shell({ fs: await fixture({}) }).use(standardCommands());
+  const shell = new Shell({ fs: (await fixture({})).fuse! }).use(standardCommands());
   const controller = new AbortController();
   const reason = new Error("stop empty descriptor producer");
   let pulls = 0;
@@ -58,9 +57,9 @@ test("native descriptor empty-fragment reads yield to cancellation", async () =>
 
 test("releasing a partial native descriptor read preserves the shared stdin cursor", async () => {
   const fs = await fixture({});
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   shell.commands.register({ name: "take", async execute(context) {
-    const core = context.fs.fuse!;
+    const core = context.fs;
     const dev = await core.lookup(core.root, new TextEncoder().encode("dev"));
     const entry = await core.lookup(dev.ino, new TextEncoder().encode("stdin"));
     const handle = await core.open(entry.ino, { special: "character" });
@@ -106,7 +105,7 @@ for (const poisonLegacy of [false, true]) {
           Object.defineProperty(fs, name, { value: () => { throw new Error(`legacy ${name} reached`); } });
         }
       }
-      const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands());
       try {
         const result = await shell.exec(`${command} input`);
         assert.equal(result.exitCode, 0, result.stderr);
@@ -131,9 +130,9 @@ test("Shell command completion destroys only its native acquisitions and rejects
     async destroy() { assert.fail("a command must not destroy its host filesystem"); },
   } });
   let savedRead: (() => Promise<Uint8Array>) | undefined;
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.commands.register({ name: "acquire", async execute(context) {
-    const core = context.fs.fuse!;
+    const core = context.fs;
     const directory = await core.lookup(core.root, new TextEncoder().encode("work"));
     const entry = await core.lookup(directory.ino, new TextEncoder().encode("input"));
     const fh = await core.open(entry.ino);
@@ -159,11 +158,11 @@ for (const view of ["default", "override", "provided"] as const) test(`Shell dev
     ...backing,
     async destroy() { assert.fail("Shell must not destroy a caller-provided filesystem"); },
   } });
-  const options = { fs, cwd: "/work", ...(view === "provided" ? { deviceView: "provided" as const } : {}) };
+  const options = { fs: fs.fuse!, cwd: "/work", ...(view === "provided" ? { deviceView: "provided" as const } : {}) };
   const first = new Shell(options).use(standardCommands());
   const second = new Shell(options).use(standardCommands());
   const execute = async (shell: Shell) => {
-    const result = await shell.exec("cat input", view === "override" ? { fs } : {});
+    const result = await shell.exec("cat input", view === "override" ? { fs:fs.fuse! } : {});
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "shared");
   };
@@ -197,9 +196,9 @@ test("Shell disposal reports internal retirement failure from its owned device v
     },
     async destroy() { assert.fail("Shell must not destroy its borrowed filesystem"); },
   } });
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.commands.register({ name: "acquire", async execute(context) {
-    const core = context.fs.fuse!;
+    const core = context.fs;
     await core.lookup(core.root, new TextEncoder().encode("work"));
     return { exitCode: 0 };
   } });
@@ -230,14 +229,14 @@ test("Shell execution retires its owned override device view after command clean
     },
     async destroy() { assert.fail("an execution must not destroy its borrowed filesystem"); },
   } });
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.commands.register({ name: "acquire", async execute(context) {
-    const core = context.fs.fuse!;
+    const core = context.fs;
     await assert.rejects(core.lookup(core.root, new TextEncoder().encode("work"), { signal: controller.signal }), error => error === reason);
     return { exitCode: 0 };
   } });
   try {
-    await assert.rejects(shell.exec("acquire", { fs }), error => error === cleanupFailure);
+    await assert.rejects(shell.exec("acquire", { fs:fs.fuse! }), error => error === cleanupFailure);
     assert.equal(forgotten, 1);
     assert.equal((await backing.getattr(backing.root)).type, "directory");
   } finally { await shell.dispose(); }
@@ -269,9 +268,9 @@ for (const failOuterCleanup of [false, true]) test(`Shell retires descriptor-own
     },
     async destroy() { assert.fail("descriptor teardown must not destroy the shared filesystem"); },
   } });
-  const shell = new Shell({ fs, deviceView: "provided" });
+  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided" });
   shell.commands.register({ name: "inspect", async execute(context) {
-    const core = context.fs.fuse!;
+    const core = context.fs;
     if (failOuterCleanup) await core.lookup(core.root, new TextEncoder().encode("work"));
     const dev = await core.lookup(core.root, new TextEncoder().encode("dev"));
     await assert.rejects(core.lookup(dev.ino, new TextEncoder().encode("ordinary")), error => error === failure);
@@ -288,7 +287,7 @@ for (const failOuterCleanup of [false, true]) test(`Shell retires descriptor-own
 });
 
 test("descriptor input limits abort the shell before recovery clauses can continue", async () => {
-  const shell = new Shell({ fs: await fixture(), limits: { maxInputBytes: 8 } }).use(standardCommands());
+  const shell = new Shell({ fs: (await fixture()).fuse!, limits: { maxInputBytes: 8 } }).use(standardCommands());
   const written: Uint8Array[] = [];
   try {
     await assert.rejects(shell.exec("printf 1234567890123456 | cat /dev/stdin || true; echo continued", {
@@ -307,7 +306,7 @@ test("Shell native input resolves symlinks before dotdot and follows device alia
   for (const name of ["readFile", "readStream", "openReadFile", "open"] as const) {
     Object.defineProperty(fs, name, { value: () => { throw new Error(`legacy ${name} reached`); } });
   }
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands());
   try {
     const regular = await shell.exec("cat alias/../input");
     assert.equal(regular.exitCode, 0, regular.stderr);
@@ -351,7 +350,7 @@ for (const [command, stop] of [
     for (const name of ["readFile", "readStream", "openReadFile", "open"] as const) {
       Object.defineProperty(fs, name, { value: () => { legacyReads++; throw new Error(`legacy ${name} reached`); } });
     }
-    const shell = new Shell({ fs, cwd: "/work", limits: {
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: {
       ...(stop === "output limit" ? { maxOutputBytes: 8 } : {}),
       ...(stop === "input limit" ? { maxInputBytes: 8 } : {}),
     } }).use(standardCommands());
@@ -398,7 +397,7 @@ test("cat native input releases its handle when stdout refuses the first chunk",
     async release(...args: Parameters<typeof core.release>) { await core.release(...args); released++; },
   } });
   const result = await streamCommands().find(command => command.name === "cat")!.execute({
-    command: "cat", args: ["input"], cwd: "/work", env: {}, fs,
+    command: "cat", args: ["input"], cwd: "/work", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: chunks(""),
     stdout: { async write() { throw new Error("output refused"); } },
     stderr: { async write() {} },
@@ -411,8 +410,8 @@ test("cat native input releases its handle when stdout refuses the first chunk",
 
 test("separate shells preserve retained tr stdout", async () => {
   const fs = await fixture();
-  const first = new Shell({ fs }).use(standardCommands());
-  const second = new Shell({ fs }).use(standardCommands());
+  const first = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const second = new Shell({ fs: fs.fuse! }).use(standardCommands());
   const retained: Uint8Array[] = [];
   assert.equal((await first.exec("echo hello | tr a-z A-Z", {
     stdout: { async write(chunk) { retained.push(chunk); } },
@@ -425,7 +424,7 @@ test("tail preserves retained stdout chunks across batches and oversized lines",
   const text = "first\n" + "x".repeat(17000) + "\n" + Array.from({ length: 1000 }, (_, i) => `line_${i}_abcdefghijklmno\n`).join("");
   const retained: Uint8Array[] = [];
   const result = await streamCommands().find(command => command.name === "tail")!.execute({
-    command: "tail", args: ["-n", "1002"], cwd: "/work", env: {}, fs: await fixture(),
+    command: "tail", args: ["-n", "1002"], cwd: "/work", env: {}, fs: (await fixture()).fuse!,
     signal: new AbortController().signal, stdin: chunks(text, 4096),
     stdout: { async write(chunk) { retained.push(chunk); } },
     stderr: { async write() {} },
@@ -445,7 +444,7 @@ for (const syncInput of [false, true]) for (const syncOutput of [false, true]) {
       const retained: Uint8Array[] = [];
       const definition = streamCommands().find(command => command.name === "tr")!;
       const context = {
-        command: "tr", args, cwd: "/work", env: {}, fs: await fixture(),
+        command: "tr", args, cwd: "/work", env: {}, fs: (await fixture()).fuse!,
         signal: new AbortController().signal,
         stdin: { [Symbol.asyncIterator]() {
           const iterator = [Buffer.from("aabb"), Buffer.from("ccdd")][Symbol.iterator]();
@@ -486,7 +485,7 @@ for (const [command, args] of [
         };
         const stdin = { abortSignal: signal, [Symbol.asyncIterator]: () => iter };
         const execution = streamCommands().find(entry => entry.name === command)!.execute({
-          command, args, cwd: "/work", env: {}, fs: await fixture(), signal,
+          command, args, cwd: "/work", env: {}, fs: (await fixture()).fuse!, signal,
           stdin,
           stdout: {
             ...(failure === "throw" ? { writeSync(): boolean { throw new Error("EPIPE"); } } : {}),
@@ -511,12 +510,11 @@ for (const command of ["find", "tr"] as const) {
     for (const failure of ["reject", "throw", "abort"] as const) {
       test(`${command} isolates retained output after ${failure} (${asyncInput ? "async" : "sync"} input)`, async () => {
         const fs = await fixture({ alpha: "" });
-        if (command === "find") registerRuntimeBackingFileSystem(fs, fs);
         const controller = new AbortController();
         const definition = command === "find" ? findCommands(async () => ({ exitCode: 0 }))[0]!
           : streamCommands().find(entry => entry.name === "tr")!;
         const context = {
-          command, args: command === "find" ? ["/work", "-name", "*"] : ["a", "b"], cwd: "/work", env: {}, fs,
+          command, args: command === "find" ? ["/work", "-name", "*"] : ["a", "b"], cwd: "/work", env: {}, fs: fs.fuse!,
           _hasInfiniteFsOpsLimit: true,
           signal: controller.signal,
           stdin: { [Symbol.asyncIterator]() {
@@ -628,7 +626,7 @@ async function observeByteTail(command: "head" | "tail", count: number, sizes: n
   let result;
   try {
     result = await streamCommands().find(definition => definition.name === command)!.execute({
-      command, args: ["-c", `${command === "head" ? "-" : ""}${count}`], cwd: "/work", env: {}, fs,
+      command, args: ["-c", `${command === "head" ? "-" : ""}${count}`], cwd: "/work", env: {}, fs: fs.fuse!,
       signal: new AbortController().signal, stdin: source,
       stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
       stderr: { async write(bytes) { stderr.push(Buffer.from(bytes)); } },
@@ -708,7 +706,7 @@ for (const kind of ["Buffer", "Uint8Array"] as const) {
           await core.release(...args);
         },
       } });
-      const result = await run(command, [...args, "input"], { fs, signal: controller.signal });
+      const result = await run(command, [...args, "input"], { fs: fs, signal: controller.signal });
       assert.deepEqual(result.stdoutBytes, Buffer.from(expected));
       assert.equal(result.stderr, "");
       assert.equal(result.exitCode, 0);
@@ -724,7 +722,7 @@ test("tail preserves explicit shell output admission and finalizes the source", 
     try { yield bytes; }
     finally { assert.equal(bytes.every(byte => byte === 65), true); finalized = true; }
   })();
-  const shell = new Shell({ fs: await fixture(), limits: { maxOutputBytes: 8 } }).use(standardCommands());
+  const shell = new Shell({ fs: (await fixture()).fuse!, limits: { maxOutputBytes: 8 } }).use(standardCommands());
   const written: Uint8Array[] = [];
   try {
     await assert.rejects(shell.exec("tail -c 9", { stdin, stdout: { async write(chunk) { written.push(chunk.slice()); } } }),
@@ -779,7 +777,7 @@ for (const action of ["accept", "cancel", "reject"] as const) {
     let release!: () => void;
     const entered = new Promise<void>(resolve => { enter = resolve; });
     const released = new Promise<void>(resolve => { release = resolve; });
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     context.after(async () => { release(); await shell.dispose(); });
     const controller = new AbortController();
     const reason = new FsError("EIO", { message: "sink stopped" });
@@ -838,7 +836,7 @@ for (const reason of [false, 0]) {
         events.push("closed");
       },
     } });
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     context.after(async () => { release(); await shell.dispose(); });
     const controller = new AbortController();
     let settled = false;
@@ -882,21 +880,22 @@ for (const mode of ["missing", "denied", "cancelled", "same"] as const) {
     assert.ok(core);
     const caller = new AbortController();
     const failure = new FsError(mode === "denied" ? "EACCES" : "ENOENT", { syscall: "stat", path: "/output" });
-    const stat = fs.stat.bind(fs);
-    fs.stat = async (path, options) => {
-      if (path !== "/output") return stat(path, options);
-      if (mode === "same") return stat("/work/input", options);
-      if (mode === "cancelled") caller.abort(failure);
-      throw failure;
-    };
+    if(mode==="same")await fs.link("/work/input","/output");
     let reads = 0;
     Object.defineProperty(fs, "fuse", { value: {
       ...core,
+      async lookup(...args:Parameters<typeof core.lookup>){
+        if(new TextDecoder().decode(args[1])==="output"&&mode!=="same"){
+          if(mode==="cancelled")caller.abort(failure);
+          throw failure;
+        }
+        return core.lookup(...args);
+      },
       async open(...args: Parameters<typeof core.open>) { reads++; return core.open(...args); },
     } });
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = streamCommands().find(command => command.name === "cat")!.execute({
-      command: "cat", args: ["input"], cwd: "/work", env: {}, fs, signal: caller.signal,
+      command: "cat", args: ["input"], cwd: "/work", env: {}, fs: fs.fuse!, signal: caller.signal,
       stdin: chunks(""), stdoutFile: { path: "/output" },
       stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
       stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
@@ -927,7 +926,7 @@ test("head and tail support byte/line counts, origin counts, omission and unterm
 });
 
 test("tail preserves piped input and the stdin remainder after read", async t => {
-  const shell = new Shell({ fs: await fixture({ lines: "first\nsecond\nthird\n" }) }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture({ lines: "first\nsecond\nthird\n" })).fuse! }).use(agentCommands());
   t.after(() => shell.dispose());
   for (const args of ["", "-n 1", "-n1"]) {
     const result = await shell.exec(`printf 'a\\nb\\n' | tail ${args}`);
@@ -1013,7 +1012,7 @@ test("NUL record selection preserves headers, early completion and shell pipelin
   const fs = await fixture({ first: "a\0b\0", second: "c\0d\0" });
   assert.equal((await run("head", ["-zn1", "first", "second"], { fs })).stdout, "==> first <==\na\0\n==> second <==\nc\0");
   assert.equal((await run("tail", ["-zqn1", "first", "second"], { fs })).stdout, "b\0d\0");
-  const shell = new Shell({ fs, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
   shell.use(standardCommands());
   const result = await shell.exec("cat first second | head -z -n3 | tail --zero-terminated -n1 > selected");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -1032,7 +1031,7 @@ test("head stops reading when satisfied and multiple input headers are controlla
 });
 
 test("head and tail preserve directory headers and statuses in shell scripts", async () => {
-  const shell = new Shell({ fs: await fixture(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
   const result = await shell.exec("mkdir d; printf 'a\\n' > f; head -n1 f d f 2>/dev/null; echo \"rc=$?\"; tail -n1 f d 2>/dev/null; echo \"rc=$?\"");
   assert.equal(result.stdout, "==> f <==\na\n\n==> d <==\n\n==> f <==\na\nrc=1\n==> f <==\na\n\n==> d <==\nrc=1\n");
   assert.equal(result.stderr, "");
@@ -1059,11 +1058,7 @@ for (const command of ["head", "tail"]) {
 
   test(`${command} omits headers for missing or unreadable operands`, async () => {
     const fs = await fixture({ f: "a\n", denied: "private\n" });
-    const access = fs.access.bind(fs);
-    fs.access = async (path, mode, options) => {
-      if (path === "/work/denied") throw new FsError("EACCES", { path });
-      return access(path, mode, options);
-    };
+    await fs.chmod("/work/denied",0);
     const result = await run(command, ["missing", "denied", "f"], { fs });
     assert.equal(result.stdout, "==> f <==\na\n");
     assert.equal(result.exitCode, 1);
@@ -1135,7 +1130,7 @@ test("UTF-8 wc ignores controls and invalid bytes while preserving GNU extra spa
 
 test("agent wc ignores control-only spans in files, redirections and pipelines", async () => {
   const fs = await fixture({ input: Uint8Array.of(0, 32, 0), ascii: Uint8Array.of(1, 32, 2) });
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
   for (const [command, expected] of [
     ["wc -w input", "0 input\n"],
     ["wc -w < ascii", "0\n"],
@@ -1162,7 +1157,7 @@ test("wc GNU extra whitespace depends on POSIXLY_CORRECT presence", async () => 
         assert.equal(result.stdout, `${count}\n`, JSON.stringify({ separator, posix, width }));
       }
       const fs = await fixture({ input: data });
-      const shell = new Shell({ fs, cwd: "/work", env }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env }).use(agentCommands());
       try {
         for (const command of ["wc --words input > counts; cat counts", "cat input | wc --words"]) {
           const result = await shell.exec(command);
@@ -1191,7 +1186,7 @@ test("wc GNU extra whitespace depends on POSIXLY_CORRECT presence", async () => 
 test("wc accepts both maximum-line-length options for virtual files", async () => {
   const fs = await fixture({ input: "abc\n" });
   for (const option of ["-L", "--max-line-length"]) {
-    const result = await run("wc", [option, "input"], { fs, env: { LC_ALL: "C" } });
+    const result = await run("wc", [option, "input"], { fs: fs, env: { LC_ALL: "C" } });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "3 input\n");
     assert.equal(result.stderr, "");
@@ -1228,7 +1223,7 @@ test("wc maximum totals use the longest file and follow the normal count columns
 
 test("agent wc maximum line lengths compose with pipelines and virtual redirections", async () => {
   const fs = await fixture({ input: "abc\n" });
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
   for (const [command, expected] of [
     ["wc -L input", "3 input\n"],
     ["wc --max-line-length < input", "3\n"],
@@ -1253,241 +1248,67 @@ test("tee streams to stdout and multiple virtual files, supports append, and con
   assert.deepEqual(await fs.readFile("/work/new"), new Uint8Array([0, 255, 10, 116, 97, 105, 108]));
 });
 
-function streamingOnlyAdapter(
-  backing: FileSystem,
-  writeStream: (path: string, source: ByteSource, options?: WriteFileOptions) => Promise<void>,
-): FileSystem {
-  return new Proxy(backing, {
-    get(target, property) {
-      if (property === "capabilities") return { ...target.capabilities, append: false, streamingWrite: true };
-      if (property === "appendFile") return async (path: string) => { throw new FsError("ENOTSUP", { syscall: "appendFile", path }); };
-      if (property === "writeStream") return writeStream;
-      const member = Reflect.get(target, property) as unknown;
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
-}
-
-test("tee uses adapter writeStream for binary chunks and multiple non-append targets", async () => {
-  const backing = await fixture({ existing: "original" });
-  const writes: { path: string; flag: WriteFileOptions["flag"] }[] = [];
-  const fs = streamingOnlyAdapter(backing, async (path, source, options) => {
-    writes.push({ path, flag: options?.flag });
-    await backing.writeStream!(path, source, options);
-  });
-  const payload = new Uint8Array([0xe2, 0x82, 0xac, 0, 0xff, 0x41]);
-  const result = await run("tee", ["existing", "second"], { fs, stdin: chunks(payload, 2) });
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(result.stdoutBytes, Buffer.from(payload));
-  assert.deepEqual(await backing.readFile("/work/existing"), payload);
-  assert.deepEqual(await backing.readFile("/work/second"), payload);
-  assert.deepEqual(writes, [
-    { path: "/work/existing", flag: "w" },
-    { path: "/work/second", flag: "w" },
-  ]);
+test("tee streams binary chunks through native writes to multiple targets", async () => {
+  const fs=await fixture({existing:"original"}),core=fs.fuse!;
+  const targets=new Set<unknown>();let writes=0;
+  Object.defineProperty(fs,"fuse",{value:{...core,async write(...args:Parameters<NonNullable<typeof core.write>>){targets.add(args[0]);writes++;return core.write!(...args);}}});
+  const payload=Uint8Array.of(0xe2,0x82,0xac,0,0xff,0x41);
+  const result=await run("tee",["existing","second"],{fs,stdin:chunks(payload,2)});
+  assert.equal(result.exitCode,0,result.stderr);assert.deepEqual(result.stdoutBytes,Buffer.from(payload));
+  assert.deepEqual(await fs.readFile("/work/existing"),payload);assert.deepEqual(await fs.readFile("/work/second"),payload);
+  assert.equal(targets.size,2);assert.ok(writes>=2);
 });
 
-test("tee -a uses adapter writeStream append mode without requiring appendFile", async () => {
-  const backing = await fixture({ existing: new Uint8Array([0xff, 0]) });
-  const flags: WriteFileOptions["flag"][] = [];
-  const fs = streamingOnlyAdapter(backing, async (path, source, options) => {
-    flags.push(options?.flag);
-    await backing.writeStream!(path, source, options);
-  });
-  const result = await run("tee", ["-a", "existing"], { fs, stdin: chunks(new Uint8Array([0xe2, 0x82, 0xac]), 1) });
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(await backing.readFile("/work/existing"), new Uint8Array([0xff, 0, 0xe2, 0x82, 0xac]));
-  assert.deepEqual(flags, ["a"]);
+test("tee append uses native atomic append without positioned writes", async()=>{
+  const fs=await fixture({existing:Uint8Array.of(255,0)}),core=fs.fuse!;let appends=0;
+  Object.defineProperty(fs,"fuse",{value:{...core,async write(){throw new Error("positioned append");},async append(...args:Parameters<NonNullable<typeof core.append>>){appends++;return core.append!(...args);}}});
+  const result=await run("tee",["-a","existing"],{fs,stdin:chunks(Uint8Array.of(0xe2,0x82,0xac),1)});
+  assert.equal(result.exitCode,0,result.stderr);assert.deepEqual(await fs.readFile("/work/existing"),Uint8Array.of(255,0,0xe2,0x82,0xac));assert.ok(appends>0);
 });
 
-test("tee takes the legacy path when writeStream exists but streamingWrite is false", async () => {
-  const backing = await fixture({ existing: "original" });
-  let streamWrites = 0;
-  const fs = new Proxy(backing, {
-    get(target, property) {
-      if (property === "capabilities") return { ...target.capabilities, streamingWrite: false };
-      if (property === "writeStream") return async () => { streamWrites++; throw new Error("must not stream"); };
-      const member = Reflect.get(target, property) as unknown;
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
-  const result = await run("tee", ["existing"], { fs, stdin: chunks("replacement", 2) });
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, "replacement");
-  assert.equal(streamWrites, 0);
-  assert.equal(Buffer.from(await backing.readFile("/work/existing")).toString(), "replacement");
+for(const append of [false,true])test(`tee preserves existing bytes when native mutation is absent, append=${append}`,async()=>{
+  const fs=await fixture({existing:"original"}),core=fs.fuse!;
+  const {write:ignoredWrite,append:ignoredAppend,...readOnly}=core;
+  Object.defineProperty(fs,"fuse",{value:readOnly});
+  const result=await run("tee",[...(append?["-a"]:[]),"existing"],{fs,stdin:"replacement"});
+  assert.equal(result.exitCode,1);assert.equal(result.stdout,"replacement");assert.match(result.stderr,/ENOTSUP/);
+  assert.equal(Buffer.from(await fs.readFile("/work/existing")).toString(),"original");
 });
 
-test("tee safely falls back when an unknown streaming adapter rejects before input", async () => {
-  const backing = await fixture({ existing: "original" });
-  let streamWrites = 0;
-  const fs = new Proxy(backing, {
-    get(target, property) {
-      if (property === "capabilities") return { ...target.capabilities, streamingWrite: undefined };
-      if (property === "writeStream") return async (path: string) => {
-        streamWrites++;
-        throw new FsError("ENOTSUP", { syscall: "writeStream", path });
-      };
-      const member = Reflect.get(target, property) as unknown;
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
-  const result = await run("tee", ["existing"], { fs, stdin: chunks("replacement", 2) });
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, "replacement");
-  assert.equal(streamWrites, 1);
-  assert.equal(Buffer.from(await backing.readFile("/work/existing")).toString(), "replacement");
+test("tee does not retry after a native writer accepts a prefix",async()=>{
+  const fs=await fixture({existing:"original"}),core=fs.fuse!;let writes=0;
+  Object.defineProperty(fs,"fuse",{value:{...core,async write(...args:Parameters<NonNullable<typeof core.write>>){if(writes++)throw new FsError("ENOTSUP");return core.write!(...args);}}});
+  const result=await run("tee",["existing"],{fs,stdin:chunks("replacement",2)});
+  assert.equal(result.exitCode,1);assert.equal(result.stdout,"replacement");assert.match(result.stderr,/ENOTSUP/);assert.equal(writes,2);
+  assert.equal(Buffer.from(await fs.readFile("/work/existing")).toString(),"re");
 });
 
-test("tee safely falls back for empty input before applying legacy truncation and creation", async () => {
-  const backing = await fixture({ existing: "original" });
-  const fs = new Proxy(backing, {
-    get(target, property) {
-      if (property === "capabilities") return { ...target.capabilities, streamingWrite: undefined };
-      if (property === "writeStream") return async (path: string) => {
-        throw new FsError("ENOTSUP", { syscall: "writeStream", path });
-      };
-      const member = Reflect.get(target, property) as unknown;
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
-  const result = await run("tee", ["existing", "created"], { fs, stdin: "" });
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(await backing.readFile("/work/existing"), new Uint8Array());
-  assert.deepEqual(await backing.readFile("/work/created"), new Uint8Array());
+test("tee reports native size failures while continuing stdout",async()=>{
+  const fs=await fixture(),core=fs.fuse!;let size=0;
+  Object.defineProperty(fs,"fuse",{value:{...core,async write(...args:Parameters<NonNullable<typeof core.write>>){size+=args[3].length;if(size>3)throw new FsError("EFBIG");return core.write!(...args);}}});
+  const payload=Uint8Array.of(0,1,2,3,4,5),result=await run("tee",["limited"],{fs,stdin:chunks(payload,2)});
+  assert.equal(result.exitCode,1);assert.deepEqual(result.stdoutBytes,Buffer.from(payload));assert.match(result.stderr,/EFBIG/);assert.deepEqual(await fs.readFile("/work/limited"),Uint8Array.of(0,1));
 });
 
-test("tee never falls back destructively after an unknown streaming adapter accepts input", async () => {
-  const backing = await fixture({ existing: "original" });
-  let fallbackWrites = 0;
-  const fs = new Proxy(backing, {
-    get(target, property) {
-      if (property === "capabilities") return { ...target.capabilities, streamingWrite: undefined };
-      if (property === "writeStream") return async (path: string, source: ByteSource) => {
-        for await (const ignoredChunk of source) throw new FsError("ENOTSUP", { syscall: "writeStream", path });
-      };
-      if (property === "writeFile") return async (...args: Parameters<FileSystem["writeFile"]>) => {
-        fallbackWrites++;
-        return target.writeFile(...args);
-      };
-      const member = Reflect.get(target, property) as unknown;
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
-  const result = await run("tee", ["existing"], { fs, stdin: chunks("replacement", 2) });
-  assert.equal(result.exitCode, 1);
-  assert.equal(result.stdout, "replacement");
-  assert.match(result.stderr, /ENOTSUP/);
-  assert.equal(fallbackWrites, 0);
-  assert.equal(Buffer.from(await backing.readFile("/work/existing")).toString(), "original");
+test("tee applies backpressure when a native write pauses",async()=>{
+  const fs=await fixture(),core=fs.fuse!;let release!:()=>void,started!:()=>void,produced=0;
+  const gate=new Promise<void>(resolve=>{release=resolve;}),firstWrite=new Promise<void>(resolve=>{started=resolve;});
+  Object.defineProperty(fs,"fuse",{value:{...core,async write(...args:Parameters<NonNullable<typeof core.write>>){started();await gate;return core.write!(...args);}}});
+  const stdin=(async function*(){for(let index=0;index<20;index++){produced++;yield new Uint8Array(32*1024).fill(index);}})();
+  const pending=run("tee",["paused"],{fs,stdin});
+  try{await firstWrite;await new Promise<void>(resolve=>setImmediate(resolve));assert.ok(produced<20);}
+  finally{release();}
+  const result=await pending;assert.equal(result.exitCode,0,result.stderr);assert.equal((await fs.stat("/work/paused")).size,20*32*1024);
 });
 
-test("tee preserves existing bytes when declared write and append operations are unsupported", async () => {
-  const backing = await fixture({ existing: "original" });
-  let destructiveWrites = 0;
-  const fs = new Proxy(backing, {
-    get(target, property) {
-      if (property === "capabilities") return { ...target.capabilities, append: false, streamingWrite: false };
-      if (property === "writeStream") return undefined;
-      if (property === "writeFile") return async (...args: Parameters<FileSystem["writeFile"]>) => {
-        destructiveWrites++;
-        return target.writeFile(...args);
-      };
-      if (property === "appendFile") return async (path: string) => { throw new FsError("ENOTSUP", { syscall: "appendFile", path }); };
-      const member = Reflect.get(target, property) as unknown;
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
-  const result = await run("tee", ["existing"], { fs, stdin: "replacement" });
-  assert.equal(result.exitCode, 1);
-  assert.equal(result.stdout, "replacement");
-  assert.match(result.stderr, /ENOTSUP/);
-  assert.equal(destructiveWrites, 0);
-  assert.equal(Buffer.from(await backing.readFile("/work/existing")).toString(), "original");
-});
-
-test("tee reports streaming adapter size failures while continuing stdout", async () => {
-  const backing = await fixture();
-  const fs = streamingOnlyAdapter(backing, async (path, source, options) => {
-    let size = 0;
-    await backing.writeStream!(path, (async function* () {
-      for await (const chunk of source) {
-        size += chunk.length;
-        if (size > 3) throw new FsError("EFBIG", { syscall: "writeStream", path });
-        yield chunk;
-      }
-    })(), options);
-  });
-  const payload = new Uint8Array([0, 1, 2, 3, 4, 5]);
-  const result = await run("tee", ["limited"], { fs, stdin: chunks(payload, 2) });
-  assert.equal(result.exitCode, 1);
-  assert.deepEqual(result.stdoutBytes, Buffer.from(payload));
-  assert.match(result.stderr, /EFBIG/);
-  assert.deepEqual(await backing.readFile("/work/limited"), new Uint8Array([0, 1]));
-});
-
-test("tee applies bounded backpressure when a streaming adapter pauses", async () => {
-  const backing = await fixture();
-  let release!: () => void;
-  const gate = new Promise<void>(resolve => { release = resolve; });
-  let started!: () => void;
-  const firstRead = new Promise<void>(resolve => { started = resolve; });
-  const fs = streamingOnlyAdapter(backing, async (path, source, options) => {
-    await backing.writeStream!(path, (async function* () {
-      let first = true;
-      for await (const chunk of source) {
-        if (first) {
-          first = false;
-          started();
-          await gate;
-        }
-        yield chunk;
-      }
-    })(), options);
-  });
-  let produced = 0;
-  const input = (async function* () {
-    for (let index = 0; index < 20; index++) {
-      produced++;
-      yield new Uint8Array(32 * 1024).fill(index);
-    }
-  })();
-  const pending = run("tee", ["paused"], { fs, stdin: input });
-  await firstRead;
-  await new Promise<void>(resolve => setImmediate(resolve));
-  assert.ok(produced < 20, `producer ran ahead by ${produced} chunks`);
-  release();
-  const result = await pending;
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal((await backing.stat("/work/paused")).size, 20 * 32 * 1024);
-});
-
-test("tee propagates cancellation into adapter writeStream and releases input", async () => {
-  const backing = await fixture();
-  const controller = new AbortController();
-  const reason = new Error("cancel tee stream");
-  let adapterSignal: AbortSignal | undefined;
-  let released = false;
-  let writerJoined = false;
-  const fs = streamingOnlyAdapter(backing, async (_path, source, options) => {
-    adapterSignal = options?.signal;
-    try { for await (const chunk of source) assert.ok(chunk instanceof Uint8Array); }
-    finally { writerJoined = true; }
-  });
-  const source = (async function* () {
-    try {
-      yield new Uint8Array([1, 2]);
-      await new Promise<never>((_resolve, reject) => controller.signal.addEventListener("abort", () => reject(controller.signal.reason), { once: true }));
-    } finally { released = true; }
-  })();
-  const pending = run("tee", ["target"], { fs, stdin: source, signal: controller.signal });
-  await new Promise<void>(resolve => setImmediate(resolve));
-  controller.abort(reason);
-  await assert.rejects(pending, error => error === reason);
-  assert.equal(adapterSignal?.aborted, true);
-  assert.equal(adapterSignal?.reason, reason);
-  assert.equal(released, true);
-  assert.equal(writerJoined, true);
+test("tee propagates cancellation to native writes and releases input and handles",async()=>{
+  const fs=await fixture(),core=fs.fuse!,controller=new AbortController(),reason=new Error("cancel tee stream");
+  let adapterSignal:AbortSignal|undefined,released=false,closes=0;
+  Object.defineProperty(fs,"fuse",{value:{...core,async write(...args:Parameters<NonNullable<typeof core.write>>){adapterSignal=args[4]?.signal;return core.write!(...args);},async release(...args:Parameters<typeof core.release>){closes++;await core.release(...args);}}});
+  const stdin=(async function*(){try{yield Uint8Array.of(1,2);await new Promise<never>((ignoredResolve,reject)=>controller.signal.addEventListener("abort",()=>reject(controller.signal.reason),{once:true}));}finally{released=true;}})();
+  const pending=run("tee",["target"],{fs,stdin,signal:controller.signal});
+  await new Promise<void>(resolve=>setImmediate(resolve));controller.abort(reason);
+  await assert.rejects(pending,error=>error===reason);assert.equal(adapterSignal?.reason,reason);assert.equal(released,true);assert.equal(closes,1);
 });
 
 for (const option of ["-t", "--truncate-set1"]) {
@@ -1576,7 +1397,7 @@ for (const [script, expected] of [
   ["seq 3 | head -c 1E | wc -c", "6\n"],
 ]) {
   test(`oversized stream count: ${script}`, async () => {
-    const shell = new Shell({ fs: await fixture(), cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`set -o pipefail; ${script}`);
     assert.equal(result.stdout, expected);
     assert.equal(result.stderr, "");
@@ -1634,7 +1455,7 @@ test("tr SET2 class alignment, trailing backslash, and wc --total modes", async 
 });
 
 test("head completes a large producer-head-consumer pipeline", { timeout: 5000 }, async context => {
-  const shell = new Shell({ fs: await fixture(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("seq 300000 | head -n 150000 | wc -l", { signal: context.signal });
   assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["150000\n", "", 0]);
@@ -1652,7 +1473,7 @@ for (const [args, text, prefix] of [
   for (const redirected of [false, true]) {
     test(`head ${args} preserves shared stdin (${redirected ? "file" : "stream"})`, async () => {
       const fs = await fixture({ input: text });
-      const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands());
       try {
         const result = await shell.exec(`{ head ${args}; printf '|'; cat; }${redirected ? " < input" : ""}`,
           redirected ? {} : { stdin: chunks(text, text.length > 1000 ? 16384 : 4) });
@@ -1669,7 +1490,7 @@ test("pipeline stage writeSync returns boolean and avoids duplicate output or EP
     "/work/b.txt": "beta\n",
     "/work/rows.jsonl": "{\"v\":10}\n{\"v\":20}\n{\"v\":30}\n",
   });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const rgSort = await shell.exec("rg --files /work | sort");
     assert.equal(rgSort.exitCode, 0, rgSort.stderr);

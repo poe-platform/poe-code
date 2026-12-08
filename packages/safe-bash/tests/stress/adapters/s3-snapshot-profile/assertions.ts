@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { FileSystemCapabilities } from "../../../../src/contracts/filesystem.js";
+import type { FileSystemCapabilities } from "@poe-code/safe-fs/runtime-core";
 import type { MockS3Request, S3ObjectInput } from "../../../../src/fs/s3/index.js";
 
 export interface ObjectSnapshot {

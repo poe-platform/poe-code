@@ -22,11 +22,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const args = [...inputs, "-quantize", space, ...options, "-depth", "8", "rgba:/out"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
             expect(Buffer.from(output)).toEqual(expected === "KEEP" ? sentinel : Buffer.from(expected, "hex"));
             expect(result.exitCode).toBe(expected === "KEEP" ? 1 : 0);

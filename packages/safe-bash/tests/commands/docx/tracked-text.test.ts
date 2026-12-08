@@ -29,7 +29,7 @@ async function fixture(body = `<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>A😀</w:t></
     return new Uint8Array(volume.readFileSync(path) as Uint8Array);
   };
   fs.readStream = (path, options) => ({ async *[Symbol.asyncIterator]() { yield await fs.readFile(path, options); } });
-  const shell = new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   return { shell, volume, bytes };
 }
 

@@ -40,7 +40,7 @@ it(`inactive field end cannot release an active comment field guard; runtime=${r
   } else {
     const fs = new MemoryFileSystem(), retained = new TextEncoder().encode("Retained destination");
     await fs.writeFile("/input", input); await fs.writeFile("/destination", retained); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli-batch" ? "docx batch /input --ops-file /operations" : `docx comments ${action} /input --comment 1` + (action === "set" ? " --text 'Updated海🌊'" : "");
       const result = await shell.exec(command + " --output /destination --force --json");

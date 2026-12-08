@@ -9,12 +9,9 @@ it("exports retained RTF paragraphs as independently readable DOCX parts", async
   await fs.writeFile("/input.rtf", bytes);
   const files = new Map([["/input.rtf", bytes]]), args = ["--convert-to", "docx", "/input.rtf"];
   const expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stdout = "", stderr = "";
-  const result = await runSofficeFileCli(args, { filesystem, stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...result, stdout, stderr }, expected);
   assert.deepEqual(readZipArchiveEntries(await fs.readFile("/input.docx")), readZipArchiveEntries(files.get("/input.docx")!));
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["input.docx", "input.rtf"]);

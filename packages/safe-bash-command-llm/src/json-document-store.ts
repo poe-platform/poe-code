@@ -1,5 +1,6 @@
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import {IntegerTable, PagedStorage, PagedStorageCache} from '@poe-code/safe-fs/storage';
-import {FsError, type FileSystem} from 'safe-bash-contracts';
+import {FsError} from 'safe-bash-contracts';
 import {yieldTurn} from 'safe-bash-contracts/yield';
 import type {EmbeddingJsonNode} from './import-json-document.js';
 
@@ -9,7 +10,7 @@ const recordBytes = 56;
 const pageBytes = 16384;
 
 class JsonStorage extends PagedStorage {
-  constructor(fs: FileSystem, directory: string, signal: AbortSignal, private readonly limit: number, cache: PagedStorageCache) {
+  constructor(fs: FuseFileSystem, directory: string, signal: AbortSignal, private readonly limit: number, cache: PagedStorageCache) {
     super({fs, cwd: directory, env: {}, signal}, 4, cache);
   }
   override allocate(length: number): number {
@@ -28,7 +29,7 @@ export class JsonDocumentStore {
   readonly #payload: PagedStorage;
   readonly #keys: IntegerTable;
   #steps = 0;
-  constructor(options: {fs: FileSystem; directory: string; signal: AbortSignal; maxFileBytes: number; maxOpenFiles: number}) {
+  constructor(options: {fs: FuseFileSystem; directory: string; signal: AbortSignal; maxFileBytes: number; maxOpenFiles: number}) {
     if (!Number.isSafeInteger(options.maxFileBytes) || options.maxFileBytes < 1 || !Number.isSafeInteger(options.maxOpenFiles) || options.maxOpenFiles < 1) throw new RangeError('Invalid JSON staging limits');
     this.#signal = options.signal;
     const cache = new PagedStorageCache(4);

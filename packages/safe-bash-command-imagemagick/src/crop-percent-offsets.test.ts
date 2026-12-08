@@ -17,7 +17,7 @@ for (const mode of ["memory", "retained"] as const) {
             const command = createMagickCommand();
             const args = createCommandArguments(argv);
             let stderr = "";
-            const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
+            const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
             expect(result.exitCode).toBe(0);
             expect(stderr).toBe("");
         }

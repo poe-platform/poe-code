@@ -7,7 +7,7 @@ import { Shell } from "../../../../src/shell/shell.js";
 import { grammarJobReference } from "./grammar53-reference.js";
 
 function subject(context: TestContext) {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [jobsExtension()], env: { LC_ALL: "C" },
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [jobsExtension()], env: { LC_ALL: "C" },
     limits: { maxWallClockMs: 1500, maxOutputBytes: 65536 },
   });
   context.after(() => shell.dispose());

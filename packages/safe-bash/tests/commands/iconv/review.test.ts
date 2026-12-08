@@ -82,7 +82,7 @@ test("writes use the owned-output capability whose consumer lifetime was acquire
 test("actual Shell CPU checkpoint stops further input admission", async context => {
   let now = 0, reads = 0, returned = 0;
   context.mock.method(performance, "now", () => now);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(iconvCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(iconvCommands());
   const stdin = { [Symbol.asyncIterator]() { return {
     async next() {
       reads++;

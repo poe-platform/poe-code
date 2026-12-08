@@ -1,39 +1,36 @@
 import { describe, expect, it, vi } from "vitest";
-import type { FileStat, FileSystem } from "@poe-code/safe-fs/contracts";
+import { FsError, type FuseStat, type FuseFileSystem, type FuseInode, type FuseFileHandle, type FuseRevision } from "@poe-code/safe-fs/contracts";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfFileSource } from "./source.js";
 
 // External-storage spy: records byte counts and checks content, but stores no
 // payload in the test process. Replayed ranges are generated on demand.
 function externalStorage() {
-  let size = 0;
-  let revision = 0;
-  let identity = "owned-pdf";
-  const scope = {};
-  const stat = (): FileStat => ({ type: "file", size, identityScope: scope, opaqueIdentity: identity,
-    revision, mode: 0o600, mtimeMs: revision, ctimeMs: revision, atimeMs: 0 });
-  const read = vi.fn(async (position: number, count: number) => Uint8Array.from({ length: Math.min(count, size - position) }, (_, i) => (position + i) % 251));
-  const readerClose = vi.fn(async () => {});
-  const remove = vi.fn(async () => {});
-  const cleanupClose = vi.fn(async () => {});
+  let size = 0, revision = {} as FuseRevision;
+  const root = {} as FuseInode, ino = {} as FuseInode, fh = {} as FuseFileHandle;
+  const stat = (): FuseStat => ({ type: "file", size: BigInt(size), revision,
+    mode: 0o600, uid: 0, gid: 0, nlink: 1n, mtimeNs: 0n, ctimeNs: 0n, atimeNs: 0n });
+  const read = vi.fn(async (_ino: FuseInode, _fh: FuseFileHandle, position: bigint, count: number) => Uint8Array.from({ length: Math.min(count, size - Number(position)) }, (_, i) => (Number(position) + i) % 251));
+  const readerClose = vi.fn(async () => {}), remove = vi.fn(async () => {});
   const write = vi.fn(async (bytes: Uint8Array) => {
     expect(bytes.buffer.byteLength).toBeLessThanOrEqual(16);
     for (const [i, byte] of bytes.entries()) expect(byte).toBe((size + i) % 251);
-    size += bytes.length;
-    revision++;
+    size += bytes.length; revision = {} as FuseRevision;
   });
   const finish = vi.fn(async () => stat());
-  const fs = {
-    capabilities: { retainedRead: true, retainedStagingWrite: true, retainedStagingCleanup: true },
-    stat: vi.fn(async () => ({ ...stat(), type: "directory" })),
-    createStagedFile: vi.fn(async (path: string) => ({ file: { path: `${path}/bytes`, stat: stat() },
-      cleanup: { remove, close: cleanupClose }, writer: { write, finish } })),
-    openReadFile: vi.fn(async () => ({ stat: async () => stat(), read, close: readerClose })),
-    readFile: vi.fn(() => { throw new Error("whole-file reads forbidden"); }),
-    writeFile: vi.fn(() => { throw new Error("whole-file writes forbidden"); }),
-  } as unknown as FileSystem;
-  return { fs, write, finish, read, remove, cleanupClose, readerClose,
-    replace() { identity = "replacement"; }, mutate() { revision++; }, get size() { return size; } };
+  const fs: FuseFileSystem = {
+    access: async () => {}, readlink: async () => { throw new FsError("EINVAL"); },
+    root, lookup: async () => ({ ino: root, attr: { ...stat(), type: "directory" } }),
+    async forget(inode) { if (inode === ino) await remove(); },
+    createAnonymous: vi.fn(async () => ({ ino, fh, attr: stat(), creation: "created" as const })),
+    open: async () => { throw new Error("Anonymous inode must not be reopened"); },
+    getattr: async inode => inode === ino ? finish() : { ...stat(), type: "directory" }, read, release: readerClose,
+    async write(_ino, _fh, _offset, bytes) { await write(bytes); return bytes.length; },
+    opendir: async () => { throw new FsError("ENOTSUP"); }, readdir: async () => { throw new FsError("ENOTSUP"); },
+    releasedir: async () => {}, destroy: async () => { throw new Error("Borrowed core destroyed"); },
+  };
+  return { fs, write, finish, read, remove, readerClose,
+    mutate() { revision = {} as FuseRevision; }, get size() { return size; } };
 }
 
 const options = { chunkBytes: 16, cacheBytes: 32 };
@@ -48,12 +45,12 @@ async function* input(length: number) {
 }
 
 describe("caller-owned PDF staging", () => {
-  it("uses the real safe-fs retained-staging contract and removes its owned directory", async () => {
+  it("uses native anonymous storage without adding namespace entries", async () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/authorized");
-    const source = await PdfFileSource.fromStream(fs, "/authorized", input(64), options);
+    const source = await PdfFileSource.fromStream(fs.fuse!, "/authorized", input(64), options);
     expect(await source.read(10, 4)).toEqual(new Uint8Array([10, 11, 12, 13]));
-    expect(await fs.readdir("/authorized")).toHaveLength(1);
+    expect(await fs.readdir("/authorized")).toHaveLength(0);
     await source.close();
     expect(await fs.readdir("/authorized")).toHaveLength(0);
   });
@@ -63,16 +60,13 @@ describe("caller-owned PDF staging", () => {
     const source = await PdfFileSource.fromStream(backend.fs, "/authorized", input(1000), options);
     expect(backend.size).toBe(1000);
     expect(source.size).toBe(1000);
-    expect(backend.fs.createStagedFile).toHaveBeenCalledOnce();
-    expect(backend.fs.readFile).not.toHaveBeenCalled();
-    expect(backend.fs.writeFile).not.toHaveBeenCalled();
+    expect(backend.fs.createAnonymous).toHaveBeenCalledOnce();
     expect(backend.remove).not.toHaveBeenCalled();
     expect(await source.read(991, 9)).toEqual(Uint8Array.from({ length: 9 }, (_, i) => (991 + i) % 251));
     await source.close();
     await source.close();
     expect(backend.readerClose).toHaveBeenCalledOnce();
     expect(backend.remove).toHaveBeenCalledOnce();
-    expect(backend.cleanupClose).toHaveBeenCalledOnce();
   });
 
   it("detaches Buffer subclasses instead of passing their pooled backing storage", async () => {
@@ -111,7 +105,6 @@ describe("caller-owned PDF staging", () => {
     expect(backend.finish).not.toHaveBeenCalled();
     expect(returned).toBe(true);
     expect(backend.remove).toHaveBeenCalledOnce();
-    expect(backend.cleanupClose).toHaveBeenCalledOnce();
   });
 
   it("preserves write failures over cleanup failures", async () => {
@@ -121,7 +114,6 @@ describe("caller-owned PDF staging", () => {
     backend.remove.mockRejectedValueOnce(new Error("cleanup failed"));
     await expect(PdfFileSource.fromStream(backend.fs, "/authorized", input(100), options)).rejects.toBe(failure);
     expect(backend.finish).not.toHaveBeenCalled();
-    expect(backend.cleanupClose).toHaveBeenCalledOnce();
   });
 
   it("cleans up after cancellation during a write", async () => {
@@ -155,12 +147,13 @@ describe("caller-owned PDF staging", () => {
     expect(backend.remove).toHaveBeenCalledOnce();
   }, 250);
 
-  it("rejects replacement between sealing and acquisition", async () => {
+  it("retains the sealed receipt through reads without reopening a staging pathname", async () => {
     const backend = externalStorage();
     const finish = backend.finish.getMockImplementation()!;
-    backend.finish.mockImplementationOnce(async () => { const sealed = await finish(); backend.replace(); return sealed; });
-    await expect(PdfFileSource.fromStream(backend.fs, "/authorized", input(10), options))
-      .rejects.toMatchObject({ code: "E_CAPABILITY" });
+    backend.finish.mockImplementationOnce(async () => { const sealed = await finish(); backend.mutate(); return sealed; });
+    const source = await PdfFileSource.fromStream(backend.fs, "/authorized", input(10), options);
+    await expect(source.read(0, 1)).rejects.toMatchObject({ code: "E_CAPABILITY" });
+    await source.close();
     expect(backend.readerClose).toHaveBeenCalledOnce();
     expect(backend.remove).toHaveBeenCalledOnce();
   });
@@ -172,7 +165,6 @@ describe("caller-owned PDF staging", () => {
     const source = await PdfFileSource.fromStream(backend.fs, "/authorized", input(10), options);
     await expect(source.close()).rejects.toBe(failure);
     expect(backend.remove).toHaveBeenCalledOnce();
-    expect(backend.cleanupClose).toHaveBeenCalledOnce();
   });
 
   it("rejects modifications even when the requested range is cached", async () => {

@@ -24,7 +24,7 @@ it.each([
     let stderr = "";
     if (route === "command") {
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -35,7 +35,7 @@ it.each([
         const files = new Map<string, Uint8Array>();
         args[args.length - 1] = "rgba:/out";
         const result = route === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, route === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const bytes = route === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(hex);

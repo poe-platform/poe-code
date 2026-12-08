@@ -38,8 +38,8 @@ for (const mode of ["sync", "async", "file", "command"] as const) {
             stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
           };
-          const status = mode === "file" ? await runSofficeFileCli(args, { filesystem, cwd: "/work", ...io })
-            : await createSofficeCommand().execute({ command: "soffice", cwd: "/work", env: {}, fs: filesystem,
+          const status = mode === "file" ? await runSofficeFileCli(args, { filesystem:filesystem.fuse!, cwd: "/work", ...io })
+            : await createSofficeCommand().execute({ command: "soffice", cwd: "/work", env: {}, fs:filesystem.fuse!,
               ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
           result = { ...status, stdout, stderr };
           if (existing) assert.deepEqual(await filesystem.readFile(output), original);
@@ -79,8 +79,8 @@ for (const mode of ["sync", "async", "file", "command"] as const) for (const nam
       let stderr = "";
       const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
       const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
-        : mode === "file" ? await runSofficeFileCli(args, { filesystem: fs, ...io })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+        : mode === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       const format = spec.split(":")[0]!;

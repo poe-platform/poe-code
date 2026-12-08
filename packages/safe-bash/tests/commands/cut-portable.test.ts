@@ -79,7 +79,7 @@ for (const source of ["stdin", "file"] as const) {
   for (const specimen of cases) {
     test(`portable cut: ${specimen.name} from ${source}`, async () => {
       const fs = new browser.MemoryFileSystem();
-      const shell = new browser.Shell({ fs }).use(browser.agentCommands());
+      const shell = new browser.Shell({ fs: fs.fuse! }).use(browser.agentCommands());
       try {
         const bytes = new TextEncoder().encode(specimen.input);
         if (source === "file") await fs.writeFile("/input", bytes);
@@ -93,7 +93,7 @@ for (const source of ["stdin", "file"] as const) {
 }
 
 test("portable cut: explicit delimiter in a browser shell pipeline", async () => {
-  const shell = new browser.Shell({ fs: new browser.MemoryFileSystem() }).use(browser.agentCommands());
+  const shell = new browser.Shell({ fs: (new browser.MemoryFileSystem()).fuse! }).use(browser.agentCommands());
   try {
     const result = await shell.exec("printf 'one,two,three\\n' | cut -d , -f 2");
     assert.equal(result.stderr, "");

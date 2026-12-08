@@ -23,8 +23,8 @@ for (const mode of ["buffered", "retained", "sync", "mogrify"] as const) {
     const options = ["-channel", "R", "-fx", expression];
     const args = ["/input.png", ...options, "/out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], { filesystem, cwd: "/" })
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], { filesystem:filesystem.fuse!, cwd: "/" })
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("argument");
     expect(mode === "mogrify" ? await filesystem.readFile("/input.png")
@@ -39,8 +39,8 @@ for (const mode of ["buffered", "retained", "sync", "mogrify"] as const) {
     const options = ["-channel", "R", "-fx", expression];
     const args = ["/input.png", ...options, "/out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], { filesystem, cwd: "/" })
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], { filesystem:filesystem.fuse!, cwd: "/" })
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const output = mode === "mogrify" ? await filesystem.readFile("/input.png")
       : mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;

@@ -17,7 +17,7 @@ const options: CsvkitCommandsOptions = {
 
 for (const [index, capture] of [...reference.cases, ...rowLimitReference.cases].entries()) {
   test(`csvlook stress: frozen executable capture ${index} ${capture.argv.join(" ")}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
     try {
       const command = "csvlook " + capture.argv.map(argument => "'" + argument.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await shell.exec(command, { stdin: capture.stdin });
@@ -29,7 +29,7 @@ for (const [index, capture] of [...reference.cases, ...rowLimitReference.cases].
 
 test("csvlook stress: mutable fragmented multiline producer is owned and finalized once", async () => {
   const capture = reference.cases[50]!;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   let closed = 0;
   const stdin = { async *[Symbol.asyncIterator]() {
     const bytes = new Uint8Array(1);
@@ -54,7 +54,7 @@ test("csvlook stress: named VFS input, CSV pipeline and redirected Markdown pres
   const capture = reference.cases[50]!;
   await fs.mkdir("/work");
   await fs.writeFile("/work/source.csv", new TextEncoder().encode(capture.stdin));
-  const shell = new Shell({ fs, cwd: "/work" }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
   try {
     for (const command of ["csvlook -y0 -l source.csv > table.md", "csvcut source.csv | csvlook -y0 -l > table.md"]) {
       const result = await shell.exec(command);
@@ -66,7 +66,7 @@ test("csvlook stress: named VFS input, CSV pipeline and redirected Markdown pres
 });
 
 test("csvlook stress: rendering awaits stdout backpressure before the next row", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   const capture = reference.cases[16]!;
   let entered!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
@@ -88,7 +88,7 @@ test("csvlook stress: rendering awaits stdout backpressure before the next row",
 });
 
 test("csvlook stress: cancellation while rendering preserves the caller reason and closes input", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   const controller = new AbortController();
   let entered!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
@@ -151,7 +151,7 @@ test("csvlook stress: consumer closure drains cooperative pending input with ide
 });
 
 test("csvlook stress: headerless zero rows do not read stdin when sniffing and skip-lines are disabled", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvlook -y0 -H --max-rows 0 -z1", {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("zero headerless rows must not read stdin"); yield new Uint8Array(); } }
@@ -162,7 +162,7 @@ test("csvlook stress: headerless zero rows do not read stdin when sniffing and s
 });
 
 test("csvlook stress: headerless zero rows still consume skip-lines before avoiding CSV field validation", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   let acquired = 0;
   let returned = 0;
   try {
@@ -181,7 +181,7 @@ test("csvlook stress: headerless zero rows still consume skip-lines before avoid
 });
 
 test("csvlook stress: headerless zero rows preserve missing named-file open errors", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvlook -y0 -H --max-rows 0 /out/csvlook-uncreated-input.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
@@ -194,7 +194,7 @@ test("csvlook stress: headerless zero rows open valid named input without readin
   await fs.writeFile("/source.csv", new TextEncoder().encode("aa,bb\n"));
   fs.readFile = async () => { assert.fail("zero headerless rows must not buffer a named file"); };
   fs.readStream = () => { assert.fail("zero headerless rows must not read a named file stream"); };
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvlook -y0 -H --max-rows 0 -z1 /source.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },

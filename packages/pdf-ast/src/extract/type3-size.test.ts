@@ -21,7 +21,7 @@ it.each([1, 2])('uses physical Type3 size when nominal size is multiplied by %s'
     expect(words.map(w => Math.round(w.fontSize! * 1.5))).toEqual([20, 20]);
     if (mode === 'layout') expect(formatExtractedPageText(extracted, { mode })).toBe('A\n\n\n\n\nA');
     const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
-    const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: '/scratch' }, { mode, retainFontNames: true });
+    const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: '/scratch' }, { mode, retainFontNames: true });
     try {
       const sizes: number[] = [];
       for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) {

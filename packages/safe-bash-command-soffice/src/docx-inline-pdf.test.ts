@@ -28,7 +28,7 @@ it(`preserves DOCX inline PDF glyphs and layout (plain=${plain}, overflow=${over
     await fs.writeFile("/doc.docx", input);
     const args = ["--convert-to", "pdf", "/doc.docx"];
     const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
-      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0, mode);
     const pdf = PdfDocument.load(mode === "command" ? await fs.readFile("/doc.pdf") : files.get("/doc.pdf")!);
@@ -67,7 +67,7 @@ it(`preserves DOCX inline fonts around ${boundary} boundaries (${mode})`, async 
   await fs.writeFile("/doc.docx", input);
   const args = ["--convert-to", "pdf", "/doc.docx"];
   const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
-    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
   assert.equal(result.exitCode, 0);
   const pdf = PdfDocument.load(mode === "command" ? await fs.readFile("/doc.pdf") : files.get("/doc.pdf")!);
@@ -95,7 +95,7 @@ it(`preserves explicit Unicode advances across DOCX font transitions (${mode})`,
   await fs.writeFile("/doc.docx", input);
   const args = ["--convert-to", "pdf", "/doc.docx"];
   const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
-    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
   assert.equal(result.exitCode, 0);
   const pdf = PdfDocument.load(mode === "command" ? await fs.readFile("/doc.pdf") : files.get("/doc.pdf")!);

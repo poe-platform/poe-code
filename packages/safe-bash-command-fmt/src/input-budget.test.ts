@@ -6,21 +6,17 @@ import { createFmtCommand } from "./index.js";
 
 const bytes = new TextEncoder().encode("hello world\n");
 for (const factory of [createFmtCommand]) {
-  for (const mode of ["stdin", "stream", "file"] as const) {
+  for (const mode of ["stdin", "file"] as const) {
     for (const maximum of [0, bytes.length - 1, bytes.length, Infinity]) {
       test(`${factory.name} checks ${mode} input against ${maximum} bytes`, async () => {
         const memory = createMemoryFileSystem();
         await memory.writeFile("/input", bytes);
-        const fs = new Proxy(memory, { get(target, key) {
-          if (mode === "file" && key === "readStream") return undefined;
-          const value = Reflect.get(target, key, target);
-          return typeof value === "function" ? value.bind(target) : value;
-        } });
+        const fs = memory;
         const failure = Object.assign(new Error("input budget exceeded"), { name: "BudgetExceededError" });
         const totals: number[] = [];
         const context: CommandContext = {
           command: "fmt", args: createCommandArguments([...[], ...(mode === "stdin" ? [] : ["/input"])]).args,
-          cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () { yield bytes.subarray(0, 2); yield bytes.subarray(2); })(),
           stdout: { async write() {} }, stderr: { async write() {} },
           inputBudget: { maxBytes: maximum, check(total) { totals.push(total); if (total > maximum) throw failure; } },
@@ -36,11 +32,11 @@ for (const factory of [createFmtCommand]) {
       test(`${factory.name} propagates ${name} from ${mode}`, async () => {
         const failure = Object.assign(new Error(name), { name });
         const fs = createMemoryFileSystem();
-        Object.defineProperty(fs, "readStream", { value: mode === "file" ? undefined : () => ({ async *[Symbol.asyncIterator]() { yield await Promise.reject<Uint8Array>(failure); } }) });
-        Object.defineProperty(fs, "openReadFile", { value: async () => { throw failure; } });
+        await fs.writeFile('/input', bytes);
+        fs.fuse!.read = async () => { throw failure; };
         const context: CommandContext = {
           command: "fmt", args: createCommandArguments([...[], ...(mode === "stdin" ? [] : ["/input"])]).args,
-          cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield await Promise.reject<Uint8Array>(failure); } },
           stdout: { async write() {} }, stderr: { async write() {} },
         };
@@ -58,7 +54,7 @@ for (const factory of [createFmtCommand]) {
     const totals: number[] = [];
     await assert.rejects(async () => factory().execute({
       command: "fmt", args: createCommandArguments(["-", "/input"]).args,
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () { yield bytes; })(),
       stdout: { async write() {} }, stderr: { async write() {} },
       inputBudget: { maxBytes: bytes.length, check(total) { totals.push(total); if (total > bytes.length) throw failure; } },

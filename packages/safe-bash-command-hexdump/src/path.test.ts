@@ -11,7 +11,7 @@ test("empty filename reports ENOENT rather than resolving to cwd", async () => {
 test("trailing slash on a regular file reports ENOTDIR", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/a", Buffer.from("A"));
-  const result = await run(["-C", "a/"], undefined, {}, { fs });
+  const result = await run(["-C", "a/"], undefined, {}, { fs: fs.fuse! });
   assert.deepEqual(result, { exitCode: 1, stdout: "", stderr: Buffer.from("hexdump: a/: Not a directory\n").toString("hex") });
 });
 
@@ -19,7 +19,7 @@ for (const [flag, fields] of [["b", "101 102"], ["c", "  A   B"], ["d", "  16961
   test(`-${flag} renders the reported VFS bytes exactly`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", Uint8Array.of(65, 66));
-    assert.deepEqual(await run([`-${flag}`, "input"], undefined, {}, { fs }), {
+    assert.deepEqual(await run([`-${flag}`, "input"], undefined, {}, { fs: fs.fuse! }), {
       exitCode: 0, stdout: Buffer.from(`0000000 ${fields}${" ".repeat(56)}\n0000002\n`).toString("hex"), stderr: "",
     });
   });

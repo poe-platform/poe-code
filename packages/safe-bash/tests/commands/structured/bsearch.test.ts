@@ -17,7 +17,7 @@ for (const [input, filter] of cases) test(`jq native parity: ${filter} on ${inpu
   assert.ifError(native.error);
   assert.equal(native.signal, null);
   assert.notEqual(native.status, null);
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec(`jq -c '${filter}'`, { stdin: input });
     assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr },

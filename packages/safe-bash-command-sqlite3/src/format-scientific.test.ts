@@ -16,7 +16,7 @@ for (const item of fixture.cases)
       ...createCommandArguments([":memory:"]),
       cwd: "/",
       env: {},
-      fs: createMemoryFileSystem(),
+      fs: createMemoryFileSystem().fuse!,
       stdin: toByteSource(item.input),
       signal: new AbortController().signal,
       stdout: {

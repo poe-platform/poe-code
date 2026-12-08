@@ -9,7 +9,7 @@ import { ShellLimitError, type ShellLimits } from "../../../../src/shell/types.j
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, limits: ShellLimits = {}) {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, limits, extensions: [{ name: "diagnostic-descriptor-review", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
+  const shell = new Shell({ fs: fs.fuse!, limits, extensions: [{ name: "diagnostic-descriptor-review", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
   return { fs, shell };
 }
 

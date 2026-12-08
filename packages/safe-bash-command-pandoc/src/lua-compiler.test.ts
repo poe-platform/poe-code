@@ -15,8 +15,8 @@ import {LuaParser} from "./lua-parser.js";
 import {LuaCompiler} from "./lua-compiler.js";
 
 async function execute(source: string, options: {compileOnly?: boolean; base?: boolean; cachePages?: number; signal?: AbortSignal; beforeCompile?(): void} = {}): Promise<unknown[]> {
-  const fs=new MemoryFileSystem(), context=new ExecutionContext("convert",options.signal?{signal:options.signal}:{});
-  const storage=new PagedStorage({fs,cwd:"/",env:{},signal:options.signal ?? new AbortController().signal},options.cachePages ?? 1);
+  const fs=new MemoryFileSystem(), nativeFs = fs.fuse!, context=new ExecutionContext("convert",options.signal?{signal:options.signal}:{});
+  const storage=new PagedStorage({fs: nativeFs,cwd:"/",env:{},signal:options.signal ?? new AbortController().signal},options.cachePages ?? 1);
   const cooperate=(units?: number) => context.cooperate(units), heap=new LuaStorage(storage,cooperate);
   const program=new LuaProgram(storage,heap,cooperate), syntax=new LuaSyntax(heap);
   const chunks=(async function* () {const bytes=new TextEncoder().encode(source); for(let i=0;i<bytes.length;i+=17) yield bytes.subarray(i,i+17);})();

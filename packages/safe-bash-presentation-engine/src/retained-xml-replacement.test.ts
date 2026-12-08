@@ -1,3 +1,4 @@
+import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { openRetainedXmlReplacement } from './retained-xml-replacement.js';
@@ -26,7 +27,7 @@ for (const kind of ['unchanged', 'text', 'remove-run', 'reorder', 'remove-shape'
       : kind === 'insert' ? text.replace('</p:spTree>', '<p:unknown/></p:spTree>') : kind === 'malformed' ? '<bad>' : text);
   let expected: Uint8Array | undefined, error: unknown;
   try { expected = await replaceXmlPart(input, part, replacement, { ...resourceContext({}), validationLimits: limits }); } catch (caught) { error = caught; }
-  const fs = createMemoryFileSystem(), settings = { validationLimits: limits, workingStorage: { fs, directory: '/', cacheBytes: 16384 } };
+  const fs = createMemoryFileSystem(), settings = { validationLimits: limits, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } };
   const archive = await openPackageArchive({ size: input.length, async read(p, n) { return input.subarray(p, p + n); } }, settings);
   try {
     const run = openRetainedXmlReplacement(archive, part, (async function* () { yield replacement; })(), settings);
@@ -59,7 +60,7 @@ for (const mode of ['protected', 'signature', 'macro', 'dangling', 'opaque-kept'
   }
   let expected: Uint8Array | undefined, failure: unknown;
   try { expected = await replaceXmlPart(input, part, replacement, { ...resourceContext({}), validationLimits: limits }); } catch (error) { failure = error; }
-  const fs = createMemoryFileSystem(), settings = { validationLimits: limits, workingStorage: { fs, directory: '/', cacheBytes: 16384 } };
+  const fs = createMemoryFileSystem(), settings = { validationLimits: limits, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } };
   const archive = await openPackageArchive({ size: input.length, async read(p, n) { return input.subarray(p, p + n); } }, settings);
   try {
     const result = openRetainedXmlReplacement(archive, part, (async function* () { for (let p = 0; p < replacement.length; p += 257) yield replacement.subarray(p, p + 257); })(), settings);
@@ -72,23 +73,20 @@ for (const mode of ['protected', 'signature', 'macro', 'dangling', 'opaque-kept'
 for (const mode of ['success', 'source', 'storage', 'cancel', 'limit'] as const) it(`retains large replacements with bounded storage and cleanup: ${mode}`, async () => {
   const input = deck(), original = (await readPackage(input)).get(part), replacement = encode(new TextDecoder().decode(original).replace('Borrow seeds.', '港 &amp; 😀 '.repeat(5000)));
   const owner = createMemoryFileSystem(), controller = new AbortController(); let armed = false, written = 0, outstanding = 0, peak = 0, handles = 0;
-  const fs = new Proxy(owner, { get(target, key) {
-    if (key === 'readFile') return async () => { throw new Error('whole-payload read forbidden'); };
-    if (key === 'open') return async (...args: Parameters<NonNullable<typeof owner.open>>) => {
-      const handle = await owner.open!(...args); handles++;
+  const fs = owner;
+  observeAnonymousFiles(fs.fuse!, handle => {
+       handles++;
       return new Proxy(handle, { get(target, key) {
         if (key === 'write') return async (...args: Parameters<typeof handle.write>) => {
           if (armed && mode === 'storage') throw new Error('injected storage failure');
-          outstanding += args[0].length; peak = Math.max(peak, outstanding);
-          try { await Promise.resolve(); written += args[0].length; return await handle.write(...args); } finally { outstanding -= args[0].length; }
+          outstanding += args[3].length; peak = Math.max(peak, outstanding);
+          try { await Promise.resolve(); written += args[3].length; return await handle.write(...args); } finally { outstanding -= args[3].length; }
         };
-        if (key === 'close') return async () => { handles--; await handle.close(); };
+        if (key === "release") return async (...parameters: Parameters<typeof handle.release>) => { handles--; await handle.release(...parameters); };
         const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
       } });
-    };
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } });
-  const settings = { signal: controller.signal, validationLimits: { ...limits, maxBytes: mode === 'limit' ? 50000 : Infinity }, workingStorage: { fs, directory: '/', cacheBytes: 16384 } };
+    });
+  const settings = { signal: controller.signal, validationLimits: { ...limits, maxBytes: mode === 'limit' ? 50000 : Infinity }, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } };
   const archive = await openPackageArchive({ size: input.length, async read(p, n) { return input.subarray(p, p + n); } }, settings); armed = true;
   const buffer = new Uint8Array(16384);
   async function* source() { for (let offset = 0; offset < replacement.length; offset += buffer.length) { if (offset && mode === 'source') throw new Error('injected source failure'); if (offset && mode === 'cancel') controller.abort(); const size = Math.min(buffer.length, replacement.length - offset); buffer.set(replacement.subarray(offset, offset + size)); yield buffer.subarray(0, size); buffer.fill(255); } }
@@ -122,7 +120,7 @@ for (const mode of ['read-limit', 'invalid-chunk', 'missing', 'too-large', 'sour
     if (mode === 'source-failure') throw new Error('private host diagnostics');
     return { done: false, value: original };
   }, async return() { closed++; throw new Error('cleanup must not mask admission'); } }; } });
-  const settings = { ...resourceContext({ limits: { maxReads: 1 } }), validationLimits: limits, workingStorage: { fs, directory: '/', cacheBytes: 16384 } };
+  const settings = { ...resourceContext({ limits: { maxReads: 1 } }), validationLimits: limits, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } };
   let error: unknown; try { await replaceXmlPart(input, part, makeSource(), settings); } catch (caught) { error = caught; }
   const archive = await openPackageArchive({ size: input.length, async read(p, n) { return input.subarray(p, p + n); } }, settings);
   try { await expect(openRetainedXmlReplacement(archive, part, makeSource(), settings)).rejects.toMatchObject({ code: (error as { code: string }).code, phase: 'admit' }); }
@@ -137,7 +135,7 @@ for (const insert of [false, true]) it(`accounts for repeated identical children
   const replacement = insert ? encode(new TextDecoder().decode(original).replace(markup, markup + markup)) : document.spliceChildren(paragraph, 2, 20, []).bytes();
   let expected: Uint8Array | undefined, failure: unknown;
   try { expected = await replaceXmlPart(input, part, replacement, { ...resourceContext({}), validationLimits: limits }); } catch (error) { failure = error; }
-  const fs = createMemoryFileSystem(), settings = { validationLimits: limits, workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, archive = await openPackageArchive({ size: input.length, async read(p, n) { return input.subarray(p, p + n); } }, settings);
+  const fs = createMemoryFileSystem(), settings = { validationLimits: limits, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, archive = await openPackageArchive({ size: input.length, async read(p, n) { return input.subarray(p, p + n); } }, settings);
   try {
     const result = openRetainedXmlReplacement(archive, part, (async function* () { yield replacement; })(), settings);
     if (failure) await expect(result).rejects.toMatchObject({ code: (failure as { code: string }).code });
@@ -163,7 +161,7 @@ for (const mode of ['header', 'picture', 'opaque-frame', 'paragraph-order', 'unk
     : document.reorderChildren(paragraph, [...paragraph.children].reverse()).bytes();
   let failure: unknown; try { await replaceXmlPart(input, part, replacement, { ...resourceContext({}), validationLimits: limits }); } catch (error) { failure = error; }
   expect(failure).toBeDefined();
-  const fs = createMemoryFileSystem(), settings = { validationLimits: limits, workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, archive = await openPackageArchive({ size: input.length, async read(p, n) { return input.subarray(p, p + n); } }, settings);
+  const fs = createMemoryFileSystem(), settings = { validationLimits: limits, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, archive = await openPackageArchive({ size: input.length, async read(p, n) { return input.subarray(p, p + n); } }, settings);
   try { await expect(openRetainedXmlReplacement(archive, part, (async function* () { yield replacement; })(), settings)).rejects.toMatchObject({ code: (failure as { code: string }).code }); }
   finally { await archive.close(); }
   expect(await fs.readdir('/')).toEqual([]);

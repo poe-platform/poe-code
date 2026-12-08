@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createFilesystemHost, createFilesystemClient } from "../../src/worker/filesystem.js";
+
+test("worker filesystem preserves native inode, revision, handle and append receipts", async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/file", new TextEncoder().encode("old"));
+  const host = createFilesystemHost(memory.fuse!);
+  const client = createFilesystemClient(structuredClone(host.data), async (operation, args, signal, receive) => {
+    const value = structuredClone(await host.invoke(operation, structuredClone(args), signal));
+    receive?.(value);
+    return value;
+  });
+  const file = await resolveFusePath(client, "/file");
+  const alias = await resolveFusePath(client, "/file");
+  assert.equal(file.ino, alias.ino);
+  assert.equal(file.attr.revision, alias.attr.revision);
+  const handle = await client.open(file.ino, { access: "readwrite" });
+  const appended = await client.append!(file.ino, handle, new TextEncoder().encode(" new"));
+  assert.deepEqual(appended, { count: 4, position: 7n });
+  assert.equal(new TextDecoder().decode(await client.read(file.ino, handle, 0n, 7)), "old new");
+  assert.equal((await client.getattr(file.ino, handle)).size, 7n);
+  await client.release(file.ino, handle);
+  await file.forget(); await alias.forget();
+  await client.destroy();
+  assert.equal(new TextDecoder().decode(await memory.readFile("/file")), "old new");
+});
+
+test("worker filesystem keeps publication revision guards and streams bytes with backpressure", async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/file", new TextEncoder().encode("old"));
+  const host = createFilesystemHost(memory.fuse!);
+  const sources = new Map<number, AsyncIterable<Uint8Array>>();
+  let sequence = 0;
+  const client = createFilesystemClient(structuredClone(host.data), async (operation, args, signal, receive) => {
+    const value = structuredClone(await host.invoke(operation, structuredClone(args), signal,
+      id => sources.get(id)!));
+    receive?.(value); return value;
+  }, source => { const id = ++sequence; sources.set(id, source); return { id, close: async () => { sources.delete(id); } }; });
+  const original = await resolveFusePath(client, "/file");
+  let pulled = 0;
+  const source = async function* () { pulled++; yield new TextEncoder().encode("new"); };
+  const result = await client.publish!(client.root, new TextEncoder().encode("file"), source(), { expected: original.attr.revision! });
+  assert.equal(pulled, 1);
+  assert.equal(new TextDecoder().decode(await readFuseFile(client, "/file")), "new");
+  await assert.rejects(client.publish!(client.root, new TextEncoder().encode("file"), source(), { expected: original.attr.revision! }), { code: "EAGAIN" });
+  assert.equal(new TextDecoder().decode(await readFuseFile(client, "/file")), "new");
+  assert.equal(sources.size, 0);
+  await client.forget(result.ino, 1); await original.forget(); await client.destroy();
+});
+
+test("worker filesystem rejects forged wire markers and foreign inode authority", async () => {
+  const memory = createMemoryFileSystem();
+  const host = createFilesystemHost(memory.fuse!);
+  const client = createFilesystemClient(structuredClone(host.data), async (operation, args, signal, receive) => {
+    const value = structuredClone(await host.invoke(operation, structuredClone(args), signal));
+    receive?.(value); return value;
+  });
+  await assert.rejects(client.getattr({ fuseToken: 1 } as never), { code: "EBADF" });
+  await assert.rejects(client.getattr(createMemoryFileSystem().fuse!.root), { code: "EBADF" });
+  await client.destroy();
+});
+
+test("worker filesystem releases cancelled acquisition receipts without replacing the cancellation", async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/file", new Uint8Array());
+  const host = createFilesystemHost(memory.fuse!);
+  const reason = new Error("cancelled after native open");
+  const cleanupFailure = new Error("release failed");
+  let releases = 0;
+  const client = createFilesystemClient(structuredClone(host.data), async (operation, args, signal, receive) => {
+    const value = structuredClone(await host.invoke(operation, structuredClone(args), signal));
+    receive?.(value);
+    if (operation === "open") throw reason;
+    if (operation === "release") { releases++; throw cleanupFailure; }
+    return value;
+  });
+  const file = await resolveFusePath(client, "/file");
+  await assert.rejects(client.open(file.ino, { access: "read" }), error => error === reason);
+  assert.equal(releases, 1);
+  await file.forget(); await client.destroy();
+});
+
+test("worker filesystem preserves falsey publication failures through source retirement", async () => {
+  const memory = createMemoryFileSystem();
+  const host = createFilesystemHost(memory.fuse!);
+  let closed = 0;
+  const client = createFilesystemClient(structuredClone(host.data), async () => { throw null; },
+    () => ({ id: 1, async close() { closed++; throw new Error("source cleanup failed"); } }));
+  let caught = false;
+  try { await client.publish!(client.root, new TextEncoder().encode("file"), { async *[Symbol.asyncIterator]() {} }, { expected: null }); }
+  catch (error) { caught = true; assert.equal(error, null); }
+  assert.equal(caught, true); assert.equal(closed, 1);
+  await host.close();
+});
+
+test("worker filesystem retains native tree cleanup capabilities", async () => {
+  const memory = createMemoryFileSystem();
+  const host = createFilesystemHost(memory.fuse!);
+  const client = createFilesystemClient(structuredClone(host.data), async (operation, args, signal, receive) => {
+    const value = structuredClone(await host.invoke(operation, structuredClone(args), signal));
+    receive?.(value); return value;
+  });
+  const name = new TextEncoder().encode("tree");
+  const directory = await client.mkdir!(client.root, name, 0o700, { ownCleanup: true });
+  assert.ok(directory.cleanup);
+  await client.checkTreeCleanup!(directory.cleanup, directory.ino);
+  await directory.cleanup.remove();
+  await assert.rejects(resolveFusePath(client, "/tree"), { code: "ENOENT" });
+  await directory.cleanup.close();
+  await client.forget(directory.ino, 1);
+  await client.destroy();
+});
+
+test("worker filesystem reserves bounded handle slots before acquisition and until release settles", async () => {
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/file", new Uint8Array(128));
+  const original = memory.fuse!.release.bind(memory.fuse!);
+  let settle!: () => void;
+  const gate = new Promise<void>(resolve => { settle = resolve; });
+  memory.fuse!.release = async (...args) => { await gate; await original(...args); };
+  const host = createFilesystemHost(memory.fuse!, new AbortController().signal, { handles: 1, readBytes: 16 });
+  const client = createFilesystemClient(structuredClone(host.data), async (operation, args, signal, receive) => {
+    const value = structuredClone(await host.invoke(operation, structuredClone(args), signal));
+    receive?.(value); return value;
+  });
+  const file = await resolveFusePath(client, "/file");
+  const opening = client.open(file.ino, { access: "read" });
+  await assert.rejects(client.open(file.ino, { access: "read" }), { code: "EMFILE" });
+  const handle = await opening;
+  assert.equal((await client.read(file.ino, handle, 0n, 128)).length, 16);
+  const releasing = client.release(file.ino, handle);
+  await assert.rejects(client.open(file.ino, { access: "read" }), { code: "EMFILE" });
+  settle(); await releasing;
+  await client.release(file.ino, await client.open(file.ino, { access: "read" }));
+  await file.forget(); await host.close();
+});
+
+test("worker filesystem retires native leases when its invocation signal aborts", async () => {
+  const memory = createMemoryFileSystem();
+  const original = memory.fuse!.release.bind(memory.fuse!);
+  let releases = 0;
+  memory.fuse!.release = async (...args) => { releases++; await original(...args); };
+  const controller = new AbortController();
+  const host = createFilesystemHost(memory.fuse!, controller.signal);
+  const client = createFilesystemClient(structuredClone(host.data), async (operation, args, signal, receive) => {
+    const value = structuredClone(await host.invoke(operation, structuredClone(args), signal));
+    receive?.(value); return value;
+  });
+  await client.createAnonymous!(client.root, 0o600);
+  controller.abort(); await host.close();
+  assert.equal(releases, 1);
+  await assert.rejects(client.getattr(client.root), { code: "EBADF" });
+});

@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { isFsError } from "safe-bash-contracts/errors";
 import {
@@ -57,9 +58,8 @@ Packaged by Safe-Bash (Sandbox VFS-ish/GNU runtime)
 
 async function resolvePasswdUser(context: CommandContext, euid: number, maxBytes: number): Promise<string | undefined> {
   try {
-    const bytes = await context.fs.readFile("/etc/passwd", { signal: context.signal });
+    const bytes = await readFuseFile(context.fs, "/etc/passwd", { signal: context.signal, maxBytes });
     context.signal.throwIfAborted();
-    if (bytes.byteLength > maxBytes) throw new RangeError("/etc/passwd exceeds size limit");
     const text = new TextDecoder().decode(bytes);
     for (const line of text.split("\n")) {
       const trimmed = line.trim();
@@ -71,6 +71,7 @@ async function resolvePasswdUser(context: CommandContext, euid: number, maxBytes
     }
   } catch (error) {
     context.signal.throwIfAborted();
+    if (isFsError(error, "EFBIG")) throw new RangeError("/etc/passwd exceeds size limit");
     if (!isFsError(error, "ENOENT")) throw error;
   }
   return undefined;

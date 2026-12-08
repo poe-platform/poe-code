@@ -13,7 +13,7 @@ test("dd yields repeatedly with frozen clocks", async context => {
   const carrier = createCommandArguments(["bs=1", "status=none"]);
   const result = await createDdCommand().execute({
     command: "dd", args: carrier.args, argumentValues: carrier, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: (async function* () { yield new Uint8Array(8); })(),
     stdout: { async write() {} }, stderr: { async write() {} },
   });

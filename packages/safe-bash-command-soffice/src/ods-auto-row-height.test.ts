@@ -19,7 +19,7 @@ for (const retained of [false, true]) for (const optimal of [false, true]) for (
     const args = ["--convert-to", "pdf", "/input.ods"];
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.ods", input);
-    const result = retained ? await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } }) : await runSofficeCli(args, files);
+    const result = retained ? await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } }) : await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0);
     const pdf = PdfDocument.load(retained ? await filesystem.readFile("/input.pdf") : files.get("/input.pdf")!);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;

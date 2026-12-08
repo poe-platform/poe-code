@@ -58,8 +58,8 @@ it.each([source, source.replace("+========+=======+", "+--------+-------+"), sou
   const {RetainedRtfAst} = await import("./retained-rtf-ast.js");
   const {BackedJson} = await import("./backed-json.js");
   const {assembleRetainedCommonMark} = await import("./retained-commonmark-document.js");
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {}), stores: InstanceType<typeof PagedStorage>[] = [];
-  const store = () => {const value = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {}), stores: InstanceType<typeof PagedStorage>[] = [];
+  const store = () => {const value = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
   try {
     const input = new RetainedSourceText(store(), units => context.cooperate(units)); await input.append([text]);
     const extensions = {grid_tables: true};

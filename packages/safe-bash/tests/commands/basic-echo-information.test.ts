@@ -28,7 +28,7 @@ for (const external of [false, true]) for (const posix of [undefined, "", "1"]) 
 
 for (const middleware of [false, true]) for (const posix of ["", "1"]) for (const flag of ["--help", "--version"]) {
   test(`Shell external echo ${flag} POSIXLY_CORRECT=${JSON.stringify(posix)} middleware=${middleware}`, async () => {
-    const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry([...basicCommands(), ...createEnvCommands()]) });
+    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([...basicCommands(), ...createEnvCommands()]) });
     const intercepted: string[] = [];
     if (middleware) shell.use(async (context, next) => { intercepted.push(context.command); return next(); });
     try {

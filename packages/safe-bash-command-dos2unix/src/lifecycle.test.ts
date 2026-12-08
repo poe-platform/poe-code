@@ -14,7 +14,7 @@ function fixture() {
   const caller = new AbortController(), cleanups: InvocationCleanup[] = [];
   let pulls = 0;
   const context: CommandContext = {
-    command: 'dos2unix', args: ['--unsupported'], cwd: '/', env: { LC_ALL: 'C' }, fs: new MemoryFileSystem(), signal: caller.signal,
+    command: 'dos2unix', args: ['--unsupported'], cwd: '/', env: { LC_ALL: 'C' }, fs: new MemoryFileSystem().fuse!, signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() { pulls++; yield Uint8Array.of(65, 13, 10); } },
     stdout: { async write() {} }, stderr: { async write() {} },
     registerCleanup(cleanup) { assert.equal(this, context); cleanups.push(cleanup); },

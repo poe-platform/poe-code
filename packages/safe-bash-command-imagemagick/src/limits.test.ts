@@ -17,7 +17,7 @@ test("imagemagick enforces limits on file inputs even when file-probe errors are
   const fs = createMemoryFileSystem();
   await fs.writeFile("/in", new Uint8Array(4));
   await expect(createMagickCommand({ limits: { maxInputBytes: 3 } }).execute({
-    command: "imagemagick", args: createCommandArguments(['in', 'out']).args, cwd: "/", env: {}, fs,
+    command: "imagemagick", args: createCommandArguments(['in', 'out']).args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async () => {} },
   })).rejects.toThrow(/input byte limit/);
@@ -34,12 +34,12 @@ async function imageContext(command: CommandDefinition, argv: string[]) {
   await fs.writeFile("/in.png", png);
   const output: Uint8Array[] = [];
   const context: CommandContext = {
-    command: command.name, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+    command: command.name, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () { yield png.subarray(0, 10); yield png.subarray(10); })(),
     signal: new AbortController().signal,
     stdout: { write: async bytes => { output.push(bytes); } }, stderr: { write: async () => {} },
   };
-  return { context, png, output };
+  return { context, png, output, fs };
 }
 
 for (const inputs of [["in.png"], ["png:-"], ["in.png", "png:-"]]) {
@@ -87,11 +87,11 @@ test("magick enforces a local budget shared by files and chunked stdin", async (
 
 test("converts dash-prefixed files after -- and normalizes VFS paths", async () => {
   const command = createMagickCommand();
-  const { context, png } = await imageContext(command, ["--", "-in.png", "missing/../out.png"]);
-  await context.fs.writeFile("/-in.png", png);
+  const { context, png, fs } = await imageContext(command, ["--", "-in.png", "missing/../out.png"]);
+  await fs.writeFile("/-in.png", png);
   const result = await command.execute(context);
   expect(result.exitCode).toBe(0);
-  expect((await context.fs.readFile("/out.png")).length).toBeGreaterThan(0);
+  expect((await fs.readFile("/out.png")).length).toBeGreaterThan(0);
 });
 test("convert runner treats option-like operands after -- as filenames", async () => {
   const files = new Map<string, Uint8Array>();
@@ -106,8 +106,7 @@ for (const command of createImagemagickCommands()) {
   test(`${command.name} propagates caller budget failures from filesystem reads`, async () => {
     const { context } = await imageContext(command, ["in.png", "out.png"]);
     const failure = Object.assign(new Error("caller input ceiling exceeded"), { name: "BudgetExceededError" });
-    context.fs.readFile = async () => { throw failure; };
-    context.fs.readStream = () => { throw failure; };
+    context.fs.read = async () => { throw failure; };
     await expect(command.execute(context)).rejects.toBe(failure);
   });
 }

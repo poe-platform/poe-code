@@ -15,7 +15,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
   await fs.writeFile("/input.png", bytes);
   const args = ["input.png", "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"];
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result.exitCode).toBe(0);
   expect(result.stderr).toBe("");
   expect(result.stdout.split("\n").slice(1, 3).map(line => line.slice(0, line.indexOf(" srgb")))).toEqual([

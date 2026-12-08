@@ -17,7 +17,7 @@ for (const retained of [false, true]) for (const explicitCrop of [false, true]) 
     if (retained) {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
       const carrier = createCommandArguments(args);
-      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
+      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
       output = await fs.readFile("/out.pdf");
       assert.deepEqual(await fs.readdir("/scratch"), []);

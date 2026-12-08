@@ -1,3 +1,4 @@
+import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { buildSelectionIndex } from './selectors.js';
@@ -13,7 +14,7 @@ for (const changes of [
   const reader = read(fixture(changes)), fs = createMemoryFileSystem();
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
   const expected = buildSelectionIndex(reader, fingerprint);
-  const result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   for (const [kind, records] of [['slide', expected.slides], ['part', expected.parts], ['object', expected.objects]] as const) {
     const actual = []; for await (const record of result.records(kind)) actual.push({ ...record, name: await text(record.name()) });
     expect(actual).toEqual(records);
@@ -25,14 +26,14 @@ it('rejects duplicate normalized shape IDs and retires caller storage', async ()
   const reader = read(fixture({ 'slide.xml': xml('sld', tree('2', '<p:sp><p:nvSpPr><p:cNvPr id="+0002"/></p:nvSpPr></p:sp>')) }));
   const fs = createMemoryFileSystem(), archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
   expect(() => buildSelectionIndex(reader, fingerprint)).toThrowError(expect.objectContaining({ code: 'invalid-opc' }));
-  await expect(openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: 'invalid-opc' });
+  await expect(openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: 'invalid-opc' });
   expect(await fs.readdir('/')).toEqual([]);
 });
 
 it('matches query admission, selection ordering, tokens and bounded ambiguity candidates before yielding', async () => {
   const reader = read(fixture({ 'slide.xml': xml('sld', tree('2', '<p:sp><p:nvSpPr><p:cNvPr id="3" name="Lantern"/></p:nvSpPr></p:sp>')) })), fs = createMemoryFileSystem();
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
-  const expected = buildSelectionIndex(reader, fingerprint), result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const expected = buildSelectionIndex(reader, fingerprint), result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   const queries = [
     { kind: 'slide', all: true }, { kind: 'object', owner: '/slide.xml', all: true },
     { kind: 'object', owner: '/SLIDE.XML', id: '2' }, { kind: 'object', owner: '/slide.xml', id: '002' },
@@ -60,16 +61,16 @@ it('matches query admission, selection ordering, tokens and bounded ambiguity ca
 });
 
 it('spills generated names and nested traversal frames through caller storage with bounded outstanding IO', async () => {
-  const fs = createMemoryFileSystem(), open = fs.open!.bind(fs); let written = 0, pending = 0, peak = 0, handles = 0;
-  fs.readFile = async () => { throw new Error('payload-wide reads forbidden'); };
-  fs.open = async (...args) => { const handle = await open(...args); handles++; return new Proxy(handle, { get(target, key) {
+  const fs = createMemoryFileSystem(); let written = 0, pending = 0, peak = 0, handles = 0;
+
+  observeAnonymousFiles(fs.fuse!, handle => {  handles++; return new Proxy(handle, { get(target, key) {
     if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
-      const length = parameters[0].length; written += length; pending += length; peak = Math.max(peak, pending);
+      const length = parameters[3].length; written += length; pending += length; peak = Math.max(peak, pending);
       try { await Promise.resolve(); return await handle.write(...parameters); } finally { pending -= length; }
     };
-    if (key === 'close') return async (...parameters: Parameters<typeof handle.close>) => { handles--; return handle.close(...parameters); };
+    if (key === "release") return async (...parameters: Parameters<typeof handle.release>) => { handles--; return handle.release(...parameters); };
     const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } }); };
+  } }); });
   const reader = read(fixture());
   async function* slide() {
     const encode = (value: string) => new TextEncoder().encode(value), chunk = new Uint8Array(4096);
@@ -89,7 +90,7 @@ it('spills generated names and nested traversal frames through caller storage wi
     async byteLength(part: string) { if (part !== '/slide.xml') return reader.get(part).length; let size = 0; for await (const bytes of slide()) size += bytes.length; return size; },
     async *read(part: string) { if (part === '/slide.xml') yield* slide(); else yield reader.get(part); }
   };
-  const result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   let count = 0;
   for await (const record of result.select({ kind: 'object', owner: '/slide.xml', all: true })) {
     count++;
@@ -111,7 +112,7 @@ it.each(['cancel', 'read'] as const)('cleans all record and document storage aft
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; },
     async *read(part: string) { yield reader.get(part); if (part === '/slide.xml') { if (mode === 'cancel') controller.abort(); else throw new Error('injected failure'); } }
   };
-  await expect(openRetainedSelectionRecords(archive, fingerprint, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
+  await expect(openRetainedSelectionRecords(archive, fingerprint, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
   expect(await fs.readdir('/')).toEqual([]);
 });
 
@@ -119,7 +120,7 @@ it('caps ambiguity candidates and snapshots a query before asynchronous reads', 
   const markup = Array.from({ length: 25 }, (_, n) => `<p:sp><p:nvSpPr><p:cNvPr id="${n + 3}" name="Lantern"/></p:nvSpPr></p:sp>`).join('');
   const reader = read(fixture({ 'slide.xml': xml('sld', tree('2', markup)) })), fs = createMemoryFileSystem();
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
-  const expected = buildSelectionIndex(reader, fingerprint), result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const expected = buildSelectionIndex(reader, fingerprint), result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   let failure; try { expected.select({ kind: 'object', owner: '/slide.xml', name: 'Lantern' }); } catch (error) { failure = error; }
   await expect(result.select({ kind: 'object', owner: '/slide.xml', name: 'Lantern' }).next()).rejects.toMatchObject({ code: 'ambiguous-selection', candidates: (failure as { candidates: unknown }).candidates });
   expect((failure as { candidates: unknown[] }).candidates).toHaveLength(20);

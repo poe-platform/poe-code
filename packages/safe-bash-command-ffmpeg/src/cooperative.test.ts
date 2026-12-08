@@ -1,3 +1,5 @@
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it, mock } from "node:test";
 import type { CommandContext } from "safe-bash-contracts/command";
@@ -23,11 +25,12 @@ it("yields audio sample work and observes cancellation with frozen clocks", asyn
     registerYieldCheckpoint(controller.signal, () => {
       if (++turns === 4) setTimeout(() => controller.abort(new Error("cancel samples")), 0);
     });
+    const memory = createMemoryFileSystem();
     const context = {
       args: ["-f", "lavfi", "-i", "sine=duration=1", "-ar", "48000", "out.wav"],
       cwd: "/", env: {}, signal: controller.signal,
       stdin: (async function* () {})(),
-      fs: { async writeFile() { published = true; }, async stat() { throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); }, async mkdir() {} },
+      fs: observeFiles(memory, { create() { published = true; } }),
       stdout: { async write() {} }, stderr: { async write() {} }
     } as unknown as CommandContext;
     try {
@@ -57,11 +60,13 @@ for (const mode of ["audio resampling", "video frames"] as const) {
       registerYieldCheckpoint(controller.signal, () => {
         if (++turns === 4) setTimeout(() => controller.abort(new Error("cancel media")), 0);
       });
+      const memory = createMemoryFileSystem();
+      await memory.writeFile(mode === "audio resampling" ? "/in.wav" : "/in.mp4", input);
       const context = {
         args: mode === "audio resampling" ? ["-i", "in.wav", "-ar", "48000", "out.wav"] : ["-i", "in.mp4", "out%02d.png"],
         cwd: "/", env: {}, signal: controller.signal,
         stdin: (async function* () {})(),
-        fs: { async readFile() { return input; }, async writeFile() { published = true; }, async stat() { throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); }, async mkdir() {} },
+        fs: observeFiles(memory, { create() { published = true; } }),
         stdout: { async write() {} }, stderr: { async write() {} }
       } as unknown as CommandContext;
       let result;

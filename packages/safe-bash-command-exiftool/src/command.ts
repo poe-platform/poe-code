@@ -1,3 +1,4 @@
+import {statFusePath, resolveFusePath, readFuseFileStream, accessFusePath, type ResolvedFusePath} from "@poe-code/safe-fs/core";
 import { inspectContainerOrWebp } from "./containers.js";
 import { systemTags } from "./system-tags.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -104,13 +105,18 @@ export function createExiftoolCommand(options: ExiftoolCommandOptions = {}): Com
     name: "exiftool", runtimeIdentity: commandRuntimeIdentity,
     description: "Inspect and edit admitted PNG, JPEG and PDF metadata through virtual files",
     execute: withInputByteBudget(async context => {
-      const publication = new Publication(context, limits.maxStagingAttempts);
+      const publication = new Publication(context);
+      const retainedInputs: ResolvedFusePath[] = [];
       let stdout: OutputOperation | undefined, stderr: OutputOperation | undefined;
       let failed = false, failure: unknown;
       let closing: Promise<void> | undefined;
       const cleanup = (): Promise<void> => {
         closing ??= (async () => {
-          const results = await Promise.allSettled([publication.close(), stdout?.close(), stderr?.close()]);
+          const results = await Promise.allSettled([publication.close().finally(async () => {
+            const forgotten = await Promise.allSettled(retainedInputs.splice(0).map(entry => entry.forget()));
+            const failure = forgotten.find(result => result.status === "rejected");
+            if (failure?.status === "rejected") throw failure.reason;
+          }), stdout?.close(), stderr?.close()]);
           const failures = results.filter(result => result.status === "rejected").map(result => result.reason);
           if (failures.length) {
             if (failed) failures.unshift(failure);
@@ -211,27 +217,26 @@ Limits:
         }
         const acquire = async (file: string) => {
           const path = file === "-" ? "-" : virtualPath(context.cwd, file, resources);
-          const original = file === "-" ? undefined : await publication.track(() => context.fs.lstat(path, { signal: context.signal }));
+          const original = file === "-" ? undefined : await publication.track(async () => {
+            const entry = await resolveFusePath(context.fs, path, {signal: context.signal, followFinal: false});
+            retainedInputs.push(entry); return entry.attr;
+          });
           if (original && original.type !== "file") throw new Error("Only regular VFS files are admitted");
+          const originalSize = original ? Number(original.size) : undefined;
+          if (originalSize !== undefined && !Number.isSafeInteger(originalSize)) throw new RangeError("ExifTool input size exceeds supported address space");
           if (original) {
-            resources.admit("input", original.size);
-            resources.admit("retained", original.size * 32 + 256);
-            resources.admit("decoded", original.size * 2);
-            resources.admit("work", original.size * 20);
+            resources.admit("input", originalSize!);
+            resources.admit("retained", originalSize! * 32 + 256);
+            resources.admit("decoded", originalSize! * 2);
+            resources.admit("work", originalSize! * 20);
           }
           const bytes = await publication.track(async () => {
-            if (original && !context.fs.readStream) {
-              const result = await context.fs.readFile(path, { signal: context.signal, maxBytes: original.size });
-              context.signal.throwIfAborted();
-              if (result.length > original.size) throw new RangeError("ExifTool input grew beyond admitted size");
-              return result;
-            }
             const chunks: Uint8Array[] = [];
             let size = 0;
-            const source = original ? context.fs.readStream!(path, { signal: context.signal }) : context.stdin;
+            const source = original ? readFuseFileStream(context.fs, path, { signal: context.signal }) : context.stdin;
             for await (const chunk of readBytes(source, context.signal)) {
               resources.admit("work", chunk.length + 64);
-              if (original && chunk.length > original.size - size) throw new RangeError("ExifTool input grew beyond admitted size");
+              if (original && chunk.length > originalSize! - size) throw new RangeError("ExifTool input grew beyond admitted size");
               if (!original) {
                 resources.admit("input", chunk.length);
                 resources.admit("retained", chunk.length * 32 + 256);
@@ -289,12 +294,12 @@ Limits:
               const inPlace = invocation.overwrite === "in-place";
               const destination = invocation.destination === undefined ? path : virtualPath(context.cwd, invocation.destination, resources);
               if (invocation.destination === undefined) {
-                await publication.track(() => context.fs.access(path, 2, { signal: context.signal }));
-                if (!inPlace && original.nlink !== 1) throw new Error("VFS hardlink replacement is not yet supported");
+                await publication.track(() => accessFusePath(context.fs, path, 2, { signal: context.signal }));
+                if (!inPlace && original.nlink !== 1n) throw new Error("VFS hardlink replacement is not yet supported");
                 if (invocation.overwrite === "backup") {
                   const backup = path + "_original";
                   let existing = false;
-                  try { await publication.track(() => context.fs.lstat(backup, { signal: context.signal })); existing = true; }
+                  try { await publication.track(() => statFusePath(context.fs, backup, { signal: context.signal, followFinal: false })); existing = true; }
                   catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
                   if (!existing) {
                     resources.admit("output", bytes.length);

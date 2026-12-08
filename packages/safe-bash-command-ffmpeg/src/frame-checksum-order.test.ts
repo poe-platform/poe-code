@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -14,18 +15,15 @@ for (const format of ["framemd5", "framehash", "framecrc"]) {
         fs.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000, channels }));
         fs.writeFileSync("/fast.wav", encodeWav({ sampleRate: 16000, channels }));
         let stdout = "", stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-i", "/in.wav", "-i", "/fast.wav", "-map", "0:a", "-map",
             differentRates ? "1:a" : "0:a", "-c:a", codec, "-f", format, "-"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return fs.readFileSync(path); },
-            async stat(path: string) { return fs.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, fs);
         assert.equal(result.exitCode, 0, stderr);
         assert.deepEqual(stdout.split("\n").filter(line => line.startsWith("#channel_layout_name")),
           ["#channel_layout_name 0: mono", "#channel_layout_name 1: mono"]);
@@ -72,17 +70,14 @@ for (const [channels, mask, layout] of [[2, 0, "stereo"], [6, 63, "5.1"], [6, 15
       const fs = Volume.fromJSON({});
       fs.writeFileSync("/in.wav", input);
       let stdout = "", stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-i", "/in.wav", ...(downmix ? ["-ac", "1"] : []), "-f", "framemd5", "-"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return fs.readFileSync(path); },
-          async stat(path: string) { return fs.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, fs);
       if (mask === 5 && downmix) {
         assert.notEqual(result.exitCode, 0);
         assert.match(stderr, /unsupported input channel layout/i);

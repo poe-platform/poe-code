@@ -17,7 +17,7 @@ for (const mode of ["command", "sync"] as const) {
             ...(compose === "Blend" ? ["-define", "compose:args=30,70"] : []), "-shear", geometry, `${depth === 16 ? "PNG64" : "PNG32"}:/out.png`];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : runConvertCliSync(args, files);

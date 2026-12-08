@@ -19,7 +19,7 @@ it.each([
     const stdout: Uint8Array[] = [];
     const stderr: Uint8Array[] = [];
     const context: CommandContext = {
-      command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
       stderr: { async write(chunk) { stderr.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } }, registerCleanup() {}
@@ -30,7 +30,7 @@ it.each([
     expect(Buffer.concat(stderr).toString()).toBe("");
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, new Map())
-      : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stdout: expected, stderr: "" });
   }
 });
@@ -42,7 +42,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     await fs.writeFile("/tile.ppm", files.get("tile.ppm")!);
     const args = ["tile.ppm", "tile.ppm", "-tile", "2x1", "-geometry", "+0+0", "-page", "9x8-2+3", "miff:-"];
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const image = decodeImage(result.stdoutBytes!);
     expect(image).toMatchObject({ width: 2, height: 1, virtualCanvas: { width: 9, height: 8, x: -2, y: 3 } });
@@ -52,7 +52,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
   it(`rejects missing montage page geometry via ${mode}`, async () => {
     const args = ["-page"];
     const result = mode === "sync" ? runMontageCliSync(args, new Map())
-      : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: new MemoryFileSystem(), cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: "montage: missing argument for -page\n" });
   });
 }

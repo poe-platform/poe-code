@@ -28,7 +28,7 @@ for (const [format, pattern, filter, hash] of [
           args: ["-v", "error", "-f", format, "-ar", "1000", "-ac", "1", "-i", "/in.raw",
             ...(graph ? ["-filter_complex", `[0:a]${filters}[out]`, "-map", "[out]"] : ["-af", filters]),
             "-f", format, "pipe:1"],
-          command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(bytes) { output.push(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

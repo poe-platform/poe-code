@@ -16,7 +16,7 @@ for (const mode of ["buffered", "retained", "retained-symlink", "sync"] as const
         const failingArg = failure === "trailing-argument" ? "-resize" : failure.endsWith("option") ? "-no-such-option" : `/${failure}.png`;
         const argv = ["mogrify", "-negate", target, failingArg, ...(failure.startsWith("trailing-") ? [] : ["/b.png"])];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode.startsWith("retained") ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(argv, mode.startsWith("retained") ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(failure === "corrupt" ? "unsupported image format" : failingArg);
         const edited = mode.startsWith("retained") ? await filesystem.readFile(target) : files.get(target)!;
@@ -48,7 +48,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const argv = ["mogrify", ...args];
         const files = new Map<string, Uint8Array>();
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: new MemoryFileSystem(), cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(error ? 1 : 0);
         expect(result.stderr).toContain(error);
     });

@@ -39,7 +39,7 @@ for (const selection of ["package", "paragraph", "run", "section", "comment", "r
       await expect(api.executeDocumentBatch(new Uint8Array(), batch, {}, { ...textContext, encoding: { order: "input", compression: "store" } })).rejects.toMatchObject({ code: "usage" });
     } else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", encode("Retained destination")); await fs.writeFile("/ops", encode(JSON.stringify(batch)));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const flags = Object.entries(options).map(([key, value]) => `--${key} ${value}`).join(" ");
         const result = await shell.exec(route === "cli" ? `docx inspect /input ${flags} --json` : "docx batch /missing --ops-file /ops --json");

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commandRuntimeIdentity, createCommandArguments, toByteSource, type ByteSource, type FileSystem } from "../../../src/contracts/index.js";
+import { commandRuntimeIdentity, createCommandArguments, toByteSource, type ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
 import { registerYieldCheckpoint } from "../../../src/contracts/yield.js";
 import { createYqCommand, createYqCommands, yqCommands } from "safe-bash-command-yq/query";
@@ -150,7 +151,7 @@ test("opt-in Shell invocation uses the owned byte carrier and corrected parser",
   const fs = createMemoryFileSystem();
   await fs.writeFile("/data.yaml", Buffer.from("[1, # comment\n 2]"));
   await fs.writeFile("/�", Buffer.from("replacement-file"));
-  const shell = new Shell({ fs }).use(yqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(yqCommands());
   try {
     const result = await shell.exec("yq -o json -c . /data.yaml");
     assert.equal(result.exitCode, 0);

@@ -14,7 +14,7 @@ it.each([false, true])("coalesces a single offset PNG onto its full canvas (reta
     const files = new Map([["part.png", new Uint8Array(part)]]);
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/part.png", part);
-    const context = retained ? { filesystem, cwd: "/" } : files;
+    const context = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     expect(await runMagickCli(["part.png", "-coalesce", "out.png"], context)).toMatchObject({ exitCode: 0 });
     const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
     expect(output).toMatchObject({ width: 48, height: 32 });
@@ -38,7 +38,7 @@ for (const retained of [false, true]) {
     ])("adjusts the canvas for $operators (retained=" + retained + ")", async ({ operators, width, height, canvasWidth, canvasHeight, hash }) => {
         const files = new Map([["part.png", new Uint8Array(part)]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/part.png", part);
-        const context = retained ? { filesystem, cwd: "/" } : files;
+        const context = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         for (const reset of [false, true]) {
             expect(await runMagickCli(["part.png", ...(reset ? ["+repage"] : []), ...operators, "out.png"], context)).toMatchObject({ exitCode: 0 });
             const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
@@ -62,7 +62,7 @@ for (const retained of [false, true]) {
     ])("preserves extent page geometry for $operators (retained=" + retained + ")", async ({ operators, width, height, page, hash }) => {
         const files = new Map([["part.png", new Uint8Array(part)]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/part.png", part);
-        const context = retained ? { filesystem, cwd: "/" } : files;
+        const context = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         for (const reset of [false, true]) {
             expect(await runMagickCli(["part.png", ...(reset ? ["+repage"] : []), ...operators, "out.png"], context)).toMatchObject({ exitCode: 0 });
             const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);

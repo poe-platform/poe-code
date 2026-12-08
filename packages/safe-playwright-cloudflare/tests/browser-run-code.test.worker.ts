@@ -422,7 +422,7 @@ export default {
 				}
 				case "/syntax": {
 					const fs = new MemoryFileSystem();
-					const shell = new Shell({ fs });
+					const shell = new Shell({ fs: fs.fuse! });
 					shell.use(createPlaywrightCli({ adapter: {
 						browsers: { chromium: { headed: false } },
 						async acquire() { return { context: f.context, executeCode: f.execute, onClosed() { return () => {}; }, async release() {} }; },
@@ -535,7 +535,7 @@ export default {
 					break;
 				}
 				case "/output-cli": {
-					const shell = new Shell({ fs: new MemoryFileSystem() });
+					const shell = new Shell({ fs: new MemoryFileSystem().fuse! });
 					let releases = 0;
 					shell.use(createPlaywrightCli({ limits: { maxCommandBytes: 1024 }, adapter: {
 						browsers: { chromium: { headed: false } },

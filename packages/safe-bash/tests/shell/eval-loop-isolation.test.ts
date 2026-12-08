@@ -18,7 +18,7 @@ for (const source of [
   test(`eval and loop substitution preserve Bash effects: ${source}`, async () => {
     const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source]);
     assert.equal(oracle.error, undefined);
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(source);
       assert.deepEqual(result.stdoutBytes, new Uint8Array(oracle.stdout));
@@ -29,7 +29,7 @@ for (const source of [
 }
 
 test("for-echo substitution and batched echo work without global Buffer", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(basicCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
   try {
     Reflect.deleteProperty(globalThis, "Buffer");

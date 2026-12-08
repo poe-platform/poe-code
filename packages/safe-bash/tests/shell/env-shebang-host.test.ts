@@ -19,6 +19,7 @@ function settled(result: SpawnSyncReturns<Buffer>): void {
 
 async function probe(scenario: string): Promise<void> {
   const { shell, fs, commands } = setup();
+  const core = fs.fuse!;
   const controller = new AbortController();
   const reason = Object.assign(new Error("env shebang caller abort"), { code: "ENOENT" });
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -31,26 +32,26 @@ async function probe(scenario: string): Promise<void> {
     } else if (scenario === "preabort") {
       controller.abort(reason);
       let reads = 0;
-      fs.readFile = async () => { reads++; throw new Error("unexpected source read"); };
+      core.read = async () => { reads++; throw new Error("unexpected source read"); };
       await assert.rejects(shell.exec("/program", { signal: controller.signal }), error => error === reason);
       assert.equal(reads, 0);
     } else if (scenario === "parser-cancel") {
       await fs.writeFile("/program", Buffer.from(`#!/usr/bin/env -S bash ${"x".repeat(100000)}\nblock`));
       let callback: ReturnType<typeof setImmediate> | undefined;
-      const readFile = fs.readFile.bind(fs);
-      fs.readFile = async (...args) => {
-        const bytes = await readFile(...args);
-        callback = setImmediate(() => controller.abort(reason));
+      const read = core.read.bind(core);
+      core.read = async (...args) => {
+        const bytes = await read(...args);
+        callback ??= setImmediate(() => controller.abort(reason));
         return bytes;
       };
       try { await assert.rejects(shell.exec("/program", { signal: controller.signal }), error => error === reason); }
       finally { if (callback) clearImmediate(callback); }
     } else if (scenario === "cwd-late-rejection") {
       await fs.writeFile("/program", Buffer.from("#!/usr/bin/env -S -C /blocked bash\nblock"));
-      const stat = fs.stat.bind(fs);
+      const lookup = core.lookup.bind(core);
       let late = false;
-      fs.stat = async (path, options) => {
-        if (path !== "/blocked") return stat(path, options);
+      core.lookup = async (parent, name, options) => {
+        if (new TextDecoder().decode(name) !== "blocked") return lookup(parent, name, options);
         assert.ok(options?.signal);
         arm();
         await delay(40);

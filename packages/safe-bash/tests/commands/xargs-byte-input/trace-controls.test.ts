@@ -5,7 +5,7 @@ import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 
 for (const hex of ["010d1b7f", "c280c285c29f", "090a275c", "c3a9e4b8ad"]) test(`raw verbose control/Unicode replay: ${hex}`, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: "C" } }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
   try {
     const result = await shell.exec("xargs -0 -t printf '%s\\0'", { stdin: Buffer.from(`${hex}00`, "hex") });
     assert.equal(result.exitCode, 0, result.stderr);

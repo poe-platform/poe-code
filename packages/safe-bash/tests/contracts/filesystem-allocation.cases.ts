@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileStat, FileSystem } from "../../src/contracts/index.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 
 type Same<Actual, Expected> =
   (<Value>() => Value extends Actual ? 1 : 2) extends

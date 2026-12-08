@@ -17,7 +17,7 @@ for (const retained of [false, true]) {
       }, { format: "png" }).data;
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input.png", bytes);
-      const input = retained ? { filesystem: fs, cwd: "/" } : new Map([["/input.png", bytes]]);
+      const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([["/input.png", bytes]]);
       const expected = `${width}|${width === 256 ? "PaletteAlpha" : "TrueColorAlpha"}|16|16`;
       // Type must also be correct without asking for the unbounded color count.
       for (const countColors of [false, true]) {

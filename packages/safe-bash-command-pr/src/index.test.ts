@@ -9,7 +9,7 @@ test("pr help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createPrCommand().execute({
   command: "pr", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -24,7 +24,7 @@ for (const [width, missing, line] of [[40, ["/missing"], "abcdefghijklmnopqrstuv
   let stdout = "", stderr = "";
   const result = await createPrCommand().execute({
    command: "pr", args: values.args, argumentValues: values, cwd: "/", env: {},
-   fs: createMemoryFileSystem(), stdin: toByteSource(line + "\n"),
+   fs: createMemoryFileSystem().fuse!, stdin: toByteSource(line + "\n"),
    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
    signal: new AbortController().signal,

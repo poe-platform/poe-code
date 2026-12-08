@@ -97,7 +97,7 @@ for (const reason of [false, 0, "", null, "dispose"]) {
       async next() { reads++; entered.resolve(); await gate.promise; completed = true; return { done: false, value: Buffer.from("12 ") }; },
       async return() { returned++; closing.resolve(); await closeGate.promise; return { done: true, value: undefined }; },
     }; } };
-    const shell = new Shell({ fs: new MemoryFileSystem() });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
     const command = createFactorCommand();
     shell.commands.register({ ...command, execute(context) { return command.execute({ ...context, stdin }); } });
     let signal: AbortSignal | undefined;

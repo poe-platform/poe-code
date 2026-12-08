@@ -11,7 +11,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const args = [`xc:${color}`, "-depth", "8", "rgba:out"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("out")!;
         expect(Array.from(output)).toEqual(expected);
@@ -34,7 +34,7 @@ it.each([
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

@@ -24,14 +24,14 @@ it.each(cases)(`clips each blur pass at protected pixels (${mode}, $name)`, asyn
         const args = createCommandArguments(tokens);
         let stderr = "";
         expect(await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         })).toMatchObject({ exitCode: 0 });
         expect(stderr).toBe("");
     } else {
         const result = mode === "sync" ? runConvertCliSync(tokens, files)
-            : await runConvertCli(tokens, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(tokens, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     }
     const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.rgb") : files.get("/out.rgb")!;

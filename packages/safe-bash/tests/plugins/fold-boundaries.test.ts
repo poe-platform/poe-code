@@ -7,7 +7,7 @@ const encoder = new TextEncoder();
 
 test('private fold executes actual pipes, redirects and VFS scripts with SDK parity', async t => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands()).use(foldCommands({ replace: true }));
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(foldCommands({ replace: true }));
   t.after(() => shell.dispose());
   await fs.writeFile('/input', encoder.encode('界界界\n'));
   await fs.writeFile('/run.sh', encoder.encode('cat /input | fold -b -w5 > /output; cat /output'));
@@ -29,7 +29,7 @@ test('fold redirection has shell truncation semantics through same-file symlink 
   // Fold writes only stdout. Shell opens/truncates its redirect before reading
   // operands: this is deliberately qualified as destructive, not atomic output.
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(foldCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(foldCommands());
   t.after(() => shell.dispose());
   await fs.writeFile('/source', encoder.encode('abcdef'));
   await fs.symlink('/source', '/alias');
@@ -41,7 +41,7 @@ test('fold redirection has shell truncation semantics through same-file symlink 
 
 test('fold cannot resolve an absent VFS path using host files, URLs or executables', async t => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(foldCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(foldCommands());
   t.after(() => shell.dispose());
   const denied = t.mock.method(globalThis, 'fetch', () => { throw new Error('Network denied'); });
   for (const operand of ['/etc/passwd', 'https://example.invalid/secret', '/usr/bin/fold']) {

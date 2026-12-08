@@ -26,7 +26,7 @@ for (const restart of [0, 2]) for (const retained of [false, true]) for (const p
   it(`optimizes Huffman tables without changing pixels, restart=${restart}, retained=${retained}, progressive=${progressive}`, async () => {
     const fs = new MemoryFileSystem(), files = new Map([["grid.png", png]]);
     await fs.writeFile("/grid.png", png);
-    const result = await runConvertCli(["grid.png", "-interlace", progressive ? "Plane" : "None", "-define", `jpeg:restart-interval=${restart}`, "-define", "jpeg:optimize-coding=true", "-write", "optimized.jpg", "-define", "jpeg:optimize-coding=false", "-write", "standard.jpg", "-define", "jpeg:optimize-coding=true", "+define", "jpeg:optimize-coding", "reset.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["grid.png", "-interlace", progressive ? "Plane" : "None", "-define", `jpeg:restart-interval=${restart}`, "-define", "jpeg:optimize-coding=true", "-write", "optimized.jpg", "-define", "jpeg:optimize-coding=false", "-write", "standard.jpg", "-define", "jpeg:optimize-coding=true", "+define", "jpeg:optimize-coding", "reset.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const [optimized, standard, reset] = await Promise.all(["optimized.jpg", "standard.jpg", "reset.jpg"].map(path => retained ? fs.readFile(`/${path}`) : files.get(path)!));
     expect(tableSize(standard!)).toBe(416);

@@ -38,14 +38,14 @@ it(`${mode}: ${lookup.operation} respects the source mask, removed before=${remo
         const values = createCommandArguments(args);
         let stderr = "";
         expect(await createMagickCommand().execute({
-            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         })).toMatchObject({ exitCode: 0 });
         expect(stderr).toBe("");
     } else {
         expect(mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files))
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
     const output = decodeImage(mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
@@ -64,7 +64,7 @@ it(`${mode}: ${operation} blends protected 16-bit RGBA samples and retains its m
     await filesystem.writeFile("/in.png", input);
     const args = ["/in.png", "-size", "2x1", "-write-mask", "xc:white", "xc:black", operation, "-negate", "+write-mask", "/out.png"];
     expect(mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files))
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
     // Native ImageMagick 7.1.2-35 Q16-HDRI, with the mask spanning both pixels.

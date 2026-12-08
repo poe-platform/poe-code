@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { commandRuntimeIdentity, getCommandArguments, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { InputByteBudget, collectBytes, writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -30,11 +31,11 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
           if (input !== undefined) return diagnostic("expected at most one input"); input = arg;
         }
         if (format !== "pdf" && format !== "png") return diagnostic(`unsupported format ${format}`);
-        const bytes = !input || input === "-" ? await collectBytes(context.stdin, { signal: operation.signal }) : await context.fs.readFile(resolvePath(context.cwd, input), { signal: operation.signal });
+        const bytes = !input || input === "-" ? await collectBytes(context.stdin, { signal: operation.signal, maxBytes: maxInputBytes }) : await readFuseFile(context.fs, resolvePath(context.cwd, input), { signal: operation.signal, maxBytes: maxInputBytes });
         let rendered: Uint8Array;
         try { rendered = await (await import("safe-bash-svg-engine")).renderSvgDocument(new TextDecoder().decode(bytes), format, { signal: operation.signal, maxNodes, maxPixels }); }
         catch (error) { operation.signal.throwIfAborted(); return diagnostic(error instanceof Error ? error.message : "invalid SVG"); }
-        if (output && output !== "-") await writeFileOutput(context, rendered, data => context.fs.writeFile(resolvePath(context.cwd, output!), data, { signal: operation.signal }));
+        if (output && output !== "-") await writeFileOutput(context, rendered, data => writeFuseFile(context.fs, resolvePath(context.cwd, output!), data, { signal: operation.signal }));
         else await writeBytes(operation.child(context.stdout).output, rendered, operation.signal);
         return { exitCode: 0 };
       } finally { await operation.close(); }

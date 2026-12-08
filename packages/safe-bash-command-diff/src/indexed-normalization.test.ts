@@ -1,7 +1,8 @@
+import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { toByteSource, type FileSystem } from "safe-bash-contracts";
+import { type FuseFileSystem, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { toByteSource } from "safe-bash-contracts";
 import { Budget } from "safe-bash-diff-engine/shared";
 import { createDiffCommand } from "./index.js";
 import { createBufferedDiffCommand } from "./helpers.test-support.js";
@@ -25,7 +26,7 @@ for (const [flags, left, right] of [
     let stdout = "", stderr = "";
     const result = await (reference ? createBufferedDiffCommand : createDiffCommand)().execute({
       command: "diff", args: [...flags, ...format, ...(reference ? ["-I", "^NEVER$"] : []), "/left", "/right"],
-      cwd: "/", env: {}, fs, stdin: toByteSource(""), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
@@ -48,7 +49,7 @@ for (const [flags, left, right] of [
   await fs.writeFile("/right", new TextEncoder().encode(right));
   let stdout = "", stderr = "";
   const result = await createDiffCommand({ maxLines: 1 }).execute({
-    command: "diff", args: [...flags, "/left", "/right"], cwd: "/", env: {}, fs,
+    command: "diff", args: [...flags, "/left", "/right"], cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -66,7 +67,7 @@ for (const flags of [["-aq"], ["-q", "-D", "FLAG"], ["-qy"]]) test(`brief line q
     let stdout = "", stderr = "";
     const result = await (reference ? createBufferedDiffCommand : createDiffCommand)({ maxLines: 1 }).execute({
       command: "diff", args: [...flags, ...(reference ? ["-I", "^NEVER$"] : []), "/left", "/right"],
-      cwd: "/", env: {}, fs, stdin: toByteSource(""), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
@@ -80,28 +81,28 @@ for (const failure of ["none", "write", "cancel"] as const) test(`long trailing 
   await fs.writeFile("/right", new TextEncoder().encode("A\nnew\n"));
   const controller = new AbortController(), reason = new Error("normalization storage failed");
   let opened = 0, closed = 0, writes = 0, peak = 0, outstanding = 0, inputBytes = 0;
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => assert.fail("whole payload IO");
-    if (key === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-      const handle = await target.open!(...args), ordinal = ++opened;
-      return new Proxy(handle, { get(descriptor, method) {
-        if (method === "write") return async (...params: Parameters<typeof handle.write>) => {
-          assert.ok(params[0].byteLength <= 16384);
-          outstanding += params[0].byteLength; peak = Math.max(peak, outstanding); writes++;
-          try {
-            if (ordinal === 2 && failure === "write") throw reason;
-            if (ordinal === 2 && failure === "cancel") controller.abort(reason);
-            return await descriptor.write(...params);
-          } finally { outstanding -= params[0].byteLength; }
-        };
-        if (method === "close") return async (...params: Parameters<typeof handle.close>) => { closed++; return descriptor.close(...params); };
-        const value = Reflect.get(descriptor, method, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  const anonymous = new Map<FuseFileHandle, number>();
+  const view: FuseFileSystem = {
+    ...core,
+    async createAnonymous(...args) {
+      const entry = await core.createAnonymous!(...args);
+      anonymous.set(entry.fh, ++opened); return entry;
+    },
+    async write(...args) {
+      assert.ok(args[3].byteLength <= 16384);
+      outstanding += args[3].byteLength; peak = Math.max(peak, outstanding); writes++;
+      try {
+        if (anonymous.get(args[1]) === 2 && failure === "write") throw reason;
+        if (anonymous.get(args[1]) === 2 && failure === "cancel") controller.abort(reason);
+        return await core.write!(...args);
+      } finally { outstanding -= args[3].byteLength; }
+    },
+    async release(...args) {
+      if (anonymous.delete(args[1])) closed++;
+      return core.release(...args);
+    },
+  };
   t.mock.method(Budget.prototype, "read", async () => assert.fail("whole stdin loader"));
   t.mock.method(Budget.prototype, "readDiff", async () => assert.fail("whole document loader"));
   let stdout = "", stderr = "";
@@ -141,7 +142,7 @@ for (const invalid of [false, true]) test(`normalization respects split UTF-8 an
     const output: Uint8Array[] = [];
     const result = await (reference ? createBufferedDiffCommand : createDiffCommand)().execute({
       command: "diff", args: ["-i", "-b", "-E", "--strip-trailing-cr", "-u", "-t", ...(reference ? ["-I", "^NEVER$"] : []), "-", "/right"],
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () { for (const byte of left) yield new Uint8Array([byte]); })(),
       stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
     });
@@ -163,7 +164,7 @@ for (const invalid of [false, true]) test(`normalization and display cross a UTF
     const chunks: Uint8Array[] = [];
     const result = await (reference ? createBufferedDiffCommand : createDiffCommand)().execute({
       command: "diff", args: ["-i", "-E", "-u", "-t", ...(reference ? ["-I", "^NEVER$"] : []), "/left", "/right"],
-      cwd: "/", env: {}, fs, stdin: toByteSource(""), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
     });

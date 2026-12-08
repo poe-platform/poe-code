@@ -47,7 +47,7 @@ for (const body of sources) for (const portable of [false, true]) for (const wra
   const source = wrap(body);
   test(`speculative expansion matches Bash (portable=${portable}): ${source}`, async t => {
     const expected = execFileSync("/bin/bash", ["-c", source], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     const original = globalThis.Buffer;
     try {

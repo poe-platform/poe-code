@@ -1,3 +1,4 @@
+import { statFusePath, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { textChunkEnd } from "./python-unicode.js";
 import {loadLlmHelp} from './help-text.js';
 import {pluginsCommand} from './plugins-command.js';
@@ -757,9 +758,11 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
           continue;
         }
         const path = pathOf(context, attachment.path);
-        const stat = await interrupted(() => context.fs.stat(path, { signal }), signal);
-        context.inputBudget?.check(shellInputBytes + stat.size);
-        input.check(stat.size, !streamed);
+        const stat = await interrupted(() => statFusePath(context.fs, path, { signal }), signal);
+        if (stat.size > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("EFBIG", {message:"LLM attachment input byte limit exceeded"});
+        const attachmentSize = Number(stat.size);
+        context.inputBudget?.check(shellInputBytes + attachmentSize);
+        input.check(attachmentSize, !streamed);
         const remainingBytes = Math.min(input.remaining(!streamed),
           (context.inputBudget?.maxBytes ?? Infinity) - shellInputBytes);
         if (streamed) {
@@ -768,7 +771,7 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
           const first = await interrupted(() => chunks.next(), signal);
           const mimeType = attachment.mimeType ?? sniffMimeType(path, first.done ? new Uint8Array() : first.value);
           if (!acceptsMimeType(entry.model.attachmentTypes ?? [], mimeType)) throw new Error(`Model ${entry.model.id} does not accept ${mimeType}`);
-          admitInput(stat.size);
+          admitInput(attachmentSize);
           let closed = false, consumed = false;
           sourceAttachments.push({ mimeType, source: {
             async dispose() { closed = true; await source.dispose(); },
@@ -788,8 +791,8 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
           } });
           continue;
         }
-        const bytes = await interrupted(() => context.fs.readFile(path, { signal,
-          ...(remainingBytes === Infinity ? {} : { maxBytes: remainingBytes }),
+        const bytes = await interrupted(() => readFuseFile(context.fs, path, { signal,
+          maxBytes: remainingBytes === Infinity ? Number.MAX_SAFE_INTEGER : remainingBytes,
         }), signal);
         signal.throwIfAborted();
         if (!(bytes instanceof Uint8Array)) throw new TypeError("Attachment read must return Uint8Array");

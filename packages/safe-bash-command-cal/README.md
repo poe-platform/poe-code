@@ -18,7 +18,7 @@ Display formatted single-month, three-month (`-3`), or full-year (`-y`) calendar
 ```ts
 import { createMemoryFileSystem, Shell, agentCommands } from "@poe-platform/safe-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
 const res = await shell.exec("cal 9 1752");
 ```
 

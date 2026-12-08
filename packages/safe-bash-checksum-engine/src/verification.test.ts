@@ -10,7 +10,7 @@ async function run(args: string[], input = "", changed = false) {
   await fs.writeFile(filename, changed ? new Uint8Array([0]) : payload);
   let stdout = "", stderr = "";
   const result = await command("cksum", "crc", Infinity).execute({
-    command: "cksum", args, cwd: "/", env: {}, fs,
+    command: "cksum", args, cwd: "/", env: {}, fs: fs.fuse!,
     stdin: (async function* () { for (const byte of new TextEncoder().encode(input)) yield Uint8Array.of(byte); })(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -76,7 +76,7 @@ test("sha256sum keeps its hex-only verification format", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile(filename, payload);
   const result = await command("sha256sum", "sha256", Infinity).execute({
-    command: "sha256sum", args: ["-c"], cwd: "/", env: {}, fs,
+    command: "sha256sum", args: ["-c"], cwd: "/", env: {}, fs: fs.fuse!,
     stdin: (async function* () { yield new TextEncoder().encode(generated.stdout); })(),
     stdout: { async write() { assert.fail("unexpected verification output"); } },
     stderr: { async write() {} }, signal: new AbortController().signal,

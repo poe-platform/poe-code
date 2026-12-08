@@ -12,7 +12,7 @@ import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
 
 const memory = openMemory({
   root: "/project/.poe-code/memory",
-  fs: new MemoryFileSystem()
+  fs: new MemoryFileSystem().fuse!
 });
 await memory.writePage("pages/architecture.md", "The API uses HTTP.", {
   reason: "Record the interface"

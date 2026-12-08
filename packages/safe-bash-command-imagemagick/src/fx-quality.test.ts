@@ -19,13 +19,13 @@ for (const mode of ["buffered", "retained", "sync", "identify", "magick"] as con
     const args = ["-format", "%[fx:quality]|%Q", path];
     let result;
     if (mode === "sync") result = runIdentifyCliSync(args, files);
-    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     else {
       const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
       const argumentValues = createCommandArguments([...(mode === "magick" ? ["identify"] : []), ...args]);
       let output = "", stderr = "";
       const status = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -42,7 +42,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     await filesystem.writeFile("/photo.jpg", photo);
     const args = ["/photo.jpg", "-fx", "quality/100", "/out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
     expect(Array.from(decodeImage(output).data)).toEqual(Array.from({ length: 6 }, () => [212, 212, 212, 255]).flat());

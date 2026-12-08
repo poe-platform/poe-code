@@ -37,7 +37,7 @@ for (const [name, timecode] of [["tagged", "01:02:03:04"], ["drop", "01:02:03;04
       expect(JSON.parse(evalSyncFfprobe(bytes, [...args.slice(0, -1), "pipe:0"])!)).toEqual(expected);
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: (async function* () { if (input === "stdin") yield bytes; })(),
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

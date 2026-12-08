@@ -30,8 +30,8 @@ for (const mode of ["buffered", "retained"]) for (const missing of ["both", "Jav
       const fs = createMemoryFileSystem();
       await fs.mkdir("/scratch");
       await fs.writeFile("/input.pdf", input);
-      const storage = { fs, directory: "/scratch" };
-      const file = await PdfFileSource.open(fs, "/input.pdf");
+      const storage = { fs: fs.fuse!, directory: "/scratch" };
+      const file = await PdfFileSource.open(fs.fuse!, "/input.pdf");
       const document = await PdfRetainedDocument.open(file, storage);
       try {
         const chunks = [];

@@ -31,7 +31,7 @@ it(`${route} replaces image in ${carrier} relationships with ${retainedBy} resou
   if (route === "sdk") await replaceDocumentImage(input, {operation: "images.replace", options: {image: 1, shared, file: replacementBinary(), output: "-"}}, {...replacementContext, stdout: sink});
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement.png", replacementPng(89));
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: replacementContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: replacementContext.limits})}));
     const result = await shell.exec(`docx images replace /input --image 1 ${shared ? "--shared" : ""} --file /replacement.png --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }

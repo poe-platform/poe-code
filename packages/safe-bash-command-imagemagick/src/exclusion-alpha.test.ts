@@ -21,11 +21,11 @@ it.each([
         ...inputs, "-background", "none", "-compose", "Exclusion", ...operation, "-depth", "8", "rgba:/out",
     ]);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runMagickCliSync(args.args, files)
-        : await runMagickCli(args.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args.args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, JSON.stringify(result)).toBe(0);
     const output = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);

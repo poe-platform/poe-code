@@ -1,3 +1,4 @@
+import { nativeSource } from './test-filesystem.js';
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CommandContext, InvocationCleanup } from "safe-bash-contracts/command";
@@ -72,12 +73,12 @@ for (const cell of cells) test(`independent byte control: ${cell.id}`, async () 
       stdout: { async write(bytes) { out.push(...bytes); } },
       stderr: { async write(bytes) { err.push(...bytes); } },
       cwd: "/vfs", env: { PYTHONIOENCODING: "ascii" }, signal,
-      fs: { readStream(path: string, options: { signal: AbortSignal }) {
+      fs: await nativeSource(['/vfs/F'], (path, options) => {
         // Acquisition uses an invocation-owned signal linked to caller abort.
         assert.equal(options.signal.aborted, false);
         paths.push(path);
         return (async function* () { for (const byte of file) yield Uint8Array.of(byte); })();
-      } } as unknown as CommandContext["fs"],
+      }),
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     };
     const result = await csvgrep(context, sdk ? cell.options : undefined);

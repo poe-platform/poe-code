@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -16,19 +17,15 @@ for (const abort of [undefined, "empty_output", "empty_output_stream"]) {
       volume.writeFileSync("/in.raw", Uint8Array.from({ length: 16 }, (_, i) => i));
       let stdout = "";
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-y", "-progress", target, "-f", "s16le", "-ar", "8000", "-ac", "1",
           "-i", "/in.raw", "-t", "0", ...(abort ? ["-abort_on", abort] : []), "-f", "s16le", "/out.bin"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, abort ? 234 : 0, stderr);
       assert.equal(volume.statSync("/out.bin").size, 0);
       if (target === "pipe:1") assert.equal(stdout, emptyProgress);

@@ -16,7 +16,7 @@ const classes = [
 ] as const;
 
 async function verify(command: string, expected: string): Promise<void> {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   shell.use(standardCommands()).use(textProgramCommands()).use(streamFormatCommands()).use(stringsCommands());
   try {
     for (const script of [command, `x=$(${command}); printf '%s\\n' "$x"`, `for i in 1 2; do x=$(${command}); done; printf '%s\\n' "$x"`]) {

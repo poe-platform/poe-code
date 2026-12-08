@@ -21,10 +21,10 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                     command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write() {} },
                     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-                    registerCleanup() {}, fs: filesystem,
+                    registerCleanup() {}, fs: filesystem.fuse!,
                 } as unknown as CommandContext)
                 : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png");
             if (threshold === "50%") {
                 expect(result.exitCode).toBe(0);

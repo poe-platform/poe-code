@@ -57,7 +57,7 @@ for (const mode of ["async", "sync", "injected"]) {
               } }
             } : {}).execute({
               command: "sqlite3", ...createCommandArguments([mode === "injected" ? ":memory:" : "/source.db"]),
-              fs, cwd: "/", env: {}, signal: new AbortController().signal,
+              fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
               stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode(`.dump ${option}${pattern}\n`); } },
               stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
               stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -92,7 +92,7 @@ test("dump rejects unknown options before emitting a backup", async () => {
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
     command: "sqlite3", ...createCommandArguments([":memory:", ".dump --unknown"]),
-    fs: createMemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

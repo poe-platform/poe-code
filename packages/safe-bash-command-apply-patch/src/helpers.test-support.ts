@@ -1,5 +1,6 @@
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { CommandRegistry, toByteSource, type CommandDefinition, type FileSystem } from "safe-bash-contracts";
+import { CommandRegistry, toByteSource, type CommandDefinition } from "safe-bash-contracts";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 
 export async function fixture(files: Record<string, string | Uint8Array> = {}) {
   const fs = createMemoryFileSystem();
@@ -18,7 +19,7 @@ export async function run(command: string, args: readonly string[], options: {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const result = await registry.get(command)!.execute({
-    command, args, cwd: "/work", env: {}, fs: options.fs,
+    command, args, cwd: "/work", env: {}, fs: options.fs.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(options.stdin),
     stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
     stderr: { async write(chunk) { stderr.push(chunk.slice()); } },

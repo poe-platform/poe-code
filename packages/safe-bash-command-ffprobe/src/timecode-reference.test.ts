@@ -47,7 +47,7 @@ for (const [name, bytes, expected] of [
       const result = await createFfprobeCommand().execute({
         command: "ffprobe", ...createCommandArguments(["-v", "error", ...selection,
           "-show_entries", "stream_tags=timecode", "-of", "json", input === "stdin" ? "pipe:0" : "input.mp4"]),
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { if (input === "stdin") yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

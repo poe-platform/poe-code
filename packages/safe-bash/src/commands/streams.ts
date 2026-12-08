@@ -1,6 +1,7 @@
-import { readFuseFileStream } from "../contracts/filesystem.js";
-import { hasYieldCheckpoint, runYieldCheckpoint } from "../contracts/yield.js";
-import { collectBytes, createBufferedOutput, createOutputOperation, FsError, type ByteSource, type CommandContext, type CommandDefinition, type FileStat } from "../contracts/index.js";
+import type { ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFileStream, readFuseFile, statFusePath, accessFusePath, resolveFusePath } from "../contracts/filesystem.js";
+import { runYieldCheckpoint } from "../contracts/yield.js";
+import { collectBytes, createBufferedOutput, createOutputOperation, FsError, type ByteSource, type CommandContext, type CommandDefinition } from "../contracts/index.js";
 import { openFileOutput, type FileOutput } from "../contracts/filesystem-output.js";
 import { outputFailure } from "../contracts/io.js";
 import { assertCommandRequirements, type CommandFileSystemRequirement } from "../contracts/command-requirements.js";
@@ -12,7 +13,7 @@ import { PublicDiagnostic } from "../diagnostics.js";
 import { compareCopyIdentity } from "./copy-identity.js";
 import {
   assertInputRequirements, bufferLimit, concatenate, define, diagnostic, encoder, input,
-  lines, options, output, outputRange, pathOf, RESOLVED_EXIT_ZERO, RETURN_EXIT_ONE, RETURN_EXIT_ZERO, UsageError, value,
+  lines, options, output, outputRange, pathOf, UsageError, value,
 } from "./internal.js";
 
 const syncResolved = Symbol.for("safe-bash.syncResolved");
@@ -93,15 +94,15 @@ function compileTrConfigSlow(args: readonly string[]): TrCompiledConfig {
   return config;
 }
 
-const inspectedInputRequirements: readonly CommandFileSystemRequirement[] = inputRequirements.map(mode => mode.id === "file" ? { ...mode, capabilities: ["stat", "access"] } : mode);
+const inspectedInputRequirements: readonly CommandFileSystemRequirement[] = inputRequirements.map(mode => mode.id === "file" ? { ...mode, operations: [...mode.operations, "getattr", "access"] } : mode);
 const countRequirements: readonly CommandFileSystemRequirement[] = [
   ...inputRequirements,
-  { id: "width", description: "Inspect file sizes for column widths", capabilities: ["stat"] },
+  { id: "width", description: "Inspect file sizes for column widths", operations: ["getattr"] },
 ];
 const teeRequirements: readonly CommandFileSystemRequirement[] = [
-  { id: "stdout", description: "Copy standard input to standard output", capabilities: [] },
-  { id: "overwrite", description: "Write output files", capabilities: [], anyOf: [["streamingWrite"], ["write", "append"]], mutates: true },
-  { id: "append", description: "Append to output files", capabilities: [], anyOf: [["streamingAppend"], ["append"]], mutates: true },
+  { id: "stdout", description: "Copy standard input to standard output", operations: [] },
+  { id: "overwrite", description: "Write output files", operations: [], anyOf: [["create","write","release"],["write","append"]], mutates: true },
+  { id: "append", description: "Append to output files", operations: [], anyOf: [["create","append","release"],["append"]], mutates: true },
 ];
 const streamRequirements: Readonly<Record<string, readonly CommandFileSystemRequirement[]>> = {
   cat: inputRequirements, head: inspectedInputRequirements, tail: inspectedInputRequirements,
@@ -424,8 +425,7 @@ async function executeHeadTailSlow(
     }, maxTailFollowHandles, (target, source) => positive
       ? prefix(target, source, Math.max(0, count - 1), bytes, true, delimiter)
       : suffix(target, source, count, bytes, false, delimiter));
-    const req = assertInputRequirements(context, names);
-    if (req) await req;
+    assertInputRequirements(context, names);
     assertCommandRequirements(context, inspectedInputRequirements, [names.some(name => name !== "-") ? "file" : "stdin"]);
     let exitCode = 0;
     let headerWritten = false;
@@ -434,9 +434,9 @@ async function executeHeadTailSlow(
         let directoryPath: string | undefined;
         if (file !== "-") {
           const path = pathOf(context, file);
-          assertCommandRequirements(context, inspectedInputRequirements, ["file"], await context.fs.capabilitiesFor?.(path, { signal: context.signal }) ?? context.fs.capabilities);
-          if ((await context.fs.stat(path, { signal: context.signal })).type === "directory") directoryPath = path;
-          await context.fs.access(path, 4, { signal: context.signal });
+          assertCommandRequirements(context, inspectedInputRequirements, ["file"]);
+          if ((await statFusePath(context.fs, path, { signal: context.signal })).type === "directory") directoryPath = path;
+          await accessFusePath(context.fs, path, 4, { signal: context.signal });
         }
         if (showHeaders) {
           await output(context, `${headerWritten ? "\n" : ""}==> ${file === "-" ? "standard input" : file} <==\n`);
@@ -444,7 +444,7 @@ async function executeHeadTailSlow(
         }
         if (directoryPath !== undefined) throw new FsError("EISDIR", { path: directoryPath });
         if (name === "head" && !negative) {
-          const native = file === "-" || !bytes ? undefined : context.fs.fuse;
+          const native = file === "-" || !bytes ? undefined : context.fs;
           const source = native ? (async function* () {
             let total = 0;
             for await (const chunk of readFuseFileStream(native, pathOf(context, file), { signal: context.signal, endExclusive: count })) {
@@ -610,14 +610,13 @@ export function streamCommands(maxTeeTargets = Infinity, maxTailFollowHandles = 
         for (const operand of parsed.operands) {
           try {
             const path = pathOf(context, operand);
-            const capabilities = await context.fs.capabilitiesFor?.(path, { signal: context.signal }) ?? context.fs.capabilities;
-            assertCommandRequirements(context, teeRequirements, [parsed.flags.has("a") ? "append" : "overwrite"],
-              context.fs.capabilities.readOnly === true ? { ...capabilities, readOnly: true } : capabilities);
-            targets.add(await openFileOutput(context, path, parsed.flags.has("a") ? "a" : "w"));
+            assertCommandRequirements(context, teeRequirements, [parsed.flags.has("a") ? "append" : "overwrite"]);
+            targets.add(await openFileOutput(context, path, {flag:parsed.flags.has("a") ? "a" : "w"}));
           }
           catch (error) {
             context.signal.throwIfAborted();
-            await diagnostic(context, error);
+            await diagnostic(context, error instanceof FsError && error.path === undefined
+              ? new PublicDiagnostic(`${error.message} '${operand}'`) : error);
             exitCode = 1;
             if (exitOnError) return { exitCode };
           }
@@ -755,23 +754,22 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
 `);
     return { exitCode: 0 };
   }
-  const reqPromise = assertInputRequirements(context, parsed.operands);
-  if (reqPromise) await reqPromise;
+  assertInputRequirements(context, parsed.operands);
   const outputFile = context.stdoutFile;
-  let outputStat: FileStat | undefined;
+  let outputEntry: ResolvedFusePath | undefined;
   if (outputFile) {
-    try { outputStat = await context.fs.stat(outputFile.path, { signal: context.signal }); }
+    try { outputEntry = await resolveFusePath(context.fs, outputFile.path, { signal: context.signal }); }
     catch (error) {
       context.signal.throwIfAborted();
       if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
     }
   }
   const checkInput = async (name: string): Promise<void> => {
-    if (outputStat?.type !== "file") return;
-    const inputStat = await context.fs.stat(name === "-" ? "/dev/stdin" : pathOf(context, name), { signal: context.signal });
-    if (compareCopyIdentity(inputStat, outputStat) === "same") {
-      throw new PublicDiagnostic(`${name}: input file is output file`);
-    }
+    if (outputEntry?.attr.type !== "file") return;
+    const inputEntry = await resolveFusePath(context.fs, name === "-" ? "/dev/stdin" : pathOf(context, name), {signal:context.signal});
+    try {
+      if (compareCopyIdentity(inputEntry, outputEntry) === "same") throw new PublicDiagnostic(`${name}: input file is output file`);
+    } finally { await inputEntry.forget(); }
   };
   if (parsed.flags.has("A")) for (const flag of ["v", "E", "T"]) parsed.flags.add(flag);
   if (parsed.flags.has("e")) { parsed.flags.add("v"); parsed.flags.add("E"); }
@@ -916,15 +914,14 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
     caller.signal.throwIfAborted();
     if (operation?.signal.aborted && operation.signal.reason instanceof FsError && operation.signal.reason.code === "EPIPE") return { exitCode: 141 };
     throw error;
-  } finally { await operation?.close(); }
+  } finally { try { await operation?.close(); } finally { await outputEntry?.forget(); } }
 }
 
 async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0]) {
 
       if (context.args.length === 1 && (context.args[0] === "-l" || context.args[0] === "-c")) {
         const countLines = context.args[0] === "-l";
-        const req = assertInputRequirements(context, ["-"]);
-        if (req) await req;
+        assertInputRequirements(context, ["-"]);
         let count = 0;
         let inputBytes = 0;
         try {
@@ -975,14 +972,13 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
       const selected = ["l", "w", "m", "c", "L"].filter(flag => parsed.flags.has(flag));
       const files0From = value(parsed, "files0");
       if (files0From !== undefined) {
-        const fBytes = files0From === "-" ? await collectBytes(context.stdin, { signal: context.signal }) : await context.fs.readFile(pathOf(context, files0From), { signal: context.signal });
+        const fBytes = files0From === "-" ? await collectBytes(context.stdin, { signal: context.signal }) : await readFuseFile(context.fs, pathOf(context, files0From), { signal: context.signal, maxBytes: Number.MAX_SAFE_INTEGER });
         const fText = new TextDecoder("utf-8", { fatal: false }).decode(fBytes);
         const fParts = fText.endsWith("\0") ? fText.slice(0, -1).split("\0") : (fText.length === 0 ? [] : fText.split("\0"));
         parsed.operands.push(...fParts.filter(Boolean));
       }
       const names = parsed.operands.length ? parsed.operands : ["-"];
-      const req = assertInputRequirements(context, names);
-      if (req) await req;
+      assertInputRequirements(context, names);
       const totals: Record<string, number> = { l: 0, w: 0, m: 0, c: 0, L: 0 };
       const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C.UTF-8";
       const singleByte = locale === "C" || locale === "POSIX";
@@ -994,9 +990,9 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
           if (name === "-") { width = Math.max(width, 7); continue; }
           assertCommandRequirements(context, countRequirements, ["width"]);
           try {
-            const stat = await context.fs.stat(pathOf(context, name), { signal: context.signal });
+            const stat = await statFusePath(context.fs, pathOf(context, name), { signal: context.signal });
             if (stat.type !== "file") width = Math.max(width, 7);
-            else if (Number.isSafeInteger(stat.size) && stat.size >= 0) totalSize += BigInt(stat.size);
+            else totalSize += stat.size;
           } catch { context.signal.throwIfAborted(); }
         }
         width = Math.max(width, totalSize.toString().length);

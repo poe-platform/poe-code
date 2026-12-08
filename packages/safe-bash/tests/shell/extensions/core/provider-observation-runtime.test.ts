@@ -109,7 +109,7 @@ async function provider(options: {
 }
 
 function setup(fs: FileSystem, execute: (context: ShellExtensionContext) => Promise<number>) {
-  return new Shell({ fs, extensions: [{ name: "provider-observation", create: () => ({ builtins: [{ name: "inspect", execute }] }) }] });
+  return new Shell({ fs: fs.fuse!, extensions: [{ name: "provider-observation", create: () => ({ builtins: [{ name: "inspect", execute }] }) }] });
 }
 
 for (const output of [false, true]) test(`dependency control: public builder probe survives command ${output ? "output" : "input"} helper`, async () => {

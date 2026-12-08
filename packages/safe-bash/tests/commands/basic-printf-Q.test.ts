@@ -38,7 +38,7 @@ for (const entry of [
   { format: "%.3Q", value: "🐳", expected: "$'\\360\\237\\220'" },
 ]) for (const route of ["direct", "assignment", "substitution", "loop", "redirection"]) {
   test(`current source ${entry.format} ${JSON.stringify(entry.value)} via ${route}`, async () => {
-    const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const invocation = `printf '${entry.format}' "$VALUE"`;
       const script = route === "direct" ? invocation

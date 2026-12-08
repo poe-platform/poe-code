@@ -1,21 +1,18 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FsError, type ErrnoCode } from "../../src/contracts/index.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
-class FaultFileSystem extends MemoryFileSystem {
-  constructor(readonly failure: FsError) { super(); }
-
-  override async stat(...args: Parameters<MemoryFileSystem["stat"]>): ReturnType<MemoryFileSystem["stat"]> {
-    if (args[0] === "/blocked") throw this.failure;
-    return super.stat(...args);
-  }
-
-  override async access(...args: Parameters<MemoryFileSystem["access"]>): ReturnType<MemoryFileSystem["access"]> {
-    if (args[0] === "/blocked") throw this.failure;
-    return super.access(...args);
-  }
+function faultFileSystem(failure: FsError) {
+  const fs = new MemoryFileSystem();
+  const core = fs.fuse!, lookup = core.lookup;
+  core.lookup = (...args) => {
+    if (new TextDecoder().decode(args[1]) === "blocked") return Promise.reject(failure);
+    return lookup(...args);
+  };
+  return Object.assign(fs, { failure });
 }
 
 const descriptions: Readonly<Partial<Record<ErrnoCode, string>>> = {
@@ -29,11 +26,11 @@ for (const [code, description] of Object.entries(descriptions) as [ErrnoCode, st
     const cause = new Error("provider detail");
     const failure = Object.freeze(new FsError(code, { syscall: "stat", path: "/blocked", dest: "/other", message: "provider explanation", cause }));
     const metadata = Object.getOwnPropertyDescriptors(failure);
-    const fs = new FaultFileSystem(failure);
-    const shell = new Shell({ fs });
+    const fs = faultFileSystem(failure);
+    const shell = new Shell({ fs: fs.fuse! });
     const observed: unknown[] = [];
     shell.use({ name: "typed-failure", setup(host) {
-      host.commands.register({ name: "inspect", async execute(context) { await context.fs.stat("/blocked", { signal: context.signal }); return { exitCode: 0 }; } });
+      host.commands.register({ name: "inspect", async execute(context) { await statFusePath(context.fs, "/blocked", { signal: context.signal }); return { exitCode: 0 }; } });
       host.commands.register({ name: "forward", async execute(context) { return context.invoke!("inspect", []); } });
     } });
     shell.use(async (_context, next) => {
@@ -41,7 +38,7 @@ for (const [code, description] of Object.entries(descriptions) as [ErrnoCode, st
       catch (error) { observed.push(error); assert.equal(error, failure); throw error; }
     });
     try {
-      await assert.rejects(fs.stat("/blocked"), error => error instanceof FsError && error === failure && error.code === code && error.cause === cause);
+      await assert.rejects(statFusePath(fs.fuse!, "/blocked"), error => error instanceof FsError && error === failure && error.code === code && error.cause === cause);
       const command = await shell.exec("inspect");
       assert.equal(command.exitCode, 1);
       assert.equal(command.stderr, `shell: line 1: ${failure.message}\n`);
@@ -62,10 +59,10 @@ for (const [code, description] of Object.entries(descriptions) as [ErrnoCode, st
   test(`FsError ${code}: redirection display does not rewrite API errors or filesystem effects`, async () => {
     const failure = Object.freeze(new FsError(code, { syscall: "access", path: "/blocked" }));
     const metadata = Object.getOwnPropertyDescriptors(failure);
-    const fs = new FaultFileSystem(failure);
-    const shell = new Shell({ fs });
+    const fs = faultFileSystem(failure);
+    const shell = new Shell({ fs: fs.fuse! });
     try {
-      await assert.rejects(fs.access("/blocked"), error => error instanceof FsError && error === failure && error.code === code);
+      await assert.rejects(statFusePath(fs.fuse!, "/blocked"), error => error instanceof FsError && error === failure && error.code === code);
       const result = await shell.exec(": <blocked");
       assert.equal(result.exitCode, 1);
       assert.equal(result.stdout, "");
@@ -77,7 +74,7 @@ for (const [code, description] of Object.entries(descriptions) as [ErrnoCode, st
 }
 
 test("plugin-provided CLI bytes stay literal and arbitrary code-like errors stay opaque", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   const failure = Object.assign(new Error("ENOENT: not a filesystem operation; retain this context"), { code: "ENOENT" });
   const observed: unknown[] = [];
   shell.register({ name: "literal", async execute({ stderr }) { await stderr.write(Buffer.from("tool: EACCES: extra context\0\n")); return { exitCode: 7 }; } });
@@ -95,8 +92,8 @@ test("plugin-provided CLI bytes stay literal and arbitrary code-like errors stay
 });
 
 test("middleware replacement of a cd error retains private identity without exposing its diagnostic", async () => {
-  const fs = new FaultFileSystem(new FsError("ENOENT", { path: "/blocked" }));
-  const shell = new Shell({ fs });
+  const fs = faultFileSystem(new FsError("ENOENT", { path: "/blocked" }));
+  const shell = new Shell({ fs: fs.fuse! });
   const observed: unknown[] = [];
   let replacement: Error | undefined;
   shell.use(async (_context, next) => {
@@ -116,11 +113,11 @@ test("middleware replacement of a cd error retains private identity without expo
 
 test("filesystem factory and plugin setup failures retain public FsError identity", async () => {
   const failure = new FsError("EACCES", { path: "/provider", syscall: "connect" });
-  const factoryShell = new Shell({ fs: new MemoryFileSystem() });
+  const factoryShell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   factoryShell.registerFileSystem("fault", () => { throw failure; });
   try { await assert.rejects(factoryShell.createFileSystem("fault"), error => error === failure); }
   finally { await factoryShell.dispose(); }
-  const pluginShell = new Shell({ fs: new MemoryFileSystem() });
+  const pluginShell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   pluginShell.use({ name: "fault", setup() { throw failure; } });
   try { await assert.rejects(pluginShell.exec(":"), error => error === failure); }
   finally { await pluginShell.dispose(); }
@@ -129,7 +126,7 @@ test("filesystem factory and plugin setup failures retain public FsError identit
 test("cancellation reason remains a typed FsError, not a formatted CLI result", async () => {
   const failure = new FsError("ECANCELED", { path: "/blocked" });
   const controller = new AbortController();
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   shell.register({ name: "cancel", execute() { controller.abort(failure); throw failure; } });
   try { await assert.rejects(shell.exec("cancel", { signal: controller.signal }), error => error === failure); }
   finally { await shell.dispose(); }

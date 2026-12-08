@@ -21,7 +21,7 @@ for (const [short, long, output] of [
   ]) {
     test(`uniq rejects every count before opening output: ${args.join(" ")}`, async () => {
       const fs = await fixture({ in: stdin, out: "KEEP" });
-      const result = await run("uniq", [...args, "in", "out"], { commands, fs, stdin, env: { LC_ALL: "C" } });
+      const result = await run("uniq", [...args, "in", "out"], { commands, fs: fs, stdin, env: { LC_ALL: "C" } });
       assert.equal(result.exitCode, 1);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "uniq: invalid number 'bad'\n");
@@ -33,7 +33,7 @@ for (const [short, long, output] of [
   for (const args of [[`-${short}0`, `-${short}1`], [`--${long}=0`, `--${long}`, "1"]]) {
     test(`uniq keeps the last valid count: ${args.join(" ")}`, async () => {
       const fs = await fixture({ in: stdin, out: "KEEP" });
-      const result = await run("uniq", [...args, "in", "out"], { commands, fs, stdin, env: { LC_ALL: "C" } });
+      const result = await run("uniq", [...args, "in", "out"], { commands, fs: fs, stdin, env: { LC_ALL: "C" } });
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");

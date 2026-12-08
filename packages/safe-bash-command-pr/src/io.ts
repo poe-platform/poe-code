@@ -1,4 +1,5 @@
-import { FsError, resolvePath, type ByteSource, type FileStat } from "safe-bash-contracts";
+import { statFusePath, readFuseFileStream } from "safe-bash-contracts/filesystem";
+import { FsError, resolvePath, type ByteSource, type FuseStat } from "safe-bash-contracts";
 import type { OutputOperation } from "safe-bash-contracts/output";
 import { Budget, PrError, PrReadError, bytes, fileQuote, pathText } from "./internal.js";
 
@@ -98,80 +99,33 @@ export class Reader {
   private ended = false;
   private empties = 0;
   private length = 0;
-  private snapshotBytes = 0;
   private path: string | undefined;
-  stat: FileStat | undefined;
+  stat: FuseStat | undefined;
   constructor(readonly name: string, readonly lifecycle: Lifecycle) {
     lifecycle.cleanup(async () => {
       try { if (!this.ended) await this.iterator?.return?.(); }
       finally {
         this.iterator = undefined;
-        this.releaseSnapshot();
         lifecycle.budget.retain(-this.chunk.length);
         this.chunk = new Uint8Array();
       }
     });
   }
-  private readonly releaseSnapshot = (): void => {
-    this.lifecycle.budget.retain(-this.snapshotBytes);
-    this.snapshotBytes = 0;
-  };
   async open(): Promise<void> {
     if (this.name === "-") return;
     const { budget } = this.lifecycle;
     this.path = resolvePath(budget.context.cwd, pathText(this.name));
-    this.stat = await this.lifecycle.operation(() => {
-      const fs = budget.context.fs;
-      this.lifecycle.assertOpen();
-      const stat = fs.stat;
-      this.lifecycle.assertOpen();
-      return Reflect.apply(stat, fs, [this.path!, { signal: budget.signal }]);
-    });
+    this.stat = await this.lifecycle.operation(() => statFusePath(budget.context.fs, this.path!, { signal: budget.signal }));
     if (this.stat.type !== "file" && this.stat.type !== "directory" && this.stat.type !== "character") throw new FsError("ENOTSUP", { path: this.path });
   }
   private async acquire(): Promise<void> {
     const { budget } = this.lifecycle;
     await this.lifecycle.operation(async () => {
-      let source: ByteSource;
-      let needsAcquisitionCleanup = false;
-      if (this.path === undefined) source = budget.context.stdin;
-      else {
-        const fs = budget.context.fs;
-        this.lifecycle.assertOpen();
-        const capabilitiesFor = fs.capabilitiesFor;
-        this.lifecycle.assertOpen();
-        const selected = capabilitiesFor ? await Reflect.apply(capabilitiesFor, fs, [this.path, { signal: budget.signal }]) : undefined;
-        this.lifecycle.assertOpen();
-        const capabilities = selected ?? fs.capabilities;
-        this.lifecycle.assertOpen();
-        const readStream = fs.readStream;
-        this.lifecycle.assertOpen();
-        const streamingRead = readStream && capabilities.streamingRead !== false;
-        this.lifecycle.assertOpen();
-        if (readStream && streamingRead) {
-          source = Reflect.apply(readStream, fs, [this.path, { signal: budget.signal, chunkSize: 16_384 }]);
-          needsAcquisitionCleanup = budget.signal.aborted;
-        }
-        else {
-          const maximum = Math.min(budget.limits.maxInputBytes, Math.floor(budget.limits.maxBufferedBytes / 2));
-          budget.check(this.stat!.size, maximum, "buffered input bytes");
-          const reserved = Number.isFinite(maximum) ? maximum : 0;
-          budget.retain(reserved);
-          this.snapshotBytes = reserved;
-          const readFile = fs.readFile;
-          this.lifecycle.assertOpen();
-          const content = await Reflect.apply(readFile, fs, [this.path, { signal: budget.signal, ...(Number.isFinite(maximum) ? { maxBytes: maximum } : {}) }]);
-          if (!(content instanceof Uint8Array)) throw new TypeError("pr input requires bytes");
-          budget.check(content.length, maximum, "buffered input bytes");
-          budget.retain(content.length - reserved);
-          this.snapshotBytes = content.length;
-          const { releaseSnapshot } = this;
-          source = { async *[Symbol.asyncIterator]() { try { yield content; } finally { releaseSnapshot(); } } };
-        }
-      }
-      if (!needsAcquisitionCleanup) this.lifecycle.assertOpen();
+      const source: ByteSource = this.path === undefined ? budget.context.stdin
+        : readFuseFileStream(budget.context.fs, this.path, { signal: budget.signal, chunkSize: 16_384 });
+      this.lifecycle.assertOpen();
       const factory = source[Symbol.asyncIterator];
-      if (!needsAcquisitionCleanup) this.lifecycle.assertOpen();
+      this.lifecycle.assertOpen();
       this.iterator = Reflect.apply(factory, source, []);
     });
   }

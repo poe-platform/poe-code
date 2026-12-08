@@ -71,7 +71,7 @@ for (const retained of [false, true]) {
     it(`decodes packed palette bits=${bits} LE=${little} fill=${fillOrder} compression=${compression} tiled=${tiled} retained=${retained}`, async () => {
       const {bytes, expected, width, height} = fixture(bits, little, fillOrder, compression, tiled);
       const signal = new AbortController().signal;
-      const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal});
+      const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal});
       try {
         const image = retained ? await decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal) : decodeTiffImage(bytes);
         expect(image).toMatchObject({width, height, channels: 3, hasAlpha: false, bitsPerSample: bits});
@@ -83,7 +83,7 @@ for (const retained of [false, true]) {
     it(`keeps packed row position across chunks, bits=${bits} compression=${compression} retained=${retained}`, async () => {
       const {bytes, expected} = fixture(bits, true, 2, compression, false, 8201);
       const signal = new AbortController().signal;
-      const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal});
+      const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal});
       try {
         const image = retained ? await decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal) : decodeTiffImage(bytes);
         for (let at = 0; at < expected.length; at += 4096) {
@@ -101,7 +101,7 @@ for (const retained of [false, true]) {
       const at = malformed === "palette" ? paletteCountAt : countsAt;
       view.setUint32(at, view.getUint32(at, true) - 1, true);
       const signal = new AbortController().signal;
-      const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal});
+      const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal});
       try {
         await expect((async () => retained ? decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal) : decodeTiffImage(bytes))()).rejects.toThrow(malformed === "palette" ? "TIFF ColorMap" : "Truncated TIFF");
       } finally {await storage.close();}
@@ -114,7 +114,7 @@ for (const retained of [false, true]) {
     it(`decodes packed gray bits=${bits} photo=${photometric} fill=${fillOrder} compression=${compression} retained=${retained}`, async () => {
       const {bytes, expected, width, height} = fixture(bits, true, fillOrder, compression, false, 11, photometric);
       const signal = new AbortController().signal;
-      const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal});
+      const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal});
       try {
         const image = retained ? await decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal) : decodeTiffImage(bytes);
         expect(image).toMatchObject({width, height, channels: 1, bitsPerSample: bits});
@@ -130,7 +130,7 @@ for (const retained of [false, true]) {
         view.setUint32(countsAt, view.getUint32(countsAt, true) - 1, true);
       }
       const signal = new AbortController().signal;
-      const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal});
+      const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal});
       try {
         const decode = async () => retained ? decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal) : decodeTiffImage(bytes);
         if (truncated) await expect(decode()).rejects.toThrow();
@@ -150,7 +150,7 @@ for (const retained of [false, true]) {
       const {bytes, countsAt} = fixture(1, true, 1, compression, false, 11, 0);
       new DataView(bytes.buffer).setUint32(countsAt, 1, true);
       const signal = new AbortController().signal;
-      const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal});
+      const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal});
       try {
         await expect((async () => retained ? decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal) : decodeTiffImage(bytes))()).rejects.toThrow();
       } finally {await storage.close();}
@@ -161,7 +161,7 @@ for (const retained of [false, true]) {
     const bytes = readFileSync(new URL("./fixtures/tiff/hopper2I.tif", import.meta.url));
     expect(createHash("sha256").update(bytes).digest("hex")).toBe("4e63ca72b613a259e6c25db60ebcd78fec1999b140e5ae026f2f1daf2f16b198");
     const signal = new AbortController().signal;
-    const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal});
+    const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal});
     try {
       const image = retained ? await decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal) : decodeTiffImage(bytes);
       expect(image).toMatchObject({width: 128, height: 128, bitsPerSample: 2, channels: 1});
@@ -192,7 +192,7 @@ for (const bits of [1, 2, 4, 8]) for (const little of [false, true]) {
       return [color(index, 0), color(index, 1), color(index, 2), 65535];
     }).flat();
     const signal = new AbortController().signal, fs = new MemoryFileSystem();
-    const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
+    const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal});
     try {
       const buffered = decodeTiffImage(bytes);
       const retained = await decodeTiffToStorage({size: bytes.length, async read(at, count) {return bytes.subarray(at, at + count);}}, storage, signal);
@@ -219,7 +219,7 @@ for (const bits of [1, 2, 4, 8]) for (const little of [false, true]) {
 it("accounts for the palette color plane in retained storage", async () => {
   const {bytes, width, height} = fixture(8, true, 1, 1, false);
   const signal = new AbortController().signal;
-  const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal});
+  const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal});
   const allocate = storage.allocate.bind(storage), reason = new Error("storage budget exhausted");
   const allocation = vi.spyOn(storage, "allocate").mockImplementation(length => {
     if (length === width * height * 8) throw reason;

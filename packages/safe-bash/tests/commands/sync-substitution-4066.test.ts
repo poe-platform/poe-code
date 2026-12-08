@@ -9,7 +9,7 @@ async function execute(source: string, env: Record<string, string> = {}) {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/alpha", new Uint8Array());
   await fs.writeFile("/beta", new Uint8Array());
-  const shell = new Shell({ fs, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()) });
   try { return await shell.exec(source, { env }); } finally { await shell.dispose(); }
 }
 

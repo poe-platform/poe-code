@@ -13,7 +13,7 @@ for (const append of [false, true]) {
         await fs.mkdir("/work/dir", { recursive: true });
         await fs.writeFile("/work/f", new TextEncoder().encode("OLD"));
         await fs.writeFile("/work/input", new TextEncoder().encode("abc"));
-        const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(spongeCommands());
+        const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(spongeCommands());
         const command = `sponge ${append ? "-a " : ""}${path}`;
         const script = source === "pipeline" ? `printf abc | ${command}`
           : source === "substitution pipeline" ? `output=$(printf abc | ${command})`

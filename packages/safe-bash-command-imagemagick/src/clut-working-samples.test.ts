@@ -25,7 +25,7 @@ it.each(cases)(`${mode}: ${output} after $space CLUT $table`, async ({ space, ta
         const values = createCommandArguments(args);
         let stdout = "", stderr = "";
         expect(await createMagickCommand().execute({
-            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -33,7 +33,7 @@ it.each(cases)(`${mode}: ${output} after $space CLUT $table`, async ({ space, ta
         expect({ stdout, stderr }).toEqual({ stdout: "", stderr: "" });
     } else {
         expect(mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files))
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
     const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
@@ -54,7 +54,7 @@ it.each([
     const files = new Map<string, Uint8Array>();
     const args = ["xc:#4080c0", "-colorspace", space, "xc:#20b040", "-channel", "R", "-clut", "+channel",
         "-format", "%[fx:u.r] %[fx:u.g] %[fx:u.b]", "info:/out"];
-    expect(await runMagickCli(args, retained ? { filesystem, cwd: "/" } : files))
+    expect(await runMagickCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(new TextDecoder().decode(retained ? await filesystem.readFile("/out") : files.get("/out")!)).toBe(expected);
 });

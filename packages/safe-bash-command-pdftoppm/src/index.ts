@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { cairoPdfLayout } from "./pdf-layout.js";
 import { postscriptPageHeader, postscriptPixels } from "./postscript.js";
 import { monochromePixel } from "./monochrome.js";
@@ -301,7 +302,7 @@ async function executePdftoppm(context: CommandContext): Promise<{ exitCode: num
       if (++cooperativeWork % 64 === 0) await yieldTurn(context.signal);
       if (token === "-") continue;
       try {
-        const bytes = await context.fs.readFile(resolvePath(context.cwd, token), { signal: invocation.signal });
+        const bytes = await readFuseFile(context.fs, resolvePath(context.cwd, token), { signal: invocation.signal });
         chargeBytes(bytes.byteLength);
         vfsFiles.set(token, bytes);
       } catch {
@@ -327,7 +328,7 @@ async function executePdftoppm(context: CommandContext): Promise<{ exitCode: num
       if (key !== "-" && existingSnap.get(key) !== val) {
         const abs = resolvePath(context.cwd, key);
         try {
-          await writeFileOutput(context, val, data => context.fs.writeFile(abs, data, { signal: invocation.signal }));
+          await writeFileOutput(context, val, data => writeFuseFile(context.fs, abs, data, { signal: invocation.signal }));
         } catch (error) {
           invocation.signal.throwIfAborted();
           if (!(error instanceof Error) || !("code" in error)) throw error;

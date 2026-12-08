@@ -43,7 +43,7 @@ it(`${route} ${operation} treats annotationRef as zero comment scalar through ${
   } else if (route === "sdk-batch") await api.executeDocumentBatch(input, batch, { output: "-" }, context);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const flags = operation === "format" ? "--bold true" : operation === "caret" ? "--text NEW" :
         operation === "bookmark" ? "--name OriginalRange" : "--find '🌊s' --with '日本' --all";

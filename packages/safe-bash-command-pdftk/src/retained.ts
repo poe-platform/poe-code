@@ -1,3 +1,5 @@
+import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { compareAttachmentPaths } from "./attachment-order.js";
 import { assembleRetainedPdftk } from "./retained-assembly.js";
 import { retainedInfoUpdates } from "./retained-info-updates.js";
@@ -42,7 +44,7 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
   let document: PdfRetainedDocument | undefined, output: PdfFileSource | undefined, total = 0, failed = false;
   const diagnostic = async (message: string) => { await writeBytes(context.stderr, new TextEncoder().encode(message), signal); return { exitCode: 1 }; };
   try {
-    await context.fs.mkdir(storage.directory, { recursive: true, signal });
+    await mkdirFusePath(context.fs, storage.directory, { recursive: true, signal });
     const maximum = context.inputBudget?.maxBytes ?? Infinity;
     if (options.inputs.some(input => input.file === "-") || attachmentPaths.includes("-") || overlayPath === "-" || infoPath === "-" || formPath === "-") {
       const source = await PdfFileSource.fromStream(context.fs, storage.directory, context.stdin, { signal, maxInputBytes: maximum });
@@ -117,24 +119,5 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
   finally {
     const results = await Promise.allSettled([assembled?.close(), document?.close(), overlayDocument?.close(), output?.close(), ...[...inputs.values()].map(source => source?.close())]);
     if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
-  }
-}
-
-async function publish(context: CommandContext, path: string, chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>): Promise<void> {
-  const fs = context.fs, signal = context.signal;
-  const capabilities = await fs.capabilitiesFor?.(path, { signal, create: true, stagingAncestry: true }) ?? fs.capabilities;
-  if (!capabilities.atomicFileStaging || !capabilities.retainedStagingWrite || !capabilities.retainedStagingCleanup || !capabilities.atomicStagingAncestry || !fs.prepareStagingResolution || !fs.createStagedFile || !fs.publishStagedFile) throw new FsError("ENOTSUP", { path, message: "PDF output requires retained atomic staging" });
-  const resolution = await fs.prepareStagingResolution(path, { signal }), directory = resolvePath(resolution.path, "..");
-  const staging = await fs.createStagedFile(`${directory}/.pdf-${crypto.randomUUID()}`, "output", { type: "file", data: new Uint8Array() }, { parent: resolution.parent, retainCleanup: true, signal });
-  let failed = false;
-  try {
-    if (!staging.writer || !staging.cleanup) throw new FsError("ENOTSUP", { path, message: "PDF backend omitted retained staging handles" });
-    for await (const bytes of chunks) await writeFileOutput(context, bytes, data => staging.writer!.write(data, { signal }));
-    const stat = await staging.writer.finish({ signal });
-    await fs.publishStagedFile({ ...staging, file: { ...staging.file, stat } }, resolution.path, { parent: resolution.parent, destination: resolution.destination, ancestors: resolution.ancestors, commitGuard: resolution.validate, signal });
-  } catch (error) { failed = true; throw error; }
-  finally {
-    const cleanup = async () => { try { await staging.cleanup?.remove(); } finally { await staging.cleanup?.close(); } };
-    await cleanup().catch(error => { if (!failed) throw error; });
   }
 }

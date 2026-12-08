@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -16,10 +17,10 @@ for (const mode of ["ordinary", "replace", "stdout", "stdin", "encrypted", "decr
   const files = new Map([[inputName, input]]), expected = await runQpdfCli(args, files);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
   let published = 0; const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const guarded = new Proxy(Object.create(fs) as typeof fs, { get(_target, key) {
+  const guarded = new Proxy(fs.fuse!, { get(_target, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole file I/O forbidden"); };
-    if (key === "publishStagedFile") return async (...args: Parameters<NonNullable<typeof fs.publishStagedFile>>) => { published++; return fs.publishStagedFile!(...args); };
-    const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
+    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result = await fs.fuse!.publish!(...args); published++; return result; };
+    const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
   } });
   const carrier = createCommandArguments(args);
   const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
@@ -36,21 +37,12 @@ for (const mode of ["input", "output", "cancel", "write"]) for (const linearize 
   const doc = PdfDocument.create(); for (let i = 0; i < 128; i++) doc.addPage(); const input = doc.save({ linearize: linearize === true });
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/out.pdf", new TextEncoder().encode("original"));
   const controller = new AbortController(), reason = new Error("injected failure"); let sourceReads = 0, published = 0;
-  const guarded = new Proxy(Object.create(fs) as typeof fs, { get(_target, key) {
+  const guarded = new Proxy(fs.fuse!, { get(_target, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole file I/O forbidden"); };
-    if (key === "openReadFile") return async (...args: Parameters<NonNullable<typeof fs.openReadFile>>) => {
-      const handle = await fs.openReadFile!(...args);
-      return new Proxy(handle, { get(target, property) {
-        if (property === "read") return async (...args: Parameters<typeof handle.read>) => { sourceReads++; if (mode === "cancel") controller.abort(reason); return handle.read(...args); };
-        const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const staged = await fs.createStagedFile!(...args); if (mode !== "write" || args[1] !== "output") return staged;
-      return { ...staged, writer: { ...staged.writer!, write: async () => { throw reason; } } };
-    };
-    if (key === "publishStagedFile") return async (...args: Parameters<NonNullable<typeof fs.publishStagedFile>>) => { published++; return fs.publishStagedFile!(...args); };
-    const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
+    if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { sourceReads++; if(mode === "cancel") controller.abort(reason); return fs.fuse!.read(...args); };
+    if(key === "write" && mode === "write")return async()=>{ throw reason; };
+    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result = await fs.fuse!.publish!(...args); published++; return result; };
+    const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
   } });
   const carrier = createCommandArguments(["in.pdf", "out.pdf", ...(linearize === "request" ? ["--linearize"] : [])]);
   const context = { command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: controller.signal,
@@ -68,7 +60,7 @@ for (const mode of ["missing-input", "missing-output", "same-output", "damaged",
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); const argumentBytes = new TextEncoder().encode("in.pdf\nout.pdf\n"); await fs.writeFile("/args.txt", argumentBytes);
   const expected = await runQpdfCli(mode === "arguments-budget" ? ["in.pdf", "out.pdf"] : args, new Map([["in.pdf", input]]));
   const stderr: Uint8Array[] = [], carrier = createCommandArguments(args);
-  const context = { command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+  const context = { command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } } };
   if (mode === "arguments-budget") await assert.rejects(async () => createQpdfCommand({ limits: { maxInputBytes: input.length + argumentBytes.length - 1 } }).execute(context), /limit/i);
   else { const result = await createQpdfCommand().execute(context); assert.equal(result.exitCode, expected.exitCode); assert.equal(Buffer.concat(stderr).toString(), expected.stderr); }
@@ -79,16 +71,13 @@ for (const count of [32, 128]) for (const linearize of [false, true]) it(`awaits
   const doc = PdfDocument.create(); for (let i = 0; i < count; i++) doc.addPage().drawText("Growing", { x: 10, y: 20 });
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", doc.save());
   let outstanding = 0, peak = 0, writes = 0;
-  const guarded = new Proxy(Object.create(fs) as typeof fs, { get(_target, key) {
+  const guarded = new Proxy(fs.fuse!, { get(_target, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole file I/O forbidden"); };
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const staged = await fs.createStagedFile!(...args), writer = staged.writer; if (!writer) return staged;
-      return { ...staged, writer: { ...writer, write: async (bytes: Uint8Array, options: Parameters<typeof writer.write>[1]) => {
+    if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const bytes=nativeArgs[3];
         assert.equal(outstanding, 0); outstanding += bytes.length; peak = Math.max(peak, outstanding); writes++; assert.ok(bytes.buffer.byteLength <= 65536);
-        try { await Promise.resolve(); return await writer.write(bytes, options); } finally { outstanding -= bytes.length; }
-      } } };
-    };
-    const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
+        try { await Promise.resolve(); return await fs.fuse!.write!(...nativeArgs); } finally { outstanding -= bytes.length; }
+      };
+    const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
   } });
   const carrier = createCommandArguments(["in.pdf", "out.pdf", ...(linearize ? ["--linearize"] : [])]);
   const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,

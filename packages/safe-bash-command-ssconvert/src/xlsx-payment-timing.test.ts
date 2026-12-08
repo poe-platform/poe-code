@@ -19,7 +19,7 @@ it("keeps invalid payment timing allocations in review after XLSX recalculation"
   try {
     const errors: string[] = [];
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
       ...createCommandArguments(["--recalc", "timing.xlsx", "saved.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },

@@ -32,13 +32,13 @@ it.each([
     let stdout = "", stderr = "";
     const result = mode === "command" ? {
         ...await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stdout, stderr,
     } : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
@@ -56,7 +56,7 @@ it(`preserves 16-bit lookup colors and alpha: ${method} ${operation}, alpha=${al
     const files = new Map([["/lut.png", lookup]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/lut.png", lookup);
     const args = ["xc:#4080c0ff", "/lut.png", "-channel", "RGBA", "-interpolate", method, operation, "PNG64:/out.png"];
-    expect(retained ? await runMagickCli(args, { filesystem, cwd: "/" }) : runMagickCliSync(args, files))
+    expect(retained ? await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" }) : runMagickCliSync(args, files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
     expect(output.data16).toEqual(alpha ? samples : new Uint16Array(4));

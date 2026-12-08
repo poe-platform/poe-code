@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileSystem } from "../../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "../../../../src/contracts/errors.js";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
@@ -10,7 +10,7 @@ import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
 
 function setup(execute: (command: ShellExtensionContext) => Promise<number>, fs: FileSystem = createMemoryFileSystem(), maxInputBytes?: number) {
-  const shell = new Shell({ fs, ...(maxInputBytes === undefined ? {} : { limits: { maxInputBytes } }), extensions: [{ name: "source-input-probe", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
+  const shell = new Shell({ fs: fs.fuse!, ...(maxInputBytes === undefined ? {} : { limits: { maxInputBytes } }), extensions: [{ name: "source-input-probe", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
   for (const command of basicCommands()) shell.register(command);
   return shell;
 }
@@ -52,7 +52,7 @@ for (const [label, makeBytes] of [
   ["subarray", () => Uint8Array.of(1, 255, 10, 2).subarray(1, 3)],
 ] as const) test(`Shell finite input owns its admitted bytes before extension startup mutates the caller buffer: ${label}`, async context => {
   const bytes = makeBytes();
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [{ name: "ownership", create: () => ({
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "ownership", create: () => ({
     start() { bytes.fill(65); }, builtins: [{ name: "probe", async execute(command) {
       const lease = command.input.borrow(0);
       const record = await lease.record();

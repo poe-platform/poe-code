@@ -12,10 +12,10 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const fs = new MemoryFileSystem();
         for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
         if (mode === "sync") return runMagickCliSync(argv, files);
-        if (mode !== "command") return runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        if (mode !== "command") return runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         const args = createCommandArguments(argv);
         let stdout = "", stderr = "";
-        const result = await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        const result = await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });

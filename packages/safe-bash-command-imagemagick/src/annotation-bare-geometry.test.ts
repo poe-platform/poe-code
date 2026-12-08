@@ -10,7 +10,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       const args = ["-size", "200x100", "xc:white", "-fill", "black", "-pointsize", "24", "-gravity", gravity, "-annotate", geometry, "Hello", "out.png"];
       const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
       const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result, geometry).toMatchObject({ exitCode: 0, stderr: "" });
       const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
       expect([image.width, image.height]).toEqual([200, 100]);

@@ -24,7 +24,7 @@ for (const fixture of ["synthetic", "native"]) for (const missing of ["chunk-str
     const command = createFfmpegCommand();
     const context: Parameters<typeof command.execute>[0] = {
       command: "ffmpeg", ...createCommandArguments(["-y", "-i", "/input.mpd", "-map", "0", "-c", "copy", "/output.mp4"]),
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write() {} },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

@@ -41,7 +41,7 @@ for (const channels of [0, 1]) for (const pipe of [false, true]) {
         ? ["-v", "error", "-show_packets", "-show_entries", "stream=codec_name,sample_rate,channels,bits_per_sample,duration_ts:packet=pos,size,duration", "-of", "json", pipe ? "pipe:0" : "/in.wav"]
         : ["-y", "-i", pipe ? "pipe:0" : "/in.wav", "-c:a", "copy", "/out.wav"];
       const result = await (probe ? createFfprobeCommand() : createFfmpegCommand()).execute({
-        command: probe ? "ffprobe" : "ffmpeg", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: probe ? "ffprobe" : "ffmpeg", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: (async function* () { if (pipe) yield bytes; })(),
         stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },

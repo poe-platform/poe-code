@@ -8,7 +8,7 @@ test("hash -t queries only cached commands, including after deletion and reset",
   const fs = new MemoryFileSystem();
   await fs.mkdir("/bin");
   await fs.writeFile("/bin/tool", new TextEncoder().encode("#!/bin/sh\n:"), { mode: 0o755 });
-  const shell = new Shell({ fs, env: { PATH: "/bin" } });
+  const shell = new Shell({ fs: fs.fuse!, env: { PATH: "/bin" } });
   context.after(() => shell.dispose());
 
   for (const setup of ["", "hash tool; hash -d tool;", "hash tool; hash -r;"]) {
@@ -29,7 +29,7 @@ test("hash -t pins a local executable without a second PATH lookup", async conte
   await fs.mkdir("/work/one", { recursive: true });
   await fs.writeFile("/work/zz", new TextEncoder().encode("#!/bin/sh\necho cwd\n"), { mode: 0o755 });
   await fs.writeFile("/work/one/zz", new TextEncoder().encode("#!/bin/sh\necho one\n"), { mode: 0o755 });
-  const shell = new Shell({ fs, cwd: "/work", env: { PATH: "one" } }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { PATH: "one" } }).use(standardCommands());
   context.after(() => shell.dispose());
 
   const result = await shell.exec('hash -p zz sentinel; resolved=$(hash -t sentinel); echo "resolved=$resolved"; "$resolved"');
@@ -54,7 +54,7 @@ for (const [target, expected] of [
       await fs.writeFile(path, new TextEncoder().encode("#!/bin/sh\n:"), { mode: 0o755 });
     }
     await fs.writeFile("/work/plain", new TextEncoder().encode("#!/bin/sh\n:"), { mode: 0o644 });
-    const shell = new Shell({ fs, cwd: "/work", env: { PATH: "one", TARGET: target! } });
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { PATH: "one", TARGET: target! } });
     context.after(() => shell.dispose());
 
     const result = await shell.exec('hash -p "$TARGET" sentinel; hash -t sentinel; hash -l; hash -p /work/zz other; hash -t sentinel other');

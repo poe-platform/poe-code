@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ByteSource, type CommandContext, type FileSystem, type InvocationCleanup } from "../../../src/contracts/index.js";
+import { type ByteSource, type CommandContext, type InvocationCleanup } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { defaultJqLimits } from "../../../src/commands/structured/limits.js";
 import { createYqQuerySession } from "../../../src/commands/structured/query-core.js";

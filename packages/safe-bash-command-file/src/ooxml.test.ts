@@ -19,7 +19,7 @@ test("file identifies an Excel workbook by content for paths and stdin", async (
       [["-b", "--mime-type"], mime],
       [["-bi"], `${mime}; charset=binary`],
     ] as const) {
-      const result = await run([...options, name], {}, { fs, stdin: toByteSource(workbook) });
+      const result = await run([...options, name], {}, { fs: fs.fuse!, stdin: toByteSource(workbook) });
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, `${expected}\n`);

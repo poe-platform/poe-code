@@ -49,7 +49,7 @@ for (const backend of ["memory", "s3"] as const) {
     assert.equal(native.signal, null);
     const fs: FileSystem = backend === "memory" ? createMemoryFileSystem()
       : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(source);
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
@@ -61,7 +61,7 @@ for (const backend of ["memory", "s3"] as const) {
       : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
     const source = 'printf "BEFORE\\n"; value=`' + specimen.body + '`; code=$?; printf "STATUS:%s VALUE:<%s>\\n" "$code" "$value"; printf "AFTER\\n"';
     assert.doesNotThrow(() => parseShell(source));
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0);
@@ -74,7 +74,7 @@ for (const backend of ["memory", "s3"] as const) {
   test(`closed backtick compound EOF retains substitution depth: ${backend}`, async () => {
     const fs: FileSystem = backend === "memory" ? createMemoryFileSystem()
       : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       await assert.rejects(shell.exec('value=`if`', { limits: { maxSubstitutionDepth: 0 } }), error => error instanceof ShellLimitError && error.limit === "maxSubstitutionDepth");
       await assert.rejects(shell.exec('value=`inner=\\`if\\``', { limits: { maxSubstitutionDepth: 1 } }), error => error instanceof ShellLimitError && error.limit === "maxSubstitutionDepth");
@@ -90,7 +90,7 @@ for (const backend of ["memory", "s3"] as const) {
   ] as const) test(`compound EOF GNU 5.2 diagnostic line: ${backend}: ${line}: ${JSON.stringify(source)}`, async () => {
     const fs: FileSystem = backend === "memory" ? createMemoryFileSystem()
       : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(source);
       assert.equal(result.stderr, `shell: command substitution: line ${line}: syntax error: unexpected end of file\n`);
@@ -100,7 +100,7 @@ for (const backend of ["memory", "s3"] as const) {
     const fs: FileSystem = backend === "memory" ? createMemoryFileSystem()
       : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
     const controller = new AbortController(), reason = new Error("cancel before deferred compound EOF");
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     shell.register({ name: "cancel", execute() { controller.abort(reason); return { exitCode: 0 }; } });
     try {
       await assert.rejects(shell.exec('value=`printf saved > /before; cancel\nif`; printf wrong > /after', { signal: controller.signal }), error => error === reason);

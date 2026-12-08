@@ -11,13 +11,13 @@ const native = decodeImage(Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAA
 it.each([false, true].flatMap(retained => ["-distort", "+distort"].map(operator => ({ retained, operator }))))("derives Barrel scale before the explicit center, $operator retained=$retained", async ({ retained, operator }) => {
     const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.png", input);
-    const backend = retained ? { filesystem, cwd: "/" } : files;
+    const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     const outputs = [];
     for (const coefficients of ["0.45 0 0 4 5", "0.45 0 0 0.55 4 5"]) {
         const args = ["/input.png", operator, "Barrel", coefficients, "/out.png"];
         let stderr = "";
         const result = retained ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : await runMagickCli(args, backend);
@@ -34,7 +34,7 @@ it.each([false, true].flatMap(retained => ["-distort", "+distort"].map(operator 
 it.each([false, true])("preserves Barrel's omitted default-center scale, retained=%s", async retained => {
     const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.png", input);
-    const backend = retained ? { filesystem, cwd: "/" } : files;
+    const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     const outputs = [];
     for (const coefficients of ["0.45 0 0", "0.45 0 0 0.55"]) {
         const result = await runMagickCli(["/input.png", "-distort", "Barrel", coefficients, "/out.png"], backend);

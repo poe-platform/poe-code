@@ -185,7 +185,7 @@ it("refuses mismatch and prepublication admission failures without effects", asy
 });
 it("admits request and file identity descriptors before image acquisition", async () => {
   const input = await textFixture(paragraph("Garden")); let reads = 0;
-  const request = { operation: "images.add" as const, options: { file: { kind: "vfs" as const, path: "/leaf.png", capability: "garden" }, paragraph: 1, dryRun: true }, input: { path: "/input.docx", stat: { type: "file" as const, size: input.length, mode: 420, mtimeMs: 0, atimeMs: 0, ctimeMs: 0, unknown: true } } };
+  const request = { operation: "images.add" as const, options: { file: { kind: "vfs" as const, path: "/leaf.png", capability: "garden" }, paragraph: 1, dryRun: true }, input: { path: "/input.docx", stat: { type: "file" as const, size: BigInt(input.length), mode: 420, nlink: 1n, mtimeNs: 0n, atimeNs: 0n, ctimeNs: 0n, unknown: true } } };
   await expect(insertDocumentImage(input, request, { ...textContext, encoding: { order: "input", compression: "store" }, binaryResolver: { capability: "garden", async *open() { reads++; yield png(); } } })).rejects.toThrow(); expect(reads).toBe(0);
 });
 it("does not serialize an unused JSON envelope on a dry-run SDK call", async () => {

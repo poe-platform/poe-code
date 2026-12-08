@@ -93,7 +93,7 @@ it(`${route} independently executes exact run witness R${c.row}; strict=${strict
     if(c.reject)await expect(api.applyStyleModelBatch(input,{version:1,operations},textContext)).rejects.toMatchObject({code:c.reject});
     else{const batch=await api.applyStyleModelBatch(input,{version:1,operations},textContext);observe(batch.results.map(r=>r.value));await batch.save(sink);}
   }else{
-    const fs=new MemoryFileSystem();await fs.writeFile('/input',input);await fs.writeFile('/out',new TextEncoder().encode('Original destination'));const shell=new Shell({fs}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));
+    const fs=new MemoryFileSystem();await fs.writeFile('/input',input);await fs.writeFile('/out',new TextEncoder().encode('Original destination'));const shell=new Shell({fs: fs.fuse!}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));
     try{const r=await shell.exec(`docx batch /input --ops-json '${JSON.stringify({version:1,operations})}' ${mutation?'--output /out --force':''} --json`);expect(r.exitCode,r.stdout+r.stderr).toBe(c.reject==='usage'?2:c.reject?1:0);if(c.reject){expect(JSON.parse(r.stdout).errors[0].code).toBe(c.reject);expect(new TextDecoder().decode(await fs.readFile('/out'))).toBe('Original destination');}else{observe(JSON.parse(r.stdout).data.results.map((r:{data:unknown})=>r.data));if(mutation)memory.writeFileSync('/out',await fs.readFile('/out'));else await (await api.Document(input,textContext)).save(sink);}expect(await fs.readFile('/input')).toEqual(input);}finally{await shell.dispose();}
   }
   if(c.reject){expect(memory.readFileSync('/out')).toEqual(Buffer.from(''));return;}

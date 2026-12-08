@@ -59,7 +59,7 @@ for (const route of ["sdk", "cli"] as const)
       else expect((await pending).changed).toBe(true);
     } else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement); await fs.writeFile("/output", encode("Existing destination"));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: chartContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: chartContext.limits }) }));
       try {
         const result = await shell.exec(`docx ${raw ? `xml set /input --part ${part} --file /replacement` : "controls bind /input --all --binding target --value-json '\"Updated\"'"} --output /output --force --json`);
         expect(result.exitCode, result.stdout + result.stderr).toBe(rejected ? 1 : 0);

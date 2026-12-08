@@ -32,7 +32,7 @@ it(`${route} enforces OPC central header ${headerBytes} bytes; ${kind} strict=${
   const admitted = headerBytes <= 65535, before = input.slice();
   if (route === "shell") {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retain"));
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx inspect /input --json");
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx inspect /input --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(admitted ? 0 : 1);
     if (!admitted) expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, errors: [{code: "invalid-container"}]});
     else expect(JSON.parse(result.stdout).data).toMatchObject({kind, dialect: strict ? "strict" : "transitional"});

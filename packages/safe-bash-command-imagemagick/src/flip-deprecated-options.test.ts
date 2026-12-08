@@ -20,11 +20,11 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
             let stderr = "";
             const argumentValues = createCommandArguments(args);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode).toBe(exitCode);
             expect("stderr" in result ? result.stderr : stderr).toBe(exitCode === 0 ? ""
                 : exitCode === 1 ? `magick: option deprecated, unable to execute '${option}'\n`

@@ -1,7 +1,7 @@
 import { PublicDiagnostic } from "../diagnostics.js";
-import { createOutputOperation, FsError, type ByteSource, type CommandContext, type FileReadHandle, type FileStat, type OutputOperation } from "../contracts/index.js";
+import { createOutputOperation, FsError, type ByteSource, type CommandContext, type FuseStat, type OutputOperation } from "../contracts/index.js";
 import { monotonicNow, yieldTurn } from "../contracts/yield.js";
-import { compareCopyIdentity } from "./copy-identity.js";
+import { openFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { diagnostic, output, pathOf, UsageError } from "./internal.js";
 
 export interface TailFollowScheduler {
@@ -86,15 +86,14 @@ export function parseTailFollow(arguments_: readonly string[]): { args: string[]
 }
 
 interface Reader {
-  readonly handle: FileReadHandle;
+  readonly handle: Awaited<ReturnType<typeof openFuseFile>>;
   closing?: Promise<void>;
 }
 
 interface FollowEntry {
   readonly name: string;
   reader: Reader | undefined;
-  identity: FileStat | undefined;
-  offset: number;
+  offset: bigint;
   error: string | undefined;
   active: boolean;
   unchanged: number;
@@ -186,10 +185,7 @@ class FollowSession {
     try {
       return await this.work(async () => {
         const path = pathOf(this.context, name);
-        const capabilities = await this.caller.fs.capabilitiesFor?.(path, { signal: this.operation.signal }) ?? this.caller.fs.capabilities;
-        this.assertOpen();
-        if (capabilities.retainedRead !== true || typeof this.caller.fs.openReadFile !== "function") throw new FsError("ENOTSUP", { path, message: "tail follow requires retainedRead and openReadFile" });
-        const handle = await this.caller.fs.openReadFile(path, { signal: this.operation.signal });
+        const handle = await openFuseFile(this.caller.fs, path, { flag:"r", signal: this.operation.signal });
         const reader = { handle };
         this.readers.add(reader);
         if (!this.accepting || this.operation.signal.aborted) { await this.release(reader); this.assertOpen(); }
@@ -199,7 +195,7 @@ class FollowSession {
   }
 
   release(reader: Reader): Promise<void> {
-    reader.closing ??= Promise.resolve().then(() => reader.handle.close()).then(() => {
+    reader.closing ??= Promise.resolve().then(() => reader.handle.release()).then(() => {
       this.readers.delete(reader);
     }, reason => {
       this.closeFailed = true;
@@ -210,16 +206,17 @@ class FollowSession {
     return reader.closing;
   }
 
-  async stat(reader: Reader): Promise<FileStat> {
-    const stat = await this.work(() => reader.handle.stat({ signal: this.operation.signal }));
+  async stat(reader: Reader): Promise<FuseStat> {
+    const stat = await this.work(() => this.caller.fs.getattr(reader.handle.ino, reader.handle.fh, { signal: this.operation.signal }));
     if (stat.type !== "file") throw new FsError("EISDIR");
-    if (!Number.isSafeInteger(stat.size) || stat.size < 0) throw new FsError("EIO", { message: "invalid retained file size" });
+    if (stat.size < 0n) throw new FsError("EIO", { message: "invalid retained file size" });
     return stat;
   }
 
-  async read(reader: Reader, offset: number, end: number): Promise<Uint8Array> {
-    const maximum = Math.min(64 * 1024, end - offset);
-    const chunk = await this.work(() => reader.handle.read(offset, maximum, { signal: this.operation.signal }));
+  async read(reader: Reader, offset: bigint, end: bigint): Promise<Uint8Array> {
+    const remaining=end-offset;
+    const maximum=remaining<65536n?Number(remaining):65536;
+    const chunk = await this.work(() => this.caller.fs.read(reader.handle.ino, reader.handle.fh, offset, maximum, { signal: this.operation.signal }));
     if (!(chunk instanceof Uint8Array) || chunk.byteLength > maximum) throw new FsError("EIO", { message: "invalid retained read result" });
     return chunk;
   }
@@ -290,7 +287,7 @@ export async function followTail(
   if (selection.mode === "F" && selection.names.includes("-")) throw new FsError("ENOTSUP", { message: "cannot follow standard input by name" });
   const session = new FollowSession(caller, cap, scheduler);
   const context = session.context;
-  const entries: FollowEntry[] = selection.names.map(name => ({ name, reader: undefined, identity: undefined, offset: 0, error: undefined, active: name !== "-", unchanged: 0 }));
+  const entries: FollowEntry[] = selection.names.map(name => ({ name, reader: undefined, offset: 0n, error: undefined, active: name !== "-", unchanged: 0 }));
   let lastHeader: FollowEntry | undefined;
   let exitCode = 0;
   let primary: { reason: unknown } | undefined;
@@ -306,19 +303,20 @@ export async function followTail(
     if (!(reason instanceof FsError) || !["ENOENT", "ENOTDIR", "EACCES", "EPERM", "EISDIR"].includes(reason.code)) throw reason;
     if (initial) exitCode = 1;
     if (initial && reason.code === "EISDIR" || !initial && reason.code === "EACCES" && entry.reader) await header(entry);
-    if (entry.error !== reason.code) await diagnostic(context, reason);
+    if (entry.error !== reason.code) await diagnostic(context, new PublicDiagnostic(`${entry.name}: ${reason.message}`));
     entry.error = reason.code;
     const opened = entry.reader !== undefined;
     if (entry.reader) { await session.release(entry.reader); entry.reader = undefined; }
     if (selection.mode === "f" && opened || !selection.retry) { entry.active = false; exitCode = 1; }
   };
-  const acquire = async (entry: FollowEntry, initial: boolean): Promise<FileStat | undefined> => {
+  const acquire = async (entry: FollowEntry, initial: boolean): Promise<FuseStat | undefined> => {
     let candidate: Reader | undefined;
-    let stat: FileStat;
+    let stat: FuseStat;
     try {
       candidate = await session.open(entry.name);
-      stat = await session.stat(candidate);
-      if (selection.mode === "F" && compareCopyIdentity(stat, stat) === "unknown") throw new FsError("ENOTSUP", { path: entry.name, message: "name follow requires complete retained identity" });
+      stat = candidate.handle.attr;
+      if (stat.type !== "file") throw new FsError("EISDIR");
+      if (stat.size < 0n) throw new FsError("EIO", { message: "invalid retained file size" });
     } catch (reason) {
       if (candidate) {
         try { await session.release(candidate); }
@@ -327,15 +325,14 @@ export async function followTail(
       await failure(entry, reason, initial);
       return undefined;
     }
-    if (entry.reader && compareCopyIdentity(entry.identity, stat) === "same") {
+    if (entry.reader && entry.reader.handle.ino === candidate.handle.ino) {
       await session.release(candidate);
       return stat;
     }
     const replaced = entry.reader !== undefined;
     if (entry.reader) await session.release(entry.reader);
     entry.reader = candidate;
-    entry.identity = stat;
-    entry.offset = 0;
+    entry.offset = 0n;
     if (!initial) {
       const message = replaced ? "has been replaced; following new file" : entry.error === "ENOENT" ? "has appeared; following new file" : "has become accessible";
       await diagnostic(context, new PublicDiagnostic(`'${entry.name}' ${message}`));
@@ -359,7 +356,7 @@ export async function followTail(
       await header(entry);
       if (!selection.positive && selection.count === 0) entry.offset = stat.size;
       else {
-        if (selection.bytes && !selection.positive) entry.offset = Math.max(0, stat.size - selection.count);
+        if (selection.bytes && !selection.positive) entry.offset = stat.size > BigInt(selection.count) ? stat.size - BigInt(selection.count) : 0n;
         const source = (async function* (): ByteSource {
           while (entry.offset < stat.size) {
             let chunk: Uint8Array;
@@ -367,7 +364,7 @@ export async function followTail(
             catch (reason) { throw new FollowReadError(reason); }
             if (!chunk.byteLength) break;
             yield chunk;
-            entry.offset += chunk.byteLength;
+            entry.offset += BigInt(chunk.byteLength);
             await yieldTurn(caller.signal);
           }
         })();
@@ -376,7 +373,7 @@ export async function followTail(
           if (!(reason instanceof FollowReadError)) throw reason;
           await failure(entry, reason.reason, true);
         }
-        if (selection.bytes && selection.positive) entry.offset = Math.max(entry.offset, selection.count - 1);
+        if (selection.bytes && selection.positive) entry.offset = entry.offset > BigInt(selection.count - 1) ? entry.offset : BigInt(selection.count - 1);
       }
     }
     acknowledged = scheduler.now();
@@ -384,10 +381,10 @@ export async function followTail(
       while (entries.some(entry => entry.active)) {
         session.assertOpen();
         if (selection.idleMs !== undefined && scheduler.now() - acknowledged >= selection.idleMs) break;
-        const round: { entry: FollowEntry; end: number }[] = [];
+        const round: { entry: FollowEntry; end: bigint }[] = [];
         for (const entry of entries) {
           if (!entry.active) continue;
-          let stat: FileStat | undefined;
+          let stat: FuseStat | undefined;
           if (!entry.reader || selection.mode === "F" && selection.maxUnchangedStats === undefined) stat = await acquire(entry, false);
           else {
             try { stat = await session.stat(entry.reader!); }
@@ -403,7 +400,7 @@ export async function followTail(
           if (!stat) continue;
           if (stat.size < entry.offset) {
             await diagnostic(context, new PublicDiagnostic(`${entry.name}: file truncated`));
-            entry.offset = 0;
+            entry.offset = 0n;
           }
           if (stat.size > entry.offset) round.push({ entry, end: stat.size });
         }
@@ -418,7 +415,7 @@ export async function followTail(
             if (!chunk.byteLength) { item.end = entry.offset; continue; }
             await header(entry);
             await output(context, chunk);
-            entry.offset += chunk.byteLength;
+            entry.offset += BigInt(chunk.byteLength);
             acknowledged = scheduler.now();
             progressed = true;
             await yieldTurn(caller.signal);

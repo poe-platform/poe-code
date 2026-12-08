@@ -1,3 +1,4 @@
+import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Budget } from "safe-bash-diff-engine/shared";
@@ -19,24 +20,25 @@ for (const failure of ["none", "storage", "cancel"]) test(`backreferences spill 
   t.mock.method(Budget.prototype, "read", async () => assert.fail("whole-file collector"));
   t.mock.method(Budget.prototype, "readDiff", async () => assert.fail("whole-file collector"));
   const controller = new AbortController(), reason = new Error("backreference spill stopped");
-  const open = fs.open.bind(fs);
   let opened = 0, closed = 0, writes = 0;
-  t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
-    const handle = await open(...args); opened++;
-    return new Proxy(handle, { get(target, key) {
-      if (key === "write") return async (...args: Parameters<typeof handle.write>) => {
-        assert.ok(args[0].length <= 16384); writes++;
-        if (failure === "storage") throw reason;
-        if (failure === "cancel") controller.abort(reason);
-        return target.write(...args);
-      };
-      if (key === "close") return async (...args: Parameters<typeof handle.close>) => { closed++; return target.close(...args); };
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+  const core = fs.fuse!;
+  const anonymous = new Set<FuseFileHandle>();
+  const create = core.createAnonymous!, write = core.write!, release = core.release;
+  core.createAnonymous = async (...args: Parameters<typeof create>) => {
+    const entry = await create(...args); opened++; anonymous.add(entry.fh); return entry;
+  };
+  core.write = async (...args: Parameters<typeof write>) => {
+    assert.ok(args[3].length <= 16384); writes++;
+    if (failure === "storage") throw reason;
+    if (failure === "cancel") controller.abort(reason);
+    return write(...args);
+  };
+  t.mock.method(core, "release", async (...args: Parameters<typeof release>) => {
+    if (anonymous.delete(args[1])) closed++;
+    return release(...args);
   });
   let stdout = "";
-  const result = run("diff", ["-u", "-I", "^\\(a*\\)x\\1$", "left", "right"], { fs, signal: controller.signal,
+  const result = run("diff", ["-u", "-I", "^\\(a*\\)x\\1$", "left", "right"], { fs: fs.fuse!, signal: controller.signal,
     stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); await Promise.resolve(); stdout += new TextDecoder().decode(bytes); } },
   });
   if (failure === "cancel") await assert.rejects(result, error => error === reason);
@@ -72,7 +74,7 @@ for (const flags of [["-I", "^ *$", "-u"], ["-F", "^ *\n$", "-u"]]) {
     } });
     t.mock.method(Budget.prototype, "read", async () => assert.fail("whole-file collector"));
     t.mock.method(Budget.prototype, "readDiff", async () => assert.fail("whole-file collector"));
-    const result = await run("diff", [...flags, "left", "right"], { fs });
+    const result = await run("diff", [...flags, "left", "right"], { fs: fs.fuse! });
     assert.equal(result.exitCode, 1, result.stderr);
     assert.ok(result.stdout.endsWith("-left\n+right\n"));
     if (flags[0] === "-F") assert.ok(result.stdout.includes(`@@${" ".repeat(41)}\n`));

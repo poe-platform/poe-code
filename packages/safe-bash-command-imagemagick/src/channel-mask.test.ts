@@ -17,11 +17,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         await fs.writeFile("/in.png", input);
         const args = ["/in.png", "-channel", channel, "-function", "Polynomial", "0.8", "/out.png"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
             signal: new AbortController().signal,
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
         expect([...decodeImage(output).data]).toEqual(expected);
@@ -41,11 +41,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             await fs.writeFile("/in.png", input);
             const args = ["/in.png", "-channel", channel, ...operation, "+channel", "PNG32:/out.png"];
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
                 signal: new AbortController().signal,
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
             // Sepia still tones RGB; the empty selection only disables normalization.

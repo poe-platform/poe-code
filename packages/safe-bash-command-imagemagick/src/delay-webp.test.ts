@@ -22,7 +22,7 @@ it.each([
   const path = `/out.${format}`;
   await fs.writeFile(path, new TextEncoder().encode("KEEP"));
   const result = await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments([...args, path]).args, cwd: "/", env: {}, fs,
+    command: "magick", args: createCommandArguments([...args, path]).args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async () => {} },
   });

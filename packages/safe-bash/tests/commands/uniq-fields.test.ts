@@ -28,12 +28,12 @@ for (const [env, unicode] of [
       const expected = Buffer.from(unicode ? unicodeHex : byteHex, "hex");
       const fs = await fixture({ in: input });
       for (const args of [[option], [option, "in"]]) {
-        const result = await run("uniq", args, { fs, commands: textCommands(), stdin: chunks(input), env });
+        const result = await run("uniq", args, { fs: fs, commands: textCommands(), stdin: chunks(input), env });
         assert.equal(result.exitCode, 0);
         assert.equal(result.stderr, "");
         assert.deepEqual(result.stdoutBytes, expected);
       }
-      const shell = new Shell({ fs, cwd: "/work", env }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env }).use(standardCommands());
       context.after(() => shell.dispose());
       for (const source of [`uniq ${option} in`, `cat in | uniq ${option}`, `uniq ${option} < in`, `uniq ${option} <<< "$input"`]) {
         const result = await shell.exec(`input=$(cat in); for ((i=0;i<2;i++)); do result=$(${source}); done; printf '%s\\n' "$result"`);
@@ -57,7 +57,7 @@ for (const [name, hex, locale, zero, expected] of [
     for (const source of ["stdin", "file"]) {
       const fs = await fixture({ in: input, out: "KEEP", "-": "DASH", "+1": "named\n" });
       const result = await run("uniq", ["-f1", ...(zero ? ["-z"] : []), ...(source === "file" ? ["in"] : [])], {
-        fs, commands: textCommands(), stdin: chunks(input), env: { LC_ALL: locale },
+        fs: fs, commands: textCommands(), stdin: chunks(input), env: { LC_ALL: locale },
       });
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
@@ -123,13 +123,13 @@ for (const [name, env, unicode] of [
       const fs = await fixture({ in: input });
       for (const source of ["stdin", "file"]) {
         const result = await run("uniq", [option, ...(source === "file" ? ["in"] : [])], {
-          fs, commands: textCommands(), stdin: chunks(input), env,
+          fs: fs, commands: textCommands(), stdin: chunks(input), env,
         });
         assert.equal(result.exitCode, 0);
         assert.equal(result.stderr, "");
         assert.deepEqual(result.stdoutBytes, Buffer.from(expected), `${option} ${source}`);
       }
-      const shell = new Shell({ fs, cwd: "/work", env }).use({ name: "text", setup({ commands }) {
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env }).use({ name: "text", setup({ commands }) {
         for (const command of textCommands()) commands.register(command);
       } });
       try {

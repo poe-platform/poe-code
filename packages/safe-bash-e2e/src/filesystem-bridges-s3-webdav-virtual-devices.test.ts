@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import type { ClientRequest, IncomingMessage, RequestOptions } from "node:http";
 import { PassThrough } from "node:stream";
 import test from "node:test";
-import { createDeviceFileSystem } from "@poe-platform/safe-bash/devices";
 import { sb, withE2EHarness } from "./harness.js";
 
 const utf8Encoder = new TextEncoder();
@@ -1049,7 +1048,7 @@ test("createDeviceFileSystem provides /dev/null, /dev/zero, /dev/random, and /de
     assert.equal(
       res.stdout,
       [
-        "null random urandom zero ",
+        "fd null random stderr stdin stdout urandom zero ",
         "0",
         "512",
         "00000000000000000000000000000000",
@@ -1063,14 +1062,9 @@ test("createDeviceFileSystem provides /dev/null, /dev/zero, /dev/random, and /de
 
 // 14. createDeviceFileSystem write/create/mutation invariants
 test("createDeviceFileSystem permits noclobber writes to /dev/null and rejects read-only writes and device mutations", async () => {
-  const devFs = createDeviceFileSystem();
-  const rootFs = new sb.MemoryFileSystem();
-  const mounted = new sb.MountFileSystem({
-    root: rootFs,
-    mounts: { "/dev": devFs },
-  });
+  const mounted = new sb.MemoryFileSystem();
 
-  await withE2EHarness({ fs: mounted, mountDev: false, cwd: "/workspace" }, async (h) => {
+  await withE2EHarness({ fs: mounted, mountDev: true, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(
       [
         "if echo 'entropy' > /dev/urandom 2>/dev/null; then echo 'urandom_write:ok'; else echo 'urandom_write:denied'; fi",
@@ -1114,7 +1108,6 @@ test("Cross-backend pipeline stages WebDAV telemetry into local SQLite + jq, pac
     mounts: {
       "/mnt/webdav": webdavFs,
       "/mnt/s3": s3Fs,
-      "/dev": createDeviceFileSystem(),
     },
   });
 
@@ -1133,7 +1126,7 @@ test("Cross-backend pipeline stages WebDAV telemetry into local SQLite + jq, pac
     ),
   );
 
-  await withE2EHarness({ fs: mounted, mountDev: false, cwd: "/workspace" }, async (h) => {
+  await withE2EHarness({ fs: mounted, mountDev: true, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(
       [
         "mkdir -p /workspace/stage /mnt/s3/releases",
@@ -1305,14 +1298,13 @@ test("df reports filesystem usage, types, inodes, and totals across multi-mount 
   const mounted = new sb.MountFileSystem({
     root: new sb.MemoryFileSystem(),
     mounts: {
-      "/dev": createDeviceFileSystem(),
       "/mnt/s3": s3Fs,
       "/mnt/webdav": webdavFs,
     },
   });
 
   await withE2EHarness(
-    { fs: mounted, mountDev: false, plugins: [customDf], cwd: "/workspace" },
+    { fs: mounted, mountDev: true, plugins: [customDf], cwd: "/workspace" },
     async (h) => {
       await h.exec("mkdir -p /mnt/s3/datasets /mnt/webdav/shared");
       const res = await h.exec(

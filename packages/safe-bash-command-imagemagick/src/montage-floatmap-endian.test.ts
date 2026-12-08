@@ -30,7 +30,7 @@ for (const destination of ["-", "/sheet.bin"] as const) {
             const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
             const chunks: Uint8Array[] = [], stderr: Uint8Array[] = [];
             const result = await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute({
-                command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
                 stderr: { async write(chunk) { stderr.push(chunk.slice()); } }
@@ -39,7 +39,7 @@ for (const destination of ["-", "/sheet.bin"] as const) {
             output = destination === "-" ? Buffer.concat(chunks) : await fs.readFile(destination);
         } else {
             const result = mode === "sync" ? runMontageCliSync(args, files)
-                : await runMontageCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runMontageCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             output = destination === "-" ? result.stdoutBytes!
                 : mode === "retained" ? await fs.readFile(destination) : files.get(destination)!;

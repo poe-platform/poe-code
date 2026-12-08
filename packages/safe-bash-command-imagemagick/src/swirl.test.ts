@@ -23,7 +23,7 @@ it.each(cases)(`matches native swirl $width x $height at $angle degrees via ${mo
     await filesystem.writeFile("/input.png", input);
     const args = ["input.png", "-swirl", String(angle), "out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
     expect([output.width, output.height]).toEqual([width, height]);

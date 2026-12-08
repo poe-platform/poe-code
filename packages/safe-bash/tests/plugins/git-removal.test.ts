@@ -19,7 +19,7 @@ for (const mode of ["factory", "plugin"] as const) {
       mode === "factory"
         ? new publicApi.CommandRegistry(publicApi.createAgentCommands())
         : new publicApi.CommandRegistry();
-    const shell = new publicApi.Shell({ fs: publicApi.createMemoryFileSystem(), commands });
+    const shell = new publicApi.Shell({ fs: (publicApi.createMemoryFileSystem()).fuse!, commands });
     if (mode === "plugin") shell.use(publicApi.agentCommands());
     try {
       await shell.exec("");
@@ -39,10 +39,10 @@ for (const mode of ["factory", "plugin"] as const) {
       const shell =
         mode === "factory"
           ? new publicApi.Shell({
-              fs,
+              fs: fs.fuse!,
               commands: new publicApi.CommandRegistry(publicApi.createAgentCommands())
             })
-          : new publicApi.Shell({ fs }).use(publicApi.agentCommands());
+          : new publicApi.Shell({ fs: fs.fuse! }).use(publicApi.agentCommands());
       const before = await fs.readdir("/");
       try {
         const result = await shell.exec(source);
@@ -61,10 +61,10 @@ for (const mode of ["factory", "plugin"] as const) {
     const shell =
       mode === "factory"
         ? new publicApi.Shell({
-            fs,
+            fs: fs.fuse!,
             commands: new publicApi.CommandRegistry(publicApi.createAgentCommands())
           })
-        : new publicApi.Shell({ fs }).use(publicApi.agentCommands());
+        : new publicApi.Shell({ fs: fs.fuse! }).use(publicApi.agentCommands());
     try {
       const result = await shell.exec("printf 'kept\\n' | cat");
       assert.equal(result.exitCode, 0);

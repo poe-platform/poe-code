@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -21,18 +22,14 @@ for (const samples of [[], [100, -200, 300, -400]]) {
           assert.equal(result, valid ? "" : undefined);
         } else {
           let stdout = "", stderr = "";
-          const result = await (mode === "probe" ? createFfprobeCommand() : createFfmpegCommand()).execute({
+          const result = await executeWithVolume((mode === "probe" ? createFfprobeCommand() : createFfmpegCommand()), {
             args: mode === "probe" ? ["-v", "error", "-show_streams", "-of", "json", "/in.au"] : args,
             cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(name: string) { return volume.readFileSync(name); },
-              async writeFile(name: string, bytes: Uint8Array) { volume.writeFileSync(name, bytes); },
-              async stat(name: string) { return volume.statSync(name); }
-            },
+
             stdin: (async function* () {})(),
             stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+          } as never, volume);
           assert.equal(result.exitCode, valid || mode === "probe" ? 0 : 1, stderr);
           if (mode === "probe" && size === 0) assert.equal(JSON.parse(stdout).streams[0].duration_ts, 0);
         }

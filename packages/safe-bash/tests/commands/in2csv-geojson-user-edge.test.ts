@@ -20,7 +20,7 @@ for (const item of reference.cases) {
     const fs = new MemoryFileSystem();
     const bytes = new TextEncoder().encode(item.stdin);
     await fs.writeFile('/input.geojson', bytes);
-    const shell = new Shell({ fs }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
     const expected = { stdout: item.stdout, stderr: item.stderr, status: item.status };
     try {
       const stdin = { async *[Symbol.asyncIterator]() {
@@ -47,7 +47,7 @@ test('in2csv GeoJSON user workflow preserves raw cells through pipe and virtual 
   const fs = new MemoryFileSystem();
   const bytes = new TextEncoder().encode(item.stdin);
   await fs.writeFile('/input.geojson', bytes);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const redirected = await shell.exec('in2csv -f geojson < /input.geojson > /converted.csv');
     assert.deepEqual({ stdout: redirected.stdout, stderr: redirected.stderr, status: redirected.exitCode }, { stdout: '', stderr: '', status: 0 });
@@ -66,7 +66,7 @@ test('in2csv GeoJSON cat pipeline ignores common flags and preserves virtual fil
   const fs = new MemoryFileSystem();
   const bytes = new TextEncoder().encode(item.stdin);
   await fs.writeFile('/input.geojson', bytes);
-  const shell = new Shell({ fs, commands: new CommandRegistry(streamCommands()) }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(streamCommands()) }).use(csvkitCommands(options));
   const quote = (value: string) => "'" + value.split("'").join("'\\''") + "'";
   try {
     const result = await shell.exec('cat /input.geojson | in2csv ' + item.argv.map(quote).join(' ') + ' > /converted.csv');

@@ -13,7 +13,7 @@ it.each([
 ] as const)("matches native vignette %s %s in both backends", async (size, geometry, red) => {
     for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const result = await runMagickCli(["-size", size, "xc:red", "-background", "blue", "-vignette", geometry, "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(["-size", size, "xc:red", "-background", "blue", "-vignette", geometry, "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([image.width, image.height]).toEqual(size.split("x").map(Number));
@@ -30,7 +30,7 @@ it.each([
 it("fades into a transparent background in both backends", async () => {
     for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const result = await runMagickCli(["-size", "5x5", "xc:red", "-background", "none", "-vignette", "0x0", "-depth", "8", "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(["-size", "5x5", "xc:red", "-background", "none", "-vignette", "0x0", "-depth", "8", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect(Array.from(image.data.slice(0, 4))).toEqual([255, 0, 0, 12]);
@@ -52,7 +52,7 @@ it.each([
     for (const retained of [false, true]) {
         const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
-        const result = await runMagickCli(["/in.png", "-vignette", geometry, "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.png", "-vignette", geometry, "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([image.width, image.height]).toEqual([width, height]);

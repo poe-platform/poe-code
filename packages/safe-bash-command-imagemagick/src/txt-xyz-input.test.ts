@@ -48,7 +48,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     const bytes = new TextEncoder().encode(text);
     const files = new Map([["/native.txt", bytes]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/native.txt", bytes);
-    const input = mode === "retained" ? { filesystem, cwd: "/" } : files;
+    const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     const infoArgs = ["/native.txt", "-format", "%[colorspace]", "info:"];
     const info = mode === "sync" ? runConvertCliSync(infoArgs, files) : await runConvertCli(infoArgs, input);
     expect(info).toMatchObject({ exitCode: 0, stderr: "", stdout: text.includes(",xyz") ? "XYZ" : "sRGB" });

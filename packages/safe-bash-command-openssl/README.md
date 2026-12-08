@@ -24,7 +24,7 @@ The native runtime uses Rust for two-prime RSA keys from 512 through 4096 bits, 
 import { Shell, createMemoryFileSystem, opensslCommands } from "@poe-platform/safe-bash";
 
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(opensslCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(opensslCommands());
 
 await shell.exec("openssl rand -hex 16 > /secret.key");
 await shell.exec("openssl dgst -sha256 /secret.key");

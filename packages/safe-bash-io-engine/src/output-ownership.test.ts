@@ -8,7 +8,7 @@ function capture() {
   const chunks: Uint8Array[] = [];
   const stdout = { async write(chunk: Uint8Array) { chunks.push(chunk); }, writeSync(chunk: Uint8Array) { chunks.push(chunk); return true; } };
   const context: CommandContext = {
-    command: "test", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "test", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout,
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },

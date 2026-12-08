@@ -26,7 +26,7 @@ test("default Git shares immutable compiled code but allocates an instance per i
       }
     };
   });
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   shell.register(createGitCommand());
   t.after(() => shell.dispose());
   assert.equal((await shell.exec("git --version")).exitCode, 0);

@@ -14,7 +14,7 @@ for (const unique of [false, true]) {
                 let stdout = "", stderr = "";
                 if (mode === "command") {
                     const result = await createMagickCommand().execute({
-                        command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                         stdin: (async function* () {})(),
                         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -22,7 +22,7 @@ for (const unique of [false, true]) {
                     expect(result.exitCode).toBe(0);
                 } else {
                     const result = mode === "sync" ? runConvertCliSync(args, files)
-                        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
                     expect(result.exitCode).toBe(0);
                     stdout = result.stdoutBytes ? new TextDecoder().decode(result.stdoutBytes) : result.stdout;
                     stderr = result.stderr;

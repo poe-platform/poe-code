@@ -14,10 +14,10 @@ for (const mode of ["buffered", "retained", "command"]) {
     await fs.writeFile("/input.png", input);
     const args = [...(beforeInput ? [...options, "/input.png"] : ["/input.png", ...options]), "/output.tiff"];
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-      args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     return { result, output: mode === "buffered" ? files.get("/output.tiff") : await fs.readFile("/output.tiff").catch(() => undefined) };
   }
 

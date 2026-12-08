@@ -16,11 +16,11 @@ it.each([
     const args = ["in.ppm", ...before, ...(operation === "copy" ? ["-copy", "2x1+0+0", "+2+1"] : ["-roll", "-5+3"]), ...after, "PNG32:out"];
     let stderr = "";
     const result = mode === "command"
-        ? await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs,
+        ? await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
         : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
     const output = mode === "sync" || mode === "buffered" ? files.get("out")! : await fs.readFile("/out");
     expect(Buffer.from(decodeImage(output).data).toString("hex")).toBe(operation === "copy"

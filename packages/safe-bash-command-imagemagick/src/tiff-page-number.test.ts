@@ -47,9 +47,9 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const args = ["xc:red", ...(pages === 2 ? ["xc:blue"] : []), "-depth", "8", "-define", `tiff:endian=${endian}`,
             ...(scene === undefined ? [] : ["-scene", String(scene)]), "-write", `${coder}:copy.tif`, "-scene", "9", `${coder}:out.tif`];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }
-        }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         for (const [name, start] of [["copy.tif", scene ?? 0], ["out.tif", 9]] as const) {
             inspect(mode === "retained" || mode === "command" ? await fs.readFile(`/${name}`) : files.get(name)!, start, pages);
@@ -61,7 +61,7 @@ it.each([0, 8])("writes the reported two-page TIFF to command stdout (buffer off
     const chunks: Uint8Array[] = [];
     const result = await createMagickCommand().execute({
         command: "magick", args: ["xc:red", "xc:blue", "-scene", "4", "-depth", "8", "tiff:-"],
-        cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write() {} }
     });
     expect(result.exitCode).toBe(0);

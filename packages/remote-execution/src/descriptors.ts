@@ -1,7 +1,7 @@
 import { FsError } from '@poe-code/safe-fs/contracts/errors';
 import { decodeFileOffset } from '@poe-code/safe-fs/contracts/object';
 import type { ExactFileSeekHandle } from '@poe-code/safe-fs/contracts/object';
-import type { FileStat } from '@poe-code/safe-fs/core';
+import type { FuseStat } from '@poe-code/safe-fs/contracts';
 import { admitCanonicalMetadata } from './canonical-metadata.js';
 
 export type MaterializedDescriptorRight = 'read' | 'write' | 'seek' | 'stat';
@@ -15,7 +15,7 @@ export interface MaterializedDescriptorLease {
  write?(bytes: Uint8Array, signal: AbortSignal): Promise<number>;
  seek?(position: number, signal: AbortSignal): Promise<void>;
  readonly exact?: ExactFileSeekHandle;
- stat?(signal: AbortSignal): Promise<FileStat>;
+ stat?(signal: AbortSignal): Promise<FuseStat>;
  close(): Promise<void>;
 }
 export interface MaterializedDescriptorHandles {

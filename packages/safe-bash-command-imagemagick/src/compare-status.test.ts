@@ -22,7 +22,7 @@ for (const retained of [false, true]) {
             const filesystem = new MemoryFileSystem();
             for (const [name, bytes] of files)
                 await filesystem.writeFile(`/${name}`, bytes);
-            const result = await runCompareCli(["-metric", metric, "a.png", "b.png", "null:"], retained ? { filesystem, cwd: "/" } : files);
+            const result = await runCompareCli(["-metric", metric, "a.png", "b.png", "null:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.stderr).toBe(stderr);
             expect(result.exitCode).toBe(exitCode);
         });
@@ -48,7 +48,7 @@ for (const [size, step, metric, stderr, exitCode] of [
         const filesystem = new MemoryFileSystem();
         for (const [name, bytes] of files)
             await filesystem.writeFile(`/${name}`, bytes);
-        for (const input of [files, { filesystem, cwd: "/" }]) {
+        for (const input of [files, { filesystem:filesystem.fuse!, cwd: "/" }]) {
             const result = await runCompareCli(["-metric", metric, "a.png", "b.png", "null:"], input);
             expect(result.stderr).toBe(stderr);
             expect(result.exitCode).toBe(exitCode);

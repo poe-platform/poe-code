@@ -27,7 +27,7 @@ for (const [args, expectedReads] of cases) {
       stdin: { async *[Symbol.asyncIterator]() { reads++; yield stdin.slice(0, 30); yield stdin.slice(30); } },
       stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } },
-      fs
+      fs:fs.fuse!
     } as unknown as CommandContext;
     const result = await createPdftkCommand().execute(context);
     expect(result.exitCode, errors.map(bytes => new TextDecoder().decode(bytes)).join("" )).toBe(0);

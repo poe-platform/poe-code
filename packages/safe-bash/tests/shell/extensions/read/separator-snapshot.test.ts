@@ -17,7 +17,7 @@ function deferred() {
 function subject(rewrite: (context: ShellExtensionContext) => ShellExtensionContext) {
   const definition = readExtension();
   const shell = new Shell({
-    fs: createMemoryFileSystem(),
+    fs: (createMemoryFileSystem()).fuse!,
     extensions: [arraysExtension(), { ...definition, create() {
       const instance = definition.create();
       return { ...instance, builtins: instance.builtins.map(builtin => ({

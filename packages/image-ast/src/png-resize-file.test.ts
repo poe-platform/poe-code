@@ -12,7 +12,7 @@ it.each(pipelines.map((pipeline,index)=>({pipeline,index})))("resizes PNG files 
   const fs=new MemoryFileSystem(),data=Uint8Array.from({length:31*23*4},(_,i)=>(i*43+Math.floor(i/7))%256);
   const input=sharp(data,{raw:{width:31,height:23,channels:4}}).png().toBufferSync();
   await fs.writeFile("/in.png",input);
-  const guarded=new Proxy(fs,{get(target,key){if(key==="readFile" || key==="writeFile") return ()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+  const guarded=new Proxy(fs.fuse!,{get(target,key){if(key==="readFile" || key==="writeFile") return ()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
   const expected=pipeline(sharp(input)).png().toBufferWithObjectSync();
   const actual=await pipeline(sharp("/in.png",{filesystem:guarded})).toFile("/output");
   const output=await fs.readFile("/output");

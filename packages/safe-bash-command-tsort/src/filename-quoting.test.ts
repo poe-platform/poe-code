@@ -30,7 +30,7 @@ for (const [env, unicode] of [
       const stdout: Buffer[] = [], stderr: Buffer[] = [];
       const result = await createTsortCommand().execute({
         command: "tsort", args: values.args, argumentValues: values, cwd: "/", env,
-        fs, stdin: toByteSource(""),
+        fs: fs.fuse!, stdin: toByteSource(""),
         stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes) { stderr.push(Buffer.from(bytes)); } },
         signal: new AbortController().signal,
@@ -56,7 +56,7 @@ for (const [name, locale, quoted] of [["a,b", "C", "a,b"], ["é", "C.UTF-8", "é
       const stdout: Buffer[] = [], stderr: Buffer[] = [];
       const result = await createTsortCommand().execute({
         command: "tsort", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: locale },
-        fs, stdin: toByteSource(""),
+        fs: fs.fuse!, stdin: toByteSource(""),
         stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes) { stderr.push(Buffer.from(bytes)); } },
         signal: new AbortController().signal,

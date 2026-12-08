@@ -18,11 +18,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const argv = ["xc:#808080", ...dither, "-posterize", String(levels), "-depth", String(depth), "-endian", "MSB", "gray:out.gray"];
         const argumentValues = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: { MAGICK_THREAD_LIMIT: "1" },
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: { MAGICK_THREAD_LIMIT: "1" },
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.gray") : files.get("out.gray")!;
         expect(Buffer.from(output).toString("hex")).toBe(hex);
@@ -44,11 +44,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const argv = ["-seed", "42", ...(input === "xc:#808080" ? ["-size", "4x2"] : []), input, "-dither", dither, "-posterize", String(levels), "-depth", "8", "rgba:/out.rgba"];
         const argumentValues = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.rgba") : files.get("/out.rgba")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);

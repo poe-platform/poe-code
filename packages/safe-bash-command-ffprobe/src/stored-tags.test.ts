@@ -21,7 +21,7 @@ for (const writer of ["ini", "json", "default", "flat", "compact:s=|", "csv:s=|"
     return Reflect.apply(original, JSON, [value, ...rest]);
   }) as typeof JSON.stringify;
   try {
-    const result = await createFfprobeCommand({ limits: { maxOutputBytes: 4000000 } }).execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(chunk) { expect(chunk.length).toBeLessThanOrEqual(16384); output += decoder.decode(chunk, { stream: true }); } }, stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } } });
+    const result = await createFfprobeCommand({ limits: { maxOutputBytes: 4000000 } }).execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(chunk) { expect(chunk.length).toBeLessThanOrEqual(16384); output += decoder.decode(chunk, { stream: true }); } }, stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } } });
     output += decoder.decode();
     expect(result.exitCode, diagnostic).toBe(0); expect(output).toBe(expected);
   } finally { JSON.stringify = original; }

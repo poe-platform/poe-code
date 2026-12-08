@@ -37,7 +37,7 @@ if (carrier !== "direct" || placement === "leaf") it(`${route} ${action} ${prope
   else if (route === "sdk-batch") {const result = await api.executeDocumentBatch(input,batch,{output:"-"},pub); expect(result.results.reduce((sum, item) => sum + item.affected, 0)).toBe(Number(action !== "unchanged"));}
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input",input);
-    const shell = new Shell({fs}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));
     try {
       const flags = property === "font" ? `--font '${args.font === null ? "null" : args.font}'` : `--left-indent ${args.leftIndent === null ? "null" : action === "patch" ? "72pt" : "36pt"}`;
       const command = route === "cli-direct" ? `docx styles defaults set /input ${flags} --output /output --json` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output /output --json`;

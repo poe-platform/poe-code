@@ -13,22 +13,23 @@ test('every budget accepts Infinity and rejects invalid finite values', () => {
   }
 });
 
-test('default budgets omit filesystem read caps', async () => {
+test('default budgets accept files larger than an individual bounded FUSE read', async () => {
   const fs=new MemoryFileSystem();
   await fs.mkdir('/repo',{recursive:true});
-  await fs.writeFile('/unrelated',Uint8Array.of(1,2,3));
-  const read=fs.readFile.bind(fs), list=fs.readdir.bind(fs);
-  fs.readFile=async (path,options)=>{
-    assert.equal(options?.maxBytes,undefined);
-    return read(path,options);
-  };
-  fs.readdir=async (path,options)=>{
-    assert.equal(options?.maxEntries,undefined);
-    return list(path,options);
+  await fs.writeFile('/repo/large',new Uint8Array(131073));
+  const read=fs.fuse!.read;
+  const sizes: number[] = [];
+  fs.fuse!.read=async (ino,fh,offset,size,options)=>{
+    assert.ok(size <= 65536);
+    sizes.push(size);
+    return read(ino,fh,offset,size,options);
   };
   const result=await runner(fs)(['init','-b','main']);
   assert.equal(result.exitCode,0,result.stderr);
-  assert.deepEqual(await fs.readFile('/unrelated'),Uint8Array.of(1,2,3));
+  const added=await runner(fs)(['add','large']);
+  assert.equal(added.exitCode,0,added.stderr);
+  assert.ok(sizes.length >= 3);
+  assert.equal((await fs.readFile('/repo/large')).length,131073);
 });
 
 test('finite output and depth budgets still leave the filesystem unchanged', async () => {

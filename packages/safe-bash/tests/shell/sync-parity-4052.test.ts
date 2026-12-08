@@ -12,19 +12,6 @@ import { pasteCommands } from "../../src/commands/paste/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
-import { Runtime } from "../../src/shell/runtime.js";
-
-test("captured paste stops parsing at the first operand in POSIX mode", () => {
-  const runtime = { readSyncMemoryLines: (path: string) => path === "/rows" ? ["A", "B"] : path === "/-s" ? ["x", "y"] : undefined };
-  for (const posix of [false, true]) {
-    for (const args of [["rows", "-s"], ["--", "rows", "-s"], ["-d", ":", "rows", "-s"]]) {
-      const delimiter = args[0] === "-d" ? ":" : "\t";
-      const expected = posix || args[0] === "--" ? [`A${delimiter}x`, `B${delimiter}y`] : [`A${delimiter}B`];
-      assert.deepEqual(Runtime.prototype.evalSyncPaste.call(runtime, undefined, args, "/", false, posix), expected);
-    }
-    assert.deepEqual(Runtime.prototype.evalSyncPaste.call(runtime, ["A", "B"], ["-", "-s"], "/", false, posix), posix ? ["A\tx", "B\ty"] : ["A\tB"]);
-  }
-});
 
 for (const [environment, posix] of [
   ["unset POSIXLY_CORRECT", false],
@@ -42,7 +29,7 @@ for (const [environment, posix] of [
   ] as const) {
     test(`paste operand ordering in captures: ${environment}; ${source}`, async context => {
       const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs }).use(standardCommands()).use(pasteCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(pasteCommands());
       context.after(() => shell.dispose());
       await fs.writeFile("/rows", new TextEncoder().encode("A\nB\n"));
       await fs.writeFile("/-s", new TextEncoder().encode("x\ny\n"));

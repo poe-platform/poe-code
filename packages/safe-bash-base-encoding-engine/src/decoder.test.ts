@@ -22,7 +22,7 @@ for (const [encoding, input, expected, valid] of [
     const output: number[] = [], errors: number[] = [];
     const bytes = new TextEncoder().encode(input);
     const result = await createBaseCommand("basenc", Infinity).execute({
-      command: "basenc", args: [`--${encoding}`, "-d"], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+      command: "basenc", args: [`--${encoding}`, "-d"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
       stdin: (async function* () {if (split) {for (const byte of bytes) yield Uint8Array.of(byte);} else yield bytes;})(),
       stdout: {async write(bytes) {output.push(...bytes);}}, stderr: {async write(bytes) {errors.push(...bytes);}},
       signal: new AbortController().signal

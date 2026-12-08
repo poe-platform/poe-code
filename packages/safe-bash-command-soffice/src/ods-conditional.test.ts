@@ -16,7 +16,7 @@ it("prints LibreOffice calcext text conditions with byte/file parity", async () 
     const args = ["--headless", "--convert-to", "pdf", "/input.ods"];
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const output = route === "bytes" ? files.get("/input.pdf")! : await filesystem.readFile("/input.pdf");

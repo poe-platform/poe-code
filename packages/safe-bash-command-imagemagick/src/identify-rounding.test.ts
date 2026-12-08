@@ -12,7 +12,7 @@ it.each([
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.png", bytes);
   const args = ["-format", "%[mean]", "/input.png"];
-  for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
+  for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
     expect(await runIdentifyCli(args, input)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     expect(await runMagickCli(["/input.png", "-format", "%[mean]", "info:"], input))
       .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
@@ -20,7 +20,7 @@ it.each([
   const argumentValues = createCommandArguments(["identify", ...args]);
   let stdout = "", stderr = "";
   const result = await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+    command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

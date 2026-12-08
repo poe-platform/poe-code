@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,18 +16,14 @@ async function mix(graph: string, missingPtsFixture = false) {
       channels: [channel] }));
   }
   const errors: Uint8Array[] = [];
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-y", "-v", "info", "-i", "/a.wav", "-i", "/b.wav",
       "-filter_complex", graph, "-map", "[o]", "-f", "s16le", "/out.pcm"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-  } as never);
+  } as never, volume);
   return { result, volume, error: Buffer.concat(errors).toString() };
 }
 
@@ -71,19 +68,15 @@ for (const [branch, inputs, hex, timestamps] of [
       const source = inputs === "[0:a][x]" ? "1:a" : "0:a";
       const graph = `[${source}]asetnsamples=n=2:p=0,${branch}[x];${inputs}amix=normalize=0,` +
         (select ? "aselect='gt(t,0.003)'" : "ashowinfo") + "[o]";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "info", "-i", "/a.wav", "-i", "/b.wav", "-filter_complex", graph,
           "-map", "[o]", "-f", "s16le", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-      } as never);
+      } as never, volume);
       const stderr = Buffer.concat(errors).toString();
       assert.equal(result.exitCode, 0, stderr);
       if (select) assert.equal(Buffer.concat(output).toString("hex"), hex);

@@ -19,7 +19,7 @@ for (const sync of [false, true]) it.each(fixtures)(`reads one P1 pixel per digi
   const args = createCommandArguments(["input.pbm", "-depth", "8", "out.ppm"]);
   let stderr = "";
   const result = sync ? runMagickCliSync(args.args, files) : await createMagickCommand().execute({
-    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });

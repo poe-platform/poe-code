@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { Shell, ShellLimitError, agentCommands, createMemoryFileSystem, FsError, writeText, toByteSource } from "../../src/index.js";
 
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs, env: { PUBLIC: "parent" } }).use(agentCommands());
+const shell = new Shell({ fs: fs.fuse!, env: { PUBLIC: "parent" } }).use(agentCommands());
 let checks = 0;
 async function limit(source: string, name: "maxCommands" | "maxSubstitutionDepth" | "maxOutputBytes" | "maxSourceBytes" | "maxLoopIterations", value: number) {
   await assert.rejects(shell.exec(source, { limits: { [name]: value } }), error => error instanceof ShellLimitError && error.limit === name);

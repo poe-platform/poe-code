@@ -25,7 +25,7 @@ async function convert(input: Uint8Array, command: boolean, format = "pdf") {
   const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
   await fs.writeFile("/input.ods", input);
   const args = ["--headless", "--convert-to", format, "/input.ods"];
-  const result = command ? await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+  const result = command ? await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   }) : await runSofficeCli(args, files);

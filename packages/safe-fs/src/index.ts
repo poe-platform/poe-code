@@ -27,9 +27,12 @@ export type {
   FileSystemAdapterRegistry
 } from "./config.js";
 export { createNodeFileSystemAdapterRegistry } from "./config.node.js";
+export { scopeFuseFileSystem } from "./fs/fuse-scoped.js";
 
 export { createPortableFileSystemAdapterRegistry } from "./config.portable.js";
 
 export { readFileStream } from "./fs/read-file-stream.js";
 
-export { resolveFusePath, openFuseFile, writeFuseFile, readFuseFile, readFuseFileStream, iterateFuseDirectory, readFuseDirectory } from "./fs/fuse-runtime.js";
+export { resolveFusePath, readlinkFusePath, realpathFusePath, statFusePath, accessFusePath, openFuseFile, writeFuseFile, readFuseFile, readFuseFileStream, iterateFuseDirectory, readFuseDirectory } from "./fs/fuse-runtime.js";
+export type { OpenFuseFileOptions } from "./fs/fuse-runtime.js";
+export { resolveFuseParent, mkdirFusePath, rmdirFusePath, removeFusePath, renameFusePath, linkFusePath, symlinkFusePath, setattrFusePath } from "./fs/fuse-path-mutations.js";

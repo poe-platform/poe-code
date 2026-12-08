@@ -39,7 +39,7 @@ it(`signature resource details have exact declared part metadata; runtime=${runt
   else if (route === "sdk-batch") { const result = await api.executeDocumentBatch(input, batch, {}, { ...context, stdout: { async write(bytes: Uint8Array) { memory.appendFileSync("/output", bytes); } } }); expect(result.publication).toBeNull(); data = result.results[0]!.data; }
   else {
     const fs = new MemoryFileSystem(), retained = new TextEncoder().encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/destination", retained); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try { const command = route === "cli" ? "docx signatures list /input" : "docx batch /input --ops-file /operations"; const result = await shell.exec(command + " --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); expect(envelope).toMatchObject({ ok: true, affected: 0, errors: [] }); data = route === "cli" ? envelope.data : envelope.data.results[0].data; if (route === "cli-batch") expect(envelope.data.publication).toBeNull(); expect(await fs.readFile("/input")).toEqual(original); expect(await fs.readFile("/destination")).toEqual(retained); } finally { await shell.dispose(); }
   }
   const result = data as { items: { name: string; kind: string; location: source.Location; details: unknown }[]; verified: unknown; relationships: unknown[] };

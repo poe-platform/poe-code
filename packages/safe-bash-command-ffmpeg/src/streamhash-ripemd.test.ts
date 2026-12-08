@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -31,18 +32,14 @@ for (const [algorithm, expected] of [
           volume.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000,
             channels: [Float64Array.from({ length: 1600 }, (_, i) => (i * 8 - 6000) / 32768)] }));
           let stdout = "", stderr = "";
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args: ["-y", "-v", "error", "-i", "/in.wav", "-bitexact", "-hash", spelling, "-f", format, target],
             cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return volume.readFileSync(path); },
-              async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(),
             stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+          } as never, volume);
           if (expected === undefined) {
             assert.equal(result.exitCode, 234);
             assert.ok(stderr.includes("Unknown hash algorithm 'unknown'"), stderr);

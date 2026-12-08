@@ -18,12 +18,12 @@ for (const mode of ["sync", "buffered", "retained", "magick", "convert"] as cons
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = command ? await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem,
+            command: mode, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = command ? Buffer.concat(chunks) : mode === "retained" ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;

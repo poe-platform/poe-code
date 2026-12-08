@@ -23,10 +23,10 @@ async function output(input: string | Block[], retained: boolean): Promise<strin
     if (result.kind !== "text") throw new Error("Expected RTF text");
     return result.text;
   }
-  const fs = new MemoryFileSystem(); let text = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Collector forbidden"));
   try {
-    await convertToOutput([source], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+    await convertToOutput([source], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
       async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}
     }});
     return text;

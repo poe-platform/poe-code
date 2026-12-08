@@ -11,7 +11,7 @@ for (const execution of ["buffered", "retained", "sync"] as const) {
         const args = ["-size", "1x1", "xc:#ff000080", "-background", "blue", "-alpha", mode, "out.png"];
         const result = execution === "sync"
             ? runConvertCliSync(args, files)
-            : await runConvertCli(args, execution === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(`Unsupported alpha mode: ${mode}`);
         expect(result.stdout).toBe("");
@@ -31,7 +31,7 @@ it("magick rejects alpha flatten on PNG stdin without emitting an image", async 
         stdin: (async function* () { yield png; })(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-        registerCleanup() {}, fs: new MemoryFileSystem(),
+        registerCleanup() {}, fs: (new MemoryFileSystem()).fuse!,
     } as unknown as CommandContext;
     expect((await createMagickCommand().execute(context)).exitCode).toBe(1);
     expect(stderr).toContain("Unsupported alpha mode: flatten");

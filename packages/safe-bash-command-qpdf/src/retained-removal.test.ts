@@ -37,7 +37,7 @@ for (const mode of ["plain", "encrypted", "encrypted-decrypt", "compressed", "mo
       const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
     } });
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], carrier = createCommandArguments(args);
-    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded.fuse!, signal: new AbortController().signal,
       stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } } });
     assert.equal(result.exitCode, expected.exitCode); assert.equal(Buffer.concat(stdout).toString(), expected.stdout); assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
     assert.deepEqual(await fs.readFile("/out.pdf"), files.get("out.pdf")); assert.deepEqual(await fs.readFile("/in.pdf"), input); assert.deepEqual(await fs.readdir("/scratch"), []);

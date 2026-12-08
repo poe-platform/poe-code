@@ -21,7 +21,7 @@ for (const [name, input, stdout, status] of [
     test(`tsort capture preserves native ordering and status: ${name}, ${command}`, async () => {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input", new TextEncoder().encode(input));
-      const shell = new Shell({ fs, cwd: "/", env: { LC_ALL: "C" } })
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/", env: { LC_ALL: "C" } })
         .use(standardCommands()).use(tsortCommands());
       try {
         const direct = await shell.exec(`set -o pipefail; ${command}`);
@@ -51,7 +51,7 @@ for (const fixture of nativeCases) {
     await fs.mkdir("/work");
     for (const [name, hex] of Object.entries(files)) await fs.writeFile(`/work/${name}`, Buffer.from(hex, "hex"));
     await fs.writeFile("/work/input", Buffer.from(fixture.inputBase64, "base64"));
-    const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(tsortCommands());
     try {
       const result = await shell.exec(`tsort ${fixture.args.map(quote).join(" ")} < input`);
       if (information) {

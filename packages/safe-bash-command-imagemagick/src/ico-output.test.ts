@@ -9,7 +9,7 @@ it.each(["sync", "buffered", "retained"] as const)("writes ICO directories and D
         const target = suffix.includes(":") ? suffix : `output.${suffix}`;
         const path = target.includes(":") ? "output.bin" : target;
         const args = ["-size", "16x16", "xc:red", ...(count === 3 ? ["-size", "32x32", "xc:lime", "-size", "64x64", "xc:blue"] : []), ...(write ? ["-write", target, "null:"] : [target])];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const bytes = mode === "retained" ? await filesystem.readFile(`/${path}`) : files.get(path);
         expect(bytes).toBeDefined();
@@ -34,7 +34,7 @@ it.each(["sync", "buffered", "retained"] as const)("writes ICO directories and D
 
 it.each(["sync", "buffered", "retained"] as const)("preserves alpha, 256 dimensions and explicit scene splitting (%s)", async mode => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-    const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+    const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     const read = (path: string) => mode === "retained" ? filesystem.readFile(`/${path}`) : Promise.resolve(files.get(path)!);
     expect(await run(["-size", "256x2", "xc:none", "transparent.ico"])).toMatchObject({ exitCode: 0 });
     const bytes = await read("transparent.ico");
@@ -62,7 +62,7 @@ it.each(["sync", "buffered", "retained"] as const)("writes native indexed ICO de
         const files = new Map<string, Uint8Array>([["tile.ppm", tile]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/tile.ppm", tile);
         const args = [...test.args, "out.ico"];
-        expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
         const bytes = mode === "retained" ? await filesystem.readFile("/out.ico") : files.get("out.ico")!;
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), offset = view.getUint32(18, true);
         expect(view.getUint16(12, true)).toBe(test.depth);

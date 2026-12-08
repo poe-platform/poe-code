@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
@@ -10,20 +11,11 @@ import type { RetainedInfoUpdate } from "./retained-info-updates.js";
 it.each([256, 512])("stages %i generated metadata edits with bounded writes", async count => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const original = PdfDocument.create(); original.addPage(); await fs.writeFile("/input", original.save());
   let writes = 0, outstanding = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args); return new Proxy(handle, { get(target, prop) {
-        if (prop === "write") return async (...args: Parameters<NonNullable<typeof handle.write>>) => {
-          expect(outstanding).toBe(0); expect(args[0].buffer.byteLength).toBeLessThanOrEqual(65536); outstanding += args[0].length; writes++;
-          try { await Promise.resolve(); return await handle.write!(...args); } finally { outstanding -= args[0].length; }
-        };
-        const value = Reflect.get(target, prop); return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
-    const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-  } });
-  const source = await PdfFileSource.open(guarded, "/input"), storage = { fs: guarded, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
+  const guarded = {...fs.fuse!, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+          expect(outstanding).toBe(0); expect(args[3].buffer.byteLength).toBeLessThanOrEqual(65536); outstanding += args[3].length; writes++;
+          try { await Promise.resolve(); return await fs.fuse!.write!(...args); } finally { outstanding -= args[3].length; }
+        }};
+  const source = await PdfFileSource.open(guarded, "/input"), storage = { fs:guarded, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
   async function* updates(): AsyncGenerator<RetainedInfoUpdate> {
     const bytes = new Uint8Array(2);
     for (let index = 0; index < count; index++) {
@@ -50,16 +42,8 @@ it.each([256, 512])("stages %i generated metadata edits with bounded writes", as
 it.each(["producer", "cancel", "write"])("cleans metadata staging after %s failure", async mode => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const original = PdfDocument.create(); original.addPage(); await fs.writeFile("/input", original.save());
   const reason = new Error("metadata failed"), controller = new AbortController(); let failWrites = false, finalized = false;
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const handle = await fs.open!(...args); return new Proxy(handle, { get(target, prop) {
-        if (prop === "write") return async (...args: Parameters<NonNullable<typeof handle.write>>) => { if (failWrites) throw reason; return handle.write!(...args); };
-        const value = Reflect.get(target, prop); return typeof value === "function" ? value.bind(target) : value;
-      } });
-    };
-    const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-  } });
-  const source = await PdfFileSource.open(guarded, "/input"), storage = { fs: guarded, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
+  const guarded = {...fs.fuse!, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => { if (failWrites) throw reason; return fs.fuse!.write!(...args); }};
+  const source = await PdfFileSource.open(guarded, "/input"), storage = { fs:guarded, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
   const baseline = await fs.readdir("/scratch");
   async function* updates(): AsyncGenerator<RetainedInfoUpdate> {
     try {
@@ -80,7 +64,7 @@ it.each(["producer", "cancel", "write"])("cleans metadata staging after %s failu
 it("serializes streamed page label prefixes with buffered byte parity", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   const original = PdfDocument.create(); original.addPage(); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs, "/input"), storage = { fs, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), storage = { fs: fs.fuse!, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
   async function* prefix() { for (let i = 0; i < 64; i++) yield "prefix(\\)".repeat(256); yield "😀"; }
   let buffered = ""; for await (const part of prefix()) buffered += part;
   const outputs: string[] = [];
@@ -98,7 +82,7 @@ it("serializes streamed page label prefixes with buffered byte parity", async ()
 it("updates streamed info values while retaining existing metadata", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   const original = PdfDocument.create(); original.addPage(); original.setTitle("before"); original.setAuthor("Å".repeat(32768)); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs, "/input"), storage = { fs, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), storage = { fs: fs.fuse!, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
   async function* title() { for (let i = 0; i < 32; i++) yield "value(\\)".repeat(256); yield "😀"; }
   let expected = ""; for await (const part of title()) expected += part;
   try {
@@ -114,7 +98,7 @@ it("updates streamed info values while retaining existing metadata", async () =>
 
 it("cleans caller backing when a streamed metadata value fails", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const original = PdfDocument.create(); original.addPage(); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs, "/input"), storage = { fs, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage), reason = new Error("metadata producer failed");
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), storage = { fs: fs.fuse!, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage), reason = new Error("metadata producer failed");
   const baseline = await fs.readdir("/scratch"); let closed = false;
   async function* value() { try { yield "value"; throw reason; } finally { closed = true; } }
   try {
@@ -133,7 +117,7 @@ it("replaces only the last duplicate metadata key without rewriting other values
   info.entries.push({ key: cosName("Title"), value: cosString("second") });
   dictSet(info, "Custom", cosArray([cosString("😀"), cosString("literal")]));
   await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs, "/input"), storage = { fs, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), storage = { fs: fs.fuse!, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
   try {
     // The initial mutable copy uses the parsed COS representation. Compare
     // against that established byte representation, including nested strings.
@@ -153,7 +137,7 @@ it("replaces only the last duplicate metadata key without rewriting other values
 
 it("applies repeated streamed metadata keys without collecting generated names", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const original = PdfDocument.create(); original.addPage(); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs, "/input"), storage = { fs, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), storage = { fs: fs.fuse!, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
   async function* key() { for (let i = 0; i < 16; i++) yield "custom".repeat(16); }
   const name = "custom".repeat(256);
   try {

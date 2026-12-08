@@ -6,7 +6,7 @@ Run `expand` against your Safe Bash virtual filesystem, with streaming I/O and c
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { expandCommands } from "@poe-platform/safe-bash/commands/expand";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(expandCommands());
 const result = await shell.exec("expand --help");
 ```

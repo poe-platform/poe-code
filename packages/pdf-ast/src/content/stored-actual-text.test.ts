@@ -15,8 +15,8 @@ it("keeps inline ActualText in caller backing through nested evaluation and inde
   const replacement = "replacement ".repeat(8192);
   page.setRawContentStream(`/Span << /ActualText (${replacement}) /MCID 1 >> BDC q BT /F 12 Tf (AB) Tj ET Q EMC BT /F 12 Tf (Z) Tj ET`);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const signal = new AbortController().signal, storage = { fs, directory: "/scratch" }, backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal }, 4);
-  const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
+  const signal = new AbortController().signal, storage = { fs: fs.fuse!, directory: "/scratch" }, backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal }, 4);
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
   try {
     const retained = (await document.pages().next()).value!;
     let seen = 0;
@@ -57,8 +57,8 @@ it.each(["plain", "compressed", "encrypted", "encrypted-compressed"])("streams n
   page.setRawContentStream("/Span /Replacement BDC BT /F 12 Tf (AB) Tj ET EMC");
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   await fs.writeFile("/input", original.save({ ...(mode.includes("encrypted") ? { encrypt: { revision: 3, userPassword: "secret" } } : {}), ...(mode.includes("compressed") ? { objectStreams: "generate" as const } : {}) }));
-  const signal = new AbortController().signal, storage = { fs, directory: "/scratch" }, backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal }, 4);
-  const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage, { password: "secret", valueArrays: { stringStorage: backing, storedStringKeys: ["ActualText"] } });
+  const signal = new AbortController().signal, storage = { fs: fs.fuse!, directory: "/scratch" }, backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal }, 4);
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage, { password: "secret", valueArrays: { stringStorage: backing, storedStringKeys: ["ActualText"] } });
   try {
     const retained = (await document.pages().next()).value!;
     let seen = 0;
@@ -79,7 +79,7 @@ it('indexes logical page columns through the retained SDK',async()=>{
   dictSet(page.pageDict,'Resources',cosDict({Font:cosDict({F:cosDict({Type:cosName('Font'),Subtype:cosName('Type1'),BaseFont:cosName('Helvetica')})})}));
   page.setRawContentStream('BT /F 10 Tf 1 0 0 1 150 80 Tm (R1) Tj 1 0 0 1 0 80 Tm (L1) Tj 1 0 0 1 150 65 Tm (R2) Tj 1 0 0 1 0 65 Tm (L2) Tj ET');
   const fs=createMemoryFileSystem();await fs.mkdir('/scratch');await fs.writeFile('/input',original.save());
-  const storage={fs,directory:'/scratch'},source=await PdfFileSource.open(fs,'/input'),document=await PdfRetainedDocument.open(source,storage);
+  const storage={fs:fs.fuse!,directory:'/scratch'},source=await PdfFileSource.open(fs.fuse!,'/input'),document=await PdfRetainedDocument.open(source,storage);
   try{const retained=(await document.pages().next()).value!;let formatted='';for await(const part of retained.streamLogicalText(storage))formatted+=new TextDecoder().decode(part);expect(formatted).toBe('L1\nL2\n\nR1\nR2');let layout='';for await(const part of retained.streamLayoutText(storage,{fixedPitch:5}))layout+=new TextDecoder().decode(part);expect(layout).toBe(formatExtractedPageText(page.extractPage({mode:'layout'}),{mode:'layout',fixedPitch:5}));const index=await retained.indexText(storage);
     try{const words:string[]=[];for await(const block of index.blocks())for await(const line of block.lines())for await(const word of line.words()){let text='';for await(const part of word.text())text+=part;words.push(text);}expect(words).toEqual(['L1','L2','R1','R2']);}finally{await index.close();}
   }finally{await document.close();await source.close();}expect(await fs.readdir('/scratch')).toEqual([]);

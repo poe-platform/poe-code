@@ -19,7 +19,7 @@ export const discard: ByteSink = { async write() {} };
 export function fixture(options: Partial<ShellOptions> = {}) {
   const fs = new MemoryFileSystem();
   const commands = new CommandRegistry(streamCommands());
-  return { fs, commands, shell: new Shell({ fs, commands, ...options }) };
+  return { fs, commands, shell: new Shell({ fs: fs.fuse!, commands, ...options }) };
 }
 
 export async function remainsPending(pending: Promise<unknown>): Promise<void> {

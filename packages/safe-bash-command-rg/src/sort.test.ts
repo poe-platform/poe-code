@@ -22,7 +22,7 @@ for (const fast of [false, true]) {
           const values = createCommandArguments([...flags, mode, ...(mode === "--files" ? [] : ["x"])]);
           let stdout = "", stderr = "";
           const result = await createRgCommand().execute({
-            command: "rg", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs,
+            command: "rg", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs: fs.fuse!,
             ...(fast ? { _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true } : {}),
             stdin: toByteSource(""), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
@@ -69,7 +69,7 @@ test("timestamp sorting preserves recursive traversal, filters and file limits",
       const values = createCommandArguments([reverse ? "--sortr=modified" : "--sort=modified", "-l", "x"]);
       let stdout = "", stderr = "";
       const result = await createRgCommand({ maxFiles }).execute({
-        command: "rg", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs,
+        command: "rg", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs: fs.fuse!,
         ...{ _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true },
         stdin: toByteSource(""), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
@@ -105,7 +105,7 @@ for (const flag of ["--sort", "--sortr"]) {
         const values = createCommandArguments([...(inline ? [`${flag}=${key}`] : [flag, key]), "-c", "x"]);
         let stdout = "", stderr = "";
         const context: CommandContext & { _fastMemoryBackingFs: typeof fs; _hasInfiniteFsOpsLimit: boolean } = {
-          command: "rg", args: values.args, argumentValues: values, fs, cwd: "/work", env: {},
+          command: "rg", args: values.args, argumentValues: values, fs: fs.fuse!, cwd: "/work", env: {},
           _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
           stdin: toByteSource(""), signal: new AbortController().signal,
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
@@ -147,18 +147,19 @@ for (const missingBirthTime of [false, true]) {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
     for (const name of ["a", "b"]) await fs.writeFile(`/work/${name}`, new Uint8Array());
+    const core = fs.fuse!;
     if (missingBirthTime) {
-      const stat = fs.stat.bind(fs);
-      t.mock.method(fs, "stat", async (...args: Parameters<typeof stat>) => {
-        const result = await stat(...args);
-        Reflect.deleteProperty(result, "birthtimeMs");
+      const lookup = core.lookup;
+      t.mock.method(core, "lookup", async (...args: Parameters<typeof lookup>) => {
+        const result = await lookup(...args);
+        Reflect.deleteProperty(result.attr, "birthtimeNs");
         return result;
       });
     }
     const values = createCommandArguments(["--files", "--sort=created"]);
     let stdout = "", stderr = "";
     const result = await createRgCommand(missingBirthTime ? {} : { maxFiles: 2 }).execute({
-      command: "rg", args: values.args, argumentValues: values, fs, cwd: "/work", env: {},
+      command: "rg", args: values.args, argumentValues: values, fs: fs.fuse!, cwd: "/work", env: {},
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

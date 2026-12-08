@@ -16,7 +16,7 @@ for (const sql of ["select 1 +;", "select 2 from; select 3;", "select (2", "WITH
       let stdout = "", stderr = "";
       const result = await createSqlite3Command().execute({
         command: "sqlite3", ...createCommandArguments(stdin ? [":memory:"] : [":memory:", sql]),
-        fs: createMemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+        fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { if (stdin) yield new TextEncoder().encode(sql); } },
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

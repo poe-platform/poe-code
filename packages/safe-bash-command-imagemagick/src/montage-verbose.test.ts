@@ -26,14 +26,14 @@ for (const mode of ["sync", "buffered", "retained", "command", "montage-command"
       const argumentValues = createCommandArguments(mode === "command" ? ["montage", ...args] : args);
       let stdout = "", diagnostics = "";
       const status = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { diagnostics += new TextDecoder().decode(chunk); } }
       });
       result = { ...status, stdout, stderr: diagnostics };
     } else result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stdout, stderr });
   });
 }

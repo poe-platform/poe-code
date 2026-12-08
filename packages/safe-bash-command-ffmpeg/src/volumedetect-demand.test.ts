@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -38,19 +39,15 @@ for (const [filter, frames, samples, measured] of [
     fs.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000, channels: [channel] }));
     let stderr = "";
     const chunks: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-hide_banner", "-nostats", "-v", "info", "-i", "/in.wav", "-af", filter,
         ...(frames === undefined ? [] : ["-frames:a", frames]), "-f", "f32le", "-"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return fs.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-        async stat(path: string) { return fs.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, 0, stderr);
     const expected = Buffer.alloc(samples * 4);
     for (let i = 2000; i < samples; i++) expected.writeFloatLE(0.5, i * 4);

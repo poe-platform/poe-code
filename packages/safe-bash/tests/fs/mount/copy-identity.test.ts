@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createMountFileSystem } from "../../../src/fs/mount/index.js";
 import { createRealFileSystem } from "../../../src/fs/real/index.js";

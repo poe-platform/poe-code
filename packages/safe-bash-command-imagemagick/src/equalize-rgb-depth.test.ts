@@ -26,7 +26,7 @@ for (const sourceDepth of [8, 16]) {
                 const fs = createMemoryFileSystem();
                 await fs.writeFile("/input.ppm", input);
                 const result = await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { write: async chunk => { stdout.push(chunk.slice()); } },
                     stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },

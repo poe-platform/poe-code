@@ -40,7 +40,7 @@ for (const fixture of corpus.fixtures) {
     await fs.writeFile(path, encoder.encode(content));
   }
   const commands = new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
   const differences: Record<string, unknown> = {};
   try {
     const result = await shell.exec(fixture.script, {

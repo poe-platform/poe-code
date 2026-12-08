@@ -22,7 +22,7 @@ it("admits a cropped image's entire tile grid before constructing it", () => {
 
 import { PdfRetainedJpx } from "./retained-jpx.js";
 import { decodeJpxToRgba } from "./images.js";
-async function source(bytes: Uint8Array) { const fs = createMemoryFileSystem(); await fs.writeFile("/jpx", bytes); return PdfFileSource.open(fs, "/jpx", { chunkBytes: 31, cacheBytes: 62 }); }
+async function source(bytes: Uint8Array) { const fs = createMemoryFileSystem(); await fs.writeFile("/jpx", bytes); return PdfFileSource.open(fs.fuse!, "/jpx", { chunkBytes: 31, cacheBytes: 62 }); }
 it.each(["rgb-lossless.j2k", "rgb-lossless.jp2", "rgb-tiled.jp2", "gray-lossless.jp2"])("decodes owned rows with buffered parity for %s", async name => {
   const bytes = fixture(name); const input = await source(bytes); const expected = decodeJpxToRgba(bytes);
   const image = await PdfRetainedJpx.open(input); await input.close(); const actual: number[] = [];
@@ -139,8 +139,8 @@ it("replays interleaved tile parts and lends no descriptor buffers across row re
   const expected = decodeJpxToRgba(bytes);
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-  const input = await PdfFileSource.open(fs, "/input"),
-    storage = new PagedStorage({fs, cwd: "/scratch", env: {}, signal: new AbortController().signal}, 2),
+  const input = await PdfFileSource.open(fs.fuse!, "/input"),
+    storage = new PagedStorage({fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal}, 2),
     borrowed = new Uint8Array(4096);
   try {
     const image = await PdfRetainedJpx.open(input, {coefficientStorage: {

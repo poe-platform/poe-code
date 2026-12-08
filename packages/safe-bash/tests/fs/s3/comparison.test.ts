@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { standardCommands } from "../../../src/commands/index.js";
 import { FsError } from "../../../src/contracts/errors.js";
-import type { FileSystem } from "../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { MountFileSystem } from "../../../src/fs/mount/index.js";
 import { ReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
@@ -149,7 +149,7 @@ for (const action of ["copy", "mv"] as const) test(`qualified shared-service exi
   const start = service.requests.length;
   if (action === "copy") await fs.copyFile("/left/source", "/right/target");
   else {
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     try {
       const result = await shell.exec("mv /left/source /right/target");
       assert.equal(result.exitCode, 1);

@@ -51,7 +51,7 @@ for (const entry of cases) {
     const source = `bad=$'\\xff'; value=OLD; values=(KEEP STAY); read ${entry.args}; status=$?; printf 'read:%s value:<%s> array:<' "$status" "$value"; printf '%s,' "\${values[@]}"; printf '>;'; read -r tail; printf 'next:%s:<%s>' "$?" "$tail"`;
     const expected = primaryReference("diagnostic-bytes.test.ts", source, "first word\nsecond tail\n");
     const shell = new Shell({
-      fs: createMemoryFileSystem(),
+      fs: (createMemoryFileSystem()).fuse!,
       extensions: [readExtension()],
       limits: { maxWallClockMs: 2000, maxInputBytes: 4096, maxOutputBytes: 65536, maxCommands: 64 },
     });

@@ -26,7 +26,7 @@ for (const resource of ["parts", "font-tables", "themes"] as const) for (const r
     if (route === "sdk") data = await api.inspectDocument(input, textContext);
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try { const result = await shell.exec("docx inspect /input --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); data = JSON.parse(result.stdout).data; expect(await fs.readFile("/input")).toEqual(input); }
       finally { await shell.dispose(); }
     }

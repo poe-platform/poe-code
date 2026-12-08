@@ -12,7 +12,7 @@ for (const mode of ["command", "sync"] as const) {
         const args = ["/in.miff", "-depth", "8", "-write", "rgba:/out.raw", "-format", "%wx%h|%g", "info:"];
         let output = "", stderr = "";
         const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

@@ -28,8 +28,8 @@ for (const variant of ["input", "edited", "edited-nochart", "edited-uncached", "
         let stderr = "";
         const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
         const result = route === "sync" ? runSofficeCliSync(args, files) : route === "map" ? await runSofficeCli(args, files)
-          : route === "file" ? await runSofficeFileCli(args, { filesystem: fs, ...io })
-          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+          : route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
+          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
             ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
         const output = route === "map" || route === "sync" ? files.get(path)! : await fs.readFile(path);
         assert.deepEqual(source, before);

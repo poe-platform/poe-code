@@ -1,7 +1,8 @@
+import {readFuseFile,writeFuseFile} from "@poe-code/safe-fs/runtime-core";
 import {isStoredOutputFormat} from "./image-encode.js";
 import {tryImageStream,type RetainedImageOutput} from "./image-stream.js";
 import {RetainedStreamInput} from "./streams/input.js";
-import type {FileSystem} from "@poe-code/safe-fs/contracts";
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import {JoinLayout} from "./ops/join-layout.js";
 import {prepareRawOutput} from "./codecs/raw-storage.js";
 import {tryInspectImageMetadata,transformedImageMetadata} from "./image-metadata.js";
@@ -507,7 +508,7 @@ export class SharpInstance extends Duplex {
       let pending = this.fileLoads.get(path);
       if (!pending) {
         if (!this.inputOptions?.filesystem) throw new Error("File inputs require an explicit filesystem");
-        pending = this.inputOptions.filesystem.readFile(path).then(bytes => { this.fileInputs.set(path, new Uint8Array(bytes)); });
+        pending = readFuseFile(this.inputOptions.filesystem,path,this.inputOptions.signal ? {signal:this.inputOptions.signal} : {}).then(bytes => { this.fileInputs.set(path, new Uint8Array(bytes)); });
         this.fileLoads.set(path, pending);
       }
       return pending;
@@ -517,8 +518,8 @@ export class SharpInstance extends Duplex {
 
   private retainedStream():RetainedStreamInput|undefined {
     const fs=this.inputOptions?.filesystem;
-    if(!this.streamBacking&&fs?.capabilities&&fs.open&&fs.removeFileConditional&&fs.stat)
-      this.streamBacking=new RetainedStreamInput(fs as FileSystem,this.inputOptions?.workingDirectory??".",this.inputOptions?.signal??new AbortController().signal);
+    if(!this.streamBacking&&fs)
+      this.streamBacking=new RetainedStreamInput(fs as FuseFileSystem,this.inputOptions?.workingDirectory??".",this.inputOptions?.signal??new AbortController().signal);
     return this.streamBacking;
   }
 
@@ -571,7 +572,7 @@ export class SharpInstance extends Duplex {
       // output only for info subscribers; ordinary streams pull the encoder.
       if(this.listenerCount("info")){
         const signal=AbortSignal.any([this.outputAbort.signal,...(this.inputOptions?.signal?[this.inputOptions.signal]:[])]);
-        this.outputSpool=new RetainedStreamInput(this.inputOptions!.filesystem as FileSystem,this.inputOptions?.workingDirectory??(this.inputFilePath?dirname(this.inputFilePath):"."),signal);
+        this.outputSpool=new RetainedStreamInput(this.inputOptions!.filesystem as FuseFileSystem,this.inputOptions?.workingDirectory??(this.inputFilePath?dirname(this.inputFilePath):"."),signal);
         while(true){const next=await this.retainedOutput.stream.next();if(next.done){this.outputInfo=next.value;break;}await this.outputSpool.append(next.value);}
         await this.retainedOutput.close();this.emit("info",this.outputInfo);
       }
@@ -2508,7 +2509,7 @@ export class SharpInstance extends Duplex {
         }
         await this.waitForStreamInput();
         const res = this.toBufferWithObjectSync();
-        await filesystem.writeFile(fileOut, res.data);
+        await writeFuseFile(filesystem,fileOut,res.data,this.inputOptions?.signal ? {signal:this.inputOptions.signal} : {});
         if (callback) callback(null, res.info);
         return res.info;
       } finally {

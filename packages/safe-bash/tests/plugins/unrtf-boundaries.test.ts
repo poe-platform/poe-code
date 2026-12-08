@@ -7,7 +7,7 @@ const encoder = new TextEncoder();
 
 test('unrtf runs actual pipelines, redirects and VFS scripts with SDK parity', async t => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands()).use(unrtfCommands({ replace: true }));
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(unrtfCommands({ replace: true }));
   t.after(() => shell.dispose());
   await fs.writeFile('/input', encoder.encode('{\\rtf1 A{\\b B}\\par C}'));
   await fs.writeFile('/run.sh', encoder.encode('cat /input | unrtf --text > /output; cat /output'));
@@ -24,7 +24,7 @@ test('unrtf runs actual pipelines, redirects and VFS scripts with SDK parity', a
 
 test('unrtf redirects expose partial output and destructive same-file alias semantics', async t => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(unrtfCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(unrtfCommands());
   t.after(() => shell.dispose());
   await fs.writeFile('/bad', encoder.encode('{\\rtf1 PREFIX\\bin4 x'));
   const partial = await shell.exec('unrtf --text /bad > /partial');
@@ -42,7 +42,7 @@ test('unrtf redirects expose partial output and destructive same-file alias sema
 
 test('unrtf cannot fall back to host paths, executables, credentials or network', async t => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(unrtfCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(unrtfCommands());
   t.after(() => shell.dispose());
   const denied = t.mock.method(globalThis, 'fetch', () => { throw new Error('Network denied'); });
   for (const operand of ['/etc/passwd', '/usr/bin/unrtf', 'https://example.invalid/secret']) {

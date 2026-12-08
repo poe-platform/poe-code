@@ -13,11 +13,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         await filesystem.writeFile("/plain.png", input);
         const args = ["-intent", intent.toLowerCase(), "plain.png", "-write", "before.miff", "-intent", intent, "-write", "explicit.miff", "+intent", "reset.miff"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         for (const path of ["before.miff", "explicit.miff", "reset.miff"]) {
             const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile(`/${path}`) : files.get(path)!;
@@ -42,7 +42,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const path = `input.${format}`, files = new Map([[path, input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile(`/${path}`, input);
         const args = [path, "out.miff"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const bytes = mode === "retained" ? await filesystem.readFile("/out.miff") : files.get("out.miff")!;
         expect(new TextDecoder().decode(bytes.subarray(0, bytes.indexOf(26)))).toContain("rendering-intent=Relative\n");

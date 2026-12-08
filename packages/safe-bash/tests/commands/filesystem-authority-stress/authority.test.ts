@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { bytes, command, effects, invalidComparison, payload, previous, provider, unchanged, view } from "./helpers.js";
 
 for (const name of ["cp", "mv"] as const) {

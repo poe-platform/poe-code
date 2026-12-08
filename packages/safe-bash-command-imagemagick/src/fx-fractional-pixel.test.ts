@@ -33,11 +33,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const args = ["input.png", ...options, "-fx", expression, "out.png"];
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
             signal: new AbortController().signal, registerCleanup() {},
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         expect(Array.from(decodeImage(output).data)).toEqual(Array.from({ length: source.length }, () => pixel).flat());
@@ -51,7 +51,7 @@ it("identify interpolates stored fractional pixel references", async () => {
     const argumentValues = createCommandArguments(["-format", "%[fx:p{0.5,0}.r]|%[fx:p{0.5,0}.b]|%[fx:p{0.5,0}.a]", "input.png"]);
     let stdout = "";
     const result = await createIdentifyCommand().execute({
-        command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} },
         signal: new AbortController().signal, registerCleanup() {},
     });

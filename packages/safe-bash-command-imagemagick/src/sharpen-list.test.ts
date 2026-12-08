@@ -14,12 +14,12 @@ it.each(["2x1", "%[fx:n]x1", "%[fx:u[1].w/3]x1"])(`expands sharpen radius agains
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, String("stderr" in result ? result.stderr : stderr)).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const bytes = mode === "command" ? Buffer.concat(chunks) : mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;

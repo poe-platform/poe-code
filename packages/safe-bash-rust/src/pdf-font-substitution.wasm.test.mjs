@@ -7,7 +7,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} pdffonts reports unresolved substitutes without host paths`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       const doc = PdfDocument.create(), page = doc.addPage([300, 200]);
@@ -34,7 +34,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} qpdf JSON rebuild retains truthful font substitution output`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       const doc = PdfDocument.create(); doc.setTitle("Initial VFS Title");

@@ -16,9 +16,9 @@ it.each(cases)("renders raw %s inlines with format attributes through all public
   for (const to of ["markdown", "md", "gfm+raw_attribute"]) {
     const options = {from: "json", to, failIfWarnings: true};
     expect(await convert([{bytes}], options, {})).toMatchObject({text: expected, diagnostics: []});
-    const fs = new MemoryFileSystem(); let text = "";
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
     const result = await convertToOutput([{bytes}], options, {
-      workingFiles: {fs, directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
       output: {async write(chunk) {text += new TextDecoder().decode(chunk);}, async close() {}, async abort() {}}
     });
     expect(text).toBe(expected); expect(result.diagnostics).toEqual([]);

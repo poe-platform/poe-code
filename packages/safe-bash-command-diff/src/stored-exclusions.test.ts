@@ -1,3 +1,4 @@
+import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Budget } from "safe-bash-diff-engine/shared";
@@ -18,7 +19,7 @@ test("diff stages exclusion files without whole-file reads or a compiled-pattern
     assert.notEqual(args[0], "/work/patterns", "read an entire exclusion file");
     return read.apply(this, args);
   });
-  const result = await run("diff", ["-rq", "-X", "patterns", "left", "right"], { fs });
+  const result = await run("diff", ["-rq", "-X", "patterns", "left", "right"], { fs: fs.fuse! });
   assert.equal(result.exitCode, 1, result.stderr);
   assert.equal(result.stdout, "Files left/keep and right/keep differ\n");
 });
@@ -26,24 +27,24 @@ test("diff stages exclusion files without whole-file reads or a compiled-pattern
 for (const failure of ["none", "write", "cancel"]) test(`stored exclusions spill and clean up: ${failure}`, async t => {
   const fs = await filesystem({ patterns: `${"z".repeat(8192)}\n[[:upper:]]*\n` });
   const controller = new AbortController(), reason = new Error("exclusion storage stopped");
-  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "diff", args: [], signal: controller.signal,
+  const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "diff", args: [], signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const exclusions = new StoredExclusions(new Budget(context, {}));
   let opened = 0, closed = 0, writes = 0;
-  const open = fs.open.bind(fs);
-  t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
-    const handle = await open(...args); opened++;
-    return new Proxy(handle, { get(target, key) {
-      if (key === "write") return async (...args: Parameters<typeof handle.write>) => {
-        assert.ok(args[0].length <= 16384); writes++;
-        if (failure === "write") throw reason;
-        if (failure === "cancel") controller.abort(reason);
-        return target.write(...args);
-      };
-      if (key === "close") return async (...args: Parameters<typeof handle.close>) => { closed++; return target.close(...args); };
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+  const core = fs.fuse!, anonymous = new Set<FuseFileHandle>();
+  const create = core.createAnonymous!, write = core.write!, release = core.release;
+  core.createAnonymous = async (...args: Parameters<typeof create>) => {
+    const entry = await create(...args); opened++; anonymous.add(entry.fh); return entry;
+  };
+  core.write = async (...args: Parameters<typeof write>) => {
+    assert.ok(args[3].length <= 16384); writes++;
+    if (failure === "write") throw reason;
+    if (failure === "cancel") controller.abort(reason);
+    return write(...args);
+  };
+  t.mock.method(core, "release", async (...args: Parameters<typeof release>) => {
+    if (anonymous.delete(args[1])) closed++;
+    return release(...args);
   });
   try {
     const pending = exclusions.load(flags(["-X", "patterns", "left", "right"]));
@@ -64,7 +65,7 @@ for (const [pattern, name, matches] of [
   ["\\y*", "word", true], ["\\<a\\>", "a", true], ["foo\\", "foo$tail", true],
   ["[!a-c]x", "dx", true], ["[!a-c]x", "ax", false],
 ] as const) test(`stored exclusion preserves byte escape semantics: ${pattern}`, async () => {
-  const fs = await filesystem(), context: CommandContext = { fs, cwd: "/work", env: {}, command: "diff", args: [], signal: new AbortController().signal,
+  const fs = await filesystem(), context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "diff", args: [], signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const exclusions = new StoredExclusions(new Budget(context, {}));
   try {

@@ -24,11 +24,11 @@ for (const route of ["buffered", "sync", "retained", "command"] as const) {
     const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
     const args = createCommandArguments(argv);
     const result = route === "command" ? await createMagickCommand().execute({
-      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write() {} }
     }) : route === "sync" ? runConvertCliSync(argv, files)
-      : await runConvertCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      : await runConvertCli(argv, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const bytes = route === "retained" || route === "command" ? await fs.readFile("/out.rgb") : files.get("/out.rgb")!;
     expect([...bytes]).toEqual((second ? [pixel, 0] : [pixel]).flatMap(position =>

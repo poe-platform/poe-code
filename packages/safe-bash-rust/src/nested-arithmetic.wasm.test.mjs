@@ -77,7 +77,7 @@ const cases = [
 for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
   test(`${runtime} nested arithmetic: ${entry.source}`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const shell = runtime === "TypeScript" ? new Shell({fs:createMemoryFileSystem()}).use(agentCommands()) : new RustWasmBash({cwd:"/",forceNative:true});
+    const shell = runtime === "TypeScript" ? new Shell({fs:createMemoryFileSystem().fuse}).use(agentCommands()) : new RustWasmBash({cwd:"/",forceNative:true});
     try {
       const r = await shell.exec(entry.source);
       assert.deepEqual({stdout:r.stdout,stderr:r.stderr,exitCode:r.exitCode},{stdout:entry.stdout,stderr:entry.stderr,exitCode:entry.exitCode});

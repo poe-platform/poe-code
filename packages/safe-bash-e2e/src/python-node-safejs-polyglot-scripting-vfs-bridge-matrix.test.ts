@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile, mkdirFusePath, readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import vm from "node:vm";
@@ -72,7 +73,7 @@ function createInMemorySafeJsRuntime(
       const resolve = (p: unknown) => sb.resolvePath(cwd, String(p));
       return {
         readFile: async (p: unknown, enc?: unknown) => {
-          const bytes = await adapter.readFile(resolve(p), { signal });
+          const bytes = await readFuseFile(adapter, resolve(p), { signal });
           if (
             enc === "utf8" ||
             enc === "utf-8" ||
@@ -91,21 +92,21 @@ function createInMemorySafeJsRuntime(
               : typeof data === "string"
                 ? encoder.encode(data)
                 : encoder.encode(String(data));
-          await adapter.writeFile(resolve(p), bytes, { signal });
+          await writeFuseFile(adapter, resolve(p), bytes, { signal });
         },
         mkdir: async (p: unknown, opts?: unknown) => {
           const recursive =
             typeof opts === "object" &&
             opts !== null &&
             Boolean((opts as { recursive?: boolean }).recursive);
-          await adapter.mkdir(resolve(p), { recursive, signal });
+          await mkdirFusePath(adapter, resolve(p), { recursive, signal });
         },
         readdir: async (p: unknown) => {
-          const entries = await adapter.readdir(resolve(p), { signal });
-          return entries.map((e) => e.name);
+          const entries = await readFuseDirectory(adapter, resolve(p), { signal });
+          return entries.map((e) => decoder.decode(e.name));
         },
         stat: async (p: unknown) => {
-          const st = await adapter.stat(resolve(p), { signal });
+          const st = await statFusePath(adapter, resolve(p), { signal });
           return {
             size: st.size,
             isFile: () => st.type === "file",

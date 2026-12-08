@@ -1,105 +1,109 @@
-import { FsError, type FileReadHandle, type FileStat, type FileSystem, type FileStagingResolution } from 'safe-bash-contracts';
-import { verifySqliteSnapshot } from './sqlite-snapshot.js';
+import {FsError} from 'safe-bash-contracts';
+import {resolveFusePath, resolveFuseParent, resolveFusePublicationTarget, type FuseFileSystem, type FuseStat, type FuseEntryBinding, type FuseMutationOptions, type FusePublicationTarget} from '@poe-code/safe-fs/core';
+import type {SqliteReadHandle} from './file-io.js';
+import {verifySqliteSnapshot} from './sqlite-snapshot.js';
 
 export interface SqliteSource {
-  readonly stat: FileStat;
-  readonly file: FileReadHandle;
+  readonly stat: FuseStat;
+  readonly file: SqliteReadHandle;
 }
-
 export interface SqliteSources {
   readonly path: string;
-  readonly parent: FileStat;
+  readonly target: FusePublicationTarget;
+  readonly guards: FuseMutationOptions;
+  readonly companions: readonly FuseEntryBinding[];
   readonly database: SqliteSource | null;
   readonly wal: SqliteSource | null;
   readonly journal: SqliteSource | null;
   readonly shm: SqliteSource | null;
-  validate(): true;
+  validate(): Promise<void>;
   close(): Promise<void>;
 }
 
-/** Retain a coherent database and sidecar set through authoritative synchronous
- * resolution guards. Each read revalidates the complete set and returns at most
- * 16 KiB. Closing any member closes the set. No source payload is buffered here.
- * Hosts without synchronous binding guards must supply a stronger acquisition
- * implementation; sequential path stats are not a substitute. */
-export async function acquireSqliteSources(fs: FileSystem, path: string, signal: AbortSignal, options: {followFinalSymlink?:boolean} = {}): Promise<SqliteSources> {
+/** Retain the database and its recovery files, guarding the complete namespace
+ * set before and after every read. Backend guards compare absent entries and
+ * revisions atomically; retained inode handles remain the read authority. */
+export async function acquireSqliteSources(fs: FuseFileSystem, path: string, signal: AbortSignal,
+  options: {followFinalSymlink?: boolean} = {}): Promise<SqliteSources> {
   signal.throwIfAborted();
-  const resolutions: FileStagingResolution[] = [];
-  const handles: FileReadHandle[] = [];
+  if (!fs.checkEntries) throw new FsError('ENOTSUP', {path, message:'SQLite requires atomic source-set validation'});
+  const targets: FusePublicationTarget[] = [];
+  const cleanups: (() => Promise<void>)[] = [];
   let closing: Promise<void> | undefined;
-  const close = (): Promise<void> => closing ??= Promise.allSettled(handles.map(handle => Promise.resolve().then(() => handle.close()))).then(results => {
-    const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
-    if (failures.length) throw new AggregateError(failures, 'SQLite source cleanup failed');
-  });
-  const validate = (): true => {
-    if (closing) throw new FsError('EBADF', { path, message: 'SQLite source set is closed' });
+  const close = (): Promise<void> => closing ??= (async () => {
+    const errors: unknown[] = [];
+    for (const cleanup of cleanups.reverse()) try { await cleanup(); } catch (error) { errors.push(error); }
+    if (errors.length) throw new AggregateError(errors, 'SQLite source cleanup failed');
+  })();
+  const guards: {ancestors: NonNullable<FuseMutationOptions['ancestors']>[number][]; entries: FuseEntryBinding[]} = {ancestors:[], entries:[]};
+  const validate = async (): Promise<void> => {
+    if (closing) throw new FsError('EBADF', {path, message:'SQLite source set is closed'});
     signal.throwIfAborted();
-    for (const resolution of resolutions) {
-      if (resolution.validate() !== true) throw new FsError('ENOTSUP', { path, message: 'SQLite source guards must validate synchronously' });
-    }
+    await fs.checkEntries!({...guards, signal});
     signal.throwIfAborted();
-    return true;
   };
-  const resolve = async (sourcePath: string, followFinalSymlink = false): Promise<FileStagingResolution> => {
-    const capabilities = await fs.capabilitiesFor?.(sourcePath, { signal, stagingResolution: true, followFinalSymlink }) ?? fs.capabilities;
-    if (capabilities.synchronousStagingResolution !== true || followFinalSymlink && capabilities.synchronousFollowedStagingResolution !== true || capabilities.retainedRead !== true || !fs.prepareStagingResolution || !fs.openReadFile) {
-      throw new FsError('ENOTSUP', { path: sourcePath, message: 'SQLite source acquisition requires retained reads and synchronous binding guards' });
+  const resolve = async (name: string, followFinal = false) => {
+    const target = await resolveFusePublicationTarget(fs, name, {signal, followFinal});
+    targets.push(target); cleanups.push(() => target.forget());
+    if (target.entry && (target.entry.attr.type !== 'file' || !target.entry.attr.revision)) {
+      throw new FsError('ENOTSUP', {path:name, message:'SQLite sources require retained regular-file revisions'});
     }
-    const resolution = await fs.prepareStagingResolution(sourcePath, { signal, followFinalSymlink });
-    resolutions.push(resolution);
-    return resolution;
+    guards.ancestors.push(...target.ancestors);
+    guards.entries.push({parent:target.parent, name:target.name, expected:target.entry?.attr.revision ?? null});
+    return target;
   };
   try {
-    // Follow only the database: native SQLite rejects symlinked recovery files.
-    // A followed receipt guards the complete link chain. A race from a regular
-    // entry to a symlink fails final-entry admission instead.
-    const follow = options.followFinalSymlink === true && (await fs.lstat(path,{signal})).type === 'symlink';
-    const database = await resolve(path,follow);
-    for (const suffix of ['wal', 'journal', 'shm']) await resolve(`${database.path}-${suffix}`);
-    validate();
+    const database = await resolve(path, options.followFinalSymlink === true);
+    let canonical: string;
+    if (database.entry) {
+      const resolved = await resolveFusePath(fs, path, {signal, followFinal:options.followFinalSymlink === true});
+      try {
+        if (resolved.ino !== database.entry.ino) throw new FsError('EAGAIN', {path});
+        canonical = new TextDecoder('utf-8', {fatal:true}).decode(resolved.canonicalPath.bytes());
+      } finally { await resolved.forget(); }
+    } else {
+      const parent = await resolveFuseParent(fs, path, {signal});
+      try {
+        const directory = new TextDecoder('utf-8', {fatal:true}).decode(parent.canonicalPath.bytes());
+        canonical = (directory === '/' ? '' : directory) + '/' + new TextDecoder('utf-8', {fatal:true}).decode(database.name);
+      }
+      finally { await parent.forget(); }
+    }
+    for (const suffix of ['wal', 'journal', 'shm']) await resolve(`${canonical}-${suffix}`);
+    await validate();
     const sources: (SqliteSource | null)[] = [];
-    for (const resolution of resolutions) {
-      if (resolution.destination === null) { sources.push(null); continue; }
-      const expected = Object.freeze({ ...resolution.destination });
-      verifySqliteSnapshot(expected, expected);
-      const handle = await fs.openReadFile!(resolution.path, { signal });
-      handles.push(handle);
-      verifySqliteSnapshot(await handle.stat({ signal }), expected);
-      validate();
-      const controls = (operationSignal?: AbortSignal): { signal: AbortSignal } => ({ signal: operationSignal ? AbortSignal.any([signal, operationSignal]) : signal });
-      const file: FileReadHandle = {
+    for (const target of targets) {
+      if (!target.entry) { sources.push(null); continue; }
+      const {ino, attr} = target.entry;
+      const expected = Object.freeze({...attr});
+      const fh = await fs.open(ino, {access:'read', signal});
+      cleanups.push(() => fs.release(ino, fh));
+      if (!fs.fileInfo || !(await fs.fileInfo(ino, fh, {signal})).seekable) throw new FsError('ENOTSUP', {path:canonical, message:'SQLite source requires positioned reads'});
+      verifySqliteSnapshot(await fs.getattr(ino, fh, {signal}), expected);
+      const controls = (operationSignal?:AbortSignal) => ({signal: operationSignal ? AbortSignal.any([signal, operationSignal]) : signal});
+      const file: SqliteReadHandle = {
         async stat(options) {
-          validate();
-          const operation = controls(options?.signal);
-          operation.signal.throwIfAborted();
-          const stat = await handle.stat(operation);
-          operation.signal.throwIfAborted();
-          verifySqliteSnapshot(stat, expected);
-          validate();
-          return stat;
+          await validate(); const operation = controls(options?.signal); operation.signal.throwIfAborted();
+          const current = await fs.getattr(ino, fh, operation);
+          verifySqliteSnapshot(current, expected); await validate(); return current;
         },
         async read(position, maxBytes, options) {
-          validate();
-          if (!Number.isSafeInteger(position) || position < 0 || !Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError('Invalid SQLite source read');
-          const count = Math.min(maxBytes, 16384);
-          const operation = controls(options?.signal);
-          operation.signal.throwIfAborted();
-          const bytes = await handle.read(position, count, operation);
-          operation.signal.throwIfAborted();
-          if (!(bytes instanceof Uint8Array) || bytes.length > count) throw new FsError('EIO', { path: resolution.path, message: 'Invalid SQLite source read' });
-          const owned = bytes.slice();
-          validate();
-          return owned;
-        },
-        close,
+          await validate();
+          if (position < 0n || !Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError('Invalid SQLite source read');
+          const operation = controls(options?.signal), count = Math.min(maxBytes, 16384); operation.signal.throwIfAborted();
+          verifySqliteSnapshot(await fs.getattr(ino, fh, operation), expected);
+          const bytes = await fs.read(ino, fh, position, count, operation); operation.signal.throwIfAborted();
+          if (!(bytes instanceof Uint8Array) || bytes.length > count) throw new FsError('EIO', {path:canonical, message:'Invalid SQLite source read'});
+          const owned = bytes.slice(); verifySqliteSnapshot(await fs.getattr(ino, fh, operation), expected);
+          await validate(); return owned;
+        }, close,
       };
-      sources.push({ stat: expected, file });
+      sources.push({stat:expected, file});
     }
-    validate();
-    return { path: database.path, parent: Object.freeze({ ...database.parent }), database: sources[0]!, wal: sources[1]!, journal: sources[2]!, shm: sources[3]!, validate, close };
+    await validate();
+    return {path:canonical, target:database, guards, companions:guards.entries.slice(1), database:sources[0]!, wal:sources[1]!, journal:sources[2]!, shm:sources[3]!, validate, close};
   } catch (error) {
-    try { await close(); }
-    catch (cleanup) { throw new AggregateError([error, cleanup], 'SQLite source acquisition and cleanup failed'); }
+    try { await close(); } catch (cleanup) { throw new AggregateError([error, cleanup], 'SQLite source acquisition and cleanup failed'); }
     throw error;
   }
 }

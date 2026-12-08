@@ -53,7 +53,7 @@ for (const command of ["zip", "unzip"]) {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
     await fs.writeFile("/work/input", Buffer.from("original payload"));
-    const setup = new Shell({ fs, cwd: "/work" }).use(archiveCommands());
+    const setup = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(archiveCommands());
     context.after(() => setup.dispose());
     assert.equal((await setup.exec("zip archive.zip input")).exitCode, 0);
     const destination = command === "zip" ? "/work/archive.zip" : "/work/input";
@@ -77,7 +77,7 @@ for (const command of ["zip", "unzip"]) {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
     await fs.writeFile("/work/input", Buffer.from("original payload"));
-    const setup = new Shell({ fs, cwd: "/work" }).use(archiveCommands());
+    const setup = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(archiveCommands());
     context.after(() => setup.dispose());
     assert.equal((await setup.exec("zip archive.zip input")).exitCode, 0);
     let temporary = "";
@@ -138,7 +138,7 @@ test("unzip omits unsupported metadata during atomic directory and file creation
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work/source", { recursive: true });
   await fs.writeFile("/work/source/input", Buffer.from("payload"));
-  const setup = new Shell({ fs, cwd: "/work" }).use(archiveCommands());
+  const setup = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(archiveCommands());
   assert.equal((await setup.exec("zip archive.zip source/input")).exitCode, 0);
   await setup.dispose();
   let creations = 0;

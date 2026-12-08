@@ -59,7 +59,7 @@ for (const toStdout of [false, true]) {
       const stdout: Uint8Array[] = [];
       const stderr: Uint8Array[] = [];
       const result = await createGitCommand().execute({
-        command: 'git', args, cwd: '/repo', env: {}, fs,
+        command: 'git', args, cwd: '/repo', env: {}, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { write(bytes) { stdout.push(bytes); } },
         stderr: { write(bytes) { stderr.push(bytes); } },

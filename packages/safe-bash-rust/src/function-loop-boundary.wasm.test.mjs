@@ -154,7 +154,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const middleware of [false, t
     const {Shell,createMemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
     const fs=createMemoryFileSystem();
     await fs.writeFile("/control", new TextEncoder().encode(entry.control));
-    const shell=runtime === "TypeScript" ? new Shell({fs,cwd:"/"}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/",forceNative:true});
+    const shell=runtime === "TypeScript" ? new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/",forceNative:true});
     if (middleware) shell.use((_context,next) => next());
     try {
       const r=await shell.exec(entry.source,{env:{LC_ALL:"C"}});

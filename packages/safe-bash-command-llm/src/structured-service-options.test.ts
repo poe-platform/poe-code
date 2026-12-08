@@ -62,7 +62,7 @@ test("CLI options decode structured declarations before provider execution", asy
   let received: LlmRequest | undefined;
   const command = createLlmCommand({ defaultModel: "fixture", providers: [{ name: "fixture", models: [{ id: "fixture", options: { logit_bias: { type: "object" }, stop: { type: "array" } } }], async *complete(request) { received = request; yield "ok"; } }] });
   const chunks: Uint8Array[] = [];
-  const result = await command.execute({ command: "llm", args: ["hello", "-o", "logit_bias", '{"01":10,"1":20}', "-o", "stop", '["end"]'], fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write(chunk) { chunks.push(chunk); } }, stderr: { async write(chunk) { assert.fail(new TextDecoder().decode(chunk)); } } });
+  const result = await command.execute({ command: "llm", args: ["hello", "-o", "logit_bias", '{"01":10,"1":20}', "-o", "stop", '["end"]'], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write(chunk) { chunks.push(chunk); } }, stderr: { async write(chunk) { assert.fail(new TextDecoder().decode(chunk)); } } });
   assert.equal(result.exitCode, 0);
   assert.deepEqual(openAiChatOptions(received!.options), { logit_bias: { "1": 20 }, stop: ["end"] });
   assert.equal(Buffer.concat(chunks).toString(), "ok\n");

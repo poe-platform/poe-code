@@ -55,7 +55,7 @@ it.each([
   page.setRawContentStream(`0.3 w 1 J ${ext ? "/Dashes gs" : `[${pattern}] ${phase} d`} q 2 0 0 0.5 0 0 cm 1 4 m 10 4 l S Q 1 10 m 22 10 l S [] 0 d 1 14 m 22 14 l S`);
   const expected = page.renderToBitmap({ scale: 1 }).data;
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs, "/input"), storage = { fs, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), storage = { fs: fs.fuse!, directory: "/scratch" };
   const f = backing();
   const document = await PdfRetainedDocument.open(source, storage, { valueArrays: { arrayStorage: f.storage, storedArrayKeys: ["D"] } });
   try {

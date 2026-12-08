@@ -85,7 +85,7 @@ for (const command of ["cd", "cd -P --", "command cd", "builtin cd"]) {
     test(`${command} preserves the directory identity of ${operand}`, async context => {
       const fs = new MemoryFileSystem();
       await fs.mkdir("/start/�", { recursive: true });
-      const shell = new Shell({ fs, cwd: "/start", env: { LC_ALL: "C", OLDPWD: "/previous" } }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/start", env: { LC_ALL: "C", OLDPWD: "/previous" } }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`${command} ${operand}; printf '%s|%s|%s|' "$?" "$PWD" "$OLDPWD"; pwd -P`);
       assert.equal(result.exitCode, 0);
@@ -102,7 +102,7 @@ async function fixture() {
   await fs.mkdir("/search", { recursive: true });
   await fs.symlink("/work/dir/child", "/search/link");
   await fs.symlink("dir/child", "/work/link");
-  const shell = new Shell({ fs, cwd: "/work", env: { HOME: "/work/link", OLDPWD: "/search/link" } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { HOME: "/work/link", OLDPWD: "/search/link" } }).use(agentCommands());
   return { fs, shell };
 }
 
@@ -111,7 +111,7 @@ for (const remove of ["rmdir ../d", 'rm -rf "$PWD"']) {
     test(`${cd} leaves a current directory removed by ${remove}`, async context => {
       const fs = new MemoryFileSystem();
       await fs.mkdir("/work");
-      const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`mkdir d; cd d; ${remove}; ${cd}; echo "$? $PWD"; pwd; echo recovered > result; cat result; echo "$OLDPWD"`);
       assert.equal(result.stdout, "0 /work\n/work\nrecovered\n/work/d\n");
@@ -555,7 +555,7 @@ for (const option of ["-P", "-Pe"]) {
   test(`cd ${option} realpath failure leaves cwd, PWD and OLDPWD unchanged`, async context => {
     const { fs, shell } = await fixture();
     context.after(() => shell.dispose());
-    fs.realpath = async path => { throw new FsError("EACCES", { path }); };
+    fs.fuse!.readlink = async () => { throw new FsError("EACCES"); };
     const result = await shell.exec(`cd ${option} link; printf "%s|%s|%s|" "$?" "$PWD" "$OLDPWD"; pwd`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "shell: line 1: cd: link: Permission denied\n");
@@ -567,7 +567,7 @@ test("cd -P forwards cancellation through physical resolution", async context =>
   const { fs, shell } = await fixture();
   context.after(() => shell.dispose());
   const controller = new AbortController();
-  fs.realpath = async (_path, options) => {
+  fs.fuse!.readlink = async (_ino, options) => {
     assert.ok(options?.signal);
     controller.abort(false);
     options.signal.throwIfAborted();
@@ -593,7 +593,10 @@ for (const option of ["-L", "-P"]) {
 test("cd -P applies the path bound to the resolved physical directory", async context => {
   const { fs, shell } = await fixture();
   context.after(() => shell.dispose());
-  fs.realpath = async () => "/" + "x".repeat(65_536);
+  const physical = "x".repeat(65_536);
+  const lookup = fs.fuse!.lookup;
+  fs.fuse!.lookup = (parent, name, options) => lookup(parent, new TextDecoder().decode(name) === physical ? new TextEncoder().encode("work") : name, options);
+  fs.fuse!.readlink = async () => new TextEncoder().encode("/" + physical);
   const result = await shell.exec('cd -P link; printf "%s|%s|%s" "$?" "$PWD" "$OLDPWD"', { limits: { maxCdPathBytes: 65536 } });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "shell: line 1: cd: path byte limit exceeded\n");
@@ -603,7 +606,11 @@ test("cd -P applies the path bound to the resolved physical directory", async co
 test("cd option scanning yields to caller cancellation", async context => {
   const { fs, shell } = await fixture();
   context.after(() => shell.dispose());
-  fs.stat = async () => { assert.fail("cancelled options must not reach directory lookup"); };
+  const lookup = fs.fuse!.lookup;
+  fs.fuse!.lookup = async (parent, name, options) => {
+    assert.notEqual(new TextDecoder().decode(name), "link", "cancelled options must not reach the target directory");
+    return lookup(parent, name, options);
+  };
   const controller = new AbortController();
   const result = shell.exec(`cd -${"L".repeat(60_000)} link`, { signal: controller.signal });
   setImmediate(() => controller.abort(false));

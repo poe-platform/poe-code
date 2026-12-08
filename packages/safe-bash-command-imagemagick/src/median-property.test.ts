@@ -14,7 +14,7 @@ for (const retained of [false, true]) {
       const bytes = encodeImage({ width: samples.length / 4, height: 1, data: Uint8Array.from(samples, v => Math.round(v / 257)), data16: Uint16Array.from(samples), format: "png", density: 72, space: "srgb", channels: 3, hasAlpha: false, depth: "ushort" }, { format: "png" }).data;
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input.png", bytes);
-      const input = retained ? { filesystem: fs, cwd: "/" } : new Map([["/input.png", bytes]]);
+      const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([["/input.png", bytes]]);
       expect(await runMagickCli(["identify", "-format", "%[median]", "/input.png"], input))
         .toEqual({ exitCode: 0, stdout: test.median, stderr: "" });
       for (const selection of [[], ["-channel", "R"], ["-channel", "R", "+channel"]]) {

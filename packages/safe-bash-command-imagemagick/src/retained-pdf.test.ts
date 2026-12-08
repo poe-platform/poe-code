@@ -12,7 +12,7 @@ for (const operand of ["input.pdf", "input.pdf[-1]", "input.pdf[1,0]"])
             document.addPage([17, 11]).drawRect({ x: 0, y: 0, width: 17, height: 11, fill });
         const bytes = document.save(), files = new Map([["input.pdf", bytes]]), fs = new MemoryFileSystem();
         await fs.writeFile("/input.pdf", bytes);
-        const filesystem = new Proxy(fs, { get(target, key) {
+        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file PDF I/O forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;

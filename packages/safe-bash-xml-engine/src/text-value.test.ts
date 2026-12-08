@@ -7,22 +7,21 @@ import { TextValue } from "./text-value.js";
 
 test("XPath text spills, replays bounded chunks, and searches across page boundaries", async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   let writes = 0;
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const descriptor = await fs.open(...args);
-      return new Proxy(descriptor, { get(handle, member) {
-        if (member === "write") return async (...args: Parameters<typeof descriptor.write>) => {
-          assert.ok(args[0].byteLength <= 16384); writes++;
-          await Promise.resolve(); return descriptor.write(...args);
-        };
-        const value = Reflect.get(handle, member, handle);
-        return typeof value === "function" ? value.bind(handle) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const injected = {
+    ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
+      return created;
+    },
+    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+      assert.ok(args[3].byteLength <= 16384);
+      writes++;
+      await Promise.resolve();
+      return core.write!(...args);
+    }
+  };
   const storage = new PagedStorage({ fs: injected, cwd: "/", env: {}, signal }, 1);
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   try {
@@ -45,7 +44,7 @@ test("XPath text spills, replays bounded chunks, and searches across page bounda
 
 for (const source of ["", " ", "-0", ".5", "-12.30e+2", "1e", "+1", "1 2", "1e309", "1e-400", "0." + "0".repeat(5000) + "1", "1" + "0".repeat(5000) + "e-5000", "0." + "0".repeat(323) + "25", "1." + "0".repeat(5000) + "1"]) {
   test(`XPath numeric conversion streams ${source.length > 40 ? `${source.length} characters` : JSON.stringify(source)}`, async () => {
-    const signal = new AbortController().signal, storage = new PagedStorage({ fs: createMemoryFileSystem(), cwd: "/", env: {}, signal }, 1);
+    const signal = new AbortController().signal, storage = new PagedStorage({ fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, 1);
     const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
     try {
       const text = await TextValue.create((function* () { for (let at = 0; at < source.length; at += 13) yield source.slice(at, at + 13); })(), budget, storage);
@@ -56,7 +55,7 @@ for (const source of ["", " ", "-0", ".5", "-12.30e+2", "1e", "+1", "1 2", "1e30
 }
 
 test("numeric coercion retains IEEE rounding boundaries beyond the retained decimal prefix", async () => {
-  const signal = new AbortController().signal, storage = new PagedStorage({ fs: createMemoryFileSystem(), cwd: "/", env: {}, signal }, 1);
+  const signal = new AbortController().signal, storage = new PagedStorage({ fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, 1);
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const halfMinimum = (5n ** 1075n).toString();
   const boundary = '0.' + '0'.repeat(1075 - halfMinimum.length) + halfMinimum;
@@ -70,7 +69,7 @@ test("numeric coercion retains IEEE rounding boundaries beyond the retained deci
 });
 
 test("large search patterns and translation maps use caller page storage", async () => {
-  const signal = new AbortController().signal, storage = new PagedStorage({ fs: createMemoryFileSystem(), cwd: "/", env: {}, signal }, 1);
+  const signal = new AbortController().signal, storage = new PagedStorage({ fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, 1);
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   try {
     const pattern = await TextValue.create(['a'.repeat(4200), 'b'], budget, storage);
@@ -95,20 +94,23 @@ test("text values preserve code points split across source chunks", async () => 
 
 for (const cancel of [false, true]) test(`paged text retires its source after backing failure (cancel=${cancel})`, async () => {
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error('text backing failed');
+  const core = fs.fuse!;
   let retired = false, closed = 0;
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === 'open') return async (...args: Parameters<typeof fs.open>) => {
-      const descriptor = await fs.open(...args);
-      return new Proxy(descriptor, { get(handle, member) {
-        if (member === 'write') return async () => { if (cancel) controller.abort(failure); throw failure; };
-        if (member === 'close') return async (...args: Parameters<typeof descriptor.close>) => { closed++; return descriptor.close(...args); };
-        const value = Reflect.get(handle, member, handle);
-        return typeof value === 'function' ? value.bind(handle) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === 'function' ? value.bind(target) : value;
-  } });
+  const injected = {
+    ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
+      return created;
+    },
+    async write() {
+      if (cancel) controller.abort(failure);
+      throw failure;
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      closed++;
+      return core.release(...args);
+    }
+  };
   const storage = new PagedStorage({ fs: injected, cwd: '/', env: {}, signal: controller.signal }, 1);
   const budget = new XmlBudget(resolveXmlQueryLimits(), controller.signal, async () => {});
   try {

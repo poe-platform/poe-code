@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -22,14 +23,14 @@ for (const mode of ["simple", "graph", "sidechain"] as const) {
       for (const reference of valid ? [true, false] : [false]) {
         const filter = `${mode === "sidechain" ? "sidechaincompress" : "acompressor"}=${reference ? "ratio=2" : options}`;
         const errors: Uint8Array[] = [];
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", "-i", "/in.wav", ...(mode === "sidechain" ? ["-i", "/in.wav"] : []),
             ...(mode === "simple" ? ["-af", filter] : ["-filter_complex", `${mode === "sidechain" ? "[0:a][1:a]" : "[0:a]"}${filter}[o]`, "-map", "[o]"]),
             "-c:a", "pcm_s16le", reference ? "/reference.wav" : "/out.wav"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: { async readFile(p: string) { return fs.readFileSync(p); }, async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); }, async stat(p: string) { return fs.statSync(p); } },
+
           stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(b: Uint8Array) { errors.push(b); } }
-        } as never);
+        } as never, fs);
         assert.equal(result.exitCode === 0, valid, Buffer.concat(errors).toString());
       }
       if (valid) assert.deepEqual(fs.readFileSync("/out.wav"), fs.readFileSync("/reference.wav"));

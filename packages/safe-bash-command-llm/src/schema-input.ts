@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { FsError, type CommandContext } from 'safe-bash-contracts';
 import { pathOf } from 'safe-bash-contracts/path';
 import { fileSource } from './file-source.js';
@@ -33,7 +34,7 @@ export async function resolveLlmSchemaInput(
     if (schema === undefined) {
       const path = pathOf(context, input);
       let stat;
-      try { stat = await context.fs.stat(path, {signal: context.signal}); }
+      try { stat = await statFusePath(context.fs, path, {signal: context.signal}); }
       catch (error) { if (!(error instanceof FsError) || error.code !== 'ENOENT') throw error; }
       if (stat) {
         const source = await fileSource({fs: context.fs, path, signal: context.signal, maxBytes: options.maxBytes ?? Infinity, expectedStat: stat});

@@ -17,7 +17,7 @@ async function run(args: string[], fs: FileSystem, maxInputBytes = 1024, input =
   const stdout = createBytePipe();
   const stderr = createBytePipe();
   const result = await createOdCommand({ limits: { maxInputBytes } }).execute({
-    command: "od", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+    command: "od", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fs.fuse!,
     stdin: (async function* () { yield new TextEncoder().encode(input); })(), stdout: stdout.writable, stderr: stderr.writable,
     signal: new AbortController().signal,
   });
@@ -31,28 +31,21 @@ test("od accepts Infinity through nested and legacy limit options", () => {
   assert.doesNotThrow(() => odCommands({ maxInputBytes: Infinity }));
 });
 
-for (const streamingRead of [undefined, false]) {
-  test(`od reads overlay files with streamingRead=${streamingRead} and enforces limits`, async () => {
-    const lower = createMemoryFileSystem();
-    await lower.writeFile("/16", new TextEncoder().encode("hello\0"));
-    let fs: FileSystem = createOverlayFileSystem({ lower, upper: createMemoryFileSystem() });
-    {
-      const overlay = fs;
-      fs = new Proxy({} as FileSystem, { get(_target, property) {
-        if (property === "capabilities" && streamingRead === false) return { ...overlay.capabilities, streamingRead: false };
-        if (property === "readStream") return streamingRead === false ? () => { throw new Error("must use retained ranges"); } : undefined;
-        const value = Reflect.get(overlay, property);
-        return typeof value === "function" ? value.bind(overlay) : value;
-      } });
-    }
-    const result = await run(["16"], fs);
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.ok(result.stdout.length > 0);
-    const limited = await run(["16"], fs, 2);
-    assert.notEqual(limited.exitCode, 0);
-    assert.ok(limited.stderr.includes("input limit"));
-  });
-}
+test("od reads native overlay files with bounded reads and enforces limits", async () => {
+  const lower = createMemoryFileSystem();
+  await lower.writeFile("/16", new TextEncoder().encode("hello\0"));
+  const fs = createOverlayFileSystem({ lower, upper: createMemoryFileSystem() });
+  const read = fs.fuse!.read.bind(fs.fuse!);
+  const counts: number[] = [];
+  fs.fuse!.read = async (...args) => { counts.push(args[3]); return read(...args); };
+  const result = await run(["16"], fs);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(result.stdout.length > 0);
+  assert.ok(counts.length > 0 && counts.every(count => count > 0 && count <= 65536));
+  const limited = await run(["16"], fs, 2);
+  assert.notEqual(limited.exitCode, 0);
+  assert.ok(limited.stderr.includes("input limit"));
+});
 
 for (const flag of ["-w", "--width", "--strings"]) {
   test(`od ${flag} preserves numeric file operands`, async () => {
@@ -101,7 +94,7 @@ for (const failure of ["stream", "limit"] as const) test(`od retains complete ro
  const values = createCommandArguments([]);
  let stdout = "";
  const result = await createOdCommand({ limits: { maxInputBytes: 64 } }).execute({
-  command: "od", args: values.args, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  command: "od", args: values.args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
   stdin: (async function* () { yield Uint8Array.from({ length: 64 }, (_, i) => i); if (failure === "limit") yield Uint8Array.of(255); else throw new Error("stream failed"); })(),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write() {} }, signal: new AbortController().signal,

@@ -20,7 +20,7 @@ for (const retained of [false, true]) {
     }
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
-    const index = await PdfRawTextIndex.create(glyphs, { fs, directory: "/scratch" }, { mode: "logical", pageWidth: width });
+    const index = await PdfRawTextIndex.create(glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode: "logical", pageWidth: width });
     let output = "";
     try { for await (const chunk of streamLogicalTextChunks(index)) output += new TextDecoder().decode(chunk); }
     finally { await index.close(); }

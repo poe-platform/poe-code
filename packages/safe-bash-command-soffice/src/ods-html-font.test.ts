@@ -25,12 +25,12 @@ it("preserves ODS cell font controls with command and async SDK parity", async (
     const sdk = await runSofficeCli(args, files);
     assert.equal(sdk.exitCode, 0, sdk.stderr);
     const streams = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } } };
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...streams });
     assert.equal(command.exitCode, 0);
     const output = files.get("/out/input.html")!;
     assert.deepEqual(await fs.readFile("/out/input.html"), output);
-    assert.equal((await runSofficeFileCli(args, { filesystem: fs, ...streams })).exitCode, 0);
+    assert.equal((await runSofficeFileCli(args, { filesystem:fs.fuse!, ...streams })).exitCode, 0);
     assert.deepEqual(await fs.readFile("/out/input.html"), output);
     assert.deepEqual(await fs.readFile("/input.ods"), source);
     assert.deepEqual(files.get("/input.ods"), source);
@@ -46,7 +46,7 @@ it("preserves ODS cell font controls with command and async SDK parity", async (
     assert.notEqual(runSofficeCliSync(args, files).exitCode, 0);
     assert.deepEqual(files.get("/out/input.html"), saved);
     await fs.writeFile("/out/input.html", saved);
-    await assert.rejects(runSofficeFileCli(args, { filesystem: fs, limits: { maxOutputBytes: 100 }, ...streams }), /limit/i);
+    await assert.rejects(runSofficeFileCli(args, { filesystem:fs.fuse!, limits: { maxOutputBytes: 100 }, ...streams }), /limit/i);
     assert.deepEqual(await fs.readFile("/out/input.html"), saved);
   }
   assert.deepEqual(outputs[1], outputs[0], "changing A3's family leaves other cells unchanged");
@@ -103,11 +103,11 @@ it("uses ten points for implicit ODS fonts, including repeated blank rows", asyn
     assert.equal(result.exitCode, 0, result.stderr);
     const output = files.get("/input.html")!;
     const streams = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } } };
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...streams });
     assert.equal(command.exitCode, 0);
     assert.deepEqual(await fs.readFile("/input.html"), output);
-    assert.equal((await runSofficeFileCli(args, { filesystem: fs, ...streams })).exitCode, 0);
+    assert.equal((await runSofficeFileCli(args, { filesystem:fs.fuse!, ...streams })).exitCode, 0);
     assert.deepEqual(await fs.readFile("/input.html"), output);
     const rendered = cells(parse(new TextDecoder().decode(output)));
     assert.equal(rendered.length, 8);

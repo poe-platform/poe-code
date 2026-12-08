@@ -1,5 +1,6 @@
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import type { CommandContext, FileSystem } from "../../../src/contracts/index.js";
+import type { CommandContext } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createInstallCommand, type InstallCommandsOptions } from "../../../src/commands/install/index.js";
 
 export async function run(args: readonly string[], fs: FileSystem = createMemoryFileSystem(), options: InstallCommandsOptions = {}, overrides: Partial<CommandContext> = {}, defaultProfile = true) {

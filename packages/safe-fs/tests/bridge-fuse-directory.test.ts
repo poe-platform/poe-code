@@ -43,7 +43,7 @@ it.each(["portable", "node"])("%s bridge enumerates native directories recursive
 
 it("SafeJS guest readdir uses the native directory core", async () => {
   const { fs, legacy } = await fixture();
-  const result = await run('import {readdir} from "fs"; return (await readdir("/dir", {recursive:true})).sort();', { modules: { fs: makeFsModule({ adapter: fs }) } });
+  const result = await run('import {readdir} from "fs"; return (await readdir("/dir", {recursive:true})).sort();', { modules: { fs: makeFsModule({ adapter: fs.fuse! }) } });
   expect(result).toMatchObject({ ok: true, returnValue: ["link", "nested", "nested/leaf", "note"] });
   expect(legacy).not.toHaveBeenCalled();
 });

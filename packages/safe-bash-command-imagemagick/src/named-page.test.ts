@@ -26,7 +26,7 @@ for (const mode of ["command", "sync"] as const) {
       const args = [...(option === "-page" ? [...options, "/input.png"] : ["/input.png", ...options]), "-write", "PNG32:/out.png", "-format", "%wx%h|%g", "info:"];
       let stdout = "";
       const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        : await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async data => { stdout += typeof data === "string" ? data : new TextDecoder().decode(data); } }, stderr: { write: async () => {} } });
       const rejects = option === "-repage" && geometry !== "595x842-1+2";

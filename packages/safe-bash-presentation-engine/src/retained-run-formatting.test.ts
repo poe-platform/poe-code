@@ -28,7 +28,7 @@ const cases = [
 for (const namespace of [ns, 'http://purl.oclc.org/ooxml/drawingml/main']) for (const [index, body] of cases.entries()) it(`preserves run formatting and failure order ${namespace === ns ? 'transitional' : 'strict'} ${index}`, async () => {
   const source = `<r xmlns="${namespace}">${body}</r>`, fs = createMemoryFileSystem();
   fs.readFile = async () => { throw new Error('whole-file read forbidden'); };
-  const document = await openRetainedXmlDocument(literal(source), { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const document = await openRetainedXmlDocument(literal(source), { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   try {
     let expected: unknown, error: unknown;
     try { expected = JSON.parse(JSON.stringify(readRunFormatting(parseXmlPart(new TextEncoder().encode(source)).root))); } catch (failure) { error = failure; }

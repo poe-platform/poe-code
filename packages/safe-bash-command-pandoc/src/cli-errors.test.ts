@@ -26,11 +26,11 @@ const cases: [string[], string][] = [
 
 it.each(cases)("matches native Pandoc errors for %j without publishing output", async (args, expected) => {
   for (const output of [[], ["-o", "/result"]]) {
-    const fs = new MemoryFileSystem();
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
     await fs.writeFile("/result", new TextEncoder().encode("existing output"));
     let stdout = "", stderr = "";
     const result = await createPandocCommand().execute({
-      command: "pandoc", cwd: "/", env: {}, fs,
+      command: "pandoc", cwd: "/", env: {}, fs: nativeFs,
       args: ["-f", "gfm", "-t", "plain", ...output, ...args],
       stdin: (async function* () {yield new TextEncoder().encode("hello");})(),
       signal: new AbortController().signal,

@@ -75,7 +75,8 @@ test("pptx shapes uses quoted names and explicit units with SDK-equivalent publi
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
 import { readPackage } from "../../../../safe-bash-presentation-engine/src/package-reader.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { FsError, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -161,7 +162,7 @@ function fixture(engineContext: PptxCommandEngineOptions["context"] = context) {
       throw new FsError("EFBIG");
     return bytes;
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context: engineContext, maxOutputBytes: 262144, maxArgumentBytes: 65536 })
     })
@@ -1016,7 +1017,7 @@ test("pptx slides add rejects missing placeholders and out-of-range positions wi
 test("pptx slide mutations preserve identity through ordered JSON selection and shell publication", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 262144, maxArgumentBytes: 65536 }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 262144, maxArgumentBytes: 65536 }) }));
   await fs.writeFile(
     "/work/slides.pptx",
     await createPresentation(

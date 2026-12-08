@@ -29,11 +29,11 @@ it.each(cases)(`honors %s with %s virtual pixels (${route})`, async (statistic, 
     const stderr: string[] = [];
     const arguments_ = createCommandArguments(args);
     const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs,
+        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(String(chunk)); } },
     }) : route === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     expect(stderr).toEqual([]);
     const output = decodeImage(route === "buffered" || route === "sync" ? files.get("/out.ppm")! : await fs.readFile("/out.ppm"));
@@ -46,7 +46,7 @@ for (const retained of [false, true]) {
         const fs = new MemoryFileSystem(), files = new Map([["/in.ppm", input]]);
         await fs.writeFile("/in.ppm", input);
         const args = ["/in.ppm", "-virtual-pixel", "white", "+virtual-pixel", "-statistic", "Median", "3x3", "/out.ppm"];
-        expect(await runConvertCli(args, retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+        expect(await runConvertCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
         const output = decodeImage(retained ? await fs.readFile("/out.ppm") : files.get("/out.ppm")!);
         expect([...output.data]).toEqual(cases[0][2].split(" ").flatMap(hex => [...Buffer.from(hex, "hex"), 255]));
     });
@@ -55,7 +55,7 @@ for (const retained of [false, true]) {
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
         const args = ["-size", "1x1", "xc:#204060", "-background", "#aabbcc", "-virtual-pixel", "background", "-channel", "R",
             "-statistic", "Median", "3x3", "-background", "white", "/out.png"];
-        expect(await runConvertCli(args, retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+        expect(await runConvertCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
         const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!);
         expect([...output.data]).toEqual([0xaa, 0x40, 0x60, 255]);
     });
@@ -64,7 +64,7 @@ for (const retained of [false, true]) {
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
         const args = ["-size", "1x1", "xc:#204060", "-alpha", "set", "-virtual-pixel", "transparent", "-channel", "A",
             "-statistic", "Minimum", "3x3", "/out.png"];
-        expect(await runConvertCli(args, retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+        expect(await runConvertCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
         const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!);
         expect([...output.data]).toEqual([0x20, 0x40, 0x60, 0]);
     });

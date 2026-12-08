@@ -12,7 +12,7 @@ it(`retains composite via ${entry} ${settings.join(" ")}`, async () => {
         const bytes = await sharp(Uint8Array.from({ length: width * height * 4 }, (_, i) => i * 37 % 256), { raw: { width, height, channels: 4 } }).png().toBuffer();
         files.set(name, bytes); await fs.writeFile("/" + name, bytes);
     }
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file composite I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -35,7 +35,7 @@ it("keeps a cumulative input budget and leaves output untouched on rejection", a
     const fs = new MemoryFileSystem(), bytes = await sharp({ create: { width: 13, height: 17, channels: 4, background: "red" } }).png().toBuffer();
     await fs.writeFile("/base", bytes); await fs.writeFile("/overlay", bytes);
     const failure = new Error("composite input budget"), totals: number[] = [];
-    await expect(runCompositeCli(["overlay", "base", "out.png"], { filesystem: fs, cwd: "/", inputBudget: { check(total) { totals.push(total); if (total > bytes.length) throw failure; } } })).rejects.toBe(failure);
+    await expect(runCompositeCli(["overlay", "base", "out.png"], { filesystem: fs.fuse!, cwd: "/", inputBudget: { check(total) { totals.push(total); if (total > bytes.length) throw failure; } } })).rejects.toBe(failure);
     expect(totals.at(-1)).toBe(bytes.length * 2);
     expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["base", "overlay"]);
 });
@@ -43,7 +43,7 @@ it("keeps a cumulative input budget and leaves output untouched on rejection", a
 it.each([false, true])("preserves missing operand diagnostics with streamed stderr=%s", async streamed => {
     const fs = new MemoryFileSystem(), chunks: Uint8Array[] = [], args = ["-blend", "50", "only-one"];
     const expected = await runCompositeCli(args, new Map());
-    expect(await runCompositeCli(args, { filesystem: fs, cwd: "/", ...(streamed ? { stderr: { async write(bytes: Uint8Array) { chunks.push(bytes); } } } : {}) })).toEqual({ ...expected, stderr: streamed ? "" : expected.stderr });
+    expect(await runCompositeCli(args, { filesystem: fs.fuse!, cwd: "/", ...(streamed ? { stderr: { async write(bytes: Uint8Array) { chunks.push(bytes); } } } : {}) })).toEqual({ ...expected, stderr: streamed ? "" : expected.stderr });
     if (streamed) expect(chunks.map(chunk => new TextDecoder().decode(chunk)).join("")).toBe(expected.stderr);
     expect(await fs.readdir("/")).toEqual([]);
 });
@@ -52,7 +52,7 @@ it.each(["multiply", "dstover", "over", "unknown-mode"].flatMap(mode => ["+2+3",
     const fs = new MemoryFileSystem(), bytes = await sharp({ create: { width: 17, height: 19, channels: 3, background: "red" } }).bmp().toBuffer();
     await fs.writeFile("/input", bytes);
     const files = new Map([["input", bytes]]), args = ["-compose", mode, "-geometry", geometry, "input", "input", "out.png"];
-    expect(await runCompositeCli(args, { filesystem: fs, cwd: "/" })).toEqual(await runCompositeCli(args, files));
+    expect(await runCompositeCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(await runCompositeCli(args, files));
     expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });
 
@@ -60,11 +60,9 @@ it("preserves retained read failures before reporting missing operands", async (
     const fs = new MemoryFileSystem(), bytes = await sharp({ create: { width: 3, height: 2, channels: 4, background: "red" } }).png().toBuffer(), failure = new Error("remote input read failed");
     await fs.writeFile("/input", bytes);
     let closed = 0;
-    const filesystem = new Proxy(fs, { get(target, key) {
-        if (key === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-            const handle = await fs.openReadFile(...args);
-            return { stat: handle.stat.bind(handle), async read() { throw failure; }, async close() { closed++; await handle.close(); } };
-        };
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        if (key === "read") return async () => { throw failure; };
+        if (key === "release") return async (...args: Parameters<typeof target.release>) => { closed++; await target.release(...args); };
         if (key === "readFile" || key === "readStream") return () => { throw failure; };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;

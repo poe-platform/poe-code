@@ -15,7 +15,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             if (mode === "command") {
                 const output: Uint8Array[] = [], errors: Uint8Array[] = [];
                 const result = await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                     stdin: (async function* () { yield input; })(), signal: new AbortController().signal,
                     stdout: { async write(bytes) { output.push(bytes.slice()); } },
                     stderr: { async write(bytes) { errors.push(bytes.slice()); } },
@@ -24,7 +24,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
                 expect(Buffer.concat(errors).toString()).toBe("");
                 expect(Buffer.concat(output).toString("hex")).toBe(expected);
             } else {
-                const result = mode === "sync" ? runConvertCliSync(args, files, input) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files, input);
+                const result = mode === "sync" ? runConvertCliSync(args, files, input) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files, input);
                 expect(result).toMatchObject({ exitCode: 0, stderr: "" });
                 expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(expected);
             }

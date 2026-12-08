@@ -1,12 +1,13 @@
-import { FsError, joinPath, type CommandDefinition, type DirectoryEntry, type FileStat, type VirtualShellPlugin } from "safe-bash-contracts";
+import { readlinkFusePath, realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { FsError, joinPath, type CommandDefinition, type DirectoryEntry, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
 import { codeOf, define, eachOperand, options, output, pathOf, UsageError } from "safe-bash-io-engine/internal";
-import { maybeStat, needCapability, childOperand } from "safe-bash-io-engine/commands/filesystem-operands";
+import { maybeStat, childOperand } from "safe-bash-io-engine/commands/filesystem-operands";
 import { admitFilesystemModes, filesystemCommandRequirements } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { createDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
-import { millisecondsInstant, TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
+import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { ownEnvironment, settings, type TimeEnvLimits } from "safe-bash-calendar-engine/time-env/shared";
 
@@ -22,8 +23,9 @@ export interface LsCommandsOptions {
 
 const quotingStyles = ["literal", "shell", "shell-always", "shell-escape", "shell-escape-always", "c", "c-maybe", "escape", "locale", "clocale"] as const;
 
-function modeText(stat: FileStat): string {
-  let text = stat.type === "directory" ? "d" : stat.type === "symlink" ? "l" : stat.type === "character" ? "c" : "-";
+function modeText(stat: FuseStat): string {
+  if (stat.mode === undefined) throw new FsError("ENOTSUP", { message: "file mode unavailable" });
+  let text = stat.type === "directory" ? "d" : stat.type === "symlink" ? "l" : stat.type === "character" ? "c" : stat.type === "fifo" ? "p" : stat.type === "socket" ? "s" : "-";
   for (const shift of [6, 3, 0]) {
     const mode = stat.mode >> shift;
     text += (mode & 4 ? "r" : "-") + (mode & 2 ? "w" : "-") + (mode & 1 ? "x" : "-");
@@ -48,7 +50,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     const now = Date.now();
     let hidden: "none" | "all" | "almost-all" = "none";
     let sort: "name" | "time" | "size" | "none" | "extension" | "version" = "name";
-    let timeKey: "mtimeMs" | "atimeMs" | "ctimeMs" = "mtimeMs";
+    let timeKey: "mtimeNs" | "atimeNs" | "ctimeNs" = "mtimeNs";
     let timeStyle = "locale";
     let indicator: "none" | "slash" | "file-type" | "classify" = "none";
     let quotingStyle: typeof quotingStyles[number] = "literal";
@@ -109,7 +111,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       if (!ended && (argument === "--time" || argument.startsWith("--time="))) {
         const selection = argument === "--time" ? context.args[++index] : argument.slice(7);
         if (selection === undefined) throw new UsageError("option '--time' requires an argument");
-        const aliases = { mtime: "mtimeMs", modification: "mtimeMs", atime: "atimeMs", access: "atimeMs", use: "atimeMs", ctime: "ctimeMs", status: "ctimeMs" } as const;
+        const aliases = { mtime: "mtimeNs", modification: "mtimeNs", atime: "atimeNs", access: "atimeNs", use: "atimeNs", ctime: "ctimeNs", status: "ctimeNs" } as const;
         const matches = Object.keys(aliases).filter(alias => alias.startsWith(selection));
         const alias = Object.hasOwn(aliases, selection) ? selection : matches.length === 1 ? matches[0] : undefined;
         if (alias === undefined) throw new UsageError(`invalid argument '${selection}' for '--time'`);
@@ -158,8 +160,8 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           else if (flag === "C") layout = "vertical";
           else args.push(`-${flag}`);
           if (flag === "t") sort = "time";
-          else if (flag === "c") timeKey = "ctimeMs";
-          else if (flag === "u") timeKey = "atimeMs";
+          else if (flag === "c") timeKey = "ctimeNs";
+          else if (flag === "u") timeKey = "atimeNs";
           else if (flag === "S") sort = "size";
           else if (flag === "U") sort = "none";
           else if (flag === "f") { sort = "none"; hidden = "all"; }
@@ -200,7 +202,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
     }
     const timeZone = parsed.flags.has("l") ? new TimeZone(ownEnvironment(context, "TZ") ?? "UTC") : undefined;
-    if (sort === "name" && timeKey !== "mtimeMs" && !parsed.flags.has("l")) sort = "time";
+    if (sort === "name" && timeKey !== "mtimeNs" && !parsed.flags.has("l")) sort = "time";
     const locale = (context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C").toLowerCase();
     const utf8 = locale.includes("utf-8") || locale.includes("utf8");
     const nonprintable = (character: string): boolean => {
@@ -234,15 +236,15 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       return quoted + close;
     };
     const operands = parsed.operands.length ? parsed.operands : ["."];
-    interface ListingEntry { path: string; display: string; stat: FileStat | Pick<DirectoryEntry, "type"> }
+    interface ListingEntry { path: string; display: string; stat: FuseStat | Pick<DirectoryEntry, "type"> }
     let outputWritten = false;
     const inspect = async (path: string, display: string, operand = false): Promise<ListingEntry> => {
-      await admitFilesystemModes(context, "ls", ["entry"], [path]);
-      let stat = await context.fs[parsed.flags.has("L") ? "stat" : "lstat"](path, { signal: context.signal });
+      admitFilesystemModes(context, "ls", ["entry"]);
+      let stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: parsed.flags.has("L") });
       context.signal.throwIfAborted();
       if (operand && stat.type === "symlink" && !parsed.flags.has("L") && !parsed.flags.has("d") && !parsed.flags.has("l") && indicator !== "classify") {
         try {
-          const target = await context.fs.stat(path, { signal: context.signal });
+          const target = await statFusePath(context.fs, path, { signal: context.signal });
           if (target.type === "directory") stat = target;
         } catch (error) { context.signal.throwIfAborted(); if (codeOf(error) !== "ENOENT" && codeOf(error) !== "ENOTDIR" && codeOf(error) !== "ELOOP") throw error; }
         context.signal.throwIfAborted();
@@ -257,8 +259,9 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         if (sort === "time" || sort === "size") {
           if (!("size" in left.stat) || !("size" in right.stat)) throw new Error("ls metadata sorting requires file stats");
           const key = sort === "time" ? timeKey : "size";
-          if (left.stat[key] > right.stat[key]) return -1;
-          if (left.stat[key] < right.stat[key]) return 1;
+          if (left.stat[key] === undefined || right.stat[key] === undefined) throw new FsError("ENOTSUP", { message: "file sorting metadata unavailable" });
+          if (left.stat[key]! > right.stat[key]!) return -1;
+          if (left.stat[key]! < right.stat[key]!) return 1;
         } else if (sort === "extension") {
           const extOf = (s: string) => { const dot = s.lastIndexOf("."); return dot > 0 ? s.slice(dot + 1) : ""; };
           const le = extOf(left.display), re = extOf(right.display);
@@ -276,10 +279,10 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       });
       await yieldTurn(context.signal);
     };
-    const humanSize = (size: number, path: string): string => {
-      if (!Number.isSafeInteger(size) || size < 0) throw new FsError("EINVAL", { path, message: "human-readable size must be a nonnegative safe integer" });
+    const humanSize = (size: bigint, path: string): string => {
+      if (size < 0n) throw new FsError("EINVAL", { path, message: "human-readable size must be a nonnegative safe integer" });
       if (size < 1024) return String(size);
-      const bytes = BigInt(size);
+      const bytes = size;
       const units = "KMGTPEZY";
       let unit = 0;
       let scale = 1024n;
@@ -295,7 +298,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         if (stat.type === "socket") return "=";
       }
       if (indicator === "classify" && stat.type === "file") {
-        if (!("mode" in stat)) throw new Error("ls file classification requires file stats");
+        if (!("mode" in stat) || stat.mode === undefined) throw new Error("ls file classification requires file stats");
         if (stat.mode & 0o111) return "*";
       }
       return "";
@@ -307,14 +310,14 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         if (!("size" in stat)) throw new Error("ls long listing requires file stats");
         let size = parsed.flags.has("h") ? humanSize(stat.size, path) : String(stat.size);
         // GNU ls uses half an average Gregorian year to classify recent times.
-        const recent = stat[timeKey] > now - 15_778_476_000 && stat[timeKey] <= now;
+        if (stat[timeKey] === undefined) throw new FsError("ENOTSUP", { path, message: "timestamp unavailable" });
+        const recent = stat[timeKey]! > BigInt(now - 15_778_476_000) * 1_000_000n && stat[timeKey]! <= BigInt(now) * 1_000_000n;
         const date = formatDate(timeFormats[recent && timeFormats.length === 2 ? 1 : 0]!,
-          millisecondsInstant(stat[timeKey]), timeZone!, timeLimits).slice(0, -1);
+          stat[timeKey]!, timeZone!, timeLimits).slice(0, -1);
         let target = "";
         if (stat.type === "symlink") {
-          await admitFilesystemModes(context, "ls", ["link"], [path]);
-          needCapability(context, "readlink");
-          const link = await context.fs.readlink!(path, { signal: context.signal });
+          admitFilesystemModes(context, "ls", ["link"]);
+          const link = await readlinkFusePath(context.fs, path, { signal: context.signal });
           const targetStat = indicator === "none" || indicator === "slash" ? undefined : await maybeStat(context, path).catch(error => {
             context.signal.throwIfAborted();
             if (codeOf(error) === "ENOTDIR" || codeOf(error) === "ELOOP") return undefined;
@@ -325,7 +328,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         }
         if (stat.type === "character") {
           for (const number of [stat.rdevMajor, stat.rdevMinor]) {
-            if (number !== undefined && (!Number.isSafeInteger(number) || number < 0)) {
+            if (number !== undefined && number < 0n) {
               throw new FsError("EIO", { path, message: "invalid device number" });
             }
           }
@@ -385,8 +388,8 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     };
     const list = async ({ path, display, stat }: ListingEntry, header: boolean, ancestors = new Set<string>()): Promise<void> => {
       context.signal.throwIfAborted();
-      await admitFilesystemModes(context, "ls", ["directory"], [path]);
-      const physical = await context.fs.realpath(path, { signal: context.signal });
+      admitFilesystemModes(context, "ls", ["directory"]);
+      const physical = await realpathFusePath(context.fs, path, { signal: context.signal });
       if (ancestors.has(physical)) throw new FsError("ELOOP", { path });
       context.signal.throwIfAborted();
       if (ancestors.size > maxRecursiveDirectoryDepth) {
@@ -420,14 +423,14 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         }
         await order(children, true);
         if (parsed.flags.has("l")) {
-          let totalBytes = 0;
+          let totalBytes = 0n;
           for (const child of children) {
             if (!("size" in child.stat)) throw new Error("ls long listing requires file stats");
             // Virtual filesystems may omit allocation; estimate only the display,
             // without presenting logical size as provider-reported allocation.
-            totalBytes += child.stat.allocatedBytes ?? Math.ceil(child.stat.size / 4096) * 4096;
+            totalBytes += child.stat.allocatedBytes ?? ((child.stat.size + 4095n) / 4096n) * 4096n;
           }
-          await output(context, `total ${parsed.flags.has("h") ? humanSize(totalBytes, path) : Math.ceil(totalBytes / 1024)}\n`);
+          await output(context, `total ${parsed.flags.has("h") ? humanSize(totalBytes, path) : (totalBytes + 1023n) / 1024n}\n`);
           outputWritten = true;
         }
         await renderEntries(children);

@@ -71,7 +71,7 @@ export async function executeVector(vector: Vector): Promise<BytesResult> {
   if (!vector.stages) return executeBytes(vector.argv!, bytesSource(input, vector.transport === "bytewise" ? 1 : input.length || 1), {}, { fs });
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
   const script = vector.stages.map(stage => ["jq", ...stage.argv.map(quote)].join(" ")).join(" | ");
-  const shell = new Shell({ fs, limits: { pipeHighWaterMark: 1 } }).use(structuredCommands({ limits: { maxOutputBytes: 65536, maxResults: 4096, maxSteps: 100000 } }));
+  const shell = new Shell({ fs: fs.fuse!, limits: { pipeHighWaterMark: 1 } }).use(structuredCommands({ limits: { maxOutputBytes: 65536, maxResults: 4096, maxSteps: 100000 } }));
   const result = await shell.exec(script, { stdin: input, signal: AbortSignal.timeout(1500) });
   return { status: result.exitCode, stdoutHex: Buffer.from(result.stdout).toString("hex"), stderrHex: Buffer.from(result.stderr).toString("hex") };
 }

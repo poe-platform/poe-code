@@ -1,28 +1,14 @@
-import { compareIdentity } from "@poe-code/safe-fs/contracts";
-import { dirname,isPathWithin,resolvePath,retainFileSystemCleanup } from "@poe-code/safe-fs/core";
+import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
+import { isFsError, resolveFusePath, statFusePath, realpathFusePath, readlinkFusePath, type FuseEntry, type FuseStat, type FuseAncestorBinding, type FuseAttributes } from "@poe-code/safe-fs/runtime-core";
+import { dirname,isPathWithin,resolvePath } from "@poe-code/safe-fs/core";
 import { applyPax,numberField,parseHeader,parsePax,type ReadEntry } from "./format.js";
 import { quoteName } from "./listing.js";
 import { Exclusions,type TarOptions } from "./options.js";
 import { Reader } from "./stream.js";
 import { TransformedNames } from "./transform.js";
-import { collectBytes,writeBytes,type ByteSource,type CommandContext,type FileStaging,type FileStagingEntry,type FileStat } from "safe-bash-contracts";
+import { writeBytes,type ByteSource,type CommandContext } from "safe-bash-contracts";
 import { byteLength } from "safe-bash-io-engine/byte-encoding";
-import { Budget,checkPath,display,fail,fileSource,maybeStat,operation,text,vfsPath,type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
-
-export async function* extractionInput(context: CommandContext, path: string, limits: ArchiveLimits): ByteSource {
-  const capabilities = await context.fs.capabilitiesFor?.(path, { signal: context.signal }) ?? context.fs.capabilities;
-  if (!context.fs.openReadFile || capabilities.retainedRead !== true) { yield* fileSource(context, path, limits); return; }
-  const handle = await context.fs.openReadFile(path, { signal: context.signal });
-  try {
-    let position = 0;
-    while (true) {
-      const bytes = await handle.read(position, limits.chunkSize, { signal: context.signal });
-      if (!bytes.length) break;
-      position += bytes.length;
-      yield bytes;
-    }
-  } finally { await handle.close(); }
-}
+import { Budget,checkPath,display,fail,maybeStat,operation,text,vfsPath } from "safe-bash-io-engine/commands/archive/internal";
 
 function relativeName(name: string, strip: number): string | undefined {
   if (name.includes("\0")) fail("NUL in member name");
@@ -38,54 +24,56 @@ function extractionPath(directory: string, root: string, name: string): string {
   return isPathWithin(root, path) ? path : resolvePath(root, name);
 }
 
-async function checkRoot(context: CommandContext, root: string): Promise<FileStagingEntry[]> {
-  const ancestors: FileStagingEntry[] = [];
-  const slashStat = await operation(context, () => context.fs.lstat("/", { signal: context.signal }));
-  if (slashStat.type !== "directory") fail(`not an extraction directory: /`);
-  ancestors.push({ path: "/", stat: slashStat });
-  if (root === "/") return ancestors;
-  const parts = root.split("/").filter(Boolean);
-  let path = "/";
-  for (let i = 0; i < parts.length; i++) {
-    path = resolvePath(path, parts[i]!);
-    const stat = await operation(context, () => context.fs.lstat(path, { signal: context.signal }));
-    if (stat.type !== "directory") fail(`extraction root has a non-directory or symlink ancestor: ${display(path)}`);
-    ancestors.push({ path, stat });
+async function checkRoot(context: CommandContext, root: string): Promise<FuseAncestorBinding[]> {
+  const { fs, signal } = context;
+  const ancestors: FuseAncestorBinding[] = [];
+  let parent = fs.root;
+  if ((await fs.getattr(parent, undefined, { signal })).type !== "directory") fail("not an extraction directory: /");
+  for (const component of root.split("/").filter(Boolean)) {
+    const name = new TextEncoder().encode(component);
+    const node = await fs.lookup(parent, name, { signal });
+    if (node.attr.type !== "directory") fail(`extraction root has a non-directory or symlink ancestor: ${display(root)}`);
+    ancestors.push({ parent, name, ino: node.ino });
+    parent = node.ino;
   }
   return ancestors;
 }
 
-async function parents(context: CommandContext, root: string, path: string, create: boolean, allowMissing = false): Promise<FileStagingEntry[]> {
+async function parents(context: CommandContext, root: string, path: string, create: boolean, allowMissing = false): Promise<FuseAncestorBinding[]> {
   if (!isPathWithin(root, path)) fail("extraction path escapes root");
+  const { fs, signal } = context;
   const ancestors = await checkRoot(context, root);
+  let parent = ancestors.at(-1)?.ino ?? fs.root;
   const relative = path.slice(root === "/" ? 1 : root.length + 1);
-  let parent = root;
-  for (const component of relative.split("/").slice(0, -1)) {
-    if (!component) continue;
-    parent = resolvePath(parent, component);
-    let stat = await maybeStat(context, parent);
-    if (!stat && create) {
-      if (!context.fs.prepareDirectory) fail("extraction requires conditional directory creation");
-      const identity = ancestors.at(-1)!.stat;
-      await context.fs.prepareDirectory(parent, { signal: context.signal, parent: identity, expected: null, mode: 0o700 });
-      stat = await context.fs.lstat(parent, { signal: context.signal });
+  for (const component of relative.split("/").slice(0, -1).filter(Boolean)) {
+    const name = new TextEncoder().encode(component);
+    let node;
+    try { node = await fs.lookup(parent, name, { signal }); }
+    catch (error) {
+      if (!isFsError(error) || error.code !== "ENOENT") throw error;
+      if (create) {
+        if (!fs.mkdir) fail("extraction requires conditional directory creation");
+        node = await fs.mkdir(parent, name, 0o700, { signal, expected: null, ancestors, trusted: (await fs.getattr(parent)).trustedMutations === true });
+      } else if (allowMissing) break;
+      else throw error;
     }
-    else if ((!stat && !allowMissing) || (stat && stat.type !== "directory")) fail(`unsafe non-directory or symlink ancestor: ${display(parent)}`);
-    if (stat) ancestors.push({ path: parent, stat });
+    if (node.attr.type !== "directory") fail(`unsafe non-directory or symlink ancestor: ${display(path)}`);
+    ancestors.push({ parent, name, ino: node.ino });
+    parent = node.ino;
   }
   return ancestors;
 }
 
-async function removeExisting(context: CommandContext, path: string, stat: FileStat | undefined): Promise<void> {
+async function removeExisting(context: CommandContext, path: string, stat: FuseStat | undefined): Promise<void> {
   if (!stat) return;
-  const parent = await context.fs.lstat(dirname(path), { signal: context.signal });
-  if (stat.type === "file") {
-    if (!context.fs.removeFileConditional) fail("extraction requires conditional file removal");
-    await context.fs.removeFileConditional(path, { signal: context.signal, expected: stat, parent });
-  } else {
-    if (!context.fs.removeEntryConditional) fail("extraction requires conditional entry removal");
-    await context.fs.removeEntryConditional(path, { signal: context.signal, expected: stat, parent });
-  }
+  const { fs, signal } = context;
+  if (!stat.revision) fail("extraction requires conditional entry removal");
+  const ancestors = await parents(context, "/", path, false);
+  const parent = ancestors.at(-1)?.ino ?? fs.root;
+  const name = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1));
+  const remove = stat.type === "directory" ? fs.rmdir : fs.unlink;
+  if (!remove) fail("extraction requires conditional entry removal");
+  await remove.call(fs, parent, name, { signal, expected: stat.revision, ancestors, trusted: stat.trustedMutations === true });
 }
 
 async function checkSymlinkTarget(context: CommandContext, root: string, path: string, target: string, budget: Budget): Promise<void> {
@@ -118,7 +106,7 @@ async function checkSymlinkTarget(context: CommandContext, root: string, path: s
     const stat = await maybeStat(context, candidate);
     if (stat?.type === "symlink") {
       if (++links > 40 || !context.fs.readlink) fail("symlink target chain cannot be safely resolved");
-      const link = await operation(context, () => context.fs.readlink!(candidate, { signal: context.signal }));
+      const link = await operation(context, () => readlinkFusePath(context.fs, candidate, { signal: context.signal }));
       checkPath(link, budget.limits);
       if (link.startsWith("/")) {
         if (root !== "/" && link !== root && !link.startsWith(`${root}/`)) fail("symlink target chain escapes extraction root");
@@ -129,112 +117,49 @@ async function checkSymlinkTarget(context: CommandContext, root: string, path: s
   }
 }
 
-async function metadata(context: CommandContext, path: string, entry: ReadEntry, options: TarOptions): Promise<void> {
-  const { fs, signal } = context;
-  const capabilities = await fs.capabilitiesFor?.(path, { signal }) ?? fs.capabilities;
-  if (options.metadata.permissions === true && capabilities.permissions === false) fail("filesystem does not support restoring archive permissions");
-  if (!fs.prepareDirectory) fail("extraction requires conditional metadata");
-  const expected = await fs.lstat(path, { signal });
-  const parent = await fs.lstat(dirname(path), { signal });
-  await fs.prepareDirectory(path, { signal, expected, parent,
-    ...(capabilities.permissions === false ? {} : { mode: entry.mode & (options.metadata.permissions === false ? 0o755 : 0o777) }),
-    ...(options.metadata.touch || capabilities.timestamps === false ? {} : {
-      ...(entry.atime === undefined && (entry.atimeDeleted || entry.mtime === undefined) ? {} : { atimeMs: (entry.atime ?? entry.mtime!) * 1000 }),
-      ...(entry.mtime === undefined ? {} : { mtimeMs: entry.mtime * 1000 }),
+function attributes(entry: ReadEntry, options: TarOptions): FuseAttributes {
+  const nanoseconds = (seconds: number) => {
+    const [whole, fraction = ""] = Math.abs(seconds).toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 9 }).split(".");
+    return (BigInt(whole!) * 1_000_000_000n + BigInt(fraction.padEnd(9, "0"))) * (seconds < 0 ? -1n : 1n);
+  };
+  return {
+    ...(entry.type === "2" ? {} : { mode: entry.mode & (options.metadata.permissions === false ? 0o755 : 0o777) }),
+    ...(options.metadata.touch ? {} : {
+      ...(entry.atime === undefined && (entry.atimeDeleted || entry.mtime === undefined) ? {} : { atimeNs: nanoseconds(entry.atime ?? entry.mtime!) }),
+      ...(entry.mtime === undefined ? {} : { mtimeNs: nanoseconds(entry.mtime) }),
     }),
-  });
+  };
 }
 
-let stagingSerial = 0;
-async function stageEntry(context: CommandContext, path: string, source: ByteSource, existing: FileStat | undefined, entry: ReadEntry, options: TarOptions, budget: Budget, preparedAncestors?: FileStagingEntry[]): Promise<void> {
+async function metadata(context: CommandContext, path: string, entry: ReadEntry, options: TarOptions): Promise<void> {
   const { fs, signal } = context;
-  const capabilities = await fs.capabilitiesFor?.(path, { signal, create: true, stagingAncestry: true }) ?? fs.capabilities;
-  if ((capabilities.atomicFileStaging !== true && capabilities.trustedOwnedStaging !== true) || (capabilities.atomicStagingAncestry !== true && !(capabilities.trustedOwnedStaging === true && capabilities.trustedStagingAncestry === true)) || !fs.createStagedFile || !fs.publishStagedFile || !fs.removeStagedFile) fail("extraction requires atomic staging and ancestry verification");
-  let ancestors: FileStagingEntry[];
-  if (preparedAncestors) {
-    ancestors = preparedAncestors;
-  } else {
-    ancestors = [];
-    let current = "/";
-    for (const component of ["", ...dirname(path).split("/").filter(Boolean)]) {
-      if (component) current = resolvePath(current, component);
-      const stat = await fs.lstat(current, { signal });
-      if (stat.type !== "directory") fail("unsafe extraction ancestor");
-      ancestors.push({ path: current, stat });
-    }
+  if (!fs.setattr) fail("extraction requires conditional metadata");
+  const ancestors = await checkRoot(context, path);
+  const ino = ancestors.at(-1)?.ino ?? fs.root;
+  const expected = await fs.getattr(ino, undefined, { signal });
+  if (!expected.revision) fail("extraction requires conditional metadata");
+  await fs.setattr(ino, attributes(entry, options), undefined, { signal, expected: expected.revision, ancestors, trusted: expected.trustedMutations === true });
+}
+
+async function stageEntry(context: CommandContext, path: string, source: ByteSource, existing: FuseStat | undefined, entry: ReadEntry, options: TarOptions, budget: Budget, preparedAncestors?: FuseAncestorBinding[]): Promise<FuseEntry> {
+  const { fs, signal } = context;
+  if (existing && !existing.revision) fail("extraction requires destination revision");
+  const ancestors = preparedAncestors ?? await parents(context, "/", path, false);
+  const parent = ancestors.at(-1)?.ino ?? fs.root;
+  const name = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1));
+  const settings = { signal, expected: existing?.revision ?? null, ancestors, trusted: (await fs.getattr(parent)).trustedMutations === true, ...attributes(entry, options), maxBytes: budget.limits.maxEntryBytes };
+  if (entry.type === "2") {
+    if (!fs.publishSymlink) fail("filesystem does not support atomic symlink publication");
+    return fs.publishSymlink(parent, name, new TextEncoder().encode(entry.linkname), settings);
   }
-  const parent = ancestors.at(-1)!.stat;
-  let staging: FileStaging | undefined;
-  const cleanup = retainFileSystemCleanup(fs, async view => {
-    if (staging?.cleanup) await staging.cleanup.remove();
-    else if (staging) await view.removeStagedFile!(staging);
-  }, { maxOperations: Math.min(4096, budget.limits.maxDepth + 3) });
-  let failure: { reason: unknown } | undefined;
-  try {
-    const maximum = Math.min(budget.limits.maxEntryBytes, budget.limits.maxBufferedFileBytes);
-    const streaming = entry.type !== "2" && capabilities.retainedStagingWrite === true && capabilities.retainedStagingCleanup === true;
-    const data = entry.type === "2" ? undefined : streaming ? new Uint8Array() : await collectBytes(source, { signal, ...(Number.isFinite(maximum) ? { maxBytes: maximum } : {}) });
-    for (let attempt = 0; attempt < budget.limits.maxMembers; attempt++) {
-      const temporary = resolvePath(dirname(path), `.tar-${++stagingSerial}`);
-      checkPath(`${temporary}/entry`, budget.limits);
-      if (temporary === path) continue;
-      try {
-        staging = await fs.createStagedFile(temporary, "entry", entry.type === "2" ? { type: "symlink", target: entry.linkname } : { type: "file", data: data! }, {
-          signal, parent, ...(capabilities.retainedStagingCleanup === true ? { retainCleanup: true } : {}),
-          ...(entry.type === "2" || capabilities.permissions === false ? {} : { mode: entry.mode & (options.metadata.permissions === false ? 0o755 : 0o777) }),
-          ...(options.metadata.touch || capabilities.timestamps === false ? {} : {
-            ...(entry.atime === undefined && (entry.atimeDeleted || entry.mtime === undefined) ? {} : { atimeMs: (entry.atime ?? entry.mtime!) * 1000 }),
-            ...(entry.mtime === undefined ? {} : { mtimeMs: entry.mtime * 1000 }),
-          }),
-        });
-        break;
-      } catch (error) {
-        signal.throwIfAborted();
-        if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "EEXIST") throw error;
-      }
+  if (!fs.publish) fail("filesystem does not support atomic file publication");
+  const counted = async function* (): ByteSource {
+    for await (const bytes of source) {
+      await writeFileOutput(context, bytes, async () => {});
+      yield bytes;
     }
-    if (!staging) fail("temporary file attempt limit exceeded");
-    if (streaming) {
-      const writer = staging.writer;
-      if (!writer) fail("filesystem did not return a retained staged writer");
-      let written = 0;
-      const flushThreshold = Math.min(65536, budget.limits.chunkSize);
-      let buf: Uint8Array | undefined;
-      let bufUsed = 0;
-      for await (const bytes of source) {
-        signal.throwIfAborted();
-        if (bytes.byteLength > maximum - written) fail("entry byte limit exceeded");
-        written += bytes.byteLength;
-        if (bytes.byteLength >= flushThreshold) {
-          if (bufUsed > 0) {
-            await writer.write(buf!.subarray(0, bufUsed), { signal });
-            bufUsed = 0;
-          }
-          await writer.write(bytes, { signal });
-        } else {
-          if (!buf) buf = new Uint8Array(flushThreshold);
-          if (bufUsed + bytes.byteLength > flushThreshold) {
-            await writer.write(buf.subarray(0, bufUsed), { signal });
-            bufUsed = 0;
-          }
-          buf.set(bytes, bufUsed);
-          bufUsed += bytes.byteLength;
-        }
-      }
-      if (bufUsed > 0) {
-        await writer.write(buf!.subarray(0, bufUsed), { signal });
-      }
-      const stat = await writer.finish({ signal });
-      staging = { ...staging, file: { ...staging.file, stat } };
-    }
-    await fs.publishStagedFile(staging, path, { signal, parent, destination: existing ?? null, ancestors });
-  } catch (reason) { failure = { reason }; }
-  try { await cleanup(); }
-  catch (reason) {
-    if (failure) throw new AggregateError([failure.reason, reason], "tar publication and cleanup failed");
-    throw reason;
-  }
-  if (failure) throw failure.reason;
+  };
+  return fs.publish(parent, name, counted(), settings);
 }
 
 function verbose(entry: ReadEntry, options: TarOptions): string {
@@ -267,15 +192,6 @@ export interface ArchiveVisitor {
 }
 
 export async function readArchive(context: CommandContext, source: ByteSource, options: TarOptions, budget: Budget, visitor?: ArchiveVisitor): Promise<void> {
-  if (options.mode === "x" && !options.toStdout && !visitor) {
-    const confine = context.fs.confineTrustedExtraction ?? context.fs.confineExtraction;
-    if (!confine) fail("filesystem does not support race-safe archive extraction");
-    const fs = await operation(context, () => confine.call(context.fs,
-      [...new Set([options.cwd, ...options.operands.map(operand => operand.cwd)].map(root => resolvePath(root)))],
-      { signal: context.signal },
-    ));
-    context = { ...context, fs };
-  }
   const reader = new Reader(source, context.signal);
   const exclusions = new Exclusions(options.excludes, budget.limits.maxPatternSteps);
   const transformedNames = new TransformedNames(context, options.transforms, budget.limits);
@@ -290,13 +206,13 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
   const matched = new Set<number>();
   const occurrences = new Map<number, number>();
   const selectors = options.wildcards ? options.operands.map(operand => new Exclusions([operand.name], budget.limits.maxPatternSteps, true)) : [];
-  const published = new Map<string, FileStat>();
+  const published = new Map<string, FuseEntry>();
   const directories = new Map<string, { root: string; entry: ReadEntry }>();
   let archivePath: string | undefined;
-  let archiveStat: FileStat | undefined;
+  let archiveStat: FuseEntry | undefined;
   if (options.mode === "x" && !options.toStdout && options.archive !== "-") {
-    archivePath = await operation(context, () => context.fs.realpath(vfsPath(context.cwd, options.archive), { signal: context.signal }));
-    archiveStat = await operation(context, () => context.fs.stat(archivePath!, { signal: context.signal }));
+    archivePath = await operation(context, () => realpathFusePath(context.fs, vfsPath(context.cwd, options.archive), { signal: context.signal }));
+    archiveStat = await resolveFusePath(context.fs, archivePath!, { signal: context.signal });
   }
   if (options.mode === "x" && !options.toStdout) await checkRoot(context, options.cwd);
   try {
@@ -436,7 +352,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         await parents(context, root, path, false, true);
         checkPath(entry.linkname, budget.limits);
         await checkSymlinkTarget(context, root, path, entry.linkname, budget);
-        if (!context.fs.symlink || context.fs.capabilities.symlinks === false) fail("filesystem does not support symbolic links");
+        if (!context.fs.publishSymlink) fail("filesystem does not support symbolic links");
       } else if (entry.type === "1") {
         checkPath(entry.linkname, budget.limits);
         const targetName = relativeName(entry.linkname, options.strip);
@@ -445,27 +361,28 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         if (hardTarget === path) fail("self-referential hardlink entry is unsupported");
         if (!published.has(hardTarget)) fail(`hardlink target was not previously extracted (forward or unselected target): ${display(entry.linkname)}`);
         await parents(context, root, hardTarget, false);
-        const targetStat = await operation(context, () => context.fs.lstat(hardTarget!, { signal: context.signal }));
-        if (targetStat.type !== "file" || (published.get(hardTarget)!.identityScope !== undefined && compareIdentity(published.get(hardTarget)!, targetStat) !== "same")) fail("hardlink target changed or is not a regular file");
-        if (!context.fs.link || context.fs.capabilities.hardlinks === false) fail("filesystem does not support hardlinks");
+        const targetStat = await resolveFusePath(context.fs, hardTarget!, { signal: context.signal, followFinal: false });
+        if (targetStat.attr.type !== "file" || published.get(hardTarget)!.ino !== targetStat.ino) fail("hardlink target changed or is not a regular file");
+        if (!context.fs.link) fail("filesystem does not support hardlinks");
       }
       if (options.metadata.delayDirectories === false) {
         for (const [directory, value] of [...directories].sort(([first], [second]) => second.length - first.length)) {
           if (path === directory || isPathWithin(directory, path)) continue;
           await parents(context, value.root, directory, false);
-          const stat = await operation(context, () => context.fs.lstat(directory, { signal: context.signal }));
+          const stat = await operation(context, () => statFusePath(context.fs, directory, { signal: context.signal }));
           if (stat.type !== "directory") fail("directory changed before metadata restoration");
           await metadata(context, directory, value.entry, options);
           directories.delete(directory);
         }
       }
       const preparedAncestors = await parents(context, root, path, true);
-      if (options.metadata.permissions === true && entry.type !== "2" && entry.type !== "1") {
-        const capabilities = await operation(context, () => context.fs.capabilitiesFor?.(path, { signal: context.signal }) ?? context.fs.capabilities);
-        if (!context.fs.prepareDirectory || capabilities.permissions === false) fail("filesystem does not support restoring archive permissions");
-      }
-      const existing = await maybeStat(context, path);
-      if (archivePath && (path === archivePath || (existing && archiveStat && compareIdentity(existing, archiveStat) === "same"))) fail("entry would overwrite the input archive");
+      const parentIno = preparedAncestors.at(-1)?.ino ?? context.fs.root;
+      const basename = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1));
+      let existingNode: FuseEntry | undefined;
+      try { existingNode = path === "/" ? { ino: context.fs.root, attr: await context.fs.getattr(context.fs.root) } : await context.fs.lookup(parentIno, basename, { signal: context.signal }); }
+      catch (error) { if (!isFsError(error) || error.code !== "ENOENT") throw error; }
+      const existing = existingNode?.attr;
+      if (archivePath && (path === archivePath || existingNode?.ino === archiveStat?.ino)) fail("entry would overwrite the input archive");
       if (existing && !(entry.type === "5" && existing.type === "directory") && options.overwrite !== "replace") {
         if (options.overwrite === "keep") {
           await budget.output(`tar: ${display(entry.name)}: Cannot open: File exists\n`, true);
@@ -474,23 +391,23 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         await reader.discard(entry.size); await reader.padding(entry.size);
         continue;
       }
-      if (existing?.type === "file" && archiveStat && (compareIdentity(existing, existing) !== "same" || compareIdentity(archiveStat, archiveStat) !== "same")) fail("cannot replace an existing file with unknown input-archive/destination backing identity");
       if (entry.type === "2") {
         const hadNonFile = Boolean(existing && existing.type !== "file");
         if (hadNonFile) await removeExisting(context, path, existing);
         published.delete(path); directories.delete(path);
         await stageEntry(context, path, reader.body(0), existing?.type === "file" ? existing : undefined, entry, options, budget, hadNonFile ? undefined : preparedAncestors);
       } else if (entry.type === "1") {
-        await removeExisting(context, path, existing);
+        if (existing && existing.type !== "file") await removeExisting(context, path, existing);
+        if (existing?.type === "file" && !existing.revision) fail("extraction requires destination revision");
         published.delete(path); directories.delete(path);
-        await operation(context, () => context.fs.link!(hardTarget!, path, { signal: context.signal }));
-        published.set(path, await operation(context, () => context.fs.lstat(path, { signal: context.signal })));
+        const linked = await context.fs.link!(published.get(hardTarget!)!.ino, parentIno, basename, { signal: context.signal, expected: existing?.type === "file" ? existing.revision! : null, ancestors: preparedAncestors, trusted: (await context.fs.getattr(parentIno)).trustedMutations === true });
+        published.set(path, linked);
       } else if (entry.type === "5") {
         if (existing?.type !== "directory") {
           await removeExisting(context, path, existing);
-          if (!context.fs.prepareDirectory) fail("extraction requires conditional directory creation");
-          const parent = await context.fs.lstat(dirname(path), { signal: context.signal });
-          await context.fs.prepareDirectory(path, { signal: context.signal, expected: null, parent, mode: 0o700 });
+          if (!context.fs.mkdir) fail("extraction requires conditional directory creation");
+          const made = await context.fs.mkdir(parentIno, basename, 0o700, { signal: context.signal, expected: null, ancestors: preparedAncestors, trusted: (await context.fs.getattr(parentIno)).trustedMutations === true });
+          await context.fs.forget(made.ino, 1);
         }
         published.delete(path);
         directories.set(path, { root, entry });
@@ -498,8 +415,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         const hadNonFile = Boolean(existing && existing.type !== "file");
         if (hadNonFile) await removeExisting(context, path, existing);
         published.delete(path); directories.delete(path);
-        await stageEntry(context, path, reader.body(entry.size), existing?.type === "file" ? existing : undefined, entry, options, budget, hadNonFile ? undefined : preparedAncestors);
-        published.set(path, await operation(context, () => context.fs.lstat(path, { signal: context.signal })));
+        published.set(path, await stageEntry(context, path, reader.body(entry.size), existing?.type === "file" ? existing : undefined, entry, options, budget, hadNonFile ? undefined : preparedAncestors));
       }
       await reader.padding(entry.size);
       let shownExtractName = options.showTransformedNames
@@ -513,13 +429,13 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
     for (let index = 0; index < options.operands.length; index++) if (!matched.has(index)) fail(`member not found: ${display(options.operands[index]!.name)}`);
     for (const [path, value] of [...directories].sort(([first], [second]) => second.length - first.length)) {
       await parents(context, value.root, path, false);
-      const stat = await operation(context, () => context.fs.lstat(path, { signal: context.signal }));
+      const stat = await operation(context, () => statFusePath(context.fs, path, { signal: context.signal }));
       if (stat.type !== "directory") fail("directory changed before metadata restoration");
       await metadata(context, path, value.entry, options);
     }
     if (keptExisting) fail("Exiting with failure status due to previous errors");
     if (options.totals) await budget.output(`Total bytes read: ${reader.position}\n`, true);
   } finally {
-    void reader.close().catch(() => {});
+    await reader.close();
   }
 }

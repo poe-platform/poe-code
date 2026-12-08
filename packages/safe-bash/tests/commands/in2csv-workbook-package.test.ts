@@ -14,7 +14,7 @@ for (const item of reference.cases) test(`actual Shell OOXML package ${item.argv
   const fs = new MemoryFileSystem(); const filename = `${item.name}.xlsx`;
   const bytes = Uint8Array.from(Buffer.from(reference.binary[item.name as keyof typeof reference.binary], 'base64'));
   await fs.writeFile('/' + filename, bytes);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec(`in2csv ${item.argv.join(' ')}`);
     const effects: Record<string, string> = {};

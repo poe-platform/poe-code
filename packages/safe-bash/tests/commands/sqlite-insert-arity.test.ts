@@ -7,7 +7,7 @@ import { agentCommands } from "../../src/plugins/index.js";
 test("sqlite3 column-count errors stop the SQL batch and set the shell status", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec('sqlite3 :memory: "create table t(a); insert into t values(1,2); select count(*) from t;"; echo "rc=$?"');
     assert.equal(result.stdout, "rc=1\n");

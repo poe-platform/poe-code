@@ -1,4 +1,5 @@
 import path from "node:path";
+import {readFuseFile,writeFuseFile,statFusePath,renameFusePath,removeFusePath} from "@poe-code/safe-fs/core";
 import {createRequire} from "node:module";
 import {cloneDefaultValue,toJsonSchema,validate} from "toolcraft-schema-rust";
 import {executeCLICommand,formatCLIName} from "./cli.js";
@@ -19,7 +20,7 @@ function handlerFileSystem(invocation){
   const resolve=value=>path.posix.resolve(cwd,value);
   return {
     async readFile(value,encoding="utf8"){
-      return Buffer.from(await fs.readFile(resolve(value),{signal})).toString(encoding);
+      return Buffer.from(await readFuseFile(fs,resolve(value),{signal})).toString(encoding);
     },
     async writeFile(value,contents,options={}){
       const bytes=Buffer.from(contents,options.encoding??"utf8");
@@ -28,17 +29,17 @@ function handlerFileSystem(invocation){
       await invoke("write",[fs,target,bytes,options,signal,flag]);
     },
     async exists(value){
-      try{await fs.stat(resolve(value),{signal});return true;}
+      try{await statFusePath(fs,resolve(value),{signal});return true;}
       catch(error){return invoke("existsError",[error]);}
     },
     async lstat(value){
-      const stat=await fs.lstat(resolve(value),{signal});
+      const stat=await statFusePath(fs,resolve(value),{signal,followFinal:false});
       return {isSymbolicLink:()=>stat.type==="symlink"};
     },
-    async rename(from,to){await fs.rename(resolve(from),resolve(to),{signal});},
+    async rename(from,to){await renameFusePath(fs,resolve(from),resolve(to),{signal});},
     async unlink(value){
       invoke("unlink",[fs]);
-      await fs.unlink(resolve(value),{signal});
+      await removeFusePath(fs,resolve(value),{signal});
     }
   };
 }
@@ -140,8 +141,8 @@ const operations={
   selection:(services,root)=>({services,root}),tail:argv=>argv.slice(1),
   rootDefaults:(defaults,root)=>Object.fromEntries(Object.entries(defaults).filter(([key])=>key.startsWith(`${root.name}/`)).map(([key,value])=>[key.slice(root.name.length+1),value])),
   ownsHuman:object=>Object.prototype.hasOwnProperty.call(object,"humanInLoop"),
-  appendFile:(fs,target,bytes,options,signal)=>fs.appendFile(target,bytes,{signal,mode:options.mode}),
-  writeFile:(fs,target,bytes,options,signal,flag)=>fs.writeFile(target,bytes,{signal,mode:options.mode,flag}),
+  appendFile:(fs,target,bytes,options,signal)=>writeFuseFile(fs,target,bytes,{signal,mode:options.mode,flag:"a"}),
+  writeFile:(fs,target,bytes,options,signal,flag)=>writeFuseFile(fs,target,bytes,{signal,mode:options.mode,flag}),
   writeFlagError(flag){throw new Error(`Unsupported virtual write flag: ${flag}`);},
   hasCode:error=>"code" in error,throw(error){throw error;},
   unlinkError(){throw new Error("Virtual filesystem does not support unlink");},

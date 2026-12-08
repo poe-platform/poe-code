@@ -32,7 +32,7 @@ it(`decides admitted direct property snapshot with faithful inert lexical conten
     if (dryRun) { expect(result.output).toBeNull(); expect(memory.readFileSync("/out").length).toBe(0); } else output = new Uint8Array(memory.readFileSync("/out") as Buffer);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retained destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx revisions ${action} /input --all --output /destination --force --json${dryRun ? " --dry-run" : ""}`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
@@ -70,7 +70,7 @@ it(`refuses meaningful unsupported property-history text before effects; ${lexic
   })).rejects.toMatchObject({ code: "unsupported-edit" });
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retained destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx revisions ${action} /input --all --output /destination --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(1); const envelope = JSON.parse(result.stdout);

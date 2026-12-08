@@ -1,7 +1,7 @@
 import { applicationTrailer } from "./application-trailer.js";
 import { qdfOutput } from "./qdf-writer.js";
 import { linearizedOutput, type LinearizationObject } from "./linearized-writer.js";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { drainWork } from "../work.js";
 import {
   cosArray,
@@ -212,7 +212,7 @@ export function concatByteArrays(chunks: readonly Uint8Array[]): Uint8Array {
 }
 
 export interface PdfOutputStorage {
-  readonly fs: FileSystem;
+  readonly fs: FuseFileSystem;
   readonly directory: string;
   readonly cacheBytes?: number;
 }

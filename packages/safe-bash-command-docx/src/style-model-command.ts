@@ -1,11 +1,10 @@
-import { resolvePath, type FileSystem } from "@poe-code/safe-fs/core";
+import { resolvePath, readFuseFileStream } from "@poe-code/safe-fs/core";
 import { archiveSettings, type ArchiveContext } from "safe-bash-docx-engine/archive";
 import type { DocxInvocation } from "./command.js";
 import type { DocxInspectionCommandRequest } from "./inspection-command.js";
 import { PublicationError, type PublicationInput } from "safe-bash-docx-engine/publication";
 import { executeDocumentBatch, type DocumentBatchOptions } from "safe-bash-docx-engine/batch";
 import { DocumentIo } from "safe-bash-docx-engine/io";
-import { UnsupportedProfileError } from "safe-bash-docx-engine/package-xml";
 
 export async function executeStyleModelCommand(invocation: DocxInvocation, bytes: Uint8Array, input: PublicationInput | undefined, request: DocxInspectionCommandRequest, context: ArchiveContext): Promise<Uint8Array> {
   const options = invocation.options;
@@ -20,12 +19,10 @@ export async function executeStyleModelCommand(invocation: DocxInvocation, bytes
     throw new PublicationError("unsupported-publication", "File publication requires admitted input identity.");
   const {version, operations: ignoredOperations, ...intent} = options;
   const data = await executeDocumentBatch(bytes, {version, operations}, {...intent, ...(input ? {input} : {}), ...(output === undefined ? {} : {output})} as DocumentBatchOptions, { ...context,
-    encoding: {order: "input", compression: "store"}, filesystem: request.filesystem as FileSystem, stdout: request.stdout,
+    encoding: {order: "input", compression: "store"}, filesystem: request.filesystem, stdout: request.stdout,
     ...(request.registerCleanup ? {registerCleanup: request.registerCleanup} : {}),
-    binaryResolver: { capability: "command", ...(request.filesystem.lstat ? { filesystem: request.filesystem as FileSystem } : {}), async *open(path, { signal, maxBytes }) {
-      const readStream = request.filesystem.readStream;
-      if (!readStream) throw new UnsupportedProfileError("Image paths require an explicit streaming read capability.");
-      const source = { open: (inner: AbortSignal) => readStream.call(request.filesystem, path, { signal: inner }) };
+    binaryResolver: { capability: "command", filesystem: request.filesystem, async *open(path, { signal, maxBytes }) {
+      const source = { open: (inner: AbortSignal) => readFuseFileStream(request.filesystem, path, { signal: inner }) };
       const io = new DocumentIo({ ...settings, signal, limits: { ...settings.limits, maxArchiveBytes: maxBytes }, ...(request.registerCleanup ? { registerCleanup: request.registerCleanup } : {}) });
       try { signal.throwIfAborted(); yield await io.readBytes(source); } finally { await io.cleanup(); }
     } }

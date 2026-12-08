@@ -23,7 +23,7 @@ async function run(probe: boolean, list = "a.part\nb.part\nc.part\n", limits = {
       ? ["-v", "error", "-show_entries", "stream=codec_name,channels,sample_rate", "-of", "json", "concatf:lists/parts.txt"]
       : ["-v", "error", "-y", ...(seek ? ["-ss", "0.248"] : []), "-i", "concatf:lists/parts.txt",
         ...(seek ? ["-t", "0.005"] : []), "-c:a", "pcm_s16le", "-f", "s16le", "/out.pcm"]),
-    cwd: "/work", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/work", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

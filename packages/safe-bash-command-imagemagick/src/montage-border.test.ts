@@ -22,7 +22,7 @@ it.each(["white", "none"])("preserves montage canvas alpha with translucent bord
   const args = ["-tile", "2x1", "-geometry", "19x19+2+3", "-background", background,
     "-border", "2", "-bordercolor", "#12345680", "/in.bmp", "/in.bmp", "png:/out.png"];
   expect(runMontageCliSync(args, files)).toMatchObject({exitCode: 0, stderr: ""});
-  expect(await runMontageCli(args, {filesystem: fs, cwd: "/"})).toMatchObject({exitCode: 0, stderr: ""});
+  expect(await runMontageCli(args, {filesystem: fs.fuse!, cwd: "/"})).toMatchObject({exitCode: 0, stderr: ""});
   const expected = decodeImage(files.get("/out.png")!);
   expect(expected.hasAlpha).toBe(background === "none");
   expect(decodeImage(await fs.readFile("/out.png"))).toEqual(expected);
@@ -41,7 +41,7 @@ it.each([0, 1, 2, 3])(`includes both border sides in fixed montage cells via ${m
     const argumentValues = createCommandArguments(args);
     const stderr: unknown[] = [];
     const context: CommandContext = {
-      command: "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
     };

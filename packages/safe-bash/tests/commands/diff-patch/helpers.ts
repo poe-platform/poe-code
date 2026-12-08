@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { dirname } from "node:path";
-import { toByteSource, type ByteSink, type ByteSource, type FileSystem } from "../../../src/contracts/index.js";
+import { toByteSource, type ByteSink, type ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createDiffPatchCommands, type DiffPatchOptions } from "../../../src/commands/diff-patch/index.js";
 

@@ -1,4 +1,4 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream } from "@poe-code/safe-fs/core";
 import { filledBytes, bytesFrom, concatBytes } from "safe-bash-byte-engine";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
@@ -458,7 +458,7 @@ export class Limits {
 
 export async function* fileInput(context: CommandContext, path: string, limits: Limits): ByteSource {
   await assertPathRequirements(context, searchRequirements, ["file"], [path]);
-  yield* readBytes(readFileStream(context.fs, path, { signal: context.signal }), limits.signal);
+  yield* readBytes(readFuseFileStream(context.fs, path, { signal: context.signal }), limits.signal);
 }
 
 export async function diagnostic(context: CommandContext, error: unknown): Promise<void> {

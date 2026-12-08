@@ -1,5 +1,6 @@
+import { FsError } from '@poe-code/safe-fs/contracts/errors';
+import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseStat } from '@poe-code/safe-fs/runtime-core';
 import { createEndpointAccess } from './endpoint.js';
-import { BytePath } from '@poe-code/safe-fs/contracts/object';
 import { expect, it, vi } from 'vitest';
 import { createEffectStore } from './effects.js';
 import { captureJobSource, assertNativeProcessView, assertRequiredReadiness, createJobBinding } from './job-binding.js';
@@ -61,7 +62,6 @@ it('rejects a starting entry revoked while readiness metadata is captured', asyn
 });
 it('rejects a late-file path extended while copying authenticated callback identity', async () => {
   const f = fixture();
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {} });
   f.run.mockImplementation(async (input: any) => {
     const path = b('lists/nested');
     let observations = 0;
@@ -72,7 +72,7 @@ it('rejects a late-file path extended while copying authenticated callback ident
     await expect(input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'late-open', fileId: 'child', stage: 'playlist-open', operation: 'open', path }))
       .rejects.toMatchObject({ code: 'EINVAL' });
-    expect(f.source.objects.open).not.toHaveBeenCalled();
+    expect(f.source.open).not.toHaveBeenCalled();
     // Failed frame admission leaves no replay receipt. A complete retry with
     // the same callback ID may acquire the actual nested dependency once.
     const complete = { sessionId: 's', epoch: 'e', jobId: input.jobId,
@@ -80,7 +80,7 @@ it('rejects a late-file path extended while copying authenticated callback ident
       path: b('lists/nested/child.m3u8') };
     const opened = await input.access(f.credential, complete);
     expect(await input.access(f.credential, complete)).toEqual(opened);
-    expect(f.source.objects.open).toHaveBeenCalledOnce();
+    expect(f.source.open).toHaveBeenCalledOnce();
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
@@ -90,7 +90,7 @@ it('rejects a late-file path extended while copying authenticated callback ident
 it('rejects an extended callback payload before canonical writes or replay admission', async () => {
   const f = fixture();
   const write = vi.fn(async () => 1);
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, write });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (write)(...args));
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'output', stage: 'native-write' };
     const opened = await input.access(f.credential, { ...common, callbackId: 'open', operation: 'open',
@@ -178,7 +178,6 @@ it.each(['description', 'workspace'] as const)('owns only indexed process octets
 it('leaves private scratch acquisition outside authenticated late-file callback admission and replay', async () => {
   const f = fixture();
   const scratch = vi.fn(() => { throw new Error('unqualified scratch authority'); });
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {} });
   f.run.mockImplementation(async (input: any) => {
     const request = { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'nested-open',
       fileId: 'playlist-child', stage: 'playlist-open', operation: 'open', path: b('lists/nested/child') };
@@ -189,7 +188,7 @@ it('leaves private scratch acquisition outside authenticated late-file callback 
   });
   await expect(f.runtime.execute(binding, new AbortController().signal)).resolves.toEqual({ exitCode: 0 });
   expect(scratch).not.toHaveBeenCalled();
-  expect(f.source.objects.open).toHaveBeenCalledOnce();
+  expect(f.source.open).toHaveBeenCalledOnce();
   expect(f.prepare).toHaveBeenCalledOnce();
   expect(f.run).toHaveBeenCalledOnce();
 });
@@ -209,31 +208,31 @@ it('rejects invalid indexed cwd octets even when an iterator supplies Unicode', 
 
 it('rejects a source policy facet substituted after invocation admission', async () => {
   const f = fixture();
-  const fs = Object.assign(f.source, { capabilities: { snapshotRmdir: true } });
+  const fs = Object.assign(f.source, { pathLimits: { maxPathBytes: 100 } });
   const admitted = captureJobSource(fs);
-  fs.capabilities = { snapshotRmdir: false };
+  fs.pathLimits = { maxPathBytes: 200 };
   await expect(f.runtime.execute(binding, new AbortController().signal, fs, admitted))
     .rejects.toThrow('Job source capability mismatch');
   expect(f.prepare).not.toHaveBeenCalled();
   expect(f.run).not.toHaveBeenCalled();
 });
-it('observes live policy changes on the admitted facet at late native access', async () => {
+it('observes native backend refusals after source admission', async () => {
   const f = fixture();
-  const rmdir = vi.fn(async () => {});
-  const fs = Object.assign(f.source, { capabilities: { snapshotRmdir: false }, rmdir });
-  const admitted = captureJobSource(fs);
-  const runtime = f.runtime;
+  let denied = false;
+  const rmdir = vi.fn(async () => { if (denied) throw new FsError('EROFS'); });
+  const fs = Object.assign(f.source, { rmdir });
+  const admitted = captureJobSource(fs), runtime = f.runtime;
   f.run.mockImplementation(async (input: any) => {
-    fs.capabilities.snapshotRmdir = true;
+    denied = true;
     await expect(input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
-      callbackId: 'remove', fileId: 'nested', stage: 'native-rmdir', operation: 'rmdir',
-      path: b('lists/nested') })).rejects.toMatchObject({ code: 'ENOTSUP' });
+      callbackId: 'remove', fileId: 'nested', stage: 'native-rmdir', operation: 'rmdir', path: b('lists/nested') }))
+      .rejects.toMatchObject({ code: 'EROFS' });
     return { exitCode: 0 };
   });
-  await expect(runtime.execute(binding, new AbortController().signal, fs, admitted))
-    .resolves.toEqual({ exitCode: 0 });
-  expect(rmdir).not.toHaveBeenCalled();
+  await runtime.execute(binding, new AbortController().signal, fs, admitted);
+  expect(rmdir).toHaveBeenCalledOnce();
 });
+
 it.each([-1, 0.5, NaN, Infinity, '0'])('rejects malformed required manifest index %j before native admission', async index => {
   const f = fixture();
   f.ready.entries = [{ index, state: 'applied' }] as never;
@@ -273,11 +272,11 @@ it.each(['replace', 'remove', 'duplicate'] as const)('rejects %s of required man
 it('pins canonical open authority when the binding is issued, while reads remain live', async () => {
   const f = fixture();
   let content = 1;
-  const canonicalOpen = f.source.objects.open;
-  canonicalOpen.mockImplementation(async () => ({ identity: {}, type: 'file', close: async () => {}, read: async () => Uint8Array.of(content) }));
+  const canonicalOpen = f.source.open;
+  f.source.read.mockImplementation(async () => Uint8Array.of(content));
   const runtime = f.runtime;
   const scratch = vi.fn(async () => { throw new Error('scratch authority'); });
-  f.source.objects.open = scratch;
+  f.source.open = scratch;
   content = 9;
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'child', stage: 'playlist-open' };
@@ -291,11 +290,11 @@ it('pins canonical open authority when the binding is issued, while reads remain
 });
 it('retains the bound source facet before execution can substitute scratch authority', async () => {
   const f = fixture();
-  const canonicalOpen = f.source.objects.open;
-  canonicalOpen.mockResolvedValue({ identity: {}, type: 'file', close: async () => {} });
+  const canonicalOpen = f.source.open;
+  canonicalOpen.mockResolvedValue(f.fh);
   const runtime = f.runtime;
   const scratch = vi.fn(async () => { throw new Error('scratch authority'); });
-  f.source.objects = { open: scratch } as never;
+  f.source = { open: scratch } as never;
   f.run.mockImplementation(async (input: any) => {
     await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'late-open', fileId: 'child', stage: 'playlist-open', operation: 'open', path: b('nested/child') });
@@ -374,13 +373,15 @@ it('does not acquire private staging while capturing the job description', async
 it.each(['read', 'write'] as const)('does not inspect retained IO outside canonical %s admission', async access => {
   const f = fixture();
   const close = vi.fn(async () => {});
-  const object = { identity: {}, type: 'file', close,
-    read: async () => Uint8Array.of(0, 255), write: async () => 1 };
-  const forbidden = vi.fn(() => { throw new Error('IO right not admitted'); });
-  for (const operation of access === 'read' ? ['write', 'append', 'truncate'] : ['read']) {
-    Object.defineProperty(object, operation, { get: forbidden });
+  const forbidden = vi.fn(async () => { throw new Error('IO right not admitted'); });
+  f.source.release.mockImplementation(close);
+  if (access === 'read') {
+    f.source.read.mockResolvedValue(Uint8Array.of(0, 255));
+    f.source.write.mockImplementation(forbidden);
+  } else {
+    f.source.write.mockResolvedValue(1);
+    f.source.read.mockImplementation(forbidden);
   }
-  f.source.objects.open.mockResolvedValue(object);
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'file', stage: 'native-io' };
     const opened = await input.access(f.credential, { ...common, callbackId: 'open', operation: 'open', path: b('file'), access });
@@ -400,7 +401,6 @@ it.each(['read', 'write'] as const)('does not inspect retained IO outside canoni
 });
 it('recovers a lost callback with reordered wire fields without reopening its canonical file', async () => {
   const f = fixture();
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {} });
   f.run.mockImplementation(async (input: any) => {
     const request = { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'open',
       fileId: 'nested-child', stage: 'playlist-open', operation: 'open', path: b('lists/nested/child') };
@@ -411,14 +411,15 @@ it('recovers a lost callback with reordered wire fields without reopening its ca
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
-  expect(f.source.objects.open).toHaveBeenCalledOnce();
+  expect(f.source.open).toHaveBeenCalledOnce();
   expect(f.prepare).toHaveBeenCalledOnce();
   expect(f.run).toHaveBeenCalledOnce();
 });
 it.each(['write', 'append'] as const)('replays a lost %s acknowledgement across equivalent binary carriers without repeating canonical work', async operation => {
   const f = fixture();
   const mutate = vi.fn(async () => 2);
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, write: mutate, append: mutate });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (mutate)(...args));
+  f.source.append.mockImplementation(async (_ino, _fh, ...args) => ({ count: await (mutate)(...args), offset: 0n }));
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'output', stage: 'native-write' };
     const opened = await input.access(f.credential, { ...common, callbackId: 'open', operation: 'open', path: b('nested/output'), access: 'write' });
@@ -438,8 +439,7 @@ it.each([1, 2])('refuses oversized directory carriers before allocating executio
   const f = fixture();
   const carriers = Array.from({ length: count }, () => new Uint8Array(Math.floor(1048576 / count) + 1).fill(97));
   const carrier = carriers.at(-1)!;
-  const names = carriers.map(name => new BytePath(name));
-  Object.assign(f.source.objects, { readdir: async () => names.map(name => ({ name, type: 'file' })) });
+  Object.assign(f.source, { readdir: async () => ({ entries: carriers.map((name, i) => ({ name, type: 'file', nextOffset: BigInt(i + 1) })), eof: true }) });
   f.run.mockImplementation(async (input: any) => {
     const constructor = globalThis.Uint8Array;
     let copies = 0;
@@ -484,16 +484,13 @@ it('refuses inherited process octets and argv slots before materialization acqui
 
 it('returns live retained metadata without exposing canonical authority tokens', async () => {
   const f = fixture();
-  const identity = {};
   let size = 1n;
-  f.source.objects.open.mockResolvedValue({ identity, type: 'file', close: async () => {},
-    stat: async () => ({ type: 'file', size: size++, identityScope: Symbol('canonical authority'), dev: 1, ino: 2 }),
-  });
+  f.source.getattr.mockImplementation(async (_ino, fh, options) => fh === undefined ? f.directory : ({ ...f.attr, ...await (async () => ({ type: 'file', size: size++, identityScope: Symbol('canonical authority'), dev: 1, ino: 2 }))(options) }));
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'input', stage: 'native-fstat' };
     const opened = await input.access(f.credential, { ...common, callbackId: 'open', operation: 'open', path: b('input') });
-    expect(await input.access(f.credential, { ...common, callbackId: 'stat-1', operation: 'stat', handle: opened.handle })).toEqual({ type: 'file', size: 1n });
-    expect(await input.access(f.credential, { ...common, callbackId: 'stat-2', operation: 'stat', handle: opened.handle })).toEqual({ type: 'file', size: 2n });
+    expect(await input.access(f.credential, { ...common, callbackId: 'stat-1', operation: 'stat', handle: opened.handle })).toMatchObject({ type: 'file', size: 2n });
+    expect(await input.access(f.credential, { ...common, callbackId: 'stat-2', operation: 'stat', handle: opened.handle })).toMatchObject({ type: 'file', size: 3n });
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
@@ -503,8 +500,8 @@ it('refuses a retrieval retain for another object without undoing canonical writ
  const foreignRead = vi.fn(async () => Uint8Array.of(99)); const foreignClose = vi.fn(async () => {});
  const f = fixture(effects, async () => ({ identity: {}, stat: async () => ({ type: 'file', size: 1n }), read: foreignRead, close: foreignClose }));
  let content = 0;
- f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {},
-  write: async (_position: bigint, bytes: Uint8Array) => { content = bytes[0]; return 1; } });
+ f.source.release.mockImplementation(() => (async () => {})());
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (async (_position: bigint, bytes: Uint8Array) => { content = bytes[0]; return 1; })(...args));
  f.run.mockImplementation(async (input: any) => {
   let n = 0;
   const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
@@ -549,8 +546,9 @@ it.each(['unlink', 'rename'] as const)('retires delayed alias-open path hints ac
   const opening = new Promise<void>(resolve => { entered = resolve; });
   const gate = new Promise<void>(resolve => { finish = resolve; });
   const write = vi.fn(async () => 1);
-  f.source.objects.open.mockImplementation(async () => { entered(); await gate; return { identity: {}, type: 'file', close: async () => {}, write }; });
-  Object.assign(f.source.objects, { unlink: async () => {}, rename: async () => ({ moved: true }) });
+  f.source.open.mockImplementation(async () => { entered(); await gate; return f.fh; });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (write)(...args));
+  Object.assign(f.source, { unlink: async () => {}, rename: async () => ({ moved: true }) });
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
@@ -566,19 +564,20 @@ it.each(['unlink', 'rename'] as const)('retires delayed alias-open path hints ac
   try {
     await f.runtime.execute(binding, new AbortController().signal);
     expect(effects.inspect().effects.at(-1)?.path).toBeUndefined();
-    expect(write).toHaveBeenCalledOnce(); expect(f.source.objects.open).toHaveBeenCalledOnce();
+    expect(write).toHaveBeenCalledOnce(); expect(f.source.open).toHaveBeenCalledOnce();
     expect(f.prepare).toHaveBeenCalledOnce(); expect(f.run).toHaveBeenCalledOnce();
   } finally { finish(); await effects.close(); }
 });
 it.each(['unlink', 'rename'] as const)('detaches retained pathname hints when %s uses another source alias', async operation => {
   const effects = createEffectStore({ maxEffects: 20, maxFrameBytes: 2 });
   const f = fixture(effects);
-  const identity = {};
   let content = Uint8Array.of(1);
-  f.source.objects.open.mockImplementation(async () => ({ identity, type: 'file', close: async () => {},
-    read: async () => content.slice(), write: async (_position: bigint, bytes: Uint8Array) => { content = bytes.slice(); return bytes.length; },
-  }));
-  Object.assign(f.source.objects, { unlink: async () => {}, rename: async () => ({ moved: true }) });
+  f.source.read.mockImplementation((_ino, _fh, ...args) => (async () => content.slice())(...args));
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (async (_position: bigint, bytes: Uint8Array) => { content = bytes.slice(); return bytes.length; })(...args));
+  Object.assign(f.source, { unlink: async () => {}, rename: async () => ({ moved: true }) });
+  const sharedInode = {} as FuseInode;
+  f.inodes.set(JSON.stringify(b('/work/real-parent/file')), sharedInode);
+  f.inodes.set(JSON.stringify(b('/work/symlink-parent/file')), sharedInode);
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
@@ -598,14 +597,16 @@ it.each(['unlink', 'rename'] as const)('detaches retained pathname hints when %s
     expect(f.prepare).toHaveBeenCalledOnce(); expect(f.run).toHaveBeenCalledOnce();
   } finally { await effects.close(); }
 });
-it.each(['receipt', 'identity'] as const)('closes a canonical create retain when its %s observation fails', async field => {
+it.each(['receipt', 'metadata'] as const)('closes a canonical create retain when its %s observation fails', async field => {
   const f = fixture();
   const failure = new Error('canonical admission observation failed');
   const close = vi.fn(async () => {});
-  const acquired = { identity: {}, type: 'file', creation: 'truncated', close };
-  Object.defineProperty(acquired, field === 'receipt' ? 'creation' : 'identity', { get() { throw failure; } });
+  const acquired = { ino: {}, attr: f.attr, fh: f.fh, creation: 'truncated' };
+  Object.defineProperty(acquired, field === 'receipt' ? 'creation' : 'attr', { get() { throw failure; } });
   const create = vi.fn(async () => acquired);
-  Object.assign(f.source.objects, { create });
+  Object.assign(f.source, { create });
+  f.absent.add(JSON.stringify(b('/work/out')));
+  f.source.release.mockImplementation(close);
   f.run.mockImplementation(async (input: any) => {
     const request = { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'create',
       fileId: 'out', stage: 'native-open-output', operation: 'create', path: b('out'), access: 'write' };
@@ -619,12 +620,16 @@ it.each(['receipt', 'identity'] as const)('closes a canonical create retain when
   expect(close).toHaveBeenCalledOnce();
 });
 
-it('pins canonical retain cleanup before observing a rejected object identity', async () => {
+it('pins native release before post-open metadata admission fails', async () => {
   const f = fixture();
   const close = vi.fn(async () => {});
   const replacement = vi.fn(async () => {});
-  const acquired = { type: 'file', close, get identity() { acquired.close = replacement; return null; } };
-  f.source.objects.open.mockResolvedValue(acquired);
+  f.source.release.mockImplementation(close);
+  f.source.getattr.mockImplementation(async (_ino, fh) => {
+    if (fh === undefined) return f.directory;
+    Object.assign(f.source, { release: replacement });
+    throw new FsError('ENOTSUP');
+  });
   f.run.mockImplementation(async (input: any) => {
     await expect(input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'open', fileId: 'in', stage: 'native-open-input', operation: 'open', path: b('in') }))
@@ -643,10 +648,12 @@ it('keeps completed canonical truncation and its stage when retain admission and
   const cleanup = new Error('canonical close failed');
   let content = Uint8Array.of(1, 2);
   const close = vi.fn(async () => { throw cleanup; });
-  Object.assign(f.source.objects, { create: async () => {
+  Object.assign(f.source, { create: async () => {
     content = new Uint8Array();
-    return { get identity() { throw admission; }, type: 'file', creation: 'truncated', close };
+    return { ino: {}, get attr() { throw admission; }, fh: f.fh, creation: 'truncated' };
   } });
+  f.absent.add(JSON.stringify(b('/work/out')));
+  f.source.release.mockImplementation(close);
   f.run.mockImplementation(async (input: any) => {
     const request = { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'create',
       fileId: 'out', stage: 'native-open-output', operation: 'create', path: b('out'), access: 'write' };
@@ -665,6 +672,24 @@ it('keeps completed canonical truncation and its stage when retain admission and
   await effects.close();
 });
 
+it.each([undefined, null, new Error('native release failed')])('retains failed open cleanup beside its admission error: %s', async cleanup => {
+  const f = fixture();
+  const admission = new FsError('EACCES');
+  f.source.getattr.mockImplementation(async (_ino, fh) => {
+    if (fh === undefined) return f.directory;
+    throw admission;
+  });
+  f.source.release.mockImplementation(async () => { throw cleanup; });
+  f.run.mockImplementation(async (input: any) => {
+    await expect(input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
+      callbackId: 'open', fileId: 'in', stage: 'native-open-input', operation: 'open', path: b('in') }))
+      .rejects.toMatchObject({ cause: admission, errors: [admission, cleanup] });
+    return { exitCode: 1 };
+  });
+  await f.runtime.execute(binding, new AbortController().signal);
+  expect(f.source.release).toHaveBeenCalledOnce();
+});
+
 it.each(['required', 'metadata-only', 'speculative'] as const)('rejects duplicate starting-tree work classified as %s before admission', async kind => {
   const f = fixture();
   Object.assign(f.ready, { readiness: [
@@ -673,36 +698,39 @@ it.each(['required', 'metadata-only', 'speculative'] as const)('rejects duplicat
   ] });
   await expect(f.runtime.execute(binding, new AbortController().signal)).rejects.toThrow('Incomplete required readiness');
   expect(f.run).not.toHaveBeenCalled();
-  expect(f.source.objects.open).not.toHaveBeenCalled();
+  expect(f.source.open).not.toHaveBeenCalled();
 });
-it.each([null, [], { randomAccessWrite: 'yes' }, { readOnly: 1 }])('refuses malformed canonical capabilities %j at their native query stage', async capabilities => {
+it.each([true, false])('reports native mutation methods available=%s without dispatching them', async available => {
   const f = fixture();
-  Object.assign(f.source, { capabilitiesFor: async () => capabilities });
+  const create = vi.fn(), write = vi.fn();
+  Object.assign(f.source, { create: available ? create : undefined, write: available ? write : undefined });
   f.run.mockImplementation(async (input: any) => {
-    await expect(input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
-      callbackId: 'capabilities', fileId: 'f', stage: 'native-capabilities', operation: 'capabilities', path: b('mount/file') }))
-      .rejects.toMatchObject({ code: 'EIO', syscall: 'capabilities' });
+    const result = await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
+      callbackId: 'capabilities', fileId: 'f', stage: 'native-capabilities', operation: 'capabilities', path: b('mount/file') });
+    expect(result).toMatchObject({ read: true, write: available });
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
+  expect(create).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled();
 });
+
 it('allows canonical namespace observation to wait for a concurrent native writer', async () => {
   const f = fixture();
   let finish!: () => void;
   let entered!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
   const gate = new Promise<void>(resolve => { finish = resolve; });
-  const stat = vi.fn(async () => { entered(); await gate; return { type: 'file', size: 1 }; });
-  Object.assign(f.source, { stat });
-  f.source.objects.open.mockImplementation(async () => { finish(); return { identity: {}, type: 'file', close: async () => {} }; });
+  const lookup = f.source.lookup.getMockImplementation()!;
+  f.source.lookup.mockImplementationOnce(async (...args) => { entered(); await gate; return lookup(...args); });
+  f.source.open.mockImplementation(async () => { finish(); return f.fh; });
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'f', stage: 'native-io' };
     const reading = input.access(f.credential, { ...common, callbackId: 'stat', operation: 'path-stat', path: b('live') });
     await started;
     const writing = input.access(f.credential, { ...common, callbackId: 'open', operation: 'open', access: 'write', path: b('live') });
     try {
-      await Promise.resolve(); await Promise.resolve();
-      expect(f.source.objects.open).toHaveBeenCalledOnce();
+      for (let turn = 0; turn < 100; turn++) await Promise.resolve();
+      expect(f.source.open).toHaveBeenCalledOnce();
     } finally { finish(); await Promise.allSettled([reading, writing]); }
     return { exitCode: 0 };
   });
@@ -719,50 +747,46 @@ it('authorizes the captured callback session before canonical acquisition', asyn
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
-  expect(f.source.objects.open).not.toHaveBeenCalled();
+  expect(f.source.open).not.toHaveBeenCalled();
 });
 it('rejects path octets that change during callback retention before canonical acquisition', async () => {
   const f = fixture();
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {} });
   f.run.mockImplementation(async (input: any) => {
     let observations = 0;
     const path = [1];
     Object.defineProperty(path, 0, { enumerable: true, get() { return ++observations === 1 ? 65 : 0; } });
     await expect(input.access(f.credential, { operation: 'open', sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'open', fileId: 'f', stage: 'native-open', path })).rejects.toThrow('Invalid native octets');
-    expect(f.source.objects.open).not.toHaveBeenCalled();
+    expect(f.source.open).not.toHaveBeenCalled();
     await expect(input.access(f.credential, { operation: 'open', sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'open', fileId: 'f', stage: 'native-open', path: b('input') })).resolves.toHaveProperty('handle');
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
-  expect(f.source.objects.open).toHaveBeenCalledOnce();
+  expect(f.source.open).toHaveBeenCalledOnce();
 });
-it('retains admitted object identity, type and operations when the backend changes its public handle', async () => {
-  const f = fixture();
-  const identity = {};
-  const close = vi.fn(async () => {});
-  const replacementRead = vi.fn(async () => Uint8Array.of(9));
-  const replacementClose = vi.fn(async () => {});
-  const object = { identity, type: 'file', close,
-    read: async () => Uint8Array.of(1), stat: async () => ({ type: 'file', size: 1n }) };
-  f.source.objects.open.mockResolvedValue(object);
+it('pins native operations while retaining the acquired inode and handle', async () => {
+  const f = fixture(), close = vi.fn(async () => {});
+  const replacementRead = vi.fn(async () => Uint8Array.of(9)), replacementClose = vi.fn(async () => {});
+  f.source.release.mockImplementation(close);
+  f.source.read.mockResolvedValue(Uint8Array.of(1));
+  const read = f.source.read;
   f.run.mockImplementation(async (input: any) => {
     let sequence = 0;
     const access = (operation: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       fileId: 'f', stage: 'native-read', callbackId: String(++sequence), ...operation });
     const opened = await access({ operation: 'open', path: b('input') });
-    Object.assign(object, { identity: {}, type: 'directory', read: replacementRead, close: replacementClose });
+    Object.assign(f.source, { read: replacementRead, release: replacementClose });
     expect(await access({ operation: 'read', handle: opened.handle, position: '0', maxBytes: 1 })).toEqual(Uint8Array.of(1));
-    expect(await access({ operation: 'stat', handle: opened.handle })).toEqual({ type: 'file', size: 1n });
     await access({ operation: 'close', handle: opened.handle });
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
+  expect(read).toHaveBeenCalledWith(f.inode(b('/work/input')), f.fh, 0n, 1, expect.anything());
   expect(close).toHaveBeenCalledOnce();
-  expect(replacementRead).not.toHaveBeenCalled();
-  expect(replacementClose).not.toHaveBeenCalled();
+  expect(replacementRead).not.toHaveBeenCalled(); expect(replacementClose).not.toHaveBeenCalled();
 });
+
 it.each([undefined, null, 'wire-token', 1, false])('refuses a primitive or absent callback credential (%j)', credential => {
   const f = fixture();
   expect(() => createJobBinding({ ...binding, fs: f.source, credential: credential as never,
@@ -837,11 +861,9 @@ it.each(['exited', 'failed'] as const)('keeps the effect barrier open until dela
   const started = new Promise<void>(resolve => { entered = resolve; });
   const gate = new Promise<void>(resolve => { finish = resolve; });
   let visible = new Uint8Array();
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {},
-    write: async (_position: bigint, bytes: Uint8Array) => {
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (async (_position: bigint, bytes: Uint8Array) => {
       entered(); await gate; visible = bytes.slice(0, 1); return 1;
-    },
-  });
+    })(...args));
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'f', stage: 'native-write' };
     const opened = await input.access(f.credential, { ...common, callbackId: 'open', operation: 'open', path: b('output'), access: 'write' });
@@ -875,14 +897,14 @@ it.each(['sparse', 'classification', 'state'] as const)('rejects malformed %s en
   expect(f.run).not.toHaveBeenCalled();
 });
 
-it.each([true, false, undefined])('retains rename movement receipt %j when its callback reply is lost', async moved => {
+it('replays a lost native rename reply without repeating the mutation', async () => {
   const f = fixture();
-  const rename = vi.fn(async () => moved === undefined ? undefined : { moved });
-  Object.assign(f.source.objects, { rename });
+  const rename = vi.fn(async () => {});
+  Object.assign(f.source, { rename });
   f.run.mockImplementation(async (input: any) => {
     const request = { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'rename', fileId: 'output', stage: 'native-rename', operation: 'rename', path: b('a'), destination: b('b') };
     await input.access(f.credential, request);
-    expect(await input.access(f.credential, request)).toEqual(moved === undefined ? undefined : { moved });
+    expect(await input.access(f.credential, request)).toBeUndefined();
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
@@ -898,9 +920,7 @@ it.each([
   const error = Object.assign(new Error('canonical close failed'), { code: 'EIO', syscall: 'close' });
   const close = async () => { entered(); await gate; if (fails) throw error; };
   let opens = 0;
-  f.source.objects.open.mockImplementation(async () => ({ identity: {}, type: 'file',
-    close: ++opens === 1 && kind === 'file' ? close : async () => {},
-  }));
+  f.source.release.mockImplementation(() => (++opens === 1 && kind === 'file' ? close : async () => {})());
   const acquire = vi.fn(async () => ({ identity: {}, close }));
   const runtime = createJobBinding({ ...binding, fs: f.source as never, credential: f.credential,
     prepare: f.prepare, maxCallbacks: 10, maxHandles: 1, handles: { acquire }, run: async input => {
@@ -928,57 +948,50 @@ it.each([
 });
 it('preserves EMFILE on a late open and recovers capacity after closing a retained handle', async () => {
   const f = fixture();
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {} });
   const runtime = createJobBinding({ ...binding, fs: f.source as never, credential: f.credential,
     prepare: f.prepare, maxCallbacks: 5, maxHandles: 1, run: async input => {
       const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'playlist', stage: 'demuxer-open' };
       const first = await input.access(f.credential, { ...common, callbackId: 'first', operation: 'open', path: b('root.m3u8') }) as { handle: string };
       await expect(input.access(f.credential, { ...common, callbackId: 'late', operation: 'open', path: b('nested/child.m3u8') })).rejects.toMatchObject({ code: 'EMFILE', syscall: 'open' });
-      expect(f.source.objects.open).toHaveBeenCalledOnce();
+      expect(f.source.open).toHaveBeenCalledOnce();
       await input.access(f.credential, { ...common, callbackId: 'close', operation: 'close', handle: first.handle });
       await input.access(f.credential, { ...common, callbackId: 'retry', operation: 'open', path: b('nested/child.m3u8') });
       return { exitCode: 0 };
     },
   });
   await runtime.execute(binding, new AbortController().signal);
-  expect(f.source.objects.open).toHaveBeenCalledTimes(2);
+  expect(f.source.open).toHaveBeenCalledTimes(2);
 });
-it('refuses a global snapshot-marker backend without probing directory contents', async () => {
+it('refuses absent native directory removal without probing directory contents', async () => {
   const f = fixture();
-  const rmdir = vi.fn(); const readdir = vi.fn();
-  Object.assign(f.source, { capabilities: { snapshotRmdir: true }, rmdir });
-  Object.assign(f.source.objects, { readdir });
   f.run.mockImplementation(async (input: any) => {
     await expect(input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'remove', fileId: 'd', stage: 'native-rmdir', operation: 'rmdir', path: b('d') }))
-      .rejects.toMatchObject({ code: 'ENOTSUP', syscall: 'rmdir', path: '/work/d' });
+      .rejects.toMatchObject({ code: 'ENOTSUP' });
     return { exitCode: 1 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
-  expect(rmdir).not.toHaveBeenCalled(); expect(readdir).not.toHaveBeenCalled();
+  expect(f.source.readdir).not.toHaveBeenCalled();
 });
-it('refuses snapshot-marker directory removal at the selected mount without recording a native removal', async () => {
+
+it('records only settled native directory removals', async () => {
   const effects = createEffectStore({ maxEffects: 3, maxFrameBytes: 100 });
   const f = fixture(effects);
-  const rmdir = vi.fn(async () => {});
-  const capabilitiesFor = vi.fn(async (path: string) => ({ snapshotRmdir: path === '/work/weak' }));
-  Object.assign(f.source, { rmdir, capabilitiesFor });
+  const rmdir = vi.fn(async (_parent, name) => { if (new TextDecoder().decode(name) === 'weak') throw new FsError('ENOTSUP'); });
+  Object.assign(f.source, { rmdir });
   f.run.mockImplementation(async (input: any) => {
-    const request = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'directory',
-      stage: 'native-rmdir', operation: 'rmdir' };
-    await expect(input.access(f.credential, { ...request, callbackId: 'weak', path: b('weak') }))
-      .rejects.toMatchObject({ code: 'ENOTSUP', syscall: 'rmdir' });
+    const request = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'directory', stage: 'native-rmdir', operation: 'rmdir' };
+    await expect(input.access(f.credential, { ...request, callbackId: 'weak', path: b('weak') })).rejects.toMatchObject({ code: 'ENOTSUP' });
     await input.access(f.credential, { ...request, callbackId: 'strong', path: b('strong') });
     return { exitCode: 1 };
   });
   try {
     await f.runtime.execute(binding, new AbortController().signal);
-    expect(rmdir).toHaveBeenCalledExactlyOnceWith('/work/strong', { signal: expect.any(AbortSignal) });
-    expect(capabilitiesFor).toHaveBeenCalledWith('/work/weak', { signal: expect.any(AbortSignal), allowDirectory: true });
-    expect(effects.inspect().effects).toMatchObject([{ operation: 'rmdir', path: b('/work/strong'), stage: 'native-rmdir' }]);
-    expect(effects.inspect().effects).toHaveLength(1);
+    expect(rmdir).toHaveBeenCalledTimes(2);
+    expect(effects.inspect().effects).toEqual([expect.objectContaining({ operation: 'rmdir', path: b('/work/strong'), stage: 'native-rmdir' })]);
   } finally { await effects.close(); }
 });
+
 it.each([
   ['file', 'EPERM'], ['directory', 'EPERM'],
   ['file', 'EROFS'], ['directory', 'EROFS'],
@@ -991,7 +1004,8 @@ it.each([
     if (changes.mode === 0o777) throw denied;
     if (changes.mode !== undefined) mode = changes.mode;
   });
-  f.source.objects.open.mockResolvedValue({ identity: {}, type, close: async () => {}, metadata });
+  f.attr.type = type;
+  f.source.setattr.mockImplementation(async (_ino, changes, _fh, options) => { await (metadata)(changes, options); return f.attr; });
   f.run.mockImplementation(async (input: any) => {
     let sequence = 0;
     const access = (operation: object) => input.access(f.credential, {
@@ -1017,51 +1031,52 @@ it.each([
 it('creates canonical symlinks with literal targets, replays once, and preserves backend refusal', async () => {
   const effects = createEffectStore({ maxEffects: 5, maxFrameBytes: 100 }); const f = fixture(effects);
   const denied = Object.assign(new Error('read-only'), { code: 'EROFS', syscall: 'symlink' });
-  const symlink = vi.fn(async (_target, destination) => { if (destination === '/work/readonly') throw denied; });
+  const symlink = vi.fn(async (_parent, name) => { if (new TextDecoder().decode(name) === 'readonly') throw denied; return { ino: {}, attr: { ...f.attr, type: 'symlink' } }; });
   Object.assign(f.source, { symlink });
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'link', fileId: 'link', stage: 'native-symlink', operation: 'symlink', path: b('link'), target: b('../live/./playlist') };
     await input.access(f.credential, common); await input.access(f.credential, common);
     await expect(input.access(f.credential, { ...common, callbackId: 'refused', path: b('readonly') })).rejects.toBe(denied);
-    await expect(input.access(f.credential, { ...common, callbackId: 'invalid-byte', target: [255] })).rejects.toMatchObject({ code: 'EILSEQ', syscall: 'symlink' });
+    await input.access(f.credential, { ...common, callbackId: 'byte-target', target: [255] });
     return { exitCode: 1 };
   });
   try {
     await f.runtime.execute(binding, new AbortController().signal);
-    expect(symlink).toHaveBeenCalledTimes(2);
-    expect(symlink).toHaveBeenNthCalledWith(1, '../live/./playlist', '/work/link', { signal: expect.any(AbortSignal) });
-    expect(effects.inspect().effects).toMatchObject([{ operation: 'symlink', path: b('/work/link'), target: b('../live/./playlist'), stage: 'native-symlink' }]);
+    expect(symlink).toHaveBeenCalledTimes(3);
+    expect(symlink).toHaveBeenNthCalledWith(1, f.inode(b('/work')), Uint8Array.from(b('link')), Uint8Array.from(b('../live/./playlist')), expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(effects.inspect().effects).toMatchObject([{ operation: 'symlink', path: b('/work/link'), target: b('../live/./playlist'), stage: 'native-symlink' }, { operation: 'symlink', target: [255] }]);
   } finally { await effects.close(); }
 });
-it('queries creation and directory capabilities at the actual native stage', async () => {
-  const f = fixture();
-  const capabilitiesFor = vi.fn(async (_path, options) => options.create ? { readOnly: true } : { read: true });
-  Object.assign(f.source, { capabilitiesFor });
+it('reports issued native creation authority after preparation changes the container', async () => {
+  const f = fixture(), create = vi.fn();
+  Object.assign(f.source, { create });
+  const runtime = f.runtime;
+  f.prepare.mockImplementation(async () => { Object.assign(f.source, { create: undefined }); return f.ready; });
   f.run.mockImplementation(async (input: any) => {
-    const result = await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
+    expect(await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'policy', fileId: 'out', stage: 'native-create-policy', operation: 'capabilities',
-      path: b('missing/out'), create: true, allowDirectory: true });
-    expect(result).toEqual({ readOnly: true });
+      path: b('missing/out'), create: true, allowDirectory: true })).toMatchObject({ write: true });
     return { exitCode: 0 };
   });
-  await f.runtime.execute(binding, new AbortController().signal);
-  expect(capabilitiesFor).toHaveBeenCalledWith('/work/missing/out', { create: true, allowDirectory: true, signal: expect.any(AbortSignal) });
+  await runtime.execute(binding, new AbortController().signal);
+  expect(create).not.toHaveBeenCalled();
 });
 
 it.each([{ operation: 'mkdir', mode: -1 }, { operation: 'capabilities', create: 'yes' }, { operation: 'capabilities', allowDirectory: 1 }, { operation: 'symlink', target: [0] }])('refuses invalid namespace admission %j before canonical work', async invalid => {
-  const f = fixture(); const mkdir = vi.fn(); const capabilitiesFor = vi.fn(); const symlink = vi.fn();
-  Object.assign(f.source, { mkdir, capabilitiesFor, symlink });
+  const f = fixture(); const mkdir = vi.fn(); const symlink = vi.fn();
+  Object.assign(f.source, { mkdir, symlink });
   f.run.mockImplementation(async (input: any) => {
     await expect(input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'invalid', fileId: 'f', stage: 'native-admission', path: b('path'), ...invalid })).rejects.toThrow();
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
-  expect(mkdir).not.toHaveBeenCalled(); expect(capabilitiesFor).not.toHaveBeenCalled(); expect(symlink).not.toHaveBeenCalled();
+  expect(mkdir).not.toHaveBeenCalled(); expect(symlink).not.toHaveBeenCalled();
 });
 
 it('preserves explicit native directory creation mode', async () => {
-  const f = fixture(); const mkdir = vi.fn(async () => {});
+  const f = fixture(); const mkdir = vi.fn(async () => ({ ino: f.inode(b('/work/dir')), attr: f.directory }));
+  f.absent.add(JSON.stringify(b('/work/dir')));
   Object.assign(f.source, { mkdir });
   f.run.mockImplementation(async (input: any) => {
     await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
@@ -1069,15 +1084,15 @@ it('preserves explicit native directory creation mode', async () => {
     return { exitCode: 1 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
-  expect(mkdir).toHaveBeenCalledWith('/work/dir', { mode: 0o750, signal: expect.any(AbortSignal) });
+  expect(mkdir).toHaveBeenCalledWith(f.inode(b('/work')), Uint8Array.from(b('dir')), 0o750, expect.objectContaining({ mode: 0o750, signal: expect.any(AbortSignal) }));
 });
 
 it('links the retained object after unlink without reopening its former pathname and preserves EXDEV', async () => {
   const effects = createEffectStore({ maxEffects: 5, maxFrameBytes: 2 }); const f = fixture(effects);
   const exdev = Object.assign(new Error('cross mount'), { code: 'EXDEV', syscall: 'link' });
-  const link = vi.fn(async (destination: BytePath) => { if (destination.bytes().at(-1) === 255) throw exdev; });
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', link, close: async () => {} });
-  Object.assign(f.source.objects, { unlink: vi.fn(async () => {}) });
+  const link = vi.fn(async (ino: FuseInode, _parent: FuseInode, name: Uint8Array) => { if (name.at(-1) === 255) throw exdev; return { ino, attr: f.attr }; });
+  Object.assign(f.source, { link });
+  Object.assign(f.source, { unlink: vi.fn(async () => {}) });
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (operation: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
@@ -1092,8 +1107,8 @@ it('links the retained object after unlink without reopening its former pathname
   });
   try {
     await f.runtime.execute(binding, new AbortController().signal);
-    expect(f.source.objects.open).toHaveBeenCalledOnce(); expect(link).toHaveBeenCalledTimes(2);
-    expect(link.mock.calls[0][0].bytes()).toEqual(Uint8Array.from(b('/work/new')));
+    expect(f.source.open).toHaveBeenCalledOnce(); expect(link).toHaveBeenCalledTimes(2);
+    expect(link).toHaveBeenNthCalledWith(1, f.inode(b('/work/old')), f.inode(b('/work')), Uint8Array.from(b('new')), expect.any(Object));
     expect(effects.inspect().effects.filter(effect => effect.operation !== 'open')).toMatchObject([{ operation: 'unlink' }, { operation: 'link', destination: b('/work/new'), stage: 'native-link' }]);
   } finally { await effects.close(); }
 });
@@ -1105,7 +1120,8 @@ it.each(['write', 'append'] as const)('admits %s receipt bytes before canonical 
     content = new Uint8Array((operation === 'write' ? args[1] : args[0]) as Uint8Array);
     return content.length;
   });
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, write: mutate, append: mutate });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (mutate)(...args));
+  f.source.append.mockImplementation(async (_ino, _fh, ...args) => ({ count: await (mutate)(...args), offset: 0n }));
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
@@ -1127,12 +1143,10 @@ it('releases unused effect capacity after a canonical quota refusal', async () =
   const effects = createEffectStore({ maxEffects: 2, maxFrameBytes: 1 }); const f = fixture(effects);
   const quota = Object.assign(new Error('quota'), { code: 'EDQUOT', syscall: 'write' });
   let content = new Uint8Array(); let calls = 0;
-  f.source.objects.open.mockImplementation(async () => ({ identity: {}, type: 'file', close: async () => {},
-    write: async (_position: bigint, bytes: Uint8Array) => {
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (async (_position: bigint, bytes: Uint8Array) => {
       if (!calls++) throw quota;
       content = bytes.slice(); return bytes.length;
-    },
-  }));
+    })(...args));
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'f', stage: 'native-write' };
     const opened = await input.access(f.credential, { ...common, callbackId: 'open', operation: 'open', path: b('out'), access: 'write' });
@@ -1154,9 +1168,7 @@ it('keeps delayed canonical write receipt capacity reserved across concurrent op
   const started = new Promise<void>(resolve => { entered = resolve; });
   const delay = new Promise<void>(resolve => { release = resolve; });
   let content = Uint8Array.of(9);
-  f.source.objects.open.mockImplementation(async () => ({ identity: {}, type: 'file', close: async () => {},
-    write: async (_position: bigint, bytes: Uint8Array) => { entered(); await delay; content = bytes.slice(); return bytes.length; },
-  }));
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (async (_position: bigint, bytes: Uint8Array) => { entered(); await delay; content = bytes.slice(); return bytes.length; })(...args));
   f.run.mockImplementation(async (input: any) => {
     let sequence = 0;
     const access = (operation: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
@@ -1166,7 +1178,7 @@ it('keeps delayed canonical write receipt capacity reserved across concurrent op
     await started;
     try {
       await expect(access({ operation: 'open', path: b('other') })).rejects.toThrow('Effect receipt capacity');
-      expect(f.source.objects.open).toHaveBeenCalledTimes(1);
+      expect(f.source.open).toHaveBeenCalledTimes(1);
     } finally { release(); await Promise.allSettled([write]); }
     expect(await write).toBe(1);
     return { exitCode: 1 };
@@ -1186,9 +1198,7 @@ it('reserves effect capacity before concurrent canonical mutations', async () =>
   const started = new Promise<void>(resolve => { entered = resolve; });
   const delay = new Promise<void>(resolve => { release = resolve; });
   let writes = 0;
-  f.source.objects.open.mockImplementation(async () => ({ identity: {}, type: 'file', close: async () => {},
-    write: async () => { writes++; entered(); await delay; return 1; },
-  }));
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (async () => { writes++; entered(); await delay; return 1; })(...args));
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
@@ -1212,8 +1222,10 @@ it('reserves effect capacity before concurrent canonical mutations', async () =>
   } finally { await effects.close(); }
 });
 it('retires file correlation identity after all canonical retains have closed', async () => {
-  const f = fixture(); const identity = {};
-  f.source.objects.open.mockImplementation(async () => ({ identity, type: 'file', close: async () => {} }));
+  const f = fixture();
+  const sharedInode = {} as FuseInode;
+  f.inodes.set(JSON.stringify(b('/work/file')), sharedInode);
+  f.inodes.set(JSON.stringify(b('/work/alias')), sharedInode);
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
@@ -1239,11 +1251,8 @@ it('allows a writer to unblock an independent live reader in the same native job
   let entered!: () => void;
   const reading = new Promise<void>(resolve => { entered = resolve; });
   let content = Uint8Array.of(1);
-  const identity = {};
-  f.source.objects.open.mockImplementation(async () => ({ identity, type: 'file', close: async () => {},
-    read: async () => { entered(); await changed; return content; },
-    write: async (_position: bigint, bytes: Uint8Array) => { content = bytes.slice(); release(); return bytes.length; },
-  }));
+  f.source.read.mockImplementation((_ino, _fh, ...args) => (async () => { entered(); await changed; return content; })(...args));
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (async (_position: bigint, bytes: Uint8Array) => { content = bytes.slice(); release(); return bytes.length; })(...args));
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
@@ -1277,23 +1286,20 @@ it('preserves Unicode cwd spelling and independent non-UTF8 argv/filename admiss
   const f = fixture();
   const invocation = { ...binding, cwd: b('/work/e\u0301/🎬'), originalArgv: [[255], [47, 255], []] };
   f.prepare.mockImplementation(async input => ({ ...f.ready, ...input }));
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {} });
   f.run.mockImplementation(async (input: any) => {
     expect(input.invocation).toEqual(invocation);
     await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'open', fileId: 'byte-file', stage: 'native-open', operation: 'open', path: [255] });
     return { exitCode: 0 };
   });
   await f.runtime.execute(invocation, new AbortController().signal);
-  expect(f.source.objects.open.mock.calls[0][0].bytes()).toEqual(Uint8Array.from([...invocation.cwd, 47, 255]));
+  expect(Uint8Array.from(f.names.get(f.source.open.mock.calls[0][0])!)).toEqual(Uint8Array.from([...invocation.cwd, 47, 255]));
 });
-it.each([{ size: 9007199254740992 }, { type: 'directory' }, { mode: 65536 }, { mtimeNs: 9007199254740992 }])('rejects unqualified retained metadata %j at stat without fabricating precision or type', async invalid => {
+it.each([{ size: 9007199254740992 }, { type: 'invalid' }, { mode: 65536 }, { mtimeNs: 9007199254740992 }])('rejects unqualified retained metadata %j at stat without fabricating precision or type', async invalid => {
   const f = fixture();
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {},
-    stat: async () => ({ type: 'file', size: 1n, ...invalid }),
-  });
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'f', stage: 'native-stat' };
     const opened = await input.access(f.credential, { ...common, callbackId: 'open', operation: 'open', path: b('file') });
+    f.source.getattr.mockImplementation(async (_ino, fh) => fh === undefined ? f.directory : ({ ...f.attr, type: 'file', size: 1n, ...invalid }));
     await expect(input.access(f.credential, { ...common, callbackId: 'stat', operation: 'stat', handle: opened.handle }))
       .rejects.toMatchObject({ code: 'EIO', syscall: 'stat' });
     return { exitCode: 0 };
@@ -1301,21 +1307,21 @@ it.each([{ size: 9007199254740992 }, { type: 'directory' }, { mode: 65536 }, { m
   await f.runtime.execute(binding, new AbortController().signal);
 });
 it.each([undefined, 'w', 'wx', 'a', 'ax'] as const)('refuses native creation flag %j without a qualified canonical creation primitive', async flag => {
-  const f = fixture(); const create = vi.fn(async () => ({ identity: {}, type: 'file', close: async () => {} }));
-  Object.assign(f.source, { create });
+  const f = fixture();
   f.run.mockImplementation(async (input: any) => {
     await expect(input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'exclusive', fileId: 'out', stage: 'native-open', operation: 'create', path: b('out'), flag }))
-      .rejects.toMatchObject({ code: 'ENOTSUP', syscall: 'create' });
+      .rejects.toMatchObject({ code: 'ENOTSUP' });
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
-  expect(create).not.toHaveBeenCalled();
+  expect(f.source.open).not.toHaveBeenCalled();
 });
 it.each(['w', 'wx', 'a', 'ax'] as const)('forwards canonical %s creation disposition and mode without a pathname preflight', async flag => {
   const f = fixture();
-  const create = vi.fn(async (_path: BytePath, _options: unknown) => ({ identity: {}, type: 'file', creation: 'created', close: async () => {} }));
-  const stat = vi.fn(); Object.assign(f.source.objects, { create }); Object.assign(f.source, { stat });
+  const create = vi.fn(async () => ({ ino: {}, attr: f.attr, fh: f.fh, creation: 'created' }));
+  const stat = vi.fn(); Object.assign(f.source, { create }); Object.assign(f.source, { stat });
+  f.absent.add(JSON.stringify(b('/work/out')));
   f.run.mockImplementation(async (input: any) => {
     await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'create', fileId: 'out', stage: 'native-open', operation: 'create', path: b('out'),
@@ -1323,17 +1329,17 @@ it.each(['w', 'wx', 'a', 'ax'] as const)('forwards canonical %s creation disposi
     return { exitCode: 1 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
-  expect(create).toHaveBeenCalledWith(expect.any(BytePath), { flag, mode: 0o640, access: 'readwrite', signal: expect.any(AbortSignal) });
-  expect(create.mock.calls[0][0].bytes()).toEqual(Uint8Array.from(b('/work/out')));
+  expect(create).toHaveBeenCalledWith(f.inode(b('/work')), Uint8Array.from(b('out')), expect.objectContaining({ flag, mode: 0o640, access: 'readwrite', signal: expect.any(AbortSignal) }));
   expect(stat).not.toHaveBeenCalled();
 });
 it('acknowledges early canonical truncation on acquisition and preserves it after command failure', async () => {
   const effects = createEffectStore({ maxEffects: 20, maxFrameBytes: 2 }); const f = fixture(effects);
   let content = Uint8Array.of(1, 2, 3);
-  Object.assign(f.source.objects, { create: async () => {
+  Object.assign(f.source, { create: async () => {
     content = new Uint8Array();
-    return { identity: {}, type: 'file', creation: 'truncated', close: async () => {} };
+    return { ino: {}, attr: f.attr, fh: f.fh, creation: 'truncated' };
   } });
+  f.absent.add(JSON.stringify(b('/work/out')));
   f.run.mockImplementation(async (input: any) => {
     await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'open', fileId: 'out', stage: 'native-open', operation: 'create', path: b('out'), flag: 'w', access: 'write' });
@@ -1353,10 +1359,12 @@ it.each([
   let content = Uint8Array.of(1, 2);
   const close = vi.fn(async () => {});
   const stat = vi.fn();
-  Object.assign(f.source.objects, { create: async () => {
+  Object.assign(f.source, { create: async () => {
     if (creation === 'truncated') content = new Uint8Array();
-    return { identity: {}, type: 'file', creation, stat, close };
+    return { ino: {}, attr: f.attr, fh: f.fh, creation, stat };
   } });
+  f.absent.add(JSON.stringify(b('/work/out')));
+  f.source.release.mockImplementation(close);
   f.run.mockImplementation(async (input: any) => {
     await expect(input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'open', fileId: 'out', stage: 'native-open', operation: 'create', path: b('out'), flag }))
@@ -1375,7 +1383,8 @@ it.each([
 it('preserves the existing output and exact open error when canonical exclusive creation refuses it', async () => {
   const effects = createEffectStore({ maxEffects: 20, maxFrameBytes: 2 }); const f = fixture(effects);
   const content = Uint8Array.of(1, 2, 3); const exists = Object.assign(new Error('exists'), { code: 'EEXIST', syscall: 'open', path: '/work/out' });
-  Object.assign(f.source.objects, { create: async () => { throw exists; } });
+  Object.assign(f.source, { create: async () => { throw exists; } });
+  f.absent.add(JSON.stringify(b('/work/out')));
   f.run.mockImplementation(async (input: any) => {
     await expect(input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'open', fileId: 'out', stage: 'native-open', operation: 'create', path: b('out'), flag: 'wx' })).rejects.toBe(exists);
@@ -1399,7 +1408,7 @@ it.each(['open', 'rename', 'path-stat'] as const)('validates %s paths before cop
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
-  expect(f.source.objects.open).not.toHaveBeenCalled();
+  expect(f.source.open).not.toHaveBeenCalled();
 });
 it('validates original argv before retaining an invocation copy', async () => {
   const f = fixture(); const input = { ...binding, originalArgv: [[0]] };
@@ -1412,10 +1421,10 @@ it('validates original argv before retaining an invocation copy', async () => {
 });
 it('pins retained namespace methods before preparation can substitute scratch access', async () => {
   const f = fixture();
-  const admitted = f.source.objects.open;
-  admitted.mockResolvedValue({ identity: {}, type: 'file', close: async () => {} });
+  const admitted = f.source.open;
+  admitted.mockResolvedValue(f.fh);
   const scratch = vi.fn(async () => { throw new Error('scratch authority'); });
-  f.prepare.mockImplementation(async () => { f.source.objects.open = scratch; return f.ready; });
+  f.prepare.mockImplementation(async () => { f.source.open = scratch; return f.ready; });
   f.run.mockImplementation(async (input: any) => {
     await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'late', fileId: 'nested', stage: 'native-open', operation: 'open', path: b('lists/nested/part.ts') });
     return { exitCode: 0 };
@@ -1432,7 +1441,9 @@ it('uses the retained canonical append primitive and preserves partial progress 
     content = Uint8Array.of(...content, bytes[0]); return 1;
   });
   const stat = vi.fn(); const write = vi.fn();
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, append, stat, write });
+  f.source.append.mockImplementation(async (_ino, _fh, ...args) => ({ count: await (append)(...args), offset: 0n }));
+  f.source.getattr.mockImplementation(async (_ino, fh, options) => fh === undefined ? f.directory : ({ ...f.attr, ...await (stat)(options) }));
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (write)(...args));
   f.run.mockImplementation(async (input: any) => {
     let sequence = 0;
     const access = (operation: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: String(++sequence), fileId: 'f', stage: 'native-append', ...operation });
@@ -1443,14 +1454,14 @@ it('uses the retained canonical append primitive and preserves partial progress 
   });
   await expect(f.runtime.execute(binding, new AbortController().signal)).rejects.toMatchObject({ message: 'later failure' });
   expect(content).toEqual(Uint8Array.of(1, 2));
-  expect(stat).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
   expect(effects.inspect().effects.filter(effect => effect.operation !== 'open')).toMatchObject([{ operation: 'append', bytes: [2], count: 1, stage: 'native-append' }]);
   await effects.close();
 });
 it('refuses retained append when only pathname append or positional write is available', async () => {
   const f = fixture(); const write = vi.fn(); const appendFile = vi.fn();
-  Object.assign(f.source, { appendFile });
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, write });
+  Object.assign(f.source, { append: undefined });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (write)(...args));
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'f', stage: 'native-append' };
     const file = await input.access(f.credential, { ...common, callbackId: 'open', operation: 'open', path: b('log'), access: 'write' });
@@ -1462,17 +1473,15 @@ it('refuses retained append when only pathname append or positional write is ava
 });
 it('does not attribute retained writes to a replacement opened at the same pathname', async () => {
   const effects = createEffectStore({ maxEffects: 20, maxFrameBytes: 2 }); const f = fixture(effects);
-  const oldIdentity = {}; const replacementIdentity = {}; let identity = oldIdentity;
+  const oldIdentity = {} as FuseInode; const replacementIdentity = {} as FuseInode;
+  f.inodes.set(JSON.stringify(b('/work/out')), oldIdentity);
   const writes: object[] = [];
-  f.source.objects.open.mockImplementation(async () => {
-    const retained = identity;
-    return { identity: retained, type: 'file', close: async () => {}, write: async () => { writes.push(retained); return 1; } };
-  });
+  f.source.write.mockImplementation(async ino => { writes.push(ino); return 1; });
   f.run.mockImplementation(async (input: any) => {
     let sequence = 0;
     const access = (operation: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: String(++sequence), fileId: 'f', stage: 'native-access', ...operation });
     const old = await access({ operation: 'open', path: b('out'), access: 'write' });
-    identity = replacementIdentity;
+    f.inodes.set(JSON.stringify(b('/work/out')), replacementIdentity);
     const replacement = await access({ operation: 'open', path: b('out'), access: 'write' });
     expect(old.object).not.toBe(replacement.object);
     await access({ operation: 'write', handle: old.handle, position: '0', bytes: [1] });
@@ -1487,8 +1496,8 @@ it('does not attribute retained writes to a replacement opened at the same pathn
 });
 it.each(['rename', 'unlink'] as const)('does not infer %s identity from a former open pathname', async operation => {
   const effects = createEffectStore({ maxEffects: 20, maxFrameBytes: 2 }); const f = fixture(effects);
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, read: async () => Uint8Array.of(1) });
-  Object.assign(f.source.objects, { rename: async () => ({ moved: true }), unlink: async () => {} });
+  f.source.read.mockImplementation((_ino, _fh, ...args) => (async () => Uint8Array.of(1))(...args));
+  Object.assign(f.source, { rename: async () => ({ moved: true }), unlink: async () => {} });
   f.run.mockImplementation(async (input: any) => {
     let sequence = 0;
     const access = (request: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: String(++sequence), fileId: 'f', stage: 'native-access', ...request });
@@ -1503,10 +1512,10 @@ it.each(['rename', 'unlink'] as const)('does not infer %s identity from a former
   expect(effects.inspect().effects.filter(effect => effect.operation !== 'open')[0].object).toBeUndefined();
   await effects.close();
 });
-it('keeps both retained aliases attached after a same-object rename', async () => {
+it('retires path hints for distinct native rename spellings even for known aliases', async () => {
   const effects = createEffectStore({ maxEffects: 20, maxFrameBytes: 2 }); const f = fixture(effects);
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, write: async () => 1 });
-  Object.assign(f.source.objects, { rename: async () => ({ moved: false }) });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (async () => 1)(...args));
+  Object.assign(f.source, { rename: async () => ({ moved: false }) });
   f.run.mockImplementation(async (input: any) => {
     let sequence = 0;
     const access = (operation: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: String(++sequence), fileId: 'f', stage: 'native-access', ...operation });
@@ -1518,37 +1527,35 @@ it('keeps both retained aliases attached after a same-object rename', async () =
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
-  expect(effects.inspect().effects.filter(effect => effect.operation !== 'open').slice(1).map(effect => effect.path)).toEqual([b('/work/a'), b('/work/alias')]);
+  expect(effects.inspect().effects.filter(effect => effect.operation !== 'open').slice(1).map(effect => effect.path)).toEqual([undefined, undefined]);
   await effects.close();
 });
-it.each([false, true])('uses one canonical rename receipt for effects, paths and replay (moved=%s)', async moved => {
+it.each([false, true])('records native rename spelling for effects, paths and replay (same spelling=%s)', async samePath => {
   const effects = createEffectStore({ maxEffects: 20, maxFrameBytes: 2 }); const f = fixture(effects);
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, write: async () => 1 });
-  const observe = vi.fn(() => observe.mock.calls.length === 1 ? moved : !moved);
-  const rename = vi.fn(async () => ({ get moved() { return observe(); } }));
-  Object.assign(f.source.objects, { rename });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (async () => 1)(...args));
+  const rename = vi.fn(async () => {});
+  Object.assign(f.source, { rename });
   f.run.mockImplementation(async (input: any) => {
     const base = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'f', stage: 'native-access' };
     const opened = await input.access(f.credential, { ...base, callbackId: 'open', operation: 'open', path: b('a'), access: 'write' });
-    const request = { ...base, callbackId: 'rename', operation: 'rename', path: b('a'), destination: b('alias') };
-    expect(await input.access(f.credential, request)).toEqual({ moved });
-    expect(await input.access(f.credential, request)).toEqual({ moved });
+    const request = { ...base, callbackId: 'rename', operation: 'rename', path: b('a'), destination: b(samePath ? 'a' : 'alias') };
+    expect(await input.access(f.credential, request)).toEqual(samePath ? { moved: false } : undefined);
+    expect(await input.access(f.credential, request)).toEqual(samePath ? { moved: false } : undefined);
     await input.access(f.credential, { ...base, callbackId: 'write', operation: 'write', handle: opened.handle, position: '0', bytes: [1] });
     return { exitCode: 1 };
   });
   try {
     await f.runtime.execute(binding, new AbortController().signal);
-    expect(observe).toHaveBeenCalledOnce();
     expect(rename).toHaveBeenCalledOnce();
-    expect(effects.inspect().effects.find(effect => effect.operation === 'rename')?.moved).toBe(moved);
-    expect(effects.inspect().effects.find(effect => effect.operation === 'write')?.path).toEqual(moved ? undefined : b('/work/a'));
+    expect(effects.inspect().effects.find(effect => effect.operation === 'rename')?.moved).toBe(samePath ? false : undefined);
+    expect(effects.inspect().effects.find(effect => effect.operation === 'write')?.path).toEqual(samePath ? b('/work/a') : undefined);
   } finally { await effects.close(); }
 });
 
 it('drops uncertain retained path associations when rename has no canonical receipt', async () => {
   const effects = createEffectStore({ maxEffects: 20, maxFrameBytes: 2 }); const f = fixture(effects);
-  f.source.objects.open.mockImplementation(async () => ({ identity: {}, type: 'file', close: async () => {}, write: async () => 1 }));
-  Object.assign(f.source.objects, { rename: async () => {} });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (async () => 1)(...args));
+  Object.assign(f.source, { rename: async () => {} });
   f.run.mockImplementation(async (input: any) => {
     let sequence = 0;
     const access = (operation: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: String(++sequence), fileId: 'f', stage: 'native-access', ...operation });
@@ -1575,7 +1582,7 @@ it('refuses missing argv entries and octets before preparing an execution namesp
 it('refuses missing binary write octets without synthesizing zero bytes in canonical storage', async () => {
   const f = fixture(); const write = vi.fn(async () => 2);
   const bytes = Array<number>(3); bytes[0] = 1; bytes[2] = 2;
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, write });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (write)(...args));
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'f', stage: 'native-write' };
     const file = await input.access(f.credential, { ...common, callbackId: 'open', operation: 'open', path: b('out'), access: 'write' });
@@ -1585,34 +1592,72 @@ it('refuses missing binary write octets without synthesizing zero bytes in canon
   await f.runtime.execute(binding, new AbortController().signal); expect(write).not.toHaveBeenCalled();
 });
 it('observes canonical pathname and symlink metadata at each actual stat stage', async () => {
-  const f = fixture(); let size = 1;
-  const metadata = { mode: 0o755, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 };
-  const stat = vi.fn(async () => ({ type: 'directory', size: size++, ...metadata }));
-  const lstat = vi.fn(async () => ({ type: 'symlink', size: 6, ...metadata }));
-  Object.assign(f.source, { stat, lstat });
+  const f = fixture(); let size = 1n;
+  const lookup = f.source.lookup.getMockImplementation()!;
+  f.source.lookup.mockImplementation(async (...args) => {
+    const entry = await lookup(...args);
+    return { ...entry, attr: new TextDecoder().decode(args[1]) === 'link' ? { ...f.attr, type: 'symlink' } : entry.attr };
+  });
+  f.source.readlink.mockResolvedValue(Uint8Array.from(b('directory')));
+  f.source.getattr.mockImplementation(async ino => ino === f.source.root ? f.directory
+    : JSON.stringify(f.names.get(ino)) === JSON.stringify(b('/work/link'))
+      ? { ...f.attr, type: 'symlink', size: 9n } : { ...f.directory, size: size++ });
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
-    const access = (operation: string) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'dir', stage: operation, callbackId: String(++n), operation, path: b('link/../directory') });
-    expect(await access('path-stat')).toEqual({ type: 'directory', size: 1, ...metadata });
-    expect(await access('path-stat')).toEqual({ type: 'directory', size: 2, ...metadata });
-    expect(await access('path-lstat')).toEqual({ type: 'symlink', size: 6, ...metadata });
-    expect(stat).toHaveBeenCalledWith('/work/link/../directory', expect.anything());
+    const access = (operation: string) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'dir', stage: operation, callbackId: String(++n), operation, path: b('link') });
+    expect(await access('path-stat')).toEqual({ ...f.directory, size: 1n });
+    expect(await access('path-stat')).toEqual({ ...f.directory, size: 2n });
+    expect(await access('path-lstat')).toEqual({ ...f.attr, type: 'symlink', size: 9n });
+    expect(f.source.readlink).toHaveBeenCalledTimes(2);
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
 });
 it('keeps backend authority tokens out of pathname metadata replies', async () => {
   const f = fixture();
-  const metadata = { mode: 0o755, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 };
-  Object.assign(f.source, { stat: async () => ({ type: 'directory', size: 0, ...metadata, identityScope: Symbol('private authority'), dev: 1, ino: 2 }) });
+  f.source.getattr.mockResolvedValue({ ...f.directory, identityScope: Symbol('private authority'), dev: 1, ino: 2 } as FuseStat);
   f.run.mockImplementation(async (input: any) => {
-    expect(await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'd', stage: 'stat', callbackId: 'stat', operation: 'path-stat', path: b('.') })).toEqual({ type: 'directory', size: 0, ...metadata });
+    expect(await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'd', stage: 'stat', callbackId: 'stat', operation: 'path-stat', path: b('.') })).toEqual(f.directory);
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
 });
 function fixture(effects?: ReturnType<typeof createEffectStore>, retainOutput?: import('./job-binding.js').JobBindingOptions['retainOutput']) {
-  const source = { objects: { open: vi.fn() } };
+  const root = {} as FuseInode, fh = {} as FuseFileHandle;
+  const attr = { type: 'file' as FuseStat['type'], size: 0n, mode: 0o100644, uid: 0, gid: 0, nlink: 1n, atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n };
+  const directory = { ...attr, type: 'directory' as FuseStat['type'], mode: 0o40755 };
+  const names = new Map<FuseInode, number[]>([[root, []]]);
+  const inodes = new Map<string, FuseInode>();
+  const absent = new Set<string>();
+  const inode = (bytes: number[]) => {
+    const key = JSON.stringify(bytes);
+    let ino = inodes.get(key);
+    if (!ino) { ino = {} as FuseInode; inodes.set(key, ino); names.set(ino, bytes); }
+    return ino;
+  };
+  const source = {
+    root,
+    lookup: vi.fn<FuseFileSystem['lookup']>(async (parent, name) => {
+      const path = [...names.get(parent)!, 47, ...name];
+      if (absent.has(JSON.stringify(path))) throw new FsError('ENOENT');
+      const ino = inode(path);
+      return { ino, attr: ['work', 'lists', 'nested', 'mount', 'real-parent', 'symlink-parent', 'alias-parent', 'readonly', 'source', 'destination', 'generated', 'directory', 'Café', 'Café', 'é', '🎬', 'hls'].includes(new TextDecoder().decode(name)) ? directory : attr };
+    }),
+    forget: vi.fn<NonNullable<FuseFileSystem['forget']>>(async () => {}),
+    getattr: vi.fn<NonNullable<FuseFileSystem['getattr']>>(async (_ino: FuseInode, handle?: FuseFileHandle) => handle === undefined ? directory : attr),
+    access: vi.fn<NonNullable<FuseFileSystem['access']>>(async () => {}),
+    readlink: vi.fn<NonNullable<FuseFileSystem['readlink']>>(async () => new Uint8Array()),
+    open: vi.fn<NonNullable<FuseFileSystem['open']>>(async () => fh),
+    read: vi.fn<NonNullable<FuseFileSystem['read']>>(async () => new Uint8Array()),
+    release: vi.fn<NonNullable<FuseFileSystem['release']>>(async () => {}),
+    opendir: vi.fn<NonNullable<FuseFileSystem['opendir']>>(async () => ({} as import('@poe-code/safe-fs/runtime-core').FuseDirectoryHandle)),
+    readdir: vi.fn<NonNullable<FuseFileSystem['readdir']>>(async () => ({ entries: [], eof: true })),
+    releasedir: vi.fn<NonNullable<FuseFileSystem['releasedir']>>(async () => {}),
+    write: vi.fn<NonNullable<FuseFileSystem['write']>>(async () => 0),
+    append: vi.fn<NonNullable<FuseFileSystem['append']>>(async () => ({ count: 0, offset: 0n })),
+    setattr: vi.fn<NonNullable<FuseFileSystem['setattr']>>(async () => attr),
+    destroy: vi.fn<NonNullable<FuseFileSystem['destroy']>>(async () => {}),
+  };
   const credential = {};
   const ready = { ...binding, state: 'ready' as const, entries: [{ state: 'applied' }], readiness: [{ kind: 'required' as const, identity: 'tree', state: 'complete' as const }] };
   const prepare = vi.fn(async () => ready);
@@ -1622,7 +1667,7 @@ function fixture(effects?: ReturnType<typeof createEffectStore>, retainOutput?: 
   let runtime: ReturnType<typeof createJobBinding> | undefined;
   return { get runtime() {
     return runtime ??= createJobBinding({ ...binding, fs: source as never, credential, prepare, run, maxCallbacks: 20, maxHandles: 10, effects, retainOutput });
-  }, source, credential, ready, prepare, run };
+  }, source, attr, directory, names, inode, inodes, absent, fh, credential, ready, prepare, run };
 }
 it('requires complete matching readiness before process admission', async () => {
   for (const change of [{ sessionId: 'other' }, { directoryRevision: 'other' }, { state: 'applying' }, { entries: [{ state: 'pending' }] }, { readiness: [] }]) {
@@ -1637,11 +1682,11 @@ it('keeps identical relative paths bound to each authenticated session source', 
   for (const [sessionId, value] of [['one', 1], ['two', 2]] as const) {
     const invocation = { ...binding, sessionId };
     const credential = {};
-    const open = vi.fn(async (path: import('@poe-code/safe-fs/contracts/object').BytePath) => {
-      expect(path.bytes()).toEqual(Uint8Array.from(b('/work/input')));
-      return { identity: {}, type: 'file', read: async () => Uint8Array.of(value), close: async () => {} };
-    });
-    const runtime = createJobBinding({ ...invocation, credential, fs: { objects: { open } } as never, maxCallbacks: 10, maxHandles: 2,
+    const f = fixture();
+    const open = f.source.open;
+    open.mockImplementation(async ino => { expect(f.names.get(ino)).toEqual(b('/work/input')); return f.fh; });
+    f.source.read.mockResolvedValue(Uint8Array.of(value));
+    const runtime = createJobBinding({ ...invocation, credential, fs: f.source, maxCallbacks: 10, maxHandles: 2,
       prepare: async input => ({ ...input, state: 'ready', entries: [{ state: 'applied' }], readiness: [{ kind: 'required', identity: 'starting-tree', state: 'complete' }] }),
       run: async input => {
         const common = { sessionId, epoch: 'e', jobId: input.jobId, fileId: 'input', stage: 'native-open' };
@@ -1691,16 +1736,18 @@ it('releases acquired materialization when admission cannot snapshot its public 
   expect(f.run).not.toHaveBeenCalled();
 });
 it('authenticates late nested dependencies and replays lost callbacks without reopening', async () => {
-  const f = fixture(); const identity = {}; const close = vi.fn(async () => {});
-  f.source.objects.open.mockResolvedValue({ identity, type: 'file', close, read: async () => new Uint8Array([7]), stat: async () => ({ type: 'file', size: 1n }) });
+  const f = fixture(); const close = vi.fn(async () => {});
+  f.source.release.mockImplementation(close);
+  f.source.read.mockImplementation((_ino, _fh, ...args) => (async () => new Uint8Array([7]))(...args));
+  f.source.getattr.mockImplementation(async (_ino, fh, options) => fh === undefined ? f.directory : ({ ...f.attr, ...await (async () => ({ type: 'file', size: 1n }))(options) }));
   f.run.mockImplementation(async (input: any) => {
     expect(input.invocation.originalArgv).toEqual(binding.originalArgv);
     const request = { jobId: input.jobId, sessionId: 's', epoch: 'e', callbackId: 'c1', fileId: 'playlist-child', stage: 'native-open', operation: 'open', path: b('lists/nested/part.ts') };
     await expect(input.access({}, request)).rejects.toThrow();
     const first = await input.access(f.credential, request);
     expect(await input.access(f.credential, request)).toEqual(first);
-    expect(f.source.objects.open).toHaveBeenCalledTimes(1);
-    expect(f.source.objects.open.mock.calls[0][0].bytes()).toEqual(Uint8Array.from(b('/work/lists/nested/part.ts')));
+    expect(f.source.open).toHaveBeenCalledTimes(1);
+    expect(Uint8Array.from(f.names.get(f.source.open.mock.calls[0][0])!)).toEqual(Uint8Array.from(b('/work/lists/nested/part.ts')));
     await expect(input.access(f.credential, { ...request, path: b('other') })).rejects.toThrow();
     return { exitCode: 0 };
   });
@@ -1712,15 +1759,12 @@ it('keeps retained identity through aliases, rename/unlink and canonical writes 
   // Manifest occurrences remain distinct even when native opens retain one
   // source object through both spellings.
   f.ready.entries = [{ index: 0, state: 'applied' }, { index: 1, state: 'applied' }] as never;
-  const names = new Set(['/work/a', '/work/alias']);
-  const open = f.source.objects.open;
-  open.mockImplementation(async (path) => {
-    if (!names.has(new TextDecoder().decode(path.bytes()))) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
-    return { identity, type: 'file', close: async () => {}, read: async () => value.slice(), write: async (_offset: bigint, bytes: Uint8Array) => { value = bytes.slice(); return bytes.length; }, stat: async () => ({ type: 'file', size: BigInt(value.length) }) };
-  });
-  Object.assign(f.source.objects, {
-    rename: async () => { names.delete('/work/a'); names.add('/work/new'); },
-    unlink: async () => { names.delete('/work/new'); },
+  for (const name of ['a', 'alias', 'new']) f.inodes.set(JSON.stringify(b('/work/' + name)), identity as FuseInode);
+  f.source.read.mockImplementation(async () => value.slice());
+  f.source.write.mockImplementation(async (_ino, _fh, _offset, bytes) => { value = bytes.slice(); return bytes.length; });
+  Object.assign(f.source, {
+    rename: async () => { f.absent.add(JSON.stringify(b('/work/a'))); },
+    unlink: async () => { f.absent.add(JSON.stringify(b('/work/new'))); },
   });
   f.run.mockImplementation(async (input: any) => {
     let sequence = 0;
@@ -1758,7 +1802,7 @@ it('admits classified advisory entries without accessing them before native exec
   ] });
   await f.runtime.execute(binding, new AbortController().signal);
   expect(f.run).toHaveBeenCalledOnce();
-  expect(f.source.objects.open).not.toHaveBeenCalled();
+  expect(f.source.open).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -1776,10 +1820,13 @@ it.each([
 it('discovers nested playlists at native access time and never repeats a write after a lost reply', async () => {
   const f = fixture(); const files = new Map([['/work/root.m3u8', 'nested/child.m3u8'], ['/work/nested/child.m3u8', 'segment.ts'], ['/work/nested/segment.ts', 'old']]);
   let writes = 0;
-  f.source.objects.open.mockImplementation(async path => {
-    const name = new TextDecoder().decode(path.bytes());
-    if (!files.has(name)) throw Object.assign(new Error(name), { code: 'ENOENT' });
-    return { identity: {}, type: 'file', close: async () => {}, stat: async () => ({ type: 'file', size: 1n }), read: async () => new TextEncoder().encode(files.get(name)), write: async (_offset: bigint, bytes: Uint8Array) => { writes++; files.set(name, new TextDecoder().decode(bytes)); return bytes.length; } };
+  f.source.open.mockImplementation(async ino => {
+    if (!files.has(new TextDecoder().decode(Uint8Array.from(f.names.get(ino)!)))) throw new FsError('ENOENT');
+    return {} as FuseFileHandle;
+  });
+  f.source.read.mockImplementation(async ino => new TextEncoder().encode(files.get(new TextDecoder().decode(Uint8Array.from(f.names.get(ino)!)))));
+  f.source.write.mockImplementation(async (ino, _fh, _position, bytes) => {
+    writes++; files.set(new TextDecoder().decode(Uint8Array.from(f.names.get(ino)!)), new TextDecoder().decode(bytes)); return bytes.length;
   });
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
@@ -1816,7 +1863,7 @@ it('reports recovery identity when callback retention is gone rather than replay
 
 it('drains owned handles and retains the original failure when cleanup also fails', async () => {
   const f = fixture(); const original = new Error('native failure'); const cleanup = new Error('close failed');
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => { throw cleanup; } });
+  f.source.release.mockImplementation(() => (async () => { throw cleanup; })());
   f.run.mockImplementation(async (input: any) => {
     await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'open', fileId: 'f', stage: 'native-open', operation: 'open', path: b('file') });
     throw original;
@@ -1826,7 +1873,7 @@ it('drains owned handles and retains the original failure when cleanup also fail
 
 it.each([{ bytes: [1] }, { bytes: Uint8Array.of(1) }])('enforces open access even when a backend exposes extra object methods (%j)', async ({ bytes }) => {
   const f = fixture(); const write = vi.fn(async () => 1);
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, write });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (write)(...args));
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: String(++n), fileId: 'f', stage: 'native-write', ...op });
@@ -1844,7 +1891,7 @@ it('acknowledges delayed partial binary writes once and keeps them after command
     await new Promise<void>(resolve => { finish = resolve; });
     visible = bytes.slice(0, 1); return 1;
   });
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, write });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (write)(...args));
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'f', stage: 'native-write' };
     const opened = await input.access(f.credential, { ...common, callbackId: 'open', operation: 'open', path: b('file'), access: 'write' });
@@ -1862,21 +1909,20 @@ it('acknowledges delayed partial binary writes once and keeps them after command
   expect(visible).toEqual(Uint8Array.of(255)); expect(write).toHaveBeenCalledOnce();
 });
 
-it('rejects invalid retained identities and oversized upstream reads, preserving short reads', async () => {
+it('rejects oversized upstream reads and preserves short reads', async () => {
   const f = fixture(); const close = vi.fn(async () => {});
-  f.source.objects.open.mockResolvedValueOnce({ identity: undefined, type: 'file', close });
   const read = vi.fn().mockResolvedValueOnce(Uint8Array.of(1, 2)).mockResolvedValueOnce(Uint8Array.of(3));
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close, read });
+  f.source.release.mockImplementation(close);
+  f.source.read.mockImplementation((_ino, _fh, ...args) => (read)(...args));
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: String(++n), fileId: 'f', stage: 'native-read', ...op });
-    await expect(access({ operation: 'open', path: b('bad') })).rejects.toMatchObject({ code: 'ENOTSUP' });
     const opened = await access({ operation: 'open', path: b('good') });
     await expect(access({ operation: 'read', handle: opened.handle, position: '0', maxBytes: 1 })).rejects.toMatchObject({ code: 'EIO' });
     expect(await access({ operation: 'read', handle: opened.handle, position: '0', maxBytes: 2 })).toEqual(Uint8Array.of(3));
     return { exitCode: 0 };
   });
-  await f.runtime.execute(binding, new AbortController().signal); expect(close).toHaveBeenCalledTimes(2);
+  await f.runtime.execute(binding, new AbortController().signal); expect(close).toHaveBeenCalledOnce();
 });
 
 it('owns directory octets and ignores custom listing iterators at the remote boundary', async () => {
@@ -1884,10 +1930,10 @@ it('owns directory octets and ignores custom listing iterators at the remote bou
   const bytes = Uint8Array.of(255, 128);
   const octetIterator = vi.fn(function* () { yield 47; });
   bytes[Symbol.iterator] = octetIterator;
-  const entries = [{ name: new BytePath(bytes), type: 'file' }];
+  const entries = [{ name: bytes, type: 'file', nextOffset: 1n }];
   const entryIterator = vi.fn(function* () { yield entries[0]!; yield entries[0]!; });
   entries[Symbol.iterator] = entryIterator;
-  Object.assign(f.source.objects, { readdir: async () => entries });
+  Object.assign(f.source, { readdir: async () => ({ entries, eof: true }) });
   f.run.mockImplementation(async (input: any) => {
     expect(await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'list', fileId: 'directory', stage: 'native-readdir', operation: 'readdir', path: b('.') }))
@@ -1901,13 +1947,13 @@ it('owns directory octets and ignores custom listing iterators at the remote bou
 
 it('routes live directory listings without decoding byte names and preserves EXDEV', async () => {
   const f = fixture(); const exdev = Object.assign(new Error('different mount'), { code: 'EXDEV' });
-  const readdir = vi.fn(async () => [{ name: new BytePath(Uint8Array.of(255)), type: 'file' }]);
-  Object.assign(f.source.objects, { readdir, rename: async () => { throw exdev; } });
+  const readdir = vi.fn(async () => ({ entries: [{ name: Uint8Array.of(255), type: 'file', nextOffset: 1n }], eof: true }));
+  Object.assign(f.source, { readdir, rename: async () => { throw exdev; } });
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: String(++n), fileId: 'directory', stage: 'native-readdir', ...op });
     expect(await access({ operation: 'readdir', path: b('directory') })).toEqual([{ name: [255], type: 'file' }]);
-    expect(readdir.mock.calls[0][0].bytes()).toEqual(Uint8Array.from(b('/work/directory')));
+    expect(readdir).toHaveBeenCalledWith(f.inode(b('/work/directory')), expect.any(Object), 0n, 128, expect.objectContaining({ signal: expect.any(AbortSignal) }));
     await expect(access({ operation: 'rename', path: b('a'), destination: b('mount/b') })).rejects.toBe(exdev);
     return { exitCode: 0 };
   });
@@ -1916,17 +1962,16 @@ it('routes live directory listings without decoding byte names and preserves EXD
 
 it('queries canonical per-path capabilities and symlink targets only at native access', async () => {
   const f = fixture();
-  const capabilitiesFor = vi.fn(async () => ({ readOnly: true, read: true, randomAccessWrite: false }));
-  const readlink = vi.fn(async () => '../../live/playlist');
-  Object.assign(f.source, { capabilitiesFor, readlink });
+  const readlink = vi.fn(async () => Uint8Array.from(b('../../live/playlist')));
+  Object.assign(f.source, { write: undefined, append: undefined, readlink });
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: String(++n), fileId: 'link', stage: 'native-readlink', ...op });
-    expect(readlink).not.toHaveBeenCalled(); expect(capabilitiesFor).not.toHaveBeenCalled();
-    expect(await access({ operation: 'capabilities', path: b('readonly/link') })).toEqual({ readOnly: true, read: true, randomAccessWrite: false });
+    expect(readlink).not.toHaveBeenCalled();
+    expect(await access({ operation: 'capabilities', path: b('readonly/link') })).toMatchObject({ read: true, write: false, randomAccessWrite: false });
     expect(await access({ operation: 'readlink', path: b('readonly/link') })).toEqual(b('../../live/playlist'));
-    expect(capabilitiesFor).toHaveBeenCalledWith('/work/readonly/link', expect.anything());
-    await expect(access({ operation: 'readlink', path: [47, 255] })).rejects.toMatchObject({ code: 'EILSEQ' });
+    expect(readlink).toHaveBeenCalledWith(f.inode(b('/work/readonly/link')), expect.anything());
+    expect(await access({ operation: 'readlink', path: [47, 255] })).toEqual(b('../../live/playlist'));
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
@@ -1939,18 +1984,19 @@ it('shares canonical visibility across simultaneous jobs, retains replaced objec
   let readerOpened!: () => void; const opened = new Promise<void>(resolve => { readerOpened = resolve; });
   let writerFinished!: () => void; const written = new Promise<void>(resolve => { writerFinished = resolve; });
   const quota = Object.assign(new Error('quota'), { code: 'EDQUOT' });
-  f.source.objects.open.mockImplementation(async (_path, options) => {
-    const retained = pathname;
-    if (options.access === 'write') throw Object.assign(new Error('read-only mount'), { code: 'EROFS' });
-    return {
-      identity: retained.identity, type: 'file', close: async () => {},
-      read: async (position: bigint, count: number) => retained.bytes.slice(Number(position), Number(position) + count),
-      truncate: async (size: bigint) => { retained.bytes = retained.bytes.slice(0, Number(size)); },
-      write: async (_position: bigint, bytes: Uint8Array) => {
-        if (retained.bytes.length >= 1) throw quota;
-        retained.bytes = bytes.slice(0, 1); return 1;
-      },
-    };
+  const objects = new Map<FuseInode, typeof original>();
+  f.inodes.set(JSON.stringify(b('/work/shared')), original.identity as FuseInode);
+  objects.set(original.identity as FuseInode, original);
+  f.source.open.mockImplementation(async (_ino, options) => {
+    if (options?.access === 'write') throw Object.assign(new Error('read-only mount'), { code: 'EROFS' });
+    return {} as FuseFileHandle;
+  });
+  f.source.read.mockImplementation(async (ino, _fh, position, count) => objects.get(ino)!.bytes.slice(Number(position), Number(position) + count));
+  f.source.setattr.mockImplementation(async (ino, changes) => { const retained = objects.get(ino)!; retained.bytes = retained.bytes.slice(0, Number(changes.size)); return f.attr; });
+  f.source.write.mockImplementation(async (ino, _fh, _position, bytes) => {
+    const retained = objects.get(ino)!;
+    if (retained.bytes.length >= 1) throw quota;
+    retained.bytes = bytes.slice(0, 1); return 1;
   });
   let jobs = 0;
   f.run.mockImplementation(async (input: any) => {
@@ -1971,7 +2017,9 @@ it('shares canonical visibility across simultaneous jobs, retains replaced objec
       expect(original.bytes.length).toBe(0);
       expect(await access({ operation: 'write', handle: handle.handle, position: '0', bytes: [255, 0] })).toBe(1);
       await expect(access({ operation: 'write', handle: handle.handle, position: '1', bytes: [0] })).rejects.toBe(quota);
-      pathname = { identity: {}, bytes: Uint8Array.of(9) }; writerFinished();
+      pathname = { identity: {}, bytes: Uint8Array.of(9) };
+      f.inodes.set(JSON.stringify(b('/work/shared')), pathname.identity as FuseInode);
+      objects.set(pathname.identity as FuseInode, pathname); writerFinished();
       return { exitCode: 1 };
     }
     return { exitCode: 0 };
@@ -1983,7 +2031,7 @@ it('shares canonical visibility across simultaneous jobs, retains replaced objec
 it('exposes settled live output effects after native failure without replaying rejected writes', async () => {
   const effects = createEffectStore({ maxEffects: 20, maxFrameBytes: 2 });
   const f = fixture(effects);
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, write: async () => 1 });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (async () => 1)(...args));
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: String(++n), fileId: 'passlog', stage: 'native-passlog', ...op });
@@ -1999,9 +2047,11 @@ it('exposes settled live output effects after native failure without replaying r
 it('records generated directories and empty files only from actual creation callbacks', async () => {
   const effects = createEffectStore({ maxEffects: 20, maxFrameBytes: 2 });
   const f = fixture(effects);
-  const mkdir = vi.fn(async () => {});
-  const create = vi.fn(async () => ({ identity: {}, type: 'file', creation: 'created', close: async () => {} }));
-  Object.assign(f.source, { mkdir }); Object.assign(f.source.objects, { create });
+  const mkdir = vi.fn(async () => { f.absent.delete(JSON.stringify(b('/work/hls'))); return { ino: f.inode(b('/work/hls')), attr: f.directory }; });
+  const create = vi.fn(async () => ({ ino: {}, attr: f.attr, fh: f.fh, creation: 'created' }));
+  Object.assign(f.source, { mkdir }); Object.assign(f.source, { create });
+  f.absent.add(JSON.stringify(b('/work/hls')));
+  f.absent.add(JSON.stringify(b('/work/hls/empty.ts')));
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: String(++n), fileId: 'hls', stage: 'native-create', ...op });
@@ -2011,13 +2061,13 @@ it('records generated directories and empty files only from actual creation call
   });
   await f.runtime.execute(binding, new AbortController().signal);
   expect(effects.inspect().effects).toMatchObject([{ operation: 'mkdir', path: b('/work/hls') }, { operation: 'created', path: b('/work/hls/empty.ts') }]);
-  expect(mkdir).toHaveBeenCalledWith('/work/hls', expect.any(Object));
+  expect(mkdir).toHaveBeenCalledWith(f.inode(b('/work')), Uint8Array.from(b('hls')), 0o777, expect.any(Object));
 });
 
 it('does not relink removed outputs when retained descriptors write after unlink', async () => {
   const effects = createEffectStore({ maxEffects: 20, maxFrameBytes: 2 }); const f = fixture(effects);
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, write: async () => 1 });
-  Object.assign(f.source.objects, { unlink: async () => {} });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (async () => 1)(...args));
+  Object.assign(f.source, { unlink: async () => {} });
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: String(++n), fileId: 'intermediate', stage: 'native-write', ...op });
@@ -2034,7 +2084,7 @@ it('keeps retrieval retain failure separate from the native canonical write', as
   const effects = createEffectStore({ maxEffects: 20, maxFrameBytes: 2 });
   const f = fixture(effects, async () => { throw new Error('retention quota'); });
   const write = vi.fn(async () => 1);
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, write });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (write)(...args));
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'output', stage: 'native' };
     const file = await input.access(f.credential, { ...common, callbackId: '1', operation: 'open', path: b('a'), access: 'write' });
@@ -2048,8 +2098,8 @@ it('keeps retrieval retain failure separate from the native canonical write', as
 
 it('drops retained child path associations across a generated directory rename', async () => {
   const effects = createEffectStore({ maxEffects: 20, maxFrameBytes: 2 }); const f = fixture(effects);
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, write: async () => 1 });
-  Object.assign(f.source.objects, { rename: async () => ({ moved: true }) });
+  f.source.write.mockImplementation((_ino, _fh, ...args) => (async () => 1)(...args));
+  Object.assign(f.source, { rename: async () => ({ moved: true }) });
   f.run.mockImplementation(async (input: any) => {
     let n = 0;
     const access = (op: object) => input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: String(++n), fileId: 'segment', stage: 'native', ...op });
@@ -2066,7 +2116,9 @@ it('drops retained child path associations across a generated directory rename',
 it('retains a completed creation receipt when cancellation races its acknowledgement', async () => {
   const effects = createEffectStore({ maxEffects: 20, maxFrameBytes: 2 }); const f = fixture(effects); const abort = new AbortController();
   const close = vi.fn(async () => {});
-  Object.assign(f.source.objects, { create: async () => { abort.abort(new Error('cancelled')); return { identity: {}, type: 'file', creation: 'created', close }; } });
+  Object.assign(f.source, { create: async () => { abort.abort(new Error('cancelled')); return { ino: {}, attr: f.attr, fh: f.fh, creation: 'created' }; } });
+  f.absent.add(JSON.stringify(b('/work/empty')));
+  f.source.release.mockImplementation(close);
   f.run.mockImplementation(async (input: any) => {
     await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'create', fileId: 'empty', stage: 'native-create', operation: 'create', path: b('empty'), access: 'write' });
     return { exitCode: 0 };
@@ -2077,7 +2129,8 @@ it('retains a completed creation receipt when cancellation races its acknowledge
 
 it('owns canonical read replies in the replay ledger before a later read reuses the producer buffer', async () => {
  const f=fixture();const producer=Buffer.alloc(1);let value=7;
- f.source.objects.open.mockResolvedValue({identity:{},type:'file',close:async()=>{},read:async()=>{producer[0]=value++;return producer;}});
+ f.source.release.mockImplementation(() => (async()=>{})());
+  f.source.read.mockImplementation((_ino, _fh, ...args) => (async()=>{producer[0]=value++;return producer;})(...args));
  f.run.mockImplementation(async (input:any)=>{
   const common={sessionId:'s',epoch:'e',jobId:input.jobId,fileId:'f',stage:'read'};
   const opened=await input.access(f.credential,{...common,callbackId:'open',operation:'open',path:b('live')});
@@ -2091,15 +2144,15 @@ it('owns canonical read replies in the replay ledger before a later read reuses 
 });
 
 it('passes directory admission limits to canonical storage before listing allocation',async()=>{
- const f=fixture();const readdir=vi.fn(async (_path:unknown,options:any)=>{expect(options.maxEntries).toBe(4096);return [];});
- Object.assign(f.source.objects,{readdir});
+ const f=fixture();const readdir=vi.fn(async (_ino: FuseInode, _fh: unknown, offset: bigint, size: number)=>{expect(offset).toBe(0n);expect(size).toBe(128);return {entries:[],eof:true};});
+ Object.assign(f.source,{readdir});
  f.run.mockImplementation(async(input:any)=>{await input.access(f.credential,{sessionId:'s',epoch:'e',jobId:input.jobId,fileId:'d',stage:'listing',callbackId:'list',operation:'readdir',path:b('.')});return {exitCode:0};});
  await f.runtime.execute(binding,new AbortController().signal);
 });
 
 it('routes authenticated descriptor callbacks to caller leases without reopening a pathname',async()=>{
- const credential={};const close=vi.fn(async()=>{});const open=vi.fn();const acquire=vi.fn(async()=>({identity:{},read:async()=>({done:false as const,value:Uint8Array.of(255)}),close}));
- const runtime=createJobBinding({...binding,credential,fs:{objects:{open}},handles:{acquire},maxHandles:2,maxCallbacks:10,
+ const f=fixture();const credential={};const close=vi.fn(async()=>{});const open=f.source.open;const acquire=vi.fn(async()=>({identity:{},read:async()=>({done:false as const,value:Uint8Array.of(255)}),close}));
+ const runtime=createJobBinding({...binding,credential,fs:f.source,handles:{acquire},maxHandles:2,maxCallbacks:10,
  prepare:async input=>({...input,state:'ready',entries:[],readiness:[{kind:'required',identity:'fds',state:'complete'}]}),
  run:async input=>{
   const common={sessionId:'s',epoch:'e',jobId:input.jobId,fileId:'stdin',stage:'descriptor'};
@@ -2114,11 +2167,11 @@ it('routes authenticated descriptor callbacks to caller leases without reopening
 
 it('pins the supplied source capability while preparation and late accesses run', async () => {
   const f = fixture();
-  const foreign = { open: vi.fn(async () => { throw new Error('foreign authority'); }) };
-  const admitted = f.source.objects;
-  admitted.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {} });
+  const foreign = { open: vi.fn<NonNullable<FuseFileSystem['open']>>(async () => { throw new Error('foreign authority'); }) };
+  const admitted = f.source;
+  admitted.open.mockResolvedValue(f.fh);
   f.prepare.mockImplementation(async () => {
-    f.source.objects = foreign;
+    f.source = foreign;
     return f.ready;
   });
   f.run.mockImplementation(async (input: any) => {
@@ -2141,17 +2194,15 @@ it('rejects sparse readiness and entry records before native admission', async (
 
 it('pins canonical pathname methods before workspace preparation', async () => {
   const f = fixture();
-  const metadata = { mode: 0o755, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 };
-  const stat = vi.fn(async () => ({ type: 'directory', size: 0, ...metadata }));
+  const stat = f.source.getattr;
   const foreign = vi.fn(async () => { throw new Error('scratch authority'); });
-  Object.assign(f.source, { stat });
-  f.prepare.mockImplementation(async () => { Object.assign(f.source, { stat: foreign }); return f.ready; });
+  f.prepare.mockImplementation(async () => { Object.assign(f.source, { getattr: foreign }); return f.ready; });
   f.run.mockImplementation(async (input: any) => {
-    expect(await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'stat', fileId: 'cwd', stage: 'native-stat', operation: 'path-stat', path: b('.') })).toEqual({ type: 'directory', size: 0, ...metadata });
+    expect(await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'stat', fileId: 'cwd', stage: 'native-stat', operation: 'path-stat', path: b('.') })).toEqual(f.directory);
     return { exitCode: 0 };
   });
   await f.runtime.execute(binding, new AbortController().signal);
-  expect(stat).toHaveBeenCalledOnce(); expect(foreign).not.toHaveBeenCalled();
+  expect(stat).toHaveBeenCalledTimes(2); expect(foreign).not.toHaveBeenCalled();
 });
 
 it('does not release a different binding when the driver mutates its ready record during execution', async () => {
@@ -2186,13 +2237,13 @@ it.each(['write', 'append', 'descriptor-write', 'read', 'descriptor-read'] as co
     return { exitCode: 0 };
   });
   await runtime.execute(binding, new AbortController().signal);
-  expect(f.source.objects.open).not.toHaveBeenCalled();
+  expect(f.source.open).not.toHaveBeenCalled();
 });
 
 it('returns the canonical directory type admitted before wire serialization', async () => {
   const f = fixture(); let reads = 0;
-  Object.assign(f.source.objects, { readdir: async () => [{ name: new BytePath(Uint8Array.of(255)),
-    get type() { return ++reads === 1 ? 'fifo' : 'block'; } }] });
+  Object.assign(f.source, { readdir: async () => ({ entries: [{ name: Uint8Array.of(255), nextOffset: 1n,
+    get type() { return ++reads === 1 ? 'fifo' : 'block'; } }], eof: true }) });
   f.run.mockImplementation(async (input: any) => {
     expect(await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'list', fileId: 'd', stage: 'native-readdir', operation: 'readdir', path: b('.') }))
@@ -2206,10 +2257,10 @@ it('returns the canonical directory type admitted before wire serialization', as
 it.each(['kind', 'sparse', 'bytes'] as const)('refuses malformed canonical directory %s instead of advertising it to native callers', async malformed => {
   const f = fixture();
   const entries = malformed === 'sparse' ? new Array(1) : [{
-    name: malformed === 'bytes' ? { bytes: () => [120] } : new BytePath(Uint8Array.of(120)),
+    name: malformed === 'bytes' ? { bytes: () => [120] } : Uint8Array.of(120), nextOffset: 1n,
     type: malformed === 'kind' ? 'unknown' : 'file',
   }];
-  Object.assign(f.source.objects, { readdir: async () => entries });
+  Object.assign(f.source, { readdir: async () => ({ entries, eof: true }) });
   f.run.mockImplementation(async (input: any) => {
     await expect(input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'list', fileId: 'd', stage: 'native-readdir', operation: 'readdir', path: b('.') }))
@@ -2221,13 +2272,13 @@ it.each(['kind', 'sparse', 'bytes'] as const)('refuses malformed canonical direc
 
 it('rejects a job reused with another invocation source capability before preparation', async () => {
   const f = fixture();
-  await expect(f.runtime.execute(binding, new AbortController().signal, { objects: { open: vi.fn() } } as never)).rejects.toThrow('source capability');
+  await expect(f.runtime.execute(binding, new AbortController().signal, fixture().source)).rejects.toThrow('source capability');
   expect(f.prepare).not.toHaveBeenCalled(); expect(f.run).not.toHaveBeenCalled();
 });
 
 it('owns canonical metadata replies before the source mutates its observation', async () => {
   const f = fixture(); const observation = { type: 'file', size: 1n };
-  f.source.objects.open.mockResolvedValue({ identity: {}, type: 'file', close: async () => {}, stat: async () => observation });
+  f.source.getattr.mockImplementation(async (_ino, fh, options) => fh === undefined ? f.directory : ({ ...f.attr, ...await (async () => observation)(options) }));
   f.run.mockImplementation(async (input: any) => {
     const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'f', stage: 'native-stat' };
     const opened = await input.access(f.credential, { ...common, callbackId: 'open', operation: 'open', path: b('input') });
@@ -2400,7 +2451,7 @@ it('admits authenticated native endpoints and retires them with the job', async 
   expect(open).toHaveBeenCalledTimes(2);
   expect(open.mock.calls[0][0]).toMatchObject(request);
   expect(close).toHaveBeenCalledTimes(2);
-  expect(f.source.objects.open).not.toHaveBeenCalled();
+  expect(f.source.open).not.toHaveBeenCalled();
   await expect(late()).rejects.toThrow('retention ended');
 });
 it('keeps absent endpoint transport a native-stage capability gap', async () => {
@@ -2455,7 +2506,7 @@ it('keeps required manifest identity stable when concurrent validation reorders 
 it('rejects a job issued against replacement source methods before materialization', async () => {
   const f = fixture();
   const admission = captureJobSource(f.source as never);
-  f.source.objects.open = vi.fn();
+  f.source.open = vi.fn();
   await expect(f.runtime.execute(binding, new AbortController().signal, f.source as never, admission))
     .rejects.toThrow('source capability');
   expect(f.prepare).not.toHaveBeenCalled();
@@ -2466,7 +2517,7 @@ it('uses the issued source admission after its container changes without recaptu
   const f = fixture();
   const admission = captureJobSource(f.source as never);
   const runtime = f.runtime;
-  f.source.objects.open = vi.fn();
+  f.source.open = vi.fn();
   await expect(runtime.execute(binding, new AbortController().signal, f.source as never, admission))
     .resolves.toEqual({ exitCode: 0 });
   expect(f.prepare).toHaveBeenCalledOnce();

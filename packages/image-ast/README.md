@@ -14,7 +14,7 @@ demand. When an `info` listener needs the exact size before the first chunk, enc
 output is retained in caller backing until consumed. Cancellation awaits cleanup.
 FITS output writes 8-bit or 16-bit grayscale and RGB primary images with bottom-up planes and 2880-byte block padding; alpha is omitted.
 Explicit buffer methods still materialize their results. File paths require an explicit
-`filesystem` with asynchronous `readFile` and `writeFile` methods (such as safe-fs)
+native safe-fs `FuseFileSystem` as `filesystem` (for example, `memory.fuse`)
 and an asynchronous output method; byte inputs also
 support synchronous output. `@poe-code/image-ast/portable` exposes the same `sharp` API alongside codecs and
 pixel operations; `compositeImage` accepts an explicit `readFile` capability.
@@ -48,7 +48,9 @@ existing encoded snapshot exactly, without re-encoding pixels. Its idempotent
 `close()` retires that input before atomic publication; enclosing operations may
 keep ownership of shared backing for other pending outputs.
 File adapters can use `withImageSource(input, filesystem, signal, callback)` to scope
-retained reads, source-version validation and handle cleanup to a supplied filesystem.
+retained reads, source-version validation and handle cleanup to a supplied native filesystem.
+Pass a path or an already acquired `openFuseFile` handle; the helper releases the
+handle when the callback completes, including on failure or cancellation.
 
 Read 8-bit SGI grayscale and RGB(A) images with verbatim or RLE-compressed channel planes through buffered and storage-backed inputs. Read type-0 WBMP wireless bitmaps with multi-byte dimensions and byte-padded rows through buffered and storage-backed inputs. Read native SIXEL graphics with RGB or HLS palettes, repeated columns, and six-row bands through buffered and storage-backed inputs. Write level-zero WBMP with `format: "wbmp"`, `.toFormat("wbmp")`, or `.wbmp` file output; both encoders preserve byte-padded monochrome rows and multi-byte dimensions. Read and write XBM C byte arrays with least-significant-bit-first pixels and byte-padded scanlines, including widths that are not multiples of eight. Decoded XBM images retain their white/black palette and 8-bit sRGB representation, including unused colors for palette cycling. XBM width, height, and bitmap identifiers use the output filename with C identifier sanitization. Read legacy X10 short arrays with least-significant-bit-first pixels and 16-bit-padded scanlines. QOI output (`format: "qoi"`) preserves 8-bit RGB and RGBA samples, including colors under fully transparent pixels. Linear RGB output carries the QOI linear-colorspace flag. PSD/PSB output accepts `psdCompression: "rle"` or `"zip"` for compressed layer and composite planes; the default remains uncompressed. PSD output (`format: "psd"`) writes an RGB or grayscale composite and one editable layer, preserving 8-bit or 16-bit samples, alpha, and resolution. PSB output (`format: "psb"`, `.toFormat("psb")`, or `.psb` file output) uses Photoshop version 2 with 64-bit lengths and dimensions up to 300,000 pixels. Supply `psdLayers` to encode editable layers separately from the composite. Both buffered and storage-backed encoding are supported.
 
@@ -126,8 +128,8 @@ Combined resize/blur/sharpen/convolution stages share premultiplied alpha and ga
 gravity, entropy/attention crops, background canvases and image pages.
 PNG/PPM/PGM/PBM/BMP/TIFF/GIF/MNG/JPEG/WebP/PDF `.toFile()`
 conversions with these operations and `.resize()` use the backed codecs automatically when the
-supplied filesystem supports retained reads, working storage, and atomic
-streaming or retained staged publication. Explicit byte inputs, raw files/bytes and
+supplied native filesystem supports retained reads, anonymous working storage, and atomic
+publication. Explicit byte inputs, raw files/bytes and
 previously cached files also use this retained output path; cached resource
 snapshots remain valid. Symlink destinations stream through guarded retained staging when supported, preserving the link and target hardlink aliases and rejecting concurrent retargeting. Joined file, byte and generated inputs use caller backing for
 file output, statistics and metadata, preserving alignment, spacing and animation layout. Generated text and color/noise images
@@ -179,7 +181,7 @@ in caller storage, available through `storedDelay.length` and asynchronous `stor
 also available individually. CMYK JPEG decoding retains original ink samples in `hueSamples` (or `storedHueSamples` for caller-backed storage), alongside the RGBA display pixels. JPEG output with `space: "cmyk"` converts RGBA backing pixels into four Adobe CMYK components. TIFF input retains IPTC IIM bytes in `iptc`; JPEG output stores them in Photoshop APP13 resources (up to 65,506 bytes). JPEG readers and writers preserve standard single-APP1 XMP packets as `xmp` (up to 65,504 bytes), including alongside EXIF and across PNG conversions. JPEG and PNG rewrites retain EXIF profiles, including camera, author and date tags, while updating orientation and resolution. With `synthesizeExif: false`, writers update existing Orientation tags without adding missing ones. Unreadable EXIF headers are retained as opaque bytes, allowing raster conversion without inventing metadata or discarding other profiles. PNG readers accept EXIF from both `eXIf` chunks and ImageMagick `Raw profile type exif` text, validating the raw profile framing, byte count and hex data. PNG readers use namespace-qualified TIFF orientation from XMP when EXIF orientation is absent; PNG output keeps that XMP value synchronized with the image orientation, so auto-orienting a saved image is safe to repeat. Invalid XML and DTDs are ignored without fetching external entities. PNG metadata and decoded images expose an optional `backgroundColor` from the file's `bKGD` chunk as 8-bit RGBA. TIFF inspection uses the optional caller backing storage
 to preserve full decode validation with bounded memory. File `.metadata()` for these formats
 uses retained reads and caller-backed transforms, including source version checks
-and handle cleanup. PDF metadata uses caller-backed input and indexes without rasterizing pages; `tryPdfMetadata` backs selected source resource values in supplied storage, or owns a four-page cache on the injected filesystem when storage is omitted. Backends with only retained staging and reads use immutable merged page runs, preserving their existing filesystem authority and bounded caches. PDF decoding uses its supplied pixel storage for these values; the same adapter serves Sips and identify queries. Raw metadata needs only the retained file size. These reads do
+and handle cleanup. PDF metadata uses caller-backed input and indexes without rasterizing pages; `tryPdfMetadata` backs selected source resource values in supplied storage, or owns a four-page cache on the injected filesystem when storage is omitted. PDF decoding uses its supplied pixel storage for these values; the same adapter serves Sips and identify queries. Raw metadata needs only the retained file size. These reads do
 not implicitly cache the file for later operations. Use `await image.inspectMetadata(async metadata => { /* read metadata.storedDelay here */ })`
 with the injected filesystem to keep lazy metadata resources scoped to your callback.
 `.metadata()` preserves its explicit delay-array convenience result. Explicit buffer outputs keep

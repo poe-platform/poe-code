@@ -23,7 +23,7 @@ for (const route of ["command", "async", "sync"]) {
           const carrier = createCommandArguments(args);
           let stdout = "", stderr = "";
           const status = await createPdftohtmlCommand().execute({
-            command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+            command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
             stdin: (async function* () { yield assert.fail("invalid options must not consume stdin"); })(),
             signal: new AbortController().signal,
             stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },

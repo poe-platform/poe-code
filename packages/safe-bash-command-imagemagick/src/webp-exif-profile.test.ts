@@ -31,7 +31,7 @@ for (const prefixed of [false, true]) {
         await filesystem.writeFile("/input.webp", input);
         const options = operation === "orient" ? ["-auto-orient"] : operation === "strip" ? ["-strip"] : operation === "remove" ? ["+profile", "exif"] : [];
         const args = ["/input.webp", ...options, ...(operation === "query" ? ["-quiet", "-format", format, "info:"] : ["/output.png"])];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: operation === "query" ? "3x2|RightTop|6|Parity|six pixels|exif" : "", stderr: "" });
         if (operation === "query") return;
         const output = mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!;

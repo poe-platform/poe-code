@@ -26,14 +26,14 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             const argumentValues = createCommandArguments(args);
             let stderr = "";
             expect(await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             })).toMatchObject({ exitCode: 0 });
             expect(stderr).toBe("");
         } else {
             expect(mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files))
+                : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files))
                 .toMatchObject({ exitCode: 0, stderr: "" });
         }
         const output = decodeImage(mode === "retained" || mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);

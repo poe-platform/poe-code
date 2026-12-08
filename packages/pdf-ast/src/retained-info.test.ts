@@ -21,8 +21,8 @@ for (const [label, selected, expected] of [
     { objectNumber: 4, generationNumber: 0, value: cosString("Indirect title") }
   ] });
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 4096, cacheBytes: 4096 });
-  const doc = await PdfRetainedDocument.open(source, { fs, directory: "/scratch" });
+  const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 4096, cacheBytes: 4096 });
+  const doc = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" });
   try {
     let actual: string | undefined;
     for await (const part of doc.streamInfoValue("Title")) { expect(part.length).toBeLessThanOrEqual(4096); actual = (actual ?? "") + part; }
@@ -38,7 +38,7 @@ it("streams encrypted metadata and releases suspended field readers on document 
   const original = PdfDocument.create(); original.addPage(); const title = "Encrypted café😀".repeat(1024); original.setMetadata({ title });
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   await fs.writeFile("/input", original.save({ encrypt: { userPassword: "reader", ownerPassword: "owner" } }));
-  const source = await PdfFileSource.open(fs, "/input"), doc = await PdfRetainedDocument.open(source, { fs, directory: "/scratch" }, { password: "reader" });
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), doc = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" }, { password: "reader" });
   try {
     let text = ""; for await (const part of doc.streamInfoValue("Title")) text += part; expect(text).toBe(title);
     const field = doc.streamInfoValue("Title"); await field.next(); await doc.close(); expect((await field.next()).done).toBe(true);
@@ -48,7 +48,7 @@ it("streams encrypted metadata and releases suspended field readers on document 
 it("cleans selected metadata backing after storage admission fails", async () => {
   const original = PdfDocument.create(); original.addPage(); original.setMetadata({ title: "A".repeat(131072) });
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs, "/input"), doc = await PdfRetainedDocument.open(source, { fs, directory: "/scratch" }, { maxTraversalStagingBytes: 16384 });
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), doc = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" }, { maxTraversalStagingBytes: 16384 });
   try { await expect((async () => { for await (const ignored of doc.streamInfoValue("Title")) void ignored; })()).rejects.toMatchObject({ code: "E_LIMIT" }); }
   finally { await doc.close(); await source.close(); }
   expect(await fs.readdir("/scratch")).toEqual([]);

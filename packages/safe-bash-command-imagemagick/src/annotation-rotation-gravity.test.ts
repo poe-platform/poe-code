@@ -20,7 +20,7 @@ for (const command of ["convert", "montage"] as const) for (const mode of ["sync
         const runSync = command === "convert" ? runConvertCliSync : runMontageCliSync;
         const run = command === "convert" ? runConvertCli : runMontageCli;
         const result = mode === "sync" ? runSync(args, files)
-            : await run(args, retained ? { filesystem, cwd: "/" } : files);
+            : await run(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = retained ? await filesystem.readFile("/out") : files.get("/out")!;
         expect(output.length).toBe(128 * 128 * 3);
@@ -41,7 +41,7 @@ for (const command of ["convert", "montage"] as const) for (const mode of ["sync
         const runSync = command === "convert" ? runConvertCliSync : runMontageCliSync;
         const run = command === "convert" ? runConvertCli : runMontageCli;
         const result = mode === "sync" ? runSync(args, files)
-            : await run(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await run(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
         if (kind === "reset") {
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });

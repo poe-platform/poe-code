@@ -9,11 +9,11 @@ import {PandocError} from "./errors.js";
 import {readJsonNumber} from "./json-number.js";
 
 async function parse(input: string, chunkSize = 7, signal = new AbortController().signal, numbers = false, nodeLimit = Infinity, referenceLimit = Infinity): Promise<string> {
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   const context = new ExecutionContext("convert", {signal, limits: {nodes: nodeLimit, references: referenceLimit}});
   let nodes = 0;
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
-  const index = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal}, 1);
+  const index = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal}, 1);
   const tree = new BackedJson(storage, units => context.cooperate(units));
   try {
     await parseBackedJson((async function* () {

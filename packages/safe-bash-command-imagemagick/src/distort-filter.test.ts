@@ -137,7 +137,7 @@ it.each(cases.flatMap(test => [false, true].map(retained => ({ ...test, retained
         const input = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAYAAAAECAIAAAAiZtkUAAAAH0lEQVR4nGOUdsmtRgWMf9X80YXucxiiCx18JYwmBADurCHtclsDfQAAAABJRU5ErkJggg==", "base64"));
         const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
-        const result = await runMagickCli(["/in.png", ...options, operator, "SRT", args, "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.png", ...options, operator, "SRT", args, "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([width, height]);

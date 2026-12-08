@@ -43,7 +43,7 @@ it(`${route} preserves neutral ${fault} error classification; ${kind} strict=${s
   if (route === "shell") {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", input); await fs.writeFile("/sentinel", encode("Retained output"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx inspect /input --json");
       expect(result.exitCode).toBe(1);

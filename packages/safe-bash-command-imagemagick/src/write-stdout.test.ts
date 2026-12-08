@@ -7,10 +7,10 @@ it.each(["buffered", "sync", "retained", "streamed", "command"] as const)("route
     for (const format of ["png", "gif"] as const) {
         for (const final of ["out.png", "png:-", "null:"]) {
             const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem(), chunks: Uint8Array[] = [];
-            const input = (mode === "buffered" || mode === "sync") ? files : { filesystem: fs, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } } } : {}) };
+            const input = (mode === "buffered" || mode === "sync") ? files : { filesystem: fs.fuse!, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } } } : {}) };
             const args = ["-size", "1x1", "xc:red", "-write", `${format}:-`, "-negate", "+write", `${format}:-`, final];
             const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "command" ? {
-                ...await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write() {} } }),
+                ...await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write() {} } }),
                 stdoutBytes: undefined
             } : await runConvertCli(args, input);
             expect(result.exitCode).toBe(0);

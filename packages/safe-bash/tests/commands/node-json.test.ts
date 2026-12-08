@@ -16,7 +16,7 @@ for (const input of ["eval", "print", "file", "stdin"]) {
     await fs.writeFile("/work/scripts/data.json", Buffer.from('{"n":4}\n'));
     const source = 'console.log(require("./data.json").n)';
     await fs.writeFile("/work/scripts/main.js", Buffer.from(source));
-    const shell = new Shell({ fs, cwd: "/work" }).use(nodeCommands({ runtime }));
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(nodeCommands({ runtime }));
     try {
       const result = await shell.exec(input === "file" ? "node scripts/main.js a b"
         : input === "stdin" ? "node - a b"
@@ -33,7 +33,7 @@ test("node caches guest JSON values by resolved path within one invocation", asy
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/data.json", Buffer.from('\uFEFF{"n":3,"items":[null,true]}'));
-  const shell = new Shell({ fs, cwd: "/work" }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec(`node -e '
       const data = require("./data.json");
@@ -50,7 +50,7 @@ test("node caches guest JSON values by resolved path within one invocation", asy
 test("node JSON loading throws at the call site and does not cache failed parses", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/bad.json", Buffer.from("{"));
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec(`node -e '
       try { require("./missing.json"); } catch (error) { console.log(error.code); }
@@ -70,7 +70,7 @@ for (const limits of [{ stringLength: 1024 }, { arrayLength: 2 }, { maxOutputByt
   test(`node JSON loading retains value and output limits: ${JSON.stringify(limits)}`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/data.json", Buffer.from(JSON.stringify(["a".repeat(2048), 2, 3])));
-    const shell = new Shell({ fs }).use(nodeCommands({ runtime, limits }));
+    const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime, limits }));
     try {
       const result = await shell.exec(`node -p 'require("./data.json")'`);
       assert.equal(result.exitCode, 124, result.stderr);

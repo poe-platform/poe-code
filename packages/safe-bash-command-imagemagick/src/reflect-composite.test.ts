@@ -23,12 +23,12 @@ for (const { label, inputs, compose, expected, flatten } of cases) {
     const fs = new MemoryFileSystem();
     let stdout = "";
     const result = route === "command" ? await createMagickCommand().execute({
-      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
       stderr: { async write() {} },
     }) : route === "sync" ? runMagickCliSync(argv, new Map())
-      : await runMagickCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+      : await runMagickCli(argv, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     const hex = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array
       ? Buffer.from(result.stdoutBytes).toString("hex") : stdout;

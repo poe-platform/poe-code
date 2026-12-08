@@ -28,7 +28,7 @@ for (const mode of ["file", "stream", "sync", "buffered"] as const) {
         for (const [path, data] of files) await fs.writeFile(path, data);
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal,
             stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -50,7 +50,7 @@ for (const mode of ["file", "sync"] as const) {
             if (input) files.set("/raw.bin", Buffer.from(input, "hex"));
             for (const [path, bytes] of files) await fs.writeFile(path, bytes);
             const args = [...options, "-depth", "8", `${coder}:/raw.bin`, "rgba:/out"];
-            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
             expect(result.exitCode).toBe(1);
             expect(result.stderr).toContain(error);
             expect(mode === "sync" ? files.get("/out") : await fs.readFile("/out")).toEqual(keep);
@@ -68,7 +68,7 @@ for (const mode of ["file", "sync"] as const) {
             const path = `/in.${coder.toUpperCase()}`, files = new Map<string, Uint8Array>([[path, bytes]]), fs = new MemoryFileSystem();
             await fs.writeFile(path, bytes);
             const args = ["-size", `${width}x1`, "-depth", "16", "-endian", endian, path, "-endian", "MSB", "rgba:/out"];
-            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const actual = mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
             expect(Buffer.from(actual).toString("hex")).toBe(output.repeat(repetitions));

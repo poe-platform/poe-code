@@ -11,7 +11,7 @@ for (const retained of [false, true]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
     const files = new Map([["/input.png", new Uint8Array(input)]]);
-    expect(await runConvertCli(["/input.png", "/output.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["/input.png", "/output.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
     expect(output[24]).toBe(16);
@@ -37,7 +37,7 @@ for (const retained of [false, true]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", source);
     const files = new Map([["/input.png", source]]);
-    expect(await runConvertCli(["/input.png", ...args, "/output.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["/input.png", ...args, "/output.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
     const decoded = decodeImage(output);
@@ -60,7 +60,7 @@ for (const retained of [false, true]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", source);
     const files = new Map([["/input.png", source]]);
-    expect(await runConvertCli(["/input.png", ...args, "/output.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["/input.png", ...args, "/output.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
     expect(Array.from(decodeImage(output).data16 ?? [])).toEqual(expected);
@@ -78,7 +78,7 @@ for (const retained of [false, true]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
     const files = new Map([["/input.png", new Uint8Array(input)]]);
-    expect(await runConvertCli(["/input.png", ...args, "/output.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["/input.png", ...args, "/output.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
     expect(Array.from(decodeImage(output).data16 ?? [])).toEqual(expected);
@@ -95,7 +95,7 @@ for (const retained of [false, true]) {
     const fs = new MemoryFileSystem();
     for (const [path, data] of files) await fs.writeFile(path, data);
     const paths = lowDepthFirst ? ["/low.png", "/input.png"] : ["/input.png", "/low.png"];
-    expect(await runConvertCli([...paths, "-background", "black", "-gravity", "east", "-append", "/output.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli([...paths, "-background", "black", "-gravity", "east", "-append", "/output.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
     const lowRow = [0, 0, 0, 65535, 0x1111, 0x2222, 0x3333, 65535];
@@ -112,7 +112,7 @@ for (const retained of [false, true]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", source);
     const args = operation === "+append" ? ["/input.png", "+append"] : ["-extent", "3x1"];
-    expect(await runConvertCli(["/input.png", "-background", "none", ...args, "/output.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["/input.png", "-background", "none", ...args, "/output.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
     expect(Array.from(decodeImage(output).data16 ?? [])).toEqual([...data16, ...(operation === "+append" ? data16 : [0, 0, 0, 0])]);

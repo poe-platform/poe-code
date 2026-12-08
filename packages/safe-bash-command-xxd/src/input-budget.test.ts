@@ -6,17 +6,16 @@ import { createXxdCommand } from "./index.js";
 
 const bytes = new TextEncoder().encode("hello world\n");
 for (const factory of [createXxdCommand]) {
-  for (const mode of ["stdin", "stream", "file"] as const) {
+  for (const mode of ["stdin", "file"] as const) {
     for (const maximum of [0, bytes.length - 1, bytes.length, Infinity]) {
       test(`${factory.name} checks ${mode} input against ${maximum} bytes`, async () => {
         const fs = createMemoryFileSystem();
         await fs.writeFile("/input", bytes);
-        if (mode === "file") Object.defineProperty(fs, "readStream", { value: undefined });
         const failure = Object.assign(new Error("input budget exceeded"), { name: "BudgetExceededError" });
         const totals: number[] = [];
         const context: CommandContext = {
           command: "xxd", args: createCommandArguments([...[], ...(mode === "stdin" ? [] : ["/input"])]).args,
-          cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () { yield bytes.subarray(0, 2); yield bytes.subarray(2); })(),
           stdout: { async write() {} }, stderr: { async write() {} },
           inputBudget: { maxBytes: maximum, check(total) { totals.push(total); if (total > maximum) throw failure; } },
@@ -32,11 +31,11 @@ for (const factory of [createXxdCommand]) {
       test(`${factory.name} propagates ${name} from ${mode}`, async () => {
         const failure = Object.assign(new Error(name), { name });
         const fs = createMemoryFileSystem();
-        Object.defineProperty(fs, "readStream", { value: mode === "file" ? undefined : () => ({ async *[Symbol.asyncIterator]() { yield await Promise.reject<Uint8Array>(failure); } }) });
-        Object.defineProperty(fs, "readFile", { value: async () => { throw failure; } });
+        await fs.writeFile("/input", bytes);
+        fs.fuse!.read = async () => { throw failure; };
         const context: CommandContext = {
           command: "xxd", args: createCommandArguments([...[], ...(mode === "stdin" ? [] : ["/input"])]).args,
-          cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield await Promise.reject<Uint8Array>(failure); } },
           stdout: { async write() {} }, stderr: { async write() {} },
         };

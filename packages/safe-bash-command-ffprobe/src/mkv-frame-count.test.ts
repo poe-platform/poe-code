@@ -17,7 +17,7 @@ for (const count of [false, true]) {
         ...(count ? ['-count_frames', '-count_packets'] : []),
         '-show_entries', 'stream=index,id,duration_ts,duration,nb_frames,nb_read_frames,nb_read_packets:format=duration',
         '-of', 'json', '/meeting.mka']),
-      cwd: '/', env: {}, fs, signal: new AbortController().signal,
+      cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

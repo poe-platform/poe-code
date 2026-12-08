@@ -1,7 +1,7 @@
 import {UnsupportedImageFormat} from "./codecs/unsupported-storage.js";
 import {imageOutputFormat} from "./output-format.js";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
-import {dirname,type FileSystem} from "@poe-code/safe-fs/contracts";
+import {dirname,type FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import {readImageResource,UnsupportedStoredResource,type ImageResourceInput} from "./image-resources.js";
 import {isStoredImageOperation} from "./ops/storage.js";
 import {transformStoredPipeline} from "./ops/storage-pipeline.js";
@@ -17,12 +17,12 @@ export interface RetainedImageOutput {
 /** The returned lease owns backing even before its encoder is first pulled. */
 export async function tryImageStream(input:ImageResourceInput,options:SharpInputOptions,encoding:OutputEncodeOptions,operations:readonly ImageAstNode[],loadedFiles:ReadonlyMap<string,Uint8Array>):Promise<RetainedImageOutput|undefined>{
  if(!operations.every(isStoredImageOperation))return undefined;
- const fs=options.filesystem;if(!fs?.capabilities||!fs.open||!fs.removeFileConditional||!fs.stat)return undefined;
+ const fs=options.filesystem;if(!fs)return undefined;
  const signal=options.signal??new AbortController().signal;signal.throwIfAborted();
- const storage=new PagedStorage({fs:fs as FileSystem,cwd:options.workingDirectory??(typeof input==="string"?dirname(input):"."),env:{},signal});
+ const storage=new PagedStorage({fs:fs as FuseFileSystem,cwd:options.workingDirectory??(typeof input==="string"?dirname(input):"."),env:{},signal});
  let failure:unknown;
  try {
-  const resources={readImage:(source:ImageResourceInput,resourceOptions:SharpInputOptions|undefined,resourceSignal:AbortSignal)=>readImageResource(source,resourceOptions,fs as FileSystem,storage,resourceSignal,loadedFiles)};
+  const resources={readImage:(source:ImageResourceInput,resourceOptions:SharpInputOptions|undefined,resourceSignal:AbortSignal)=>readImageResource(source,resourceOptions,fs as FuseFileSystem,storage,resourceSignal,loadedFiles)};
   let image=await resources.readImage(input,options,signal);const format=imageOutputFormat(image.format,encoding.format);
   if(!isStoredOutputFormat(format))throw new UnsupportedStoredResource();
   image=await transformStoredPipeline(image,storage,operations,signal,resources);

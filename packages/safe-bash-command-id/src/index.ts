@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { isFsError } from "safe-bash-contracts/errors";
 import {
   commandRuntimeIdentity,
@@ -94,7 +95,7 @@ async function loadVfsAccounts(context: CommandContext, maxBytes: number): Promi
   let passwdText = "";
   let groupText = "";
   try {
-    const bytes = await context.fs.readFile("/etc/passwd", { signal: context.signal });
+    const bytes = await readFuseFile(context.fs, "/etc/passwd", { signal: context.signal });
     context.signal.throwIfAborted();
     if (bytes.byteLength > maxBytes) throw new RangeError("/etc/passwd exceeds size limit");
     passwdText = new TextDecoder().decode(bytes);
@@ -103,7 +104,7 @@ async function loadVfsAccounts(context: CommandContext, maxBytes: number): Promi
     if (!isFsError(error, "ENOENT")) throw error;
   }
   try {
-    const bytes = await context.fs.readFile("/etc/group", { signal: context.signal });
+    const bytes = await readFuseFile(context.fs, "/etc/group", { signal: context.signal });
     context.signal.throwIfAborted();
     if (bytes.byteLength > maxBytes) throw new RangeError("/etc/group exceeds size limit");
     groupText = new TextDecoder().decode(bytes);

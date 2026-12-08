@@ -33,7 +33,7 @@ for (const route of ["async", "sync", "command"] as const) {
         await fs.mkdir("/scratch");
         await fs.writeFile("/in.pdf", input);
         const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
-        const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
           stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } } });

@@ -1,3 +1,4 @@
+import { readFuseFile, mkdirFusePath, writeFuseFile } from "safe-bash-contracts/filesystem";
 import { isFsError, resolvePath } from "@poe-code/safe-fs/core";
 import { type CommandContext } from "safe-bash-contracts";
 import {
@@ -175,7 +176,7 @@ export async function handleReleaseCommand(
       notesFile !== undefined
         ? notesFile === "-"
           ? await readStdinText()
-          : decodeUtf8(await context.fs.readFile(resolvePath(context.cwd, notesFile), { signal: context.signal }))
+          : decodeUtf8(await readFuseFile(context.fs, resolvePath(context.cwd, notesFile), { signal: context.signal }))
         : (getStringFlag(parsed, "notes") ?? "");
 
     if (!body && getBoolFlag(parsed, "generate-notes")) {
@@ -204,7 +205,7 @@ export async function handleReleaseCommand(
       const rawPath = hashIdx === -1 ? fileSpec : fileSpec.slice(0, hashIdx);
       const label = hashIdx === -1 ? "" : fileSpec.slice(hashIdx + 1);
       const resolved = resolvePath(context.cwd, rawPath);
-      const data = await context.fs.readFile(resolved, { signal: context.signal });
+      const data = await readFuseFile(context.fs, resolved, { signal: context.signal });
       const fileName = resolved.split("/").pop() ?? rawPath;
       assets.push({
         id: backend.nextId(),
@@ -339,7 +340,7 @@ export async function handleReleaseCommand(
       const rawPath = hashIdx === -1 ? fileSpec : fileSpec.slice(0, hashIdx);
       const label = hashIdx === -1 ? "" : fileSpec.slice(hashIdx + 1);
       const resolved = resolvePath(context.cwd, rawPath);
-      const data = await context.fs.readFile(resolved, { signal: context.signal });
+      const data = await readFuseFile(context.fs, resolved, { signal: context.signal });
       const fileName = resolved.split("/").pop() ?? rawPath;
       const existingIdx = rel.assets.findIndex((a) => a.name === fileName);
       if (existingIdx !== -1 && !clobber) {
@@ -386,13 +387,13 @@ export async function handleReleaseCommand(
     }
 
     const outDir = resolvePath(context.cwd, getStringFlag(parsed, "dir") ?? ".");
-    await context.fs.mkdir(outDir, { recursive: true, signal: context.signal });
+    await mkdirFusePath(context.fs, outDir, { recursive: true, signal: context.signal });
 
     const clobber = getBoolFlag(parsed, "clobber");
     const skipExisting = getBoolFlag(parsed, "skip-existing");
     const download = async (dest: string, data: Uint8Array): Promise<boolean> => {
       try {
-        await context.fs.writeFile(dest, data, {
+        await writeFuseFile(context.fs, dest, data, {
           signal: context.signal,
           flag: clobber ? "w" : "wx",
         });
@@ -451,7 +452,7 @@ export async function handleReleaseCommand(
     const notes = notesFile !== undefined
       ? notesFile === "-"
         ? await readStdinText()
-        : decodeUtf8(await context.fs.readFile(resolvePath(context.cwd, notesFile), { signal: context.signal }))
+        : decodeUtf8(await readFuseFile(context.fs, resolvePath(context.cwd, notesFile), { signal: context.signal }))
       : getStringFlag(parsed, "notes");
     if (notes !== undefined) rel.body = notes;
     if (parsed.flags.has("draft")) rel.isDraft = getBoolFlag(parsed, "draft");
@@ -509,7 +510,7 @@ export async function handleReleaseCommand(
     let bytes = encodeUtf8(targetTagOrFile);
     if (subcommand === "verify-asset") {
       const assetFile = parsed.positionals[1] ?? parsed.positionals[0]!;
-      bytes = await context.fs.readFile(resolvePath(context.cwd, assetFile), { signal: context.signal });
+      bytes = await readFuseFile(context.fs, resolvePath(context.cwd, assetFile), { signal: context.signal });
     }
     const verification = await openssl.verifyAttestationSignature(
       { repository: repo.nameWithOwner },
@@ -772,13 +773,13 @@ export async function handleRunCommand(
       return 1;
     }
     const outDir = resolvePath(context.cwd, getStringFlag(parsed, "dir") ?? ".");
-    await context.fs.mkdir(outDir, { recursive: true, signal: context.signal });
+    await mkdirFusePath(context.fs, outDir, { recursive: true, signal: context.signal });
     const nameFilters = getStringArrayFlag(parsed, "name");
     for (const art of run.artifacts) {
       if (nameFilters.length > 0 && !nameFilters.includes(art.name)) continue;
       for (const [relPath, bytes] of Object.entries(art.files)) {
         const dest = `${outDir === "/" ? "" : outDir}/${relPath}`;
-        await context.fs.writeFile(dest, bytes, { signal: context.signal });
+        await writeFuseFile(context.fs, dest, bytes, { signal: context.signal });
       }
     }
     return 0;

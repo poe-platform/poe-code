@@ -35,12 +35,12 @@ it.each(["striped", "transparent", "offset", "16-bit"] as const)("reports boundi
     const args = ["-format", "%[bounding-box]|%[BOUNDING-BOX]|%%[bounding-box]", "/image"];
     const output = `${expected}|${expected}|%[bounding-box]`;
     const warning = fixture === "transparent" ? "magick: geometry does not contain image\n" : "";
-    const results = [runIdentifyCliSync(args, files), await runIdentifyCli(args, files), await runIdentifyCli(args, { filesystem: fs, cwd: "/" })];
+    const results = [runIdentifyCliSync(args, files), await runIdentifyCli(args, files), await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/" })];
     for (const command of [createIdentifyCommand(), createMagickCommand()]) {
         const argumentValues = createCommandArguments(command.name === "magick" ? ["identify", ...args] : args);
         let stdout = "", stderr = "";
         const result = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

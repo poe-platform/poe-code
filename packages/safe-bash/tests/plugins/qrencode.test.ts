@@ -7,7 +7,7 @@ import { optionalCommands, qrencodeCommands } from "../../src/lazy-optional.js";
 
 test("QR pipelines, virtual script files and binary redirection", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs })
+  const shell = new Shell({ fs: fs.fuse! })
     .use(standardCommands())
     .use(optionalCommands({ commands: ["qrencode"] }));
   try {

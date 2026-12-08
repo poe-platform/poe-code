@@ -27,7 +27,7 @@ async function convert(input: Uint8Array, route: string) {
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/input.ods", input);
   let stderr = "";
-  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs: filesystem,
+  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
   assert.equal(result.exitCode, 0, stderr);

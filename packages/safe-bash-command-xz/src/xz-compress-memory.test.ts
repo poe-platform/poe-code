@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chunks, run } from '../tests/helpers.js';
@@ -59,12 +60,12 @@ test('compression limits do not restrict decoding, and quiet suppresses adjustme
 
 test('failed compression admission preserves input and existing output files', async () => {
   const fs = (await run('xz', ['--help'])).fs;
-  await fs.writeFile('/data', plain);
-  await fs.writeFile('/data.xz', Buffer.from('existing'));
-  const result = await run('xz', ['-3f', '--memlimit-compress=16MiB', '--no-adjust', '/data'], chunks(), { fs });
+  await writeFuseFile(fs, '/data', plain);
+  await writeFuseFile(fs, '/data.xz', Buffer.from('existing'));
+  const result = await run('xz', ['-3f', '--memlimit-compress=16MiB', '--no-adjust', '/data'], chunks(), { fs: fs });
   assert.equal(result.exitCode, 1);
-  assert.deepEqual(Buffer.from(await fs.readFile('/data')), plain);
-  assert.equal(Buffer.from(await fs.readFile('/data.xz')).toString(), 'existing');
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, '/data')), plain);
+  assert.equal(Buffer.from(await readFuseFile(fs, '/data.xz')).toString(), 'existing');
 });
 
 test('SDK compression limits validate before codec acquisition', async () => {

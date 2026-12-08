@@ -24,7 +24,7 @@ for (const channels of [2, 4, 6]) {
     let stderr = "";
     const result = await createFfmpegCommand().execute({
       args: ["-v", "error", "-i", "/in.wv", "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"],
-      command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

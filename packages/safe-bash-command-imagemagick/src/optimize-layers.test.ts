@@ -16,7 +16,7 @@ it(`preserves GIF playback (retained=${retained}, optimize=${optimize}, disposal
   const input = encodeImage({ ...first, height: 12, pageHeight: 3, pages: 4, data, delay: [100, 200, 300, 400], disposal }, { format: "gif", pageHeight: 3 }).data;
   const files = new Map([["in.gif", input]]), filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/in.gif", input);
-  const backend = retained ? { filesystem, cwd: "/" } : files;
+  const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
   expect(await runConvertCli(["in.gif", ...(optimize ? ["-layers", "Optimize"] : []), "out.gif"], backend)).toMatchObject({ exitCode: 0 });
   const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
   const rectangles: number[][] = [];

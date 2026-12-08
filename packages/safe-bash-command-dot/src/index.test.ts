@@ -10,7 +10,7 @@ import { createDotCommand, dotCommands, type DotCommandsOptions } from "./index.
 async function run(source: string, args: string[] = [], options: DotCommandsOptions = {}, signal = new AbortController().signal) {
   const fs = createMemoryFileSystem(); let stdout = ""; let stderr = "";
   const result = await createDotCommand(options).execute({ command: "dot", args: createCommandArguments(args).args,
-    cwd: "/", env: {}, fs, signal, stdin: toByteSource(source),
+    cwd: "/", env: {}, fs: fs.fuse!, signal, stdin: toByteSource(source),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   return { ...result, stdout, stderr };
 }
@@ -50,7 +50,7 @@ test("pipes DOT through SVG conversion from a virtual shell script", async () =>
   const fs = createMemoryFileSystem();
   await fs.writeFile("/graph.dot", new TextEncoder().encode("digraph { a -> b }"));
   await fs.writeFile("/render.sh", new TextEncoder().encode("dot -Tsvg graph.dot | rsvg-convert -f pdf -o graph.pdf\n"));
-  const shell = new Shell({ fs, cwd: "/" }).use(dotCommands()).use(rsvgConvertCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(dotCommands()).use(rsvgConvertCommands());
   try {
     const result = await shell.exec("sh /render.sh");
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
@@ -62,7 +62,7 @@ test.each(["svg", "pdf", "png"])("renders DOT to %s in the VFS", async format =>
   const fs = createMemoryFileSystem();
   await fs.writeFile("/graph.dot", new TextEncoder().encode('digraph { a [label="Build"]; a -> b; }'));
   const result = await createDotCommand().execute({ command: "dot", args: createCommandArguments([`-T${format}`, "graph.dot", "-o", `out.${format}`]).args,
-    cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+    cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} } });
   expect(result.exitCode).toBe(0);
   const bytes = await fs.readFile(`/out.${format}`);

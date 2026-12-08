@@ -19,7 +19,7 @@ function quote(source: string): string {
 
 test("node and safeJs registration use the default SafeJS adapter", async () => {
   for (const plugin of [nodeCommands(), safeJsCommands()]) {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(plugin);
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(plugin);
     try {
       const result = await shell.exec("node -p '1 + 2'");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -30,7 +30,7 @@ test("node and safeJs registration use the default SafeJS adapter", async () => 
 
 test("default SafeJS runtime preserves virtual filesystem effects", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(nodeCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands());
   try {
     const result = await shell.exec("node -e " + quote(`const fs = require("node:fs"); fs.writeFileSync("/answer", "42"); console.log(fs.readFileSync("/answer", "utf8"));`));
     assert.equal(result.exitCode, 0, result.stderr);
@@ -44,7 +44,7 @@ test("builtin require followed by a guest error does not fail snapshot serializa
   const replayErrors: unknown[] = [];
   context.mock.method(console, "error", (...args: unknown[]) => { errors.push(args); });
   context.mock.method(console, "warn", (...args: unknown[]) => { errors.push(args); });
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime: {
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime: {
     ...runtime,
     run(source, options) {
       return run(source, { ...options, snapshotBackend: {
@@ -67,7 +67,7 @@ test("builtin require followed by a guest error does not fail snapshot serializa
 
 test("node synchronous filesystem methods complete virtual effects before returning", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec("node -e " + quote(`
       const fs = require("node:fs");
@@ -97,7 +97,7 @@ for (const flag of ["--input-type=commonjs", "--input-type commonjs"]) {
       const args = [...flag.split(" "), ...(selector === "stdin" ? ["-"] : [selector, source])];
       const native = spawnSync(process.execPath, args, { input: source, encoding: "utf8" });
       assert.equal(native.status, 0, native.stderr);
-      const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime }));
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
       try {
         const result = await shell.exec("node " + args.map(quote).join(" "), { stdin: source });
         assert.equal(result.exitCode, native.status, result.stderr);
@@ -109,7 +109,7 @@ for (const flag of ["--input-type=commonjs", "--input-type commonjs"]) {
 }
 
 test("node CommonJS mode rejects module syntax before executing statements", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
   try {
     for (const source of ['console.log("effect"); await Promise.resolve();', 'console.log("effect"); import fs from "fs";', 'console.log("effect"); export const n = 3;']) {
       const native = spawnSync(process.execPath, ["--input-type=commonjs", "-e", source], { encoding: "utf8" });
@@ -125,7 +125,7 @@ test("node CommonJS mode shares VFS require, timers, argv and exit status", asyn
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/data.json", Buffer.from('{"n":3}'));
-  const shell = new Shell({ fs, cwd: "/work" }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec("node --input-type=commonjs -e " + quote(`
       const data = require("./data.json");
@@ -150,7 +150,7 @@ test("node CommonJS evaluation retains source, output and execution budgets", as
     [{ maxOutputBytes: 2 }, 'console.log(123)'],
     [{ maxSteps: 1000 }, 'while (true) {}'],
   ] as const) {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime, limits }));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime, limits }));
     try {
       const result = await shell.exec("node --input-type=commonjs -e " + quote(source));
       assert.equal(result.exitCode, 124, result.stderr);
@@ -159,7 +159,7 @@ test("node CommonJS evaluation retains source, output and execution budgets", as
 });
 
 test("node runs ordinary timeout callbacks before completing", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec(`node -e 'setTimeout(()=>console.log("done"),1)' a b`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -169,7 +169,7 @@ test("node runs ordinary timeout callbacks before completing", async () => {
 });
 
 test("node timers run during top-level awaits, preserve arguments, and support cancellation", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec("node -e " + quote(`
       const cancelled = setTimeout(() => console.log("cancelled"), 1000);
@@ -197,7 +197,7 @@ test("node bounds timer admission and waiting", async () => {
     [{ timeoutMs: 30 }, 'setTimeout(() => console.log("late"), 1000)'],
     [{ arrayLength: 1 }, 'setTimeout(() => {}, 1000); try { setTimeout(() => {}, 1000); } catch (error) {}'],
   ] as const) {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime, limits }));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime, limits }));
     try {
       const result = await shell.exec("node -e " + quote(source));
       assert.equal(result.exitCode, 124, result.stderr);
@@ -209,7 +209,7 @@ test("node bounds timer admission and waiting", async () => {
 test("node cancels pending timers with the caller's original reason", async () => {
   const controller = new AbortController();
   const reason = new Error("cancel timer");
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime: {
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime: {
     ...runtime,
     run(source, options) {
       const timers = options.bindings!.__safeBashTimers as Record<string, unknown>;
@@ -233,7 +233,7 @@ test("node reports callback failures and bounds callback work and output", async
     [{ maxOutputBytes: 2 }, 'setTimeout(() => console.log("large"), 1)', 124],
     [{ maxSteps: 1000 }, 'setTimeout(() => { while (true) {} }, 1)', 124],
   ] as const) {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime, limits }));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime, limits }));
     try {
       const result = await shell.exec("node -e " + quote(source));
       assert.equal(result.exitCode, status, result.stderr);
@@ -243,7 +243,7 @@ test("node reports callback failures and bounds callback work and output", async
 });
 
 test("node normalizes timeout delays and validates callbacks", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec("node -e " + quote(`
       for (const delay of [undefined, -1, NaN, Infinity, 2147483648, "1", 1.9]) {
@@ -264,7 +264,7 @@ test("node accepts the injected public SafeJS runtime through every registration
     (shell: Shell) => shell.use(safeJsCommands({ runtime })),
     (shell: Shell) => shell.register(createSafeJsCommands({ runtime })[0]!),
   ]) {
-    const shell = register(new Shell({ fs: new MemoryFileSystem() }));
+    const shell = register(new Shell({ fs: (new MemoryFileSystem()).fuse! }));
     try {
       const result = await shell.exec(`node -e 'console.log("hello")'`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -280,7 +280,7 @@ test("node accepts the injected public SafeJS runtime through every registration
 });
 
 test("node print evaluates expressions, including undefined and inline option operands", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
   try {
     for (const [source, expected] of [
       ["node -p '1 + 2'", "3\n"],
@@ -308,7 +308,7 @@ test("node runs virtual .js files with async fs, virtual process state and pipel
     'await process.stderr.write("notice");',
     'process.exitCode = 7;',
   ].join("\n")));
-  const shell = new Shell({ fs, cwd: "/work", env: { KEY: "virtual" } })
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { KEY: "virtual" } })
     .use(standardCommands()).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec("printf 'input:' | node main.js 'literal arg'");
@@ -320,7 +320,7 @@ test("node runs virtual .js files with async fs, virtual process state and pipel
 });
 
 test("node consumes stdin source once and preserves Node argv shapes", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
   try {
     for (const command of ["node", "node - extra"]) {
       const result = await shell.exec(command, { stdin: 'console.log(process.argv); console.log(await process.stdin.readText());' });
@@ -333,7 +333,7 @@ test("node consumes stdin source once and preserves Node argv shapes", async () 
 });
 
 test("node isolates process state and does not expose native require or process capabilities", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { KEY: "original" } }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { KEY: "original" } }).use(nodeCommands({ runtime }));
   try {
     assert.equal((await shell.exec("node -e 'process.env.KEY = \"changed\"; process.exitCode = 3'")).exitCode, 3);
     const next = await shell.exec("node -p 'process.env.KEY'");
@@ -348,7 +348,7 @@ test("node isolates process state and does not expose native require or process 
 });
 
 test("node validates options without running the injected interpreter", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime: {
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime: {
     ...runtime, run: async () => { assert.fail("invalid/help invocation must not run"); },
   } }));
   try {
@@ -367,7 +367,7 @@ test("node applies source, output and interpreter limits", async () => {
     [{ maxOutputBytes: 2 }, "node -p '123'"],
     [{ maxSteps: 30 }, "node -e 'while (true) {}'"],
   ] as const) {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime, limits }));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime, limits }));
     try { assert.equal((await shell.exec(command)).exitCode, 124, command); }
     finally { await shell.dispose(); }
   }
@@ -376,7 +376,7 @@ test("node applies source, output and interpreter limits", async () => {
 test("node forwards cancellation to its runtime", async () => {
   const controller = new AbortController();
   const reason = new Error("cancel node");
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime: {
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime: {
     ...runtime,
     async run(_source, options) {
       controller.abort(reason);
@@ -389,7 +389,7 @@ test("node forwards cancellation to its runtime", async () => {
 });
 
 test("node is opt-in, has no safejs alias and requires deliberate replacement", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   try {
     assert.equal((await shell.exec("node -p '1'")).exitCode, 127);
     shell.use(nodeCommands({ runtime }));
@@ -413,7 +413,7 @@ test("node is opt-in, has no safejs alias and requires deliberate replacement", 
 
 test("node require exposes only the injected VFS modules", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
   try {
     for (const name of ["fs/promises", "node:fs/promises"]) {
       const source = `const fs = require(${JSON.stringify(name)}); await fs.writeFile("/result", "virtual"); console.log(await fs.readFile("/result", "utf8"));`;
@@ -429,7 +429,7 @@ test("node require exposes only the injected VFS modules", async () => {
 
 test("node keeps the existing explicit provider path and waits for retirement", async () => {
   const events: string[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ provider: {
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ provider: {
     profile: NODE_PROFILE, identity: "inert-provider-contract",
     prepare(request) {
       events.push("prepare");
@@ -452,7 +452,7 @@ test("node keeps the existing explicit provider path and waits for retirement", 
 
 test("node uses each supplied runtime and propagates syntax and runtime failures", async () => {
   for (const label of ["first", "second"]) {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime: {
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime: {
       ...runtime,
       async run(source, options) {
         assert.ok(source.includes("console.log(1)"));
@@ -464,7 +464,7 @@ test("node uses each supplied runtime and propagates syntax and runtime failures
     try { assert.equal((await shell.exec("node -e 'console.log(1)'")).stdout, label + "\n"); }
     finally { await shell.dispose(); }
   }
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
   try {
     assert.equal((await shell.exec("node -e 'const ='")).exitCode, 2);
     assert.equal((await shell.exec("node -e 'throw new Error(\"guest failure\")'")).exitCode, 1);
@@ -479,7 +479,7 @@ for (const [reason, exitCode] of [
 ] as const) {
   test(`node keeps host setup failures opaque and reports their original identity: ${String(reason)}`, async () => {
     const internalErrors: unknown[] = [];
-    const shell = new Shell({ fs: new MemoryFileSystem(), onInternalError(error) { internalErrors.push(error); } }).use(nodeCommands({ runtime: {
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, onInternalError(error) { internalErrors.push(error); } }).use(nodeCommands({ runtime: {
       ...runtime, createBudget() { throw reason; },
     } }));
     try {
@@ -495,7 +495,7 @@ for (const [reason, exitCode] of [
 
 test("node keeps explicitly returned guest failures public", async () => {
   const internalErrors: unknown[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem(), onInternalError(error) { internalErrors.push(error); } }).use(nodeCommands({ runtime: {
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, onInternalError(error) { internalErrors.push(error); } }).use(nodeCommands({ runtime: {
     ...runtime, async run() { return { ok: false, error: { name: "Error", message: "guest failure" } }; },
   } }));
   try {
@@ -515,7 +515,7 @@ for (const [source, exitCode, diagnostic] of [
   test(`node preserves guest rejection diagnostics and limit status: ${source}`, async () => {
     const rejections: unknown[] = [];
     const internalErrors: unknown[] = [];
-    const shell = new Shell({ fs: new MemoryFileSystem(), onInternalError(error) { internalErrors.push(error); } }).use(nodeCommands({
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, onInternalError(error) { internalErrors.push(error); } }).use(nodeCommands({
       runtime: { ...runtime, async run(...args) {
         try { return await run(...args); }
         catch (error) { rejections.push(error); throw error; }
@@ -541,7 +541,7 @@ for (const [name, code, exitCode] of [["ParseError", "", 2], ["ParseError", "bud
     let messageReads = 0;
     const reason = { name, code, get message() { messageReads += 1; throw new Error("private message getter"); } };
     const internalErrors: unknown[] = [];
-    const shell = new Shell({ fs: new MemoryFileSystem(), onInternalError(error) { internalErrors.push(error); } }).use(nodeCommands({ runtime: {
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, onInternalError(error) { internalErrors.push(error); } }).use(nodeCommands({ runtime: {
       ...runtime, async run() { throw reason; },
     } }));
     try {
@@ -559,7 +559,7 @@ for (const [name, code, exitCode] of [["ParseError", "", 2], ["ParseError", "bud
 }
 
 test("node reports supplied SafeJS identity and completes only supported options", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime: { ...runtime,
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime: { ...runtime,
     node: { version: "SafeJS test-runtime", options: { "--max-old-space-size": "value" } },
   } }));
   try {
@@ -579,7 +579,7 @@ test("node reports supplied SafeJS identity and completes only supported options
 test("node loads virtual env files without replacing exports or changing parent env", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/owned.env", Buffer.from('AUDIT=owned-public\nKEEP=file\nQUOTED="two\nlines"\nexport HASH=value # comment\n'));
-  const shell = new Shell({ fs, env: { KEEP: "exported" } }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse!, env: { KEEP: "exported" } }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec(`node --env-file=owned.env -e 'console.log(process.env.AUDIT, process.env.KEEP, process.env.QUOTED, process.env.HASH)'`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -593,7 +593,7 @@ test("node loads virtual env files without replacing exports or changing parent 
 
 test("node forwards only explicitly supported runtime options and keeps finite budgets", async () => {
   let admitted: readonly string[] | undefined;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime: { ...runtime,
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime: { ...runtime,
     node: { options: { "--max-old-space-size": "value", "--permission": "boolean", "--allow-fs-read": "value" } },
     async run(source, options) { admitted = options.nodeOptions; return run(source, options); },
   }, limits: { maxSteps: 1000 } }));
@@ -604,7 +604,7 @@ test("node forwards only explicitly supported runtime options and keeps finite b
     assert.equal((await shell.exec(`node --max-old-space-size=64 -e 'while(true){}'`)).exitCode, 124);
     assert.equal((await shell.exec("node --max-old-space-size")).exitCode, 2);
   } finally { await shell.dispose(); }
-  const unconfigured = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime }));
+  const unconfigured = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
   try {
     const result = await unconfigured.exec("node --version");
     assert.equal(result.exitCode, 2);
@@ -623,7 +623,7 @@ test("node env files share source and preload byte limits and skip only missing 
   await fs.writeFile("/one.env", Buffer.from("ONE=1111111111\n"));
   await fs.writeFile("/two.env", Buffer.from("TWO=2222222222\n"));
   await fs.writeFile("/setup.cjs", Buffer.from("globalThis.loaded = true;"));
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime, limits: { maxSourceBytes: 40 } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime, limits: { maxSourceBytes: 40 } }));
   try {
     for (const command of [
       `node --env-file one.env --env-file two.env -e 'console.log(1)'`,
@@ -650,7 +650,7 @@ test("node rejects completion injection in runtime capability names", () => {
 
 test("default node command resolves @poe-code/safe-js/core, reports version, and reports missing files cleanly", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(nodeCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands());
   try {
     const version = await shell.exec("node --version");
     assert.equal(version.exitCode, 0, version.stderr);
@@ -666,7 +666,7 @@ test("default node command resolves @poe-code/safe-js/core, reports version, and
 test("node strips leading shebang lines in ESM .mjs files", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/tool.mjs", Buffer.from("#!/usr/bin/env node\nconst args = process.argv.slice(2);\nconsole.log(args.join(\":\"));\n"));
-  const shell = new Shell({ fs }).use(nodeCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands());
   try {
     const res = await shell.exec("node /tool.mjs --operation-kind create");
     assert.equal(res.exitCode, 0, res.stderr);
@@ -675,7 +675,7 @@ test("node strips leading shebang lines in ESM .mjs files", async () => {
 });
 
 test("node process global and node:process expose version, versions, platform, arch, and pid", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands());
   try {
     const result = await shell.exec("node -e " + quote(`
       const proc = require("node:process");
@@ -705,7 +705,7 @@ test("node process global and node:process expose version, versions, platform, a
 });
 
 test("node supports os, crypto, util, url, and assert/strict builtins", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), cwd: "/work" }).use(nodeCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, cwd: "/work" }).use(nodeCommands());
   try {
     const result = await shell.exec("node -e " + quote(String.raw`
       const os = require("node:os");

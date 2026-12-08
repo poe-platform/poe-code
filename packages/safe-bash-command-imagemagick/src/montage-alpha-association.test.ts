@@ -20,7 +20,7 @@ for (const execution of ["magick", "montage", "buffered", "retained", "sync"] as
       const argumentValues = createCommandArguments(execution === "magick" ? ["montage", ...argv] : argv);
       const chunks: Uint8Array[] = [], stderr: unknown[] = [];
       const result = await (execution === "magick" ? createMagickCommand() : createMontageCommand()).execute({
-        command: execution, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: execution, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
         stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -31,7 +31,7 @@ for (const execution of ["magick", "montage", "buffered", "retained", "sync"] as
     } else {
       const files = new Map<string, Uint8Array>();
       const result = execution === "sync" ? runMontageCliSync(argv, files)
-        : await runMontageCli(argv, execution === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMontageCli(argv, execution === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }

@@ -10,6 +10,7 @@ import {
   type Position
 } from "@poe-code/ts-ast";
 import picomatch from "picomatch";
+import {scopeFuseFileSystem, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile} from "@poe-code/safe-fs/core";
 import {
   commandRuntimeIdentity,
   getCommandArguments,
@@ -160,9 +161,12 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
     async execute(context) {
       context.signal.throwIfAborted();
       const operation = createOutputOperation(context, { write: async () => {} });
+      const filesystem = scopeFuseFileSystem(context.fs, () => {}, operation.signal);
+      context.registerCleanup?.(() => filesystem.destroy());
       inheritYieldCheckpoint(context.signal, operation.signal);
       context = {
         ...context,
+        fs: filesystem,
         signal: operation.signal,
         stdout: operation.child(context.stdout).output
       };
@@ -188,7 +192,7 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
           const bytes =
             path === undefined
               ? await collectBytes(context.stdin, { maxBytes: remaining, signal: context.signal })
-              : await context.fs.readFile(path, { maxBytes: remaining, signal: context.signal });
+              : await readFuseFile(context.fs, path, { maxBytes: remaining, signal: context.signal });
           inputBytes += bytes.length;
           if (inputBytes > limits.maxInputBytes) throw new Error("input byte limit exceeded");
           return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -233,16 +237,16 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
             seen.add(path);
             if (++entries > limits.maxDirectoryEntries)
               throw new Error("directory entry limit exceeded");
-            const stat = await context.fs.lstat(path, { signal: context.signal });
+            const stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
             if (stat.type === "directory") {
-              const children = await context.fs.readdir(path, {
+              const children = (await readFuseDirectory(context.fs, path, {
                 signal: context.signal,
                 maxEntries: limits.maxDirectoryEntries - entries
-              });
+              })).map(child => new TextDecoder("utf-8", {fatal: true}).decode(child.name));
               if (entries + pending.length + children.length > limits.maxDirectoryEntries)
                 throw new Error("directory entry limit exceeded");
-              for (const child of children.sort((a, b) => b.name.localeCompare(a.name)))
-                pending.push(normalizePath(path + "/" + child.name));
+              for (const child of children.sort((a, b) => b.localeCompare(a)))
+                pending.push(normalizePath(path + "/" + child));
             } else if (stat.type === "file") {
               const relative = relativePath(context.cwd, path);
               if (
@@ -308,7 +312,7 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
             outputBytes += bytes.length;
             if (outputBytes > limits.maxOutputBytes) throw new Error("output byte limit exceeded");
             await writeFileOutput(context, bytes, (data) =>
-              context.fs.writeFile(path, data, { signal: context.signal })
+              writeFuseFile(context.fs, path, data, { signal: context.signal })
             );
           }
         }
@@ -323,7 +327,7 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
         );
         return { exitCode: 2 };
       } finally {
-        await operation.close();
+        try { await operation.close(); } finally { await filesystem.destroy(); }
       }
     }
   };

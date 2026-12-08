@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { encodeBase64 as encodeBytesBase64 } from "safe-bash-byte-codec-engine";
 import { reachableFormFields, checkPageWidgets } from "./check-widgets.js";
 import { attachmentDetails } from "./attachments.js";
@@ -3023,7 +3024,7 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
       const abs = resolvePath(context.cwd, candidate);
       let bytes: Uint8Array;
       try {
-        bytes = await context.fs.readFile(abs, { signal: invocation.signal });
+        bytes = await readFuseFile(context.fs, abs, { signal: invocation.signal });
       } catch {
         invocation.signal.throwIfAborted();
         // Might be an output file or range spec
@@ -3049,7 +3050,7 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
           const stream = (entry as { stream?: { datafile?: unknown } }).stream;
           if (!stream || typeof stream.datafile !== "string" || vfsFiles.has(stream.datafile)) continue;
           let bytes: Uint8Array;
-          try { bytes = await context.fs.readFile(resolvePath(context.cwd, stream.datafile), { signal: invocation.signal }); }
+          try { bytes = await readFuseFile(context.fs, resolvePath(context.cwd, stream.datafile), { signal: invocation.signal }); }
           catch { invocation.signal.throwIfAborted(); continue; }
           chargeBytes(bytes.byteLength);
           vfsFiles.set(stream.datafile, bytes);
@@ -3096,8 +3097,8 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
           const abs = resolvePath(context.cwd, fileKey);
           try {
             await writeFileOutput(context, fileBytes, async data => {
-              await context.fs.mkdir(dirname(abs), { recursive: true });
-              await context.fs.writeFile(abs, data, { signal: invocation.signal });
+              await mkdirFusePath(context.fs, dirname(abs), { recursive: true });
+              await writeFuseFile(context.fs, abs, data, { signal: invocation.signal });
             });
           } catch (error) {
             invocation.signal.throwIfAborted();

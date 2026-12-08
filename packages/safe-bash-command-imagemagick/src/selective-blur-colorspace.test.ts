@@ -23,7 +23,7 @@ it.each([
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
         const result = await createMagickCommand().execute({
             command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {},
-            fs: new MemoryFileSystem(), signal: new AbortController().signal,
+            fs: (new MemoryFileSystem()).fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(typeof bytes === "string" ? Buffer.from(bytes) : bytes); } },
             stderr: { async write(bytes) { stderr.push(typeof bytes === "string" ? Buffer.from(bytes) : bytes); } }

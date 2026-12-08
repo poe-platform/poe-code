@@ -21,7 +21,7 @@ test("pptx exposes a single factory and rejects argument overflow before invokin
   const command = createPptxCommand({ engine, limits: { maxArgumentBytes: 1 } });
   await assert.rejects(Promise.resolve(command.execute({
     command: "pptx", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(""),
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal,
   })), (error: unknown) => error instanceof Error && 'code' in error && error.code === "EFBIG");
@@ -45,7 +45,7 @@ for (const maxArgumentBytes of [Infinity, 2]) test("pptx preserves raw arguments
   } };
   const result = await createPptxCommand({ engine, limits: { maxArgumentBytes } }).execute({
     command: "pptx", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(""),
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal
   });
@@ -84,7 +84,7 @@ test("pptx auto-creates missing --output-dir directories during publication", as
     argumentValues: values,
     cwd: "/work",
     env: {},
-    fs,
+    fs: fs.fuse!,
     stdin: toByteSource(""),
     stdout: { async write() {} },
     stderr: { async write() {} },

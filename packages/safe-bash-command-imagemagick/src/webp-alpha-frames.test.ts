@@ -22,7 +22,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         ...(write ? ["-write", "/out.webp", "-format", "%T;", "info:"] : ["/out.webp"])
       ];
       const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       if (write) expect(result.stdout).toBe("2;3;7;");
       const bytes = mode === "retained" ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!;

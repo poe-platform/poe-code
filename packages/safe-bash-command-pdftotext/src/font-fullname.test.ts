@@ -13,7 +13,7 @@ for (const full of [false, true]) test(`XML font family with fontfullname=${full
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const carrier = createCommandArguments(args);
   const result = await createPdftohtmlCommand().execute({
-    command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+    command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(chunk: Uint8Array) { stdout.push(chunk.slice()); } },
     stderr: { async write(chunk: Uint8Array) { stderr.push(chunk.slice()); } }

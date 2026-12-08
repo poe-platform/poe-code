@@ -1,4 +1,4 @@
-import type { CommandHandler, FileSystem } from "./index.js";
+import type { CommandHandler } from "./index.js";
 import { addAbortSignalWaiter, removeAbortSignalWaiter } from "./signals.js";
 export { abortManagedController, addAbortSignalWaiter, combineManagedSignals, releaseCombinedSignal, createManagedControlController, isManagedAbortSignal, isManagedControlSignal, notifyAbortSignalWaiters, registerManagedAbortSignal, removeAbortSignalWaiter, toNativeAbortSignal, type ManagedControlController, type AbortSignalWaiter } from "./signals.js";
 
@@ -53,9 +53,6 @@ export interface SyncCommandEvaluators {
   evalSyncWget?: (opArgs: readonly string[]) => string | undefined;
   evalSyncSponge?: (inBytes: Uint8Array | undefined, opArgs: readonly string[], readFileSync?: (filePath: string) => Uint8Array | undefined, writeFileSync?: (filePath: string, bytes: Uint8Array) => boolean) => string | undefined;
   evalSyncTruncate?: (opArgs: readonly string[], readFileSync?: (filePath: string) => Uint8Array | undefined, writeFileSync?: (filePath: string, bytes: Uint8Array) => boolean) => string | undefined;
-  evalSyncInstall?: (opArgs: readonly string[], readFileSync?: (filePath: string) => Uint8Array | undefined, writeFileSync?: (filePath: string, bytes: Uint8Array, mode?: number) => boolean, statTypeSync?: (filePath: string) => string | undefined, mkdirSync?: (filePath: string, mode?: number) => boolean) => string | undefined;
-  evalSyncApplyPatch?: (inBytes: Uint8Array | undefined, opArgs: readonly string[], readFileSync?: (filePath: string) => Uint8Array | undefined, writeFileSync?: (filePath: string, bytes: Uint8Array) => boolean, removeFileSync?: (filePath: string) => boolean, mkdirSync?: (filePath: string) => boolean) => string | undefined;
-  evalSyncMktemp?: (opArgs: readonly string[], env: Readonly<Record<string, string | undefined>>, statTypeSync?: (filePath: string) => string | undefined, writeFileSync?: (filePath: string, bytes: Uint8Array) => boolean, mkdirSync?: (filePath: string) => boolean) => string | undefined;
   evalSyncTee?: (inBytes: Uint8Array | undefined, opArgs: readonly string[], writeFileSync?: (filePath: string, bytes: Uint8Array, append: boolean) => boolean) => string | undefined;
   evalSyncTouch?: (opArgs: readonly string[], statTypeSync?: (filePath: string) => string | undefined, readFileSync?: (filePath: string) => Uint8Array | undefined, writeFileSync?: (filePath: string, bytes: Uint8Array, append: boolean) => boolean, utimesNodeSync?: (filePath: string, update: (stat: { atimeMs: number; mtimeMs: number }) => { atimeMs?: number; mtimeMs?: number }) => boolean, tz?: string) => string | undefined;
   evalSyncCp?: (opArgs: readonly string[], statTypeSync?: (filePath: string) => string | undefined, readFileSync?: (filePath: string) => Uint8Array | undefined, writeFileSync?: (filePath: string, bytes: Uint8Array, append: boolean, mode?: number) => boolean, statModeSync?: (filePath: string) => number | undefined, umask?: number) => string | undefined;
@@ -77,23 +74,6 @@ export const syncCommandEvaluators: SyncCommandEvaluators = {};
 
 /** Creation mask carried through the shell's transparent filesystem views. */
 export const creationUmask = Symbol("creationUmask");
-
-const runtimeBackingFileSystems = new WeakMap<FileSystem, FileSystem>();
-const runtimeFileSystemCharges = new WeakMap<FileSystem, () => void>();
-
-export function registerRuntimeBackingFileSystem(wrapper: FileSystem, backing: FileSystem, charge?: () => void): void {
-  runtimeBackingFileSystems.set(wrapper, backing);
-  if (charge) runtimeFileSystemCharges.set(wrapper, charge);
-  else runtimeFileSystemCharges.delete(wrapper);
-}
-
-export function getRuntimeBackingFileSystem(fs: FileSystem): FileSystem | undefined {
-  return runtimeBackingFileSystems.get(fs);
-}
-
-export function chargeRuntimeFileSystemOperation(fs: FileSystem): void {
-  runtimeFileSystemCharges.get(fs)?.();
-}
 
 const syncResolved = Symbol.for("safe-bash.syncResolved");
 const resolvedVoid: Promise<void> = Object.defineProperty(Promise.resolve(), syncResolved, { value: true });

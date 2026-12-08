@@ -1,44 +1,34 @@
-import { fileSource } from "./file-source.js";
+import { retainedFileSource } from "./file-source.js";
 import { waitForSource } from "./request-source.js";
 import type { LlmInputSource } from "./types.js";
-import { FsError, type FileReadHandle, type FileStat, type FileSystem } from "safe-bash-contracts";
+import { FsError, resolveFusePath, type FuseStat, type FuseFileSystem, type FuseCreatedEntry } from "@poe-code/safe-fs/runtime-core";
 
-let serial = 0;
-
-function verifyRetainedFile(actual: FileStat, expected: FileStat): void {
- const sameOwner = expected.identityScope !== undefined && expected.identityScope === actual.identityScope;
- const sameIdentity = expected.opaqueIdentity !== undefined
-  ? expected.opaqueIdentity === actual.opaqueIdentity
-  : expected.dev !== undefined && expected.ino !== undefined && expected.dev === actual.dev && expected.ino === actual.ino;
- if (!sameOwner || !sameIdentity || actual.type !== "file" || actual.size !== expected.size || actual.revision !== expected.revision || actual.opaqueVersion !== expected.opaqueVersion || actual.mtimeMs !== expected.mtimeMs || actual.ctimeMs !== expected.ctimeMs) throw new FsError("EBUSY", { message: "LLM spool changed" });
+function verifyRetainedFile(actual: FuseStat, expected: FuseStat): void {
+ if (actual.type !== "file" || actual.size !== expected.size || expected.revision === undefined || actual.revision !== expected.revision
+  || actual.mtimeNs !== expected.mtimeNs || actual.ctimeNs !== expected.ctimeNs) throw new FsError("EBUSY", {message: "LLM spool changed"});
 }
 
-/** Retain bytes in caller-owned staging and replay bounded identity-checked reads. */
-export async function createLlmSpool(fs: FileSystem, directory: string, signal: AbortSignal, purpose: "input" | "output" = "output") {
- const parent = await fs.stat(directory, { signal });
- if (parent.type !== "directory") throw new FsError("ENOTDIR", { path: directory });
- const caps = await fs.capabilitiesFor?.(directory, { signal }) ?? fs.capabilities;
- if (!caps.retainedStagingCleanup || !caps.retainedStagingWrite || !caps.retainedRead || !fs.createStagedFile || !fs.openReadFile) throw new FsError("ENOTSUP", { message: "LLM staging requires caller filesystem retained staging and reads" });
- let staging;
- for (let attempt = 0; attempt < 16; attempt++) {
-  try {
-   staging = await fs.createStagedFile(`${directory === "/" ? "" : directory}/.llm-${purpose}-${++serial}`, purpose, { type: "file", data: new Uint8Array(0) }, { parent, mode: 0o600, retainCleanup: true, signal });
-   break;
-  } catch (error) {
-   signal.throwIfAborted();
-   if (!(error instanceof FsError) || error.code !== "EEXIST") throw error;
-  }
+/** Anonymous retained files never enter the caller's visible namespace. */
+export async function createLlmSpool(fs: FuseFileSystem, directory: string, signal: AbortSignal, _purpose: "input" | "output" = "output") {
+ if (!fs.createAnonymous || !fs.write) throw new FsError("ENOTSUP", {message: "LLM staging requires anonymous retained files"});
+ const parent = await resolveFusePath(fs, directory, {signal});
+ let owner: FuseCreatedEntry;
+ try {
+  if (parent.attr.type !== "directory") throw new FsError("ENOTDIR", {path:directory});
+  owner = await fs.createAnonymous(parent.ino, 0o600, {signal});
+ } catch (error) {await parent.forget().catch(() => {}); throw error;}
+ try {await parent.forget();}
+ catch (error) {
+  await fs.release(owner.ino, owner.fh).catch(() => {});
+  await fs.forget(owner.ino, 1).catch(() => {});
+  throw error;
  }
- if (!staging) throw new FsError("EEXIST", { message: "LLM output staging names exhausted" });
- const owner = staging;
- const cleanup = owner.cleanup;
- const writer = owner.writer;
- if (!cleanup || !writer) {
-  try { await cleanup?.remove(); } finally { await cleanup?.close(); }
-  throw new FsError("EIO", { message: "Caller filesystem omitted its retained staging handles" });
+ if (signal.aborted) {
+  await fs.release(owner.ino, owner.fh).catch(() => {});
+  await fs.forget(owner.ino, 1).catch(() => {});
+  signal.throwIfAborted();
  }
- let reader: FileReadHandle | undefined;
- let sealed: FileStat | undefined;
+ let sealed: FuseStat | undefined;
  let sealing: Promise<void> | undefined;
  let active = false;
  let writing = false;
@@ -47,8 +37,9 @@ export async function createLlmSpool(fs: FileSystem, directory: string, signal: 
  const leases = new Set<LlmInputSource>();
  const seal = (): Promise<void> => {
   return sealing ??= (async () => {
-     sealed = await writer.finish({ signal });
-     if (sealed.size !== written) throw new FsError("EIO", { message: "LLM spool size mismatch" });
+     await fs.flush?.(owner.ino, owner.fh, {signal});
+     sealed = await fs.getattr(owner.ino, owner.fh, {signal});
+     if (sealed.size !== BigInt(written)) throw new FsError("EIO", { message: "LLM spool size mismatch" });
      signal.throwIfAborted();
      if (closing) throw new FsError("EBADF", { message: "LLM spool is closed" });
     })();
@@ -62,8 +53,14 @@ export async function createLlmSpool(fs: FileSystem, directory: string, signal: 
    try {
     for (let offset = 0; offset < bytes.byteLength; offset += 16384) {
      const chunk = bytes.subarray(offset, offset + 16384);
-     await writer.write(chunk, { signal });
-     written += chunk.byteLength;
+     if (chunk.byteLength > Number.MAX_SAFE_INTEGER - written) throw new FsError("EFBIG");
+     for (let progress = 0; progress < chunk.length;) {
+      const count = await fs.write!(owner.ino, owner.fh, BigInt(written), chunk.subarray(progress), {signal});
+      if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length - progress) throw new FsError("EIO");
+      written += count; progress += count;
+      if (closing) throw new FsError("EBADF", {message:"LLM spool is closed"});
+      signal.throwIfAborted();
+     }
     }
    } finally { writing = false; }
   },
@@ -74,27 +71,18 @@ export async function createLlmSpool(fs: FileSystem, directory: string, signal: 
    active = true;
    try {
     await seal();
-    if (!reader) {
-     const opened = await fs.openReadFile!(owner.file.path, { signal });
-     if (closing || signal.aborted) {
-      await opened.close();
-      signal.throwIfAborted();
-      throw new FsError("EBADF", { message: "LLM spool is closed" });
-     }
-     reader = opened;
-    }
     signal.throwIfAborted();
-    if (closing || !reader) throw new FsError("EBADF", { message: "LLM spool is closed" });
-    verifyRetainedFile(await reader.stat({ signal }), sealed!);
+    if (closing) throw new FsError("EBADF", {message:"LLM spool is closed"});
+    verifyRetainedFile(await fs.getattr(owner.ino, owner.fh, {signal}), sealed!);
     const read = async (position: number, maxBytes: number): Promise<Uint8Array> => {
      signal.throwIfAborted();
-     if (closing || !reader) throw new FsError("EBADF", { message: "LLM spool is closed" });
+     if (closing) throw new FsError("EBADF", { message: "LLM spool is closed" });
      if (!Number.isSafeInteger(position) || position < 0 || position >= written || !Number.isSafeInteger(maxBytes) || maxBytes <= 0 || maxBytes > 16384) throw new FsError("EINVAL", { message: "Invalid LLM spool range" });
      const count = Math.min(maxBytes, written - position);
-     verifyRetainedFile(await reader.stat({ signal }), sealed!);
-     const bytes = await reader.read(position, count, { signal });
+     verifyRetainedFile(await fs.getattr(owner.ino, owner.fh, {signal}), sealed!);
+     const bytes = await fs.read(owner.ino, owner.fh, BigInt(position), count, {signal});
      if (!bytes.byteLength || bytes.byteLength > count) throw new FsError("EIO", { message: "Invalid LLM spool read" });
-     verifyRetainedFile(await reader.stat({ signal }), sealed!);
+     verifyRetainedFile(await fs.getattr(owner.ino, owner.fh, {signal}), sealed!);
      return bytes;
     };
     const range = await select?.({ size: written, read });
@@ -117,7 +105,7 @@ export async function createLlmSpool(fs: FileSystem, directory: string, signal: 
    if (writing) throw new FsError("EBUSY", {message: "LLM spool write is active"});
    await waitForSource(seal, leaseSignal);
    if (closing) throw new FsError("EBADF", {message: "LLM spool is closed"});
-   const source = await fileSource({fs, path: owner.file.path, signal: leaseSignal, expectedStat: sealed!});
+   const source = await retainedFileSource(fs, {ino: owner.ino, attr: sealed!}, leaseSignal);
    if (closing || leaseSignal.aborted) {
     await source.dispose();
     leaseSignal.throwIfAborted();
@@ -138,11 +126,11 @@ export async function createLlmSpool(fs: FileSystem, directory: string, signal: 
   close(): Promise<void> {
    closing ??= (async () => {
     try {
-     const results = await Promise.allSettled([reader?.close(), ...Array.from(leases, lease => lease.dispose())]);
+     const results = await Promise.allSettled(Array.from(leases, lease => lease.dispose()));
      const rejected = results.find(result => result.status === "rejected");
      if (rejected?.status === "rejected") throw rejected.reason;
     }
-    finally { try { await cleanup.remove(); } finally { await cleanup.close(); } }
+    finally { try { await fs.release(owner.ino, owner.fh); } finally { await fs.forget(owner.ino, 1); } }
    })();
    return closing;
   },

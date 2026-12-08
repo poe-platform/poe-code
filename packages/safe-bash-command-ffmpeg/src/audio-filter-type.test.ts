@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,18 +16,14 @@ for (const [type, center] of [
     const volume = Volume.fromJSON({});
     volume.writeFileSync("/in.pcm", pcm);
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-f", "s16le", "-ar", "16000", "-ac", "1", "-i", "/in.pcm",
         "-ar", "8000", "-filter_type", ...(type ? [type, "-f", "s16le", "/out.pcm"] : [])],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     if (!center) {
       assert.equal(result.exitCode, 8);
       assert.ok(stderr.includes("filter_type must be"), stderr);

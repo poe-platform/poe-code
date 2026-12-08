@@ -27,7 +27,7 @@ for (const route of ["command", "async", "sync"]) for (const cached of [false, t
       await fs.writeFile("/input.xlsx", bytes);
       let stderr = "";
       const result = await (route === "command" ? createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }) : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));

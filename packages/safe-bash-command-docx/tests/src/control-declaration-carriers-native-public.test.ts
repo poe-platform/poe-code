@@ -36,7 +36,7 @@ for (const type of types) for (const route of ["sdk", "cli"] as const)
     if (route === "sdk") items = (await api.inspectDocumentControls(input, {}, textContext)).items;
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const read = await shell.exec("docx controls list /input --json");
         expect(read.exitCode, read.stdout + read.stderr).toBe(0);
@@ -67,7 +67,7 @@ for (const type of types) for (const route of ["sdk", "cli"] as const)
     if (route === "sdk") await api.editDocumentControls(input, { control: 1, ...values, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } });
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const edited = await shell.exec(`docx controls set /input --control 1 ${flags} --output /output --json`);
         expect(edited.exitCode, edited.stdout + edited.stderr).toBe(0);
@@ -97,7 +97,7 @@ for (const route of ["sdk", "cli"] as const)
       expect(memory.readFileSync("/output")).toHaveLength(0);
     } else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", encode("Existing destination"));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const edited = await shell.exec("docx controls set /input --control 1 --text Changed --output /output --force --json");
         expect(edited.exitCode, edited.stdout + edited.stderr).toBe(1);

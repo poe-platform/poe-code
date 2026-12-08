@@ -13,7 +13,7 @@ for (const magic of ["P2", "P5"]) for (const maxval of [0, 15]) {
     const args = createCommandArguments(["input.pgm", "out.miff"]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
     });

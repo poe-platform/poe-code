@@ -44,7 +44,7 @@ test("array padding preserves assignment and byte boundary semantics", async () 
 });
 
 test("large array padding yields to a low shell CPU budget with bounded output", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     await assert.rejects(shell.exec("jq -nc '.[500000]=1'", {
       limits: { maxCpuMs: 25, maxOutputBytes: 64 },

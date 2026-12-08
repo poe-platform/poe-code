@@ -19,10 +19,10 @@ for (const mode of ["buffered", "retained", "command"]) {
       await fs.writeFile("/in.gif", input);
       const args = ["/in.gif", "/out.gif"];
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} }
-      }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result.exitCode).toBe(0);
       const output = mode === "buffered" ? files.get("/out.gif")! : await fs.readFile("/out.gif");
       const extension = Buffer.from(output).indexOf("NETSCAPE2.0");

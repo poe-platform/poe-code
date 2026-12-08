@@ -44,7 +44,7 @@ it(`${route} resolves native ${owner} style ${choice}; ${kind} strict=${strict}`
     else { const result = await pending; expect(result.results.at(-1)!.value).toBe(expected); expect(result.affected).toBe(0); await result.save(sink); expect(readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer))).toEqual(before); }
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("retained")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json"), envelope = JSON.parse(response.stdout);
       expect(response.exitCode, response.stdout + response.stderr).toBe(invalid ? code === "usage" ? 2 : 1 : 0); expect(envelope.affected).toBe(0);

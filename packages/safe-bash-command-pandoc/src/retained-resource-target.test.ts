@@ -7,8 +7,8 @@ import {localResourceTarget} from "./resources.js";
 import {retainedLocalResourceTarget, retainedResourceSuffix} from "./retained-resource-target.js";
 
 it.each([5, 4095, 4096].flatMap(pathUnits => ["?", "#"].map(delimiter => ({pathUnits, delimiter}))))("stops path admission at $delimiter after $pathUnits path units", async ({pathUnits, delimiter}) => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {yield: async () => {}});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {yield: async () => {}});
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const tree = new BackedJson(storage, units => context.cooperate(units));
   const path = "p".repeat(pathUnits), fragment = delimiter + "😀#tail";
   try {
@@ -81,8 +81,8 @@ it.each(["a/%2e%2e/p%20x.png", "%7ehome/../😀.png", "a//./b/../x", "../x", "a/
 
 
 it("counts suffix units from raw input after parent normalization", async () => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {});
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const tree = new BackedJson(storage, units => context.cooperate(units));
   try {
     const node = await tree.begin("string");

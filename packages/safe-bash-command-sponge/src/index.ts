@@ -1,3 +1,5 @@
+import { resolveFuseParent, scopeFuseFileSystem, type FuseEntry } from "@poe-code/safe-fs/runtime-core";
+import { openFileOutput } from "safe-bash-contracts/filesystem-output";
 import { FsError } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -13,7 +15,6 @@ import {
   type CommandContext,
   type CommandDefinition,
   type CommandResult,
-  type FileStat,
   type VirtualShellPlugin,
 } from "safe-bash-contracts";
 
@@ -121,54 +122,53 @@ export function createSpongeCommand(options: SpongeCommandsOptions = {}): Comman
         const target = files[0]!;
         // Keep traversal components so the filesystem checks each directory before writing.
         const targetPath = target.startsWith("/") ? target : `${context.cwd}/${target}`;
-        let targetStat: FileStat | undefined;
+        const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+        context.registerCleanup?.(() => fs.destroy());
         try {
-          targetStat = await context.fs.lstat(targetPath, { signal: context.signal });
-        } catch (error) {
-          if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
-        }
-        if (append && targetStat?.type === "file") {
-          let existing: Uint8Array = new Uint8Array(0);
-          try {
-            existing = await context.fs.readFile(targetPath, {
-              signal: context.signal,
-              ...(Number.isFinite(maxBytes) ? { maxBytes: maxBytes - buffered.byteLength } : {}),
-            });
-            admit(existing.byteLength);
-          } catch (error) {
+          const parent = await resolveFuseParent(fs, targetPath, { signal: context.signal });
+          if (parent.trailingSlash) throw new FsError("ENOTDIR", { path: targetPath });
+          let existing: FuseEntry | undefined;
+          try { existing = await fs.lookup(parent.ino, parent.name, { signal: context.signal }); }
+          catch (error) {
             context.signal.throwIfAborted();
             if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
-            existing = new Uint8Array(0);
           }
-          if (existing.byteLength + buffered.byteLength > maxBytes) {
-            throw new PublicDiagnostic(`combined output exceeds maximum buffered size of ${maxBytes} bytes`);
-          }
-        }
-        await writeFileOutput(context, buffered, async data => {
-          if (targetStat?.type !== "file") {
-            await context.fs.writeFile(targetPath, data, { signal: context.signal });
-            return;
-          }
-          const temporary = `${targetPath.slice(0, targetPath.lastIndexOf("/") + 1)}.sponge-${crypto.randomUUID()}`;
-          let created = false;
-          try {
-            if (append) {
-              await context.fs.copyFile(targetPath, temporary, { exclusive: true, signal: context.signal });
-              created = true;
-              await context.fs.appendFile(temporary, data, { signal: context.signal });
-            } else {
-              await context.fs.writeFile(temporary, new Uint8Array(), { flag: "wx", mode: 0o600, signal: context.signal });
-              created = true;
-              await context.fs.writeFile(temporary, data, { signal: context.signal });
+          if (existing && existing.attr.type !== "file") {
+            const output = await openFileOutput({ ...context, fs }, targetPath, { flag: "w" });
+            try { await output.sink.write(buffered); await output.finish(); }
+            finally { await output.abort(new FsError("EBADF")); }
+          } else {
+            if (!fs.publish) throw new FsError("ENOTSUP", { syscall: "publish", path: targetPath });
+            if (existing && existing.attr.revision === undefined) throw new FsError("ENOTSUP", { syscall: "publish", path: targetPath });
+            if (append && existing && maxBytes !== Infinity && existing.attr.size + BigInt(buffered.byteLength) > BigInt(maxBytes)) {
+              throw new PublicDiagnostic(`combined output exceeds maximum buffered size of ${maxBytes} bytes`);
             }
-            if (!context.fs.chmod) throw new FsError("ENOTSUP", { path: targetPath, syscall: "chmod" });
-            await context.fs.chmod(temporary, targetStat.mode & 0o7777, { signal: context.signal });
-            await context.fs.rename(temporary, targetPath, { signal: context.signal });
-            created = false;
-          } finally {
-            if (created) await context.fs.rm(temporary, { force: true });
+            const reader = append && existing ? await fs.open(existing.ino, { access: "read", signal: context.signal }) : undefined;
+            const previous = existing;
+            async function* source(data: Uint8Array): AsyncGenerator<Uint8Array> {
+              let offset = 0n;
+              if (reader !== undefined && previous) {
+                while (true) {
+                  const bytes = await fs.read(previous.ino, reader, offset, 65536, { signal: context.signal });
+                  if (!bytes.byteLength) break;
+                  offset += BigInt(bytes.byteLength);
+                  if (maxBytes !== Infinity && offset + BigInt(data.byteLength) > BigInt(maxBytes)) throw new PublicDiagnostic(`combined output exceeds maximum buffered size of ${maxBytes} bytes`);
+                  admit(bytes.byteLength);
+                  yield bytes;
+                }
+              }
+              yield data;
+            }
+            await writeFileOutput(context, buffered, async data => {
+              const published = await fs.publish!(parent.ino, parent.name, source(data), {
+                expected: existing?.attr.revision ?? null,
+                ...(existing?.attr.mode === undefined ? {} : { mode: existing.attr.mode & 0o7777 }),
+                ...(maxBytes === Infinity ? {} : { maxBytes }), signal: context.signal,
+              });
+              await fs.forget(published.ino, 1);
+            });
           }
-        });
+        } finally { await fs.destroy(); }
         return { exitCode: 0 };
       } catch (err) {
         context.signal.throwIfAborted();

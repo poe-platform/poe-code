@@ -36,10 +36,10 @@ it("replays interleaved paths from bounded caller-backed blocks", async () => {
 it("spills parser paths without accumulating segments and preserves path grammar", async () => {
   const text = "1 2 m 3 4 l 5 6 7 8 v 9 10 11 12 y h 1 2 3 4 re f " + "1 1 l ".repeat(2000) + "S";
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", new TextEncoder().encode(text));
-  const source = await PdfFileSource.open(fs, "/input"), f = backing();
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), f = backing();
   try {
     let paths = 0;
-    for await (const event of parseContentRangeEvents(source, {fs, directory:"/scratch"}, {pathStorage:f.storage})) {
+    for await (const event of parseContentRangeEvents(source, {fs:fs.fuse!, directory:"/scratch"}, {pathStorage:f.storage})) {
       if (event.kind !== "path-op") continue;
       expect(event.segments).toEqual([]); expect(event.storedSegments).toBeDefined();
       let count = 0; for await (const ignored of readStoredPath(event.storedSegments!)) { void ignored; count++; }
@@ -70,7 +70,7 @@ it.each([
   dictSet(page.pageDict,"Contents",document.cos.allocateObject(cosStream(new TextEncoder().encode(content))));
   const expected = renderDisplayListToBitmap(page.evaluateDisplayList(),{scale:1,transparent:true});
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input",document.save());
-  const source = await PdfFileSource.open(fs,"/input"), storage = {fs,directory:"/scratch"};
+  const source = await PdfFileSource.open(fs.fuse!,"/input"), storage = {fs:fs.fuse!,directory:"/scratch"};
   const retained = await PdfRetainedDocument.open(source,storage), f = backing();
   try {
     const retainedPage = (await retained.pages().next()).value!;

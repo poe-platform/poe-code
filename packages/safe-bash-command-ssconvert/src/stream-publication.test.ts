@@ -8,9 +8,10 @@ import type { Codec } from "./codecs/types.js";
 it.each(["/out.data", "fd://1", "fd://2"])("streams codec chunks through the injected output %s", async destination => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/in.data", new Uint8Array());
+  const core = fs.fuse!;
   const readFile = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
   const writeFile = vi.spyOn(fs, "writeFile");
-  const writeStream = vi.spyOn(fs, "writeStream");
+  const write = vi.spyOn(core, "write"),publish=vi.spyOn(core, "publish");
   let sent = 0;
   const buffered = vi.fn(async () => { throw new Error("buffered exporter"); });
   const codec: Codec = { id: "fixture", description: "stream fixture", extensions: ["data"],
@@ -20,7 +21,7 @@ it.each(["/out.data", "fd://1", "fd://2"])("streams codec chunks through the inj
   const args = createCommandArguments(["-I", "fixture", "-T", "fixture", "/in.data", destination]);
   const cleanups: (() => void | Promise<void>)[] = [], errors: string[] = [];
   let outputBytes = 0;
-  const context: CommandContext = { command: "ssconvert", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+  const context: CommandContext = { command: "ssconvert", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: core,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write(bytes) {
       await new Promise<void>(resolve => queueMicrotask(resolve));
       expect(bytes.every(byte => byte === sent - 1)).toBe(true); outputBytes += bytes.length;
@@ -34,8 +35,9 @@ it.each(["/out.data", "fd://1", "fd://2"])("streams codec chunks through the inj
     expect(buffered).not.toHaveBeenCalled();
     expect(readFile).not.toHaveBeenCalled();
     if (destination.startsWith("/")) {
-      expect(writeStream).toHaveBeenCalledOnce();
-      expect(writeFile.mock.calls.every(([, bytes]) => bytes.length === 0)).toBe(true);
+      expect(publish).toHaveBeenCalledOnce();
+      expect(write).toHaveBeenCalled();
+      expect(writeFile).not.toHaveBeenCalled();
       let total = 0;
       for await (const bytes of fs.readStream(destination)) total += bytes.length;
       expect(total).toBe(32 * 8192);
@@ -48,17 +50,8 @@ it.each(["write", "cancel", "codec"] as const)("keeps the previous file and remo
   const fs = createMemoryFileSystem(), controller = new AbortController(), reason = new Error("stream failure");
   await fs.writeFile("/in.data", new Uint8Array());
   await fs.writeFile("/out.data", Uint8Array.of(99));
-  const writeStream = fs.writeStream.bind(fs);
-  vi.spyOn(fs, "writeStream").mockImplementation(async (path, source, options) => {
-    const wrapped = (async function* () {
-      for await (const chunk of source) {
-        yield chunk;
-        if (failure === "cancel") controller.abort(reason);
-        if (failure === "write") throw reason;
-      }
-    })();
-    await writeStream(path, wrapped, options);
-  });
+  const core=fs.fuse!,write=core.write!.bind(core);
+  vi.spyOn(core,'write').mockImplementation(async(...args)=>{const count=await write(...args);if(failure==='cancel')controller.abort(reason);if(failure==='write')throw reason;return count;});
   let retired = 0;
   const codec: Codec = { id: "fixture", description: "stream fixture", extensions: ["data"],
     async read() { return { sheets: [{ id: "s", name: "Data", cells: [] }] }; },
@@ -67,7 +60,7 @@ it.each(["write", "cancel", "codec"] as const)("keeps the previous file and remo
   };
   const args = createCommandArguments(["-I", "fixture", "-T", "fixture", "/in.data", "/out.data"]);
   const cleanups: (() => void | Promise<void>)[] = [];
-  const context: CommandContext = { command: "ssconvert", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+  const context: CommandContext = { command: "ssconvert", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: core,
     signal: controller.signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup(cleanup) { cleanups.push(cleanup); } };
   await expect(createSsconvertCommand({ codecs: [codec] }).execute(context)).rejects.toBe(reason);
   for (const cleanup of cleanups.reverse()) await Promise.resolve().then(cleanup).catch(() => {});

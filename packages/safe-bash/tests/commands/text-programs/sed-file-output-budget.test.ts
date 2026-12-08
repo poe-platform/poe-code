@@ -13,7 +13,7 @@ for (const option of ["--in-place=.bak", "--in-place", "--in-place="]) {
     await fs.mkdir("/work");
     await fs.writeFile("/work/input", Buffer.from("old\n"));
     await fs.writeFile("/work/second", Buffer.from("old again\n"));
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`sed ${option} 's/old/new/' input second`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
@@ -31,7 +31,7 @@ for (const option of ["--in-place=.bak", "--in-place", "--in-place="]) {
 
 function fixture(maxOutputBytes: number) {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, limits: { maxOutputBytes } }).use(textProgramCommands({ maxBufferBytes: 64 }));
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes } }).use(textProgramCommands({ maxBufferBytes: 64 }));
   return { fs, shell };
 }
 

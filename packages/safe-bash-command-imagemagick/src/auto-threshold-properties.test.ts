@@ -24,11 +24,11 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
             let stderr = "";
             const argumentValues = createCommandArguments(args);
             const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }), stderr } : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
             const bytes = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
             if (value === "Kapur") {
                 expect(result.exitCode, result.stderr).toBe(0);

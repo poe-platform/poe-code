@@ -1,3 +1,4 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
@@ -10,19 +11,13 @@ import { dictGet } from "../ast.js";
 it.each(["success", "producer", "write", "cancel"])("appends reused payload chunks with bounded writes and %s cleanup", async mode => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const original = PdfDocument.create(); original.addPage(); await fs.writeFile("/in", original.save());
   const controller = new AbortController(), reason = new Error("append failed"); let peak = 0, outstanding = 0, closed = false, injecting = false;
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file operation forbidden"); };
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const file = await fs.createStagedFile!(...args), writer = file.writer!;
-      return { ...file, writer: { ...writer, write: async (bytes: Uint8Array, options: Parameters<typeof writer.write>[1]) => {
-        if (mode === "write" && injecting) throw reason;
-        expect(outstanding).toBe(0); outstanding += bytes.length; peak = Math.max(peak, bytes.buffer.byteLength);
-        try { await Promise.resolve(); return await writer.write(bytes, options); } finally { outstanding -= bytes.length; }
-      }, finish: writer.finish.bind(writer) } };
-    };
-    const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-  } });
-  const storage = { fs: guarded, directory: "/scratch" }, source = await PdfFileSource.open(guarded, "/in"), document = await PdfRetainedDocument.open(source, storage);
+  const guarded = {...fs.fuse!, async write(...args: Parameters<NonNullable<FuseFileSystem["write"]>>) {
+    const bytes = args[3];
+    if (mode === "write" && injecting) throw reason;
+    expect(outstanding).toBe(0); outstanding += bytes.length; peak = Math.max(peak, bytes.buffer.byteLength);
+    try { await Promise.resolve(); return await fs.fuse!.write!(...args); } finally { outstanding -= bytes.length; }
+  }};
+  const storage = { fs:guarded, directory: "/scratch" }, source = await PdfFileSource.open(guarded, "/in"), document = await PdfRetainedDocument.open(source, storage);
   let edited: Awaited<ReturnType<typeof editRetainedDocument>> | undefined;
   async function* payload() {
     try { injecting = true; const bytes = new Uint8Array(1024); for (let i = 0; i < 256; i++) { bytes.fill(i); yield bytes; if (mode === "producer") throw reason; if (mode === "cancel") controller.abort(reason); } }

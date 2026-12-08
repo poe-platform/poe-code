@@ -26,12 +26,12 @@ it.each(cases)(`matches native blue shift $strength and preserves alpha (${mode}
     const args = ["input.png", "-blue-shift", strength, "PNG32:out.png"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : mode === "mogrify" ? await runMogrifyCli(["-blue-shift", strength, "input.png"], { filesystem: fs, cwd: "/" })
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : mode === "mogrify" ? await runMogrifyCli(["-blue-shift", strength, "input.png"], { filesystem: fs.fuse!, cwd: "/" })
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
     const output = mode === "sync" || mode === "buffered" ? files.get("out.png")!
         : await fs.readFile(mode === "mogrify" ? "/input.png" : "/out.png");
@@ -49,7 +49,7 @@ it(`preserves 16-bit blue-shift precision (${mode})`, async () => {
     await fs.writeFile("/input.png", input);
     const args = ["input.png", "-blue-shift", "0.75", "PNG64:out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
     const output = mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!;
     expect(Array.from(decodeImage(output).data16 ?? [])).toEqual([16893, 21262, 25631, 17185, 46457, 42088, 37719, 43981]);
@@ -64,7 +64,7 @@ it.each(["", "bogus", "1.5junk", "Infinity", "1.5+1", "1.5-1", "2+1"])(`rejects 
     const args = ["input.png", "-blue-shift", factor, "out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
         : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         });

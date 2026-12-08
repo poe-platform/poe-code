@@ -20,7 +20,7 @@ it(`${route}: composite accepts ${stream} as ${direction}`, async () => {
         const chunks: number[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(["composite", ...args]).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(["composite", ...args]).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal,
             stdin: (async function* () { if (input) yield input; })(),
             stdout: { async write(chunk) { chunks.push(...chunk); } },

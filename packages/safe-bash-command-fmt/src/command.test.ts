@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import type { FuseFileHandle, FuseInode } from '@poe-code/safe-fs/runtime-core';
+import { createMemoryFileSystem } from '@poe-code/safe-fs/fs/memory';
 import test from 'node:test';
 import { commandRuntimeIdentity, createCommandArguments, type CommandContext } from 'safe-bash-contracts/command';
 import { fmt, fmtCommand } from './index.js';
@@ -22,7 +24,7 @@ function fixture(args: string[], input: string) {
     stdout: { async write(bytes: Uint8Array) { await Promise.resolve(); stdout.push(...bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr.push(...bytes); } },
     registerCleanup(cleanup: () => Promise<void>) { cleanups.push(cleanup); },
-    fs: { capabilities: { read: true } },
+    fs: createMemoryFileSystem().fuse!,
   } as unknown as CommandContext;
   return { context, stdout, stderr, cleanups, returned: () => returned };
 }
@@ -114,7 +116,7 @@ test('finite retention reserves the output batch before admitting a source chunk
 test('VFS allocation admission shares the batch allowance and small limits keep streaming', async () => {
   const run = fixture(['file'], '');
   let maximum = Infinity;
-  const context = { ...run.context, fs: retainedFixture(async (_path, options) => {
+  const context = { ...run.context, fs: await retainedFixture(async (_path, options) => {
       maximum = options.maxBytes;
       return encoder.encode('one two');
   }) } as unknown as CommandContext;
@@ -152,32 +154,34 @@ test('cancellation while publishing a batch does not retry output or resume inpu
   assert.equal(writes, 1);
   assert.equal(run.returned(), 1);
 });
-test('cleanup closes resource admission without waiting for VFS metadata', async () => {
+test('cleanup drains admitted native lookup and prevents later open', async () => {
   const run = fixture(['file'], '');
   let admit!: () => void;
   const admitted = new Promise<void>(resolve => { admit = resolve; });
   let release!: () => void;
   const released = new Promise<void>(resolve => { release = resolve; });
   let acquired = false;
-  const context = { ...run.context, fs: {
-    capabilities: { read: true },
-    async capabilitiesFor(_path: string, options: { signal: AbortSignal }) {
-      admit();
-      await released;
-      options.signal.throwIfAborted();
-      return { read: true };
-    },
-    async readFile() { acquired = true; return encoder.encode('unexpected'); },
-  } } as unknown as CommandContext;
+  const memory = createMemoryFileSystem();
+  await memory.writeFile('/file', encoder.encode('unexpected'));
+  const core = memory.fuse!;
+  const lookup = core.lookup.bind(core);
+  const open = core.open.bind(core);
+  core.lookup = async (...args) => {
+    admit();
+    await released;
+    return lookup(...args);
+  };
+  core.open = async (...args) => { acquired = true; return open(...args); };
+  const context = { ...run.context, fs: core };
   const pending = fmt(context);
   await admitted;
   let settled = false;
   const cleanup = run.cleanups[0]!();
   void cleanup.then(() => { settled = true; });
   try {
-    // Metadata owns no input resource; cleanup must not depend on its cooperation.
+    // Native lookup can retain an inode; cleanup drains it before settling.
     for (let turn = 0; turn < 20; turn++) await Promise.resolve();
-    assert.equal(settled, true);
+    assert.equal(settled, false);
   } finally { release(); await cleanup; await pending; }
   assert.equal(acquired, false);
   assert.equal(run.cleanups[0]!(), cleanup);
@@ -190,10 +194,10 @@ test('SDK captures literal argument bytes before asynchronous acquisition', asyn
   assert.equal((await pending).exitCode, 0);
   assert.deepEqual(run.stdout, [...encoder.encode('aa bb cc\ndd ee\n')]);
 });
-test('VFS fallback admits remaining input bytes before asking for an allocation', async () => {
+test('native reads bound allocations by the input limit', async () => {
   const run = fixture(['file'], '');
   let maximum: number | undefined;
-  const context = { ...run.context, fs: retainedFixture(async (_path, options) => {
+  const context = { ...run.context, fs: await retainedFixture(async (_path, options) => {
       maximum = options.maxBytes;
       throw new FsError('EFBIG');
   }) } as unknown as CommandContext;
@@ -216,9 +220,9 @@ test('released profile reports stdin I/O failures rather than succeeding silentl
 });
 test('released profile reports directory read failures through VFS without changing legacy controls', async () => {
   const run = fixture(['directory'], '');
-  const context = { ...run.context, fs: { capabilities: { streamingRead: true },
-    readStream() { return (async function* () { throw new FsError('EISDIR'); yield new Uint8Array(); })(); },
-  } } as unknown as CommandContext;
+  const memory = createMemoryFileSystem();
+  await memory.mkdir('/directory');
+  const context = { ...run.context, fs: memory.fuse! };
   assert.equal((await fmt(context)).exitCode, 1);
   assert.deepEqual(run.stderr, [...encoder.encode("fmt: error reading 'directory': Is a directory\n")]);
 });
@@ -277,7 +281,7 @@ test('file boundaries reset tab state and keep stdin separate, with identical CL
       ['/second', encoder.encode('        three\n        four')],
     ]);
     const reads: string[] = [];
-    const context = { ...run.context, fs: retainedFixture(async (path, options) => {
+    const context = { ...run.context, fs: await retainedFixture(async (path, options) => {
         options.signal.throwIfAborted(); reads.push(path);
         const bytes = files.get(path)!;
         assert.equal(options.maxBytes, 4096);
@@ -307,7 +311,7 @@ test('typed SDK options match grouped CLI options and own a literal byte prefix'
 test('typed SDK operands are literal VFS paths, including flag-looking names', async () => {
   const run = fixture([], '');
   const reads: string[] = [];
-  const context = { ...run.context, fs: retainedFixture(async (path, options) => {
+  const context = { ...run.context, fs: await retainedFixture(async (path, options) => {
       assert.ok(run.cleanups.length); assert.equal(options.signal.aborted, false);
       reads.push(path); return encoder.encode('aa bb cc dd ee');
   }) } as unknown as CommandContext;
@@ -355,16 +359,31 @@ test('typed SDK shares zero widths, goal-only defaults and mode precedence with 
   }
 });
 
-function retainedFixture(load: (path: string, options: { signal: AbortSignal; maxBytes: number }) => Promise<Uint8Array>): CommandContext['fs'] {
-  return { capabilities: { read: true, retainedRead: true },
-    async openReadFile(path: string, options: { signal: AbortSignal }) {
-      let data: Uint8Array | undefined;
-      return { async read(position: number, maximum: number) {
-        data ??= await load(path, { signal: options.signal, maxBytes: maximum });
-        if (position >= data.length) return new Uint8Array();
-        return position === 0 && data.length <= maximum ? data : data.subarray(position, position + maximum);
-      }, async close() { data = undefined; } };
-    },
-    async readFile() { throw new Error('whole-file fallback must not run'); },
-  } as unknown as CommandContext['fs'];
+async function retainedFixture(load: (path: string, options: { signal: AbortSignal; maxBytes: number }) => Promise<Uint8Array>): Promise<CommandContext['fs']> {
+  const memory = createMemoryFileSystem();
+  const core = memory.fuse!;
+  for (const name of ['file', 'first', 'second', '--unknown']) {
+    await memory.writeFile('/' + name, new Uint8Array());
+
+  }
+  const paths = new Map<FuseInode, string>();
+  const lookup = core.lookup.bind(core);
+  core.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    paths.set(entry.ino, '/' + new TextDecoder().decode(args[1]));
+    return entry;
+  };
+  const data = new Map<FuseFileHandle, Uint8Array>();
+  core.read = async (ino, fh, position, maximum, options) => {
+    let bytes = data.get(fh);
+    if (!bytes) {
+      bytes = await load(paths.get(ino)!, { signal: options!.signal!, maxBytes: maximum });
+      data.set(fh, bytes);
+    }
+    const offset = Number(position);
+    return bytes.slice(offset, offset + maximum);
+  };
+  const release = core.release.bind(core);
+  core.release = async (ino, fh) => { data.delete(fh); await release(ino, fh); };
+  return core;
 }

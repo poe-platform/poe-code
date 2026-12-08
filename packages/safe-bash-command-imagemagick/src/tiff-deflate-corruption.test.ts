@@ -37,12 +37,12 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       const args = ["in.tif", "out.png"];
       let result;
       if (mode === "command") result = await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
       });
       else result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result.exitCode).toBe(damage === "none" ? 0 : 1);
       const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
       if (damage !== "none") expect(output).toEqual(original);

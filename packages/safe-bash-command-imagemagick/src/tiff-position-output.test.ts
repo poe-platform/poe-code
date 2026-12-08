@@ -13,10 +13,10 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         await filesystem.writeFile("/in.tif", input);
         const args = ["/in.tif", "-repage", `2x2${x < 0 ? "" : "+"}${x}${x === 0 ? "+0" : "+30"}`, "-define", `tiff:endian=${endian.toLowerCase()}`, "-set", "comment", "position regression", "-define", "tiff:rows-per-strip=1", `${format}:/out.tif`];
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+          command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() {} }, stderr: { async write() {} }
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.tif") : files.get("/out.tif")!;
         const view = new DataView(output.buffer, output.byteOffset, output.byteLength), little = endian === "LSB", big = format === "tiff64";

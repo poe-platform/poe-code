@@ -1,3 +1,4 @@
+import {statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { magickInput } from "./stored-stack.js";
 import { readApng } from "./apng-input.js";
 import type { rawRasterInput } from "./raw-rgb.js";
@@ -62,8 +63,8 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
             try {
                 const inspect = async (source: ImageByteSource): Promise<IdentifyInspection> => {
                     const size = source.size;
-                    const stat = verbose && path !== "-" ? await fs.stat(resolvePath(cwd, path), io) : undefined;
-                    const dates = stat ? { "date:create": new Date(stat.ctimeMs).toISOString().slice(0, 19) + "+00:00", "date:modify": new Date(stat.mtimeMs).toISOString().slice(0, 19) + "+00:00" } : undefined;
+                    const stat = verbose && path !== "-" ? await statFusePath(fs, resolvePath(cwd, path), io) : undefined;
+                    const dates = stat ? { "date:create": new Date(Number(stat.ctimeNs??0n)/1_000_000).toISOString().slice(0, 19) + "+00:00", "date:modify": new Date(Number(stat.mtimeNs??0n)/1_000_000).toISOString().slice(0, 19) + "+00:00" } : undefined;
                     const options = { coalesce: false, ...(page === undefined || rawInput ? {} : { page }) }, checked: ImageByteSource = { get size() { return source.size; }, async read(position, length, options) {
                             try {
                                 return await source.read(position, length, options);

@@ -12,10 +12,10 @@ for (const args of [['hello', '--functions', 'def add(a: int): return a + 1'], [
     if (request.messages?.some(message => message.role === 'tool')) {yield 'finished'; return;}
     return {toolCalls: [{name: 'add', arguments: {a: 2}, id: 'one'}]};
   }}], loadTools: async ({definitions, context}) => {
-    assert.deepEqual(definitions, ['def add(a: int): return a + 1']); assert.equal(context.fs, fs);
+    assert.deepEqual(definitions, ['def add(a: int): return a + 1']); assert.equal(context.fs, fs.fuse!);
     return {tools: [{name: 'add', inputSchema: {type: 'object'}, signature: '(a: int)', implementation: args => ({output: Number(args.a) + 1})}], async close() {closed++;}};
   }});
-  const result = await command.execute({command: 'llm', args, fs, cwd: '/', env: {}, signal: new AbortController().signal,
+  const result = await command.execute({command: 'llm', args, fs: fs.fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
     stdin: toByteSource(''), stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
   } as CommandContext);
   assert.equal(result.exitCode, 0, stderr); assert.equal(closed, 1);
@@ -29,7 +29,7 @@ for (const selected of [false, true]) test(`function discovery collision orderin
   const command = createLlmCommand({tools: new Map([['same', {name: 'same', description: 'registered', inputSchema: {}, implementation: () => ({output: ''})}]]),
     loadTools: async () => ({tools: [{name: 'same', description: 'function', inputSchema: {}, implementation: () => ({output: ''})}], async close() {}})});
   const result = await command.execute({command: 'llm', args: ['tools', 'list', '--json', '--functions', 'code', ...(selected ? ['same'] : [])],
-    fs: new MemoryFileSystem(), cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''),
+    fs: new MemoryFileSystem().fuse!, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''),
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {async write() {}}} as CommandContext);
   assert.equal(result.exitCode, 0);
   assert.equal(JSON.parse(stdout).tools[0].description, selected ? 'registered' : 'function');
@@ -43,7 +43,7 @@ test('saved functions load only from trusted templates and preserve definition o
     loadTools: async ({definitions}) => {loaded.push(definitions); return {tools: [], async close() {}};}});
   const run = async (args: string[]) => {
     let stderr = '';
-    const result = await command.execute({command: 'llm', args, fs, cwd: '/', env: {LLM_USER_PATH: '/config'}, signal: new AbortController().signal,
+    const result = await command.execute({command: 'llm', args, fs: fs.fuse!, cwd: '/', env: {LLM_USER_PATH: '/config'}, signal: new AbortController().signal,
       stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}} as CommandContext);
     assert.equal(result.exitCode, 0, stderr);
   };
@@ -62,7 +62,7 @@ test('CLI discovers runtime plugin tools and toolbox schemas without function co
     return {tools: [{name: 'version', registryKey: 'version_1', plugin: 'fixture', inputSchema: {}}],
       toolboxes: [{name: 'Counter', tools: [{name: 'Counter_add', inputSchema: {type: 'object'}, signature: '(value: int)'}]}],
       async close() {closed++;}};
-  }}).execute({command: 'llm', args: ['tools', 'list', '--json'], fs: new MemoryFileSystem(), cwd: '/', env: {}, signal: new AbortController().signal,
+  }}).execute({command: 'llm', args: ['tools', 'list', '--json'], fs: new MemoryFileSystem().fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
     stdin: toByteSource(''), stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {async write() {}}} as CommandContext);
   assert.equal(result.exitCode, 0);
   assert.deepEqual(JSON.parse(stdout), {tools: [{name: 'version_1', description: null, arguments: {}, plugin: 'fixture'}],
@@ -78,7 +78,7 @@ test('CLI selects registered runtime tools through the shared executor', async (
   }, providers: [{name: 'fixture', models: [{id: 'fixture', capabilities: ['messages', 'tools']}], async *complete(request) {
     if (request.messages?.some(message => message.role === 'tool')) {yield 'done'; return;}
     return {toolCalls: [{id: 'one', name: 'Counter_add', arguments: {value: 2}}]};
-  }}]}).execute({command: 'llm', args: ['hello', '-T', 'Counter(3)'], fs: new MemoryFileSystem(), cwd: '/', env: {}, signal: new AbortController().signal,
+  }}]}).execute({command: 'llm', args: ['hello', '-T', 'Counter(3)'], fs: new MemoryFileSystem().fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
     stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}} as CommandContext);
   assert.equal(result.exitCode, 0);
   assert.deepEqual(events, ['prepare', 'execute', 'prepare', 'close']);
@@ -89,7 +89,7 @@ test('mixed host and Python selections retain explicit tool order', async () => 
   const result = await createLlmCommand({defaultModel: 'fixture', tools: new Map([['host', {name: 'host', inputSchema: {}}]]),
     loadTools: async () => ({tools: [{name: 'Box_one', inputSchema: {}, selectionIndex: 0}, {name: 'Box_two', inputSchema: {}, selectionIndex: 0}], async close() {}}),
     providers: [{name: 'fixture', models: [{id: 'fixture', capabilities: ['messages', 'tools']}], async *complete(request) {seen = request.tools?.map(tool => tool.name); yield 'done';}}]
-  }).execute({command: 'llm', args: ['hello', '-T', 'host', '-T', 'Box()'], fs: new MemoryFileSystem(), cwd: '/', env: {}, signal: new AbortController().signal,
+  }).execute({command: 'llm', args: ['hello', '-T', 'host', '-T', 'Box()'], fs: new MemoryFileSystem().fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
     stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}} as CommandContext);
   assert.equal(result.exitCode, 0);
   assert.deepEqual(seen, ['host', 'Box_one', 'Box_two']);

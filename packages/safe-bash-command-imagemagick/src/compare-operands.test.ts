@@ -13,7 +13,7 @@ for (const mode of ["buffered", "sync", "magick", "retained"] as const) {
     const fs = new MemoryFileSystem();
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const run = (args: string[]) => mode === "retained"
-      ? runCompareCli(args, { filesystem: fs, cwd: "/" })
+      ? runCompareCli(args, { filesystem: fs.fuse!, cwd: "/" })
       : mode === "sync" ? runCompareCliSync(args, files)
       : mode === "magick" ? runMagickCli(["compare", ...args], files)
       : runCompareCli(args, files);

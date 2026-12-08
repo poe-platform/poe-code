@@ -22,7 +22,7 @@ SafeJS `crypto` and `node:crypto` digests and HMAC use shared Rust/WebAssembly.
 import { Shell, createMemoryFileSystem, nodeCommands } from "poe-code/safe-bash";
 import { Budget, run, makeFsModule, declareHostOperation, parseSourceModule } from "poe-code/safe-js";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(nodeCommands({
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(nodeCommands({
   runtime: {
     run, makeFsModule, declareHostOperation, parseSourceModule,
     createBudget: options => new Budget(options),
@@ -246,7 +246,7 @@ Run JavaScript in QuickJS with the same safe-fs filesystem and command registry 
 import { Shell, createMemoryFileSystem, standardCommands } from '@poe-platform/safe-bash';
 import { nodeCommands } from '@poe-platform/safe-bash/commands/node/quickjs';
 
-const shell = new Shell({ fs: createMemoryFileSystem() })
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! })
   .use(standardCommands())
   .use(nodeCommands());
 const result = await shell.exec(`node -e 'const fs = require("fs"); fs.writeFileSync("/answer", "42"); console.log(require("child_process").execSync("cat /answer", {encoding:"utf8"}));'`);

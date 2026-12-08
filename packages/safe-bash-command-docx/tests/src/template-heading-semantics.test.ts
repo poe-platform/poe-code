@@ -35,7 +35,7 @@ it(`${route} heading ${level} preserves and reuses ${state}; ${kind} strict=${st
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
     const quote = (word: string) => "'" + word.split("'").join("'\\''") + "'";
     const command = route === "model-shell" ? "docx batch /input --ops-json " + quote(JSON.stringify(batch)) : "docx create --template /input --content-json " + quote(JSON.stringify(content));
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(command + " --output - > /output");
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(command + " --output - > /output");
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);

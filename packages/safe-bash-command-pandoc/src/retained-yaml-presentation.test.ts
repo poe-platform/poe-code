@@ -7,7 +7,7 @@ import {RetainedYamlValues} from "./retained-yaml-value.js";
 import type {TextRange} from "./backed-text.js";
 
 async function compare(text: string, inspect?: (graph: RetainedYamlValues, source: RetainedSourceText, root: number) => Promise<void>) {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
   await source.append(["excluded\n", text, "excluded"]);
   let maximum = 0;
@@ -87,7 +87,7 @@ it("retains original tag, anchor and scalar source spans", async () => {
 });
 it("propagates presentation backing and cancellation failures exactly", async () => {
   for (const cancel of [false, true]) {
-    const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), failure = new Error("presentation failure");
     let fail = false;
     const source = new RetainedSourceText(input, async () => {}), graph = new RetainedYamlValues(storage, async () => {if (cancel && fail) throw failure;});

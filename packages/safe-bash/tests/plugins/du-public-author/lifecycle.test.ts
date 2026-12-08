@@ -140,7 +140,7 @@ for (const count of [0, 1]) test(`actual DU pipeline closes metadata after head 
     blocked++; active++; started.resolve(); const signal = options!.signal!;
     return new Promise((_resolve, reject) => { signal.addEventListener("abort", () => { finalized++; active--; reject(signal.reason); }, { once: true }); });
   } });
-  const shell = new Shell({ fs }).use(agentCommands()); await shell.exec(":");
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()); await shell.exec(":");
   const head = createAgentCommands().find(command => command.name === "head")!;
   shell.register({ name: "head", async execute(context) { await started.promise; return head.execute(context); } }, { replace: true });
   try {
@@ -152,7 +152,7 @@ for (const count of [0, 1]) test(`actual DU pipeline closes metadata after head 
 
 test("DU redirected output survives unrelated downstream head-zero", async () => {
   const fs = createMemoryFileSystem(); await fs.writeFile("/payload", Buffer.from("1234567"));
-  const caller = new AbortController(), shell = new Shell({ fs }).use(agentCommands());
+  const caller = new AbortController(), shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await deadline(shell.exec("du -b /payload > /usage.txt | head -n0", { signal: caller.signal }));
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stderr, ""); assert.equal(result.stdout, "");
@@ -163,10 +163,10 @@ test("DU redirected output survives unrelated downstream head-zero", async () =>
 test("DU standalone and aggregate replacement remain explicit with limit forwarding", async () => {
   assert.deepEqual(createDuCommands().map(command => command.name), ["du"]);
   const fs = createMemoryFileSystem(); await fs.mkdir("/usage"); await fs.writeFile("/usage/a", Buffer.from("a"));
-  const collision = new Shell({ fs }).use(duCommands()).use(agentCommands());
+  const collision = new Shell({ fs: fs.fuse! }).use(duCommands()).use(agentCommands());
   try { await assert.rejects(collision.exec(":"), /already registered/u); assert.equal(collision.commands.has("echo"), false); }
   finally { await collision.dispose(); }
-  const shell = new Shell({ fs }).use(duCommands()).use(agentCommands({ replace: true, du: { limits: { maxEntries: 1 } } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(duCommands()).use(agentCommands({ replace: true, du: { limits: { maxEntries: 1 } } }));
   try {
     const result = await shell.exec("du -b /usage"); assert.equal(result.exitCode, 1); assert.match(result.stderr, /entry limit exceeded/u);
     const expected = [

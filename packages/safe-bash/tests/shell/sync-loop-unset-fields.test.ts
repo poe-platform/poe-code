@@ -45,7 +45,7 @@ for (const [name, source] of cases) test(name, async () => {
   const nativeScript = script.replace('printf \'%s\' "$v" > /fields', ":").replace("cat /fields", 'printf \'%s\' "$v"');
   const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", nativeScript], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
   assert.equal(native.error, undefined);
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { PATH: "/usr/bin:/bin" } });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { PATH: "/usr/bin:/bin" } });
   shell.use(standardCommands());
   try {
     const result = await shell.exec(script, { stdin: "" });

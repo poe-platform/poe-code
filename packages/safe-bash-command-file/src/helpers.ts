@@ -1,10 +1,10 @@
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { toByteSource, type CommandContext, type FileSystem } from "safe-bash-contracts";
+import { toByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
 import { createFileCommand, type FileCommandsOptions } from "./index.js";
 
 export async function run(args: readonly string[], options: FileCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const context: CommandContext = { command: "file", args, cwd: "/", fs: createMemoryFileSystem(), env: {},
+  const context: CommandContext = { command: "file", args, cwd: "/", fs: createMemoryFileSystem().fuse!, env: {},
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, ...overrides };
   const result = await createFileCommand(options).execute(context);
@@ -12,7 +12,7 @@ export async function run(args: readonly string[], options: FileCommandsOptions 
     stdoutBytes: Buffer.concat(stdout), stderrBytes: Buffer.concat(stderr) };
 }
 
-export function proxyFs(fs: FileSystem, overrides: Partial<Record<keyof FileSystem, unknown>>): FileSystem {
+export function proxyFs(fs: FuseFileSystem, overrides: Partial<Record<keyof FuseFileSystem, unknown>>): FuseFileSystem {
   return new Proxy(fs, { get(target, property) {
     if (Object.hasOwn(overrides, property)) return Reflect.get(overrides, property);
     const value: unknown = Reflect.get(target, property);

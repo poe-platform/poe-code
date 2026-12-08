@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -19,20 +20,16 @@ for (const complex of [false, true]) {
           const filter = `asetpts=NAN,aloop=${loop}:4:0${select ? `,aselect='${select}'` : ""},ashowinfo`;
           const stdout: Buffer[] = [];
           let stderr = "";
-          const result = await createFfmpegCommand({ limits: { maxDurationSeconds: 0.1 } }).execute({
+          const result = await executeWithVolume(createFfmpegCommand({ limits: { maxDurationSeconds: 0.1 } }), {
             args: ["-v", "info", "-i", "/in.wav",
               ...(complex ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
               ...(loop === -1 ? ["-frames:a", "3"] : []), "-f", format, "-"],
             cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return fs.readFileSync(path); },
-              async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-              async stat(path: string) { return fs.statSync(path); }
-            },
+
             stdin: (async function* () {})(),
             stdout: { async write(bytes: Uint8Array) { stdout.push(Buffer.from(bytes)); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+          } as never, fs);
           assert.equal(result.exitCode, 0, stderr);
           const timestamps = stderr.split("\n").filter(line => line.startsWith("[ashowinfo]"))
             .map(line => line.split(" ").find(field => field.startsWith("pts:"))!.slice(4));

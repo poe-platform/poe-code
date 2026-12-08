@@ -144,7 +144,7 @@ test("curl glob transfers append all response headers to one dump file", async (
 test("quoted curl globs work through the actual Shell with constant output names", async () => {
   const requests: string[] = [];
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(networkCommands({
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands({
     authorize: () => true,
     async transport(request) {
       requests.push(request.url);

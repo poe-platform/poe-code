@@ -19,7 +19,7 @@ for (const [description, source, stdout] of [
   ["removes every referenced indexed member", 'arr=(a b c); declare -n ref=arr; unset \'ref[@]\'; echo "${#arr[@]}"; [[ -R ref ]]', "0\n"],
 ] as const) {
   test(`unset nameref ${description}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem() });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
     shell.use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(source);
@@ -31,7 +31,7 @@ for (const [description, source, stdout] of [
 
 for (const operand of ["ref", "ref[1]"]) {
   test(`unset nameref refuses readonly array target ${operand}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem() });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
     shell.use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`arr=(a b c); readonly arr; declare -n ref=arr; unset '${operand}'; echo "$?:\${arr[*]}"`);

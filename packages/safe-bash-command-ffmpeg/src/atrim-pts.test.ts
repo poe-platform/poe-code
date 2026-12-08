@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -36,17 +37,13 @@ for (const channels of [1, 2]) {
         Float64Array.from({ length: 16 }, (_, i) => (c ? -1 : 1) * (i + 1) / 32768)) });
       const volume = Volume.fromJSON({ "/in.wav": Buffer.from(input), "/out.wav": "existing" });
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "info", "-y", "-i", "/in.wav", "-af", `${filter},ashowinfo`, "-c:a", "pcm_s16le", "/out.wav"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (start === -1) {
         assert.equal(result.exitCode, filter.endsWith("=Infinity") ? 222 : 234, stderr);
         assert.ok(stderr.includes("atrim: invalid"), stderr);
@@ -85,19 +82,15 @@ for (const complex of [false, true]) {
       for (let i = 0; i < 12; i++) input.writeInt16LE(i + 1, i * 2);
       const volume = Volume.fromJSON({ "/in.raw": input });
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
           ...(complex ? ["-filter_complex", `[0:a]${filter}[s]`, "-map", "[s]"] : ["-af", filter]),
           "-f", "s16le", "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const output = volume.readFileSync("/out.raw") as Buffer;
       assert.deepEqual(Array.from({ length: output.length / 2 }, (_, i) => output.readInt16LE(i * 2)), expected);

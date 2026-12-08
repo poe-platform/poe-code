@@ -17,7 +17,7 @@ it.each(["Pow", "Mean"])(`evaluates sequence %s (${mode}, reverse=${reverse})`, 
         await filesystem.writeFile(`/in${index}.png`, input);
     }
     const args = ["/in0.png", "/in1.png", "/in2.png", "-evaluate-sequence", operation, "/out.png"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const output = decodeImage(mode === "sync" ? files.get("/out.png")! : await filesystem.readFile("/out.png"));
     expect(Array.from(output.data)).toEqual(operation === "Pow" ? [0, 0, 0, 255] : [104, 92, 158, 255]);

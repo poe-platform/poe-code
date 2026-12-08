@@ -29,7 +29,7 @@ for (const mode of ["sync", "buffered", "command"] as const) {
                 const output: Uint8Array[] = [], errors: Uint8Array[] = [];
                 const result = await createMagickCommand().execute({
                     command: "magick", args: createCommandArguments(args).args,
-                    cwd: "/", env: {}, fs, stdin: (async function* () { yield input; })(), signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () { yield input; })(), signal: new AbortController().signal,
                     stdout: { async write(bytes) { output.push(bytes.slice()); } },
                     stderr: { async write(bytes) { errors.push(bytes.slice()); } },
                 });

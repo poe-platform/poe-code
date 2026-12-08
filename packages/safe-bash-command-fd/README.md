@@ -10,7 +10,7 @@ import { Shell, MemoryFileSystem, agentCommands } from '@poe-platform/safe-bash'
 const fs = new MemoryFileSystem();
 await fs.mkdir('/project/src', { recursive: true });
 await fs.writeFile('/project/src/app.ts', new TextEncoder().encode('export {}'));
-const shell = new Shell({ fs, cwd: '/project' }).use(agentCommands());
+const shell = new Shell({ fs: fs.fuse!, cwd: '/project' }).use(agentCommands());
 await shell.exec('fd -e ts'); // src/app.ts\n
 await shell.dispose();
 ```

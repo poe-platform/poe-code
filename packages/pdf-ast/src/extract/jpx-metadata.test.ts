@@ -30,7 +30,7 @@ function image(levels:number,order:number){
 it.each([8,16].flatMap(levels=>[0,1,2,3,4].map(order=>({levels,order}))))("backs resolution/subband metadata for $levels decomposition levels in order $order",async ({levels,order})=>{
  const bytes=image(levels,order),expected=decodeJpxToRgba(bytes),fs=createMemoryFileSystem();
  expect(expected.length).toBe(4);await fs.mkdir("/scratch");await fs.writeFile("/input",bytes);
- const source=await PdfFileSource.open(fs,"/input"),storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
+ const source=await PdfFileSource.open(fs.fuse!,"/input"),storage=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  try{const decoded=await PdfRetainedJpx.open(source,{coefficientStorage:storage,maxWorkingBytes:131072});
   try{const pixels=[];for await(const row of decoded.rows())pixels.push(...row);expect(pixels).toEqual([...expected]);}finally{decoded.close();}
  }finally{await source.close();await storage.close();expect(await fs.readdir("/scratch")).toEqual([]);}

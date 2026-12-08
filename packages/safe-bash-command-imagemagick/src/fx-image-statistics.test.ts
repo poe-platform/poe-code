@@ -26,7 +26,7 @@ for (const retained of [false, true]) for (const identify of [false, true]) {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const status = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(), registerCleanup() {},
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -45,7 +45,7 @@ for (const retained of [false, true]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile(path, bytes);
     const files = new Map([[path, bytes]]);
-    const result = await runMagickCli([path, "-fx", "u.mean", "/result.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runMagickCli([path, "-fx", "u.mean", "/result.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(Array.from(decodeImage(retained ? await fs.readFile("/result.png") : files.get("/result.png")!).data))
       .toEqual([96, 96, 96, 255, 96, 96, 96, 255]);

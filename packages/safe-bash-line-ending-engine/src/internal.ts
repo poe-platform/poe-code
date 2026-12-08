@@ -1,4 +1,4 @@
-import { getCommandArguments, type CommandContext, type FileStat } from "safe-bash-contracts";
+import { getCommandArguments, type CommandContext } from "safe-bash-contracts";
 import { shellValueByteLength, shellValueBytes } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
@@ -140,10 +140,5 @@ export class Budget {
     }
     return result;
   }
-}
-export function sameIdentity(first: FileStat, second: FileStat): boolean {
-  return ((typeof first.identityScope === "object" && first.identityScope !== null) || typeof first.identityScope === "symbol")
-    && first.identityScope === second.identityScope && Number.isSafeInteger(first.dev) && Number.isSafeInteger(first.ino)
-    && first.dev! >= 0 && first.ino! >= 0 && first.dev === second.dev && first.ino === second.ino;
 }
 export function missing(error: unknown): boolean { return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT"; }

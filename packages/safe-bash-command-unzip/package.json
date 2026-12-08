@@ -19,12 +19,6 @@
       "browser": "./dist/index.js",
       "import": "./dist/index.js"
     },
-    "./sync": {
-      "types": "./dist/sync.d.ts",
-      "workerd": "./dist/sync.js",
-      "browser": "./dist/sync.js",
-      "import": "./dist/sync.js"
-    },
     "./unzip/safety": {
       "types": "./dist/unzip/safety.d.ts",
       "workerd": "./dist/unzip/safety.js",
@@ -60,7 +54,6 @@
     "safe-bash-contracts": "*",
     "@poe-code/safe-fs": "*",
     "safe-bash-io-engine": "*",
-    "safe-bash-zip-engine": "*",
-    "@poe-code/compression": "*"
+    "safe-bash-zip-engine": "*"
   }
 }

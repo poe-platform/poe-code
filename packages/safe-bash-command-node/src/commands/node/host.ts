@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { byteLength, concatBytes } from "safe-bash-io-engine/byte-encoding";
 import { posixPath as posix } from "safe-bash-contracts/path";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -139,7 +140,7 @@ export class NodeHost {
       if (filename === null) bytes = await this.#stdin(this.limits.sourceBytes);
       else {
         const selected = this.#path(filename);
-        try { bytes = await this.owner.job(() => this.owner.context.fs.readFile(selected, { signal: this.owner.signal, ...Number.isFinite(this.limits.sourceBytes) ? { maxBytes: this.limits.sourceBytes } : {} })); }
+        try { bytes = await this.owner.job(() => readFuseFile(this.owner.context.fs, selected, { signal: this.owner.signal, maxBytes: Math.min(this.limits.sourceBytes, Number.MAX_SAFE_INTEGER) })); }
         catch (error) { this.owner.failure(error, "execution"); throw error; }
       }
       this.#check();
@@ -176,7 +177,7 @@ export class NodeHost {
       const requested = item.path!;
       if (!(requested.startsWith("./") || requested.startsWith("../") || requested.startsWith("/")) || !requested.endsWith(".json")) return response(item.sequence, "unsupported", null, null, localError("ERR_VNODE_UNSUPPORTED"));
       const filename = this.#path(requested, this.directory);
-      const canonical = await this.#fs(() => this.owner.context.fs.realpath(filename, { signal: this.owner.signal }));
+      const canonical = await this.#fs(() => realpathFusePath(this.owner.context.fs, filename, { signal: this.owner.signal }));
       this.#settled();
       this.#authorized = this.#path(canonical);
       this.#authorizationSequence = item.sequence;
@@ -190,7 +191,7 @@ export class NodeHost {
       const remaining = Math.min(this.limits.operationBytes, this.limits.readBytes - this.#read, item.authority === "json" ? this.limits.jsonBytes - this.#jsonBytes : this.limits.operationBytes);
       let bytes: Uint8Array | undefined;
       try {
-        bytes = filename === null ? await this.#stdin(remaining) : await this.#fs(() => this.owner.context.fs.readFile(filename, { signal: this.owner.signal, ...Number.isFinite(remaining) ? { maxBytes: remaining } : {} }));
+        bytes = filename === null ? await this.#stdin(remaining) : await this.#fs(() => readFuseFile(this.owner.context.fs, filename, { signal: this.owner.signal, maxBytes: Math.min(remaining, Number.MAX_SAFE_INTEGER) }));
         this.#settled();
         if (types.isProxy(bytes) || !types.isUint8Array(bytes) || bytes.byteLength > remaining) throw new NodeProfileError("read bytes");
         this.#read += bytes.byteLength;
@@ -211,7 +212,7 @@ export class NodeHost {
       const filename = this.#path(item.path);
       this.#written += size;
       let owned: Uint8Array | undefined = new TextEncoder().encode(payload);
-      try { await this.#fs(() => this.owner.context.fs.writeFile(filename, owned!, { signal: this.owner.signal, flag: item.flag as "w" | "wx" })); this.#settled(); }
+      try { await this.#fs(() => writeFuseFile(this.owner.context.fs, filename, owned!, { signal: this.owner.signal, flag: item.flag as "w" | "wx" })); this.#settled(); }
       finally { owned = undefined; }
       return response(item.sequence, "void");
     }

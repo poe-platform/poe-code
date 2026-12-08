@@ -6,7 +6,7 @@ import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 test('real virtual pipelines preserve generator ordering and slurp statuses', { timeout: 3000 }, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), limits: { pipeHighWaterMark: 2 } }).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { pipeHighWaterMark: 2 } }).use(standardCommands()).use(structuredCommands());
   const result = await shell.exec("printf '%s\\n' '[[10,11],[20,21]]' | jq -c '.[(0,1)][(0,1)]' | jq -sce '.'", { signal: AbortSignal.timeout(2000) });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, '[10,20,11,21]\n');
@@ -21,7 +21,7 @@ test('relative program files and output redirection remain memory-only', { timeo
   await fs.mkdir('/work');
   await fs.writeFile('/work/filter.jq', Buffer.from('.jobs|map(select(.ok)|.name)'));
   await fs.writeFile('/work/input.json', Buffer.from('{"jobs":[{"name":"build","ok":true},{"name":"deploy","ok":false}]}'));
-  const shell = new Shell({ fs, cwd: '/work' }).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' }).use(standardCommands()).use(structuredCommands());
   const result = await shell.exec("jq -c -f filter.jq input.json | jq -r '.[]' > selected.txt; cat selected.txt", { signal: AbortSignal.timeout(2000) });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, 'build\n');
@@ -29,7 +29,7 @@ test('relative program files and output redirection remain memory-only', { timeo
 });
 
 test('downstream early closure bounds indexed generator work', { timeout: 3000 }, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());
   const result = await shell.exec("jq -nc '[42][range(1000000000)]' | head -n 1", { signal: AbortSignal.timeout(2000) });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, '42\n');

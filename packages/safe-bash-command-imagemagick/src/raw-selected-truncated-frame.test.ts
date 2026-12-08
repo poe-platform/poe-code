@@ -24,13 +24,13 @@ for (const mode of ["file", "stream", "sync", "buffered", "retained"] as const) 
         const args = createCommandArguments(argv);
         const command = mode === "file" || mode === "stream";
         const result = command ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal,
             stdin: (async function* () { for (const byte of input) yield Uint8Array.of(byte); })(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
         const output = command || mode === "retained" ? await fs.readFile("/out.rgb") : files.get("/out.rgb")!;
         expect(result.exitCode).toBe(expected === undefined ? 1 : 0);

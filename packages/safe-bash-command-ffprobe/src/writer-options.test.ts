@@ -16,7 +16,7 @@ for (const writer of invalid) for (const section of ["packet=size", "stream=inde
     const args = ["-v", "error", "-of", "json", "-of", writer, "-show_entries", section, "/input.wav"];
     let output = "", error = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

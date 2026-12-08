@@ -10,7 +10,7 @@ for (const item of cases) test(`yq path/key: ${item.args.at(-1)} on ${JSON.strin
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -21,7 +21,7 @@ test("yq bounds accumulated path components", async () => {
   let stdout = "", stderr = "";
   const result = await createYqCommand({limits: {maxNodes: 1500}}).execute({
     command: "yq", ...createCommandArguments(["[.[][] | path]"]),
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(JSON.stringify(Array.from({length: 20}, () => Array(20).fill(1)))), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(JSON.stringify(Array.from({length: 20}, () => Array(20).fill(1)))), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

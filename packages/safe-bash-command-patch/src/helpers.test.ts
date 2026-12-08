@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { dirname } from "node:path";
-import { toByteSource, type ByteSink, type ByteSource, type FileSystem } from "safe-bash-contracts";
+import { toByteSource, type ByteSink, type ByteSource, type FuseFileSystem } from "safe-bash-contracts";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "@poe-code/safe-fs";
 import { createPatchCommand, type DiffPatchOptions } from "./index.js";
 
@@ -19,6 +20,7 @@ export async function filesystem(files: Files = {}): Promise<MemoryFileSystem> {
 
 interface RunOptions {
   readonly fs?: FileSystem;
+  readonly fuse?: FuseFileSystem;
   readonly files?: Files;
   readonly input?: string | Uint8Array | ByteSource;
   readonly options?: DiffPatchOptions;
@@ -33,7 +35,7 @@ export async function run(tool: "patch", args: readonly string[], options: RunOp
   const command = createPatchCommand(options.options);
   const input = options.input ?? "";
   const result = await command.execute({
-    command: tool, args, fs, cwd: "/work", env: {},
+    command: tool, args, fs: options.fuse ?? fs.fuse!, cwd: "/work", env: {},
     signal: options.signal ?? new AbortController().signal,
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: options.stdout ?? { async write(chunk) { stdout.push(chunk.slice()); } },

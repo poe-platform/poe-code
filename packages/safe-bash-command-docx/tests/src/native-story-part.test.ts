@@ -46,7 +46,7 @@ it(`${route} executes ${owner} ${scenario} in its native owner scope; strict=${s
     await result.save({ async write(bytes) { memory.appendFileSync("/output", bytes); } });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(`docx batch /input --ops-file /ops --json${scenario === "id" ? "" : " --output /output"}`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const values = JSON.parse(result.stdout).data.results; if (scenario === "id") expect(values.at(-1).data).toBe(8); if (scenario === "style") { expect(values.at(-2).data).toBe("Normal"); expect(values.at(-1).data).toBeNull(); } if (scenario === "image") expect(values.at(-1).data[0]).toBe(values.at(-2).data[0]); memory.writeFileSync("/output", scenario === "id" ? input : await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }
@@ -70,7 +70,7 @@ it(`${route} rejects a generic part handle whose actual role is a different nati
   if (route === "sdk") await expect(api.applyStyleModelBatch(input, { version: 1, operations }, textContext)).rejects.toMatchObject({ code: "usage" });
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec("docx batch /input --ops-file /ops --json"); expect(result.exitCode).toBe(2); expect(JSON.parse(result.stdout).errors[0].code).toBe("usage"); expect(await fs.readFile("/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }

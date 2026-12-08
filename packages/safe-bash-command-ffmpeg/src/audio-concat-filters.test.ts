@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -18,17 +19,15 @@ for (const [name, graph, other, expected] of [
       fs.writeFileSync(path, bytes);
     }
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-f", "s16le", "-ac", "1", "-ar", "1000", "-i", "/in.raw",
         "-f", "s16le", "-ac", "1", "-ar", "1000", "-i", "/other.raw", "-filter_complex", graph,
         "-map", "[out]", "-c:a", "pcm_s16le", "-f", "s16le", "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async readFile(p: string) { return fs.readFileSync(p); },
-        async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); },
-        async stat(p: string) { return fs.statSync(p); } },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(b: Uint8Array) { stderr += new TextDecoder().decode(b); } }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, 0, stderr);
     const bytes = fs.readFileSync("/out.raw") as Buffer;
     assert.deepEqual(Array.from({ length: bytes.length / 2 }, (_, i) => bytes.readInt16LE(i * 2)), expected);

@@ -1,6 +1,8 @@
+import {trackAnonymousFiles} from '../../testing/fuse.js';
+import {anonymousFileSystem} from '../../testing/fuse.js';
+import {rangeFileSystem} from '../../testing/fuse.js';
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import type { FileStat, FileSystem } from "@poe-code/safe-fs/contracts";
 import { PdfFileSource } from "../source.js";
 import { readStoredItems } from "./stored-record.js";
 import type { PdfCosNode } from "../ast.js";
@@ -11,12 +13,11 @@ async function fixture(text: string) {
   const bytes = new TextEncoder().encode(text);
   const reads = vi.fn(async (at: number, count: number) => bytes.slice(at, at + count));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const input = { capabilities: { retainedRead: true }, openReadFile: async () => ({
-    stat: async () => ({ type: "file", size: bytes.length }), read: reads, close: async () => {},
-  }) } as unknown as FileSystem;
+  const input = rangeFileSystem(()=>(bytes.length),reads,async () => {});
   const source = await PdfFileSource.open(input, "/input", { chunkBytes: 16, cacheBytes: 32 });
-  return { bytes, source, reads, storage: { fs, directory: "/scratch" }, async close() {
-    expect(await fs.readdir("/scratch")).toEqual([]); await source.close();
+  const live = trackAnonymousFiles(fs.fuse!);
+  return { bytes, source, reads, live, storage: { fs: fs.fuse!, directory: "/scratch" }, async close() {
+    expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]); await source.close();
   } };
 }
 
@@ -53,7 +54,7 @@ describe("retained content operators", () => {
     const f = await fixture("/F q ".repeat(100)); const controller = new AbortController();
     const iterator = parseContentRangeOperators(f.source, f.storage, { signal: controller.signal });
     for (let i = 0; i < 40; i++) await iterator.next();
-    expect(await f.storage.fs.readdir("/scratch")).not.toEqual([]);
+    expect(f.live.size).toBeGreaterThan(0);
     controller.abort(new Error("stop recovery")); await expect(iterator.next()).rejects.toThrow("stop recovery");
     await f.close();
   });
@@ -62,7 +63,7 @@ describe("retained content operators", () => {
     const f = await fixture("/F q ".repeat(70) + "q ".repeat(10000));
     const iterator = parseContentRangeOperators(f.source, f.storage, { chunkBytes: 32 });
     for (let i = 0; i < 70; i++) await iterator.next();
-    expect(await f.storage.fs.readdir("/scratch")).not.toEqual([]);
+    expect(f.live.size).toBeGreaterThan(0);
     expect(Math.max(...f.reads.mock.calls.map(([at]) => at))).toBeLessThan(512);
     await iterator.return(); await f.close();
   });
@@ -71,9 +72,7 @@ describe("retained content operators", () => {
     const prefix = new TextEncoder().encode("BI /F /DCT ID "); const suffix = new TextEncoder().encode(" EI Q");
     const size = prefix.length + length + suffix.length;
     let peakRead = 0;
-    const fs = { capabilities: { retainedRead: true }, openReadFile: async () => ({
-      stat: async () => ({ type: "file", size }), close: async () => {},
-      read: async (at: number, count: number) => {
+    const fs = rangeFileSystem(()=>(size),async (at: number, count: number) => {
         peakRead = Math.max(peakRead, count);
         const result = new Uint8Array(Math.min(count, size - at));
         for (let i = 0; i < result.length; i++) {
@@ -81,11 +80,10 @@ describe("retained content operators", () => {
           result[i] = position < prefix.length ? prefix[position]! : position < prefix.length + length ? 128 : suffix[position - prefix.length - length]!;
         }
         return result;
-      },
-    }) } as unknown as FileSystem;
+      },async () => {});
     const source = await PdfFileSource.open(fs, "/image", { chunkBytes: 4096, cacheBytes: 4096 });
     // No recovery spill is required; any attempted filesystem staging would fail.
-    const iterator = parseContentRangeOperators(source, { fs, directory: "/scratch" });
+    const iterator = parseContentRangeOperators(source, { fs: fs, directory: "/scratch" });
     const image = (await iterator.next()).value!.inlineImage!;
     expect(image.start).toBe(prefix.length); expect(image.end - image.start).toBe(length);
     expect((await iterator.next()).value!.operator).toBe("Q"); expect((await iterator.next()).done).toBe(true);
@@ -110,43 +108,31 @@ describe("retained content operators", () => {
 // Only scalar run descriptors persist. Every stored byte is checked on write
 // and regenerated on read, so this oracle cannot hide a payload in a RAM spool.
 function externalStorage() {
-  const scope = {};
   const record = new Uint8Array(10); record.set([47, 70]); new DataView(record.buffer).setFloat64(2, 2);
-  type Run = { count: number; revision: number; identity: string };
-  const live = new Map<string, Run>();
+  type Run = { count: number };
+  const live = new Set<Run>();
   let peakFiles = 0;
   let outstanding = 0;
   let peakWrite = 0;
-  const stat = (run: Run): FileStat => ({ type: "file", size: run.count, identityScope: scope, opaqueIdentity: run.identity,
-    revision: run.revision, mode: 0o600, mtimeMs: run.revision, ctimeMs: run.revision, atimeMs: 0 });
-  const fs = {
-    capabilities: { retainedRead: true, retainedStagingWrite: true, retainedStagingCleanup: true },
-    stat: async () => ({ type: "directory", size: 0 }),
-    async createStagedFile(path: string) {
-      const run = { count: 0, revision: 0, identity: path };
-      live.set(path, run); peakFiles = Math.max(peakFiles, live.size);
-      return { file: { path, stat: stat(run) }, cleanup: { remove: async () => { live.delete(path); }, close: async () => {} }, writer: {
-        async write(bytes: Uint8Array) {
+  const fs=anonymousFileSystem({
+    create(){const run={ count: 0 };live.add(run);peakFiles=Math.max(peakFiles,live.size);return run;},
+    size:run=>run.count,
+    async write(run,position,bytes){
           outstanding += bytes.length; peakWrite = Math.max(peakWrite, outstanding);
           expect(bytes.buffer.byteLength).toBeLessThanOrEqual(32);
           await Promise.resolve();
           for (const byte of bytes) { expect(byte).toBe(record[run.count % record.length]); run.count++; }
-          run.revision++; outstanding -= bytes.length;
-        }, finish: async () => stat(run),
-      } };
-    },
-    async openReadFile(path: string) {
-      const run = live.get(path)!;
-      return { stat: async () => stat(run), close: async () => {}, async read(position: number, length: number) {
+          outstanding -= bytes.length;
+        },
+    async read(run,position,length){
         expect(length).toBeLessThanOrEqual(32);
         const bytes = new Uint8Array(Math.min(length, run.count - position));
         for (let at = 0; at < bytes.length; at++) bytes[at] = record[(position + at) % record.length]!;
         return bytes;
-      } };
-    },
-    readFile() { throw new Error("whole read forbidden"); }, writeFile() { throw new Error("whole write forbidden"); },
-  } as unknown as FileSystem;
-  return { fs, directory: "/authorized", live, get peakFiles() { return peakFiles; }, get peakWrite() { return peakWrite; } };
+      },
+    async release(run){live.delete(run);},
+  });
+  return { fs:fs, directory: "/authorized", live, get peakFiles() { return peakFiles; }, get peakWrite() { return peakWrite; } };
 }
 
 

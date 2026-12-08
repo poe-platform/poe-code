@@ -27,7 +27,7 @@ function override<Value extends object>(target: Value, replacements: Partial<Val
 }
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, fs: FileSystem = createMemoryFileSystem()) {
-  return { fs, shell: new Shell({ fs, extensions: [{ name: "observe-descriptor", create: () => ({ builtins: [{ name: "observefd", execute }] }) }] }) };
+  return { fs, shell: new Shell({ fs: fs.fuse!, extensions: [{ name: "observe-descriptor", create: () => ({ builtins: [{ name: "observefd", execute }] }) }] }) };
 }
 
 function deferred() {

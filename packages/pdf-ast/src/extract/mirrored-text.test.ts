@@ -34,7 +34,7 @@ for (const matrix of ['-1 0 0 1', '1 0 0 1', '-1 0 0 -1']) {
         }
       } else expect(formatExtractedPageText(extracted, options).trim()).toBe(expected);
       const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
-      const storage = { fs, directory: '/scratch' };
+      const storage = { fs: fs.fuse!, directory: '/scratch' };
       const index = await PdfRawTextIndex.create(display.glyphs, storage, options);
       try {
         if (mode === 'bbox') {

@@ -26,7 +26,7 @@ for (const [args, input, expected] of [
     let stdout = "", stderr = "";
     const result = await createGrepCommands(executor, { ergonomicRegex: true })[0]!.execute({
       command: "grep", args: values.args, argumentValues: values, cwd: "/work", env: { LC_ALL: "C.UTF-8" },
-      fs: createMemoryFileSystem(), stdin: toByteSource(input),
+      fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       signal: new AbortController().signal,

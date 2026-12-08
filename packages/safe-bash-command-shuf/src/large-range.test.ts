@@ -17,7 +17,7 @@ for (const { range, count, entropy, expected } of [
     let stdout = "";
     const result = await createShufCommand({ limits: { maxSampleSize: count, maxInputBytes: 64 } }).execute({
       command: "shuf", args: createCommandArguments(["-i", range, "-n", String(count), "--random-source=/entropy"]).args,
-      fs, cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
+      fs: fs.fuse!, cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
     });
@@ -30,7 +30,7 @@ test("shuf samples 64-bit ranges with the synchronous secure entropy and unlimit
   let stdout = "";
   const result = await createShufCommand().execute({
     command: "shuf", args: ["-i", "9007199254740992-18446744073709551615", "-n", "3"],
-    fs: createMemoryFileSystem(), cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
   });
@@ -45,7 +45,7 @@ test("shuf applies explicit sample quotas to selected count rather than range si
   let stderr = "";
   const result = await createShufCommand({ limits: { maxSampleSize: 2 } }).execute({
     command: "shuf", args: ["-i", "1-2000000", "-n", "3"],
-    fs: createMemoryFileSystem(), cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write() { assert.fail("over-budget sample emitted output"); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });

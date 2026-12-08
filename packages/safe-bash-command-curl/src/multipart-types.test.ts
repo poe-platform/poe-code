@@ -12,7 +12,7 @@ async function upload(args: string[], filename: string, payload: Uint8Array | st
   await fs.writeFile(`/work/${filename}`, typeof payload === "string" ? Buffer.from(payload) : payload);
   const signal = new AbortController().signal;
   const context: CommandContext = {
-    command: "curl", args, cwd: "/work", env: {}, fs, signal,
+    command: "curl", args, cwd: "/work", env: {}, fs: fs.fuse, signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   };
   const body = createBody(context, parseArguments(args, defaultNetworkLimits), defaultNetworkLimits)!;

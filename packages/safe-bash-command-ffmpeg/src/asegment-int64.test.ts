@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -11,21 +12,17 @@ for (const point of ["17", "9007199254740992", "9223372036854775807"]) {
       const volume = Volume.fromJSON({});
       const chunks: Buffer[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-hide_banner", "-loglevel", "error", "-f", "s16le", "-ar", "8000", "-ac", "1",
           "-i", "pipe:0", "-filter_complex", `[0:a]asegment=samples=${point}[b0][b1];` +
             (prefix ? "[b1]anullsink;[b0]anull[out]" : "[b0]anullsink;[b1]anull[out]"),
           "-map", "[out]", "-f", "s16le", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () { yield input; })(),
         stdout: { async write(bytes: Uint8Array) { chunks.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(stderr, "");
       assert.deepEqual(Buffer.concat(chunks), prefix ? input : Buffer.alloc(0));

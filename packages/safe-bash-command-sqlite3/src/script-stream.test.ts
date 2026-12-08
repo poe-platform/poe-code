@@ -17,22 +17,15 @@ for (const mode of ["read", "init", "stdin"] as const) {
         yield scratch.subarray(0, part.length);
       }
     } };
-    const filesystem = new Proxy(fs, { get(target, key) {
-      if (key === "readFile") return () => { throw new Error("whole script read forbidden"); };
-      if (key === "readStream") return () => source;
-      if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-        const handle = await fs.open(...args); opened++;
-        return new Proxy(handle, { get(target, key) {
-          if (key === "read" || key === "write") return async (...args: Parameters<typeof handle.read>) => {
-            maxTransfer = Math.max(maxTransfer, args[0].length);
-            return key === "read" ? handle.read(...args) : handle.write(...args);
-          };
-          if (key === "close") return async () => { closed++; await handle.close(); };
-          const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-        } });
-      };
-      const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const core=fs.fuse!;
+    const filesystem = new Proxy(core, {get(target,key){
+      if(key==='open')return async(...args:Parameters<typeof core.open>)=>{const handle=await core.open(...args);opened++;return handle;};
+      if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof core.createAnonymous>>)=>{const file=await core.createAnonymous!(...args);opened++;return file;};
+      if(key==='release')return async(...args:Parameters<typeof core.release>)=>{await core.release(...args);closed++;};
+      if(key==='read')return async(...args:Parameters<typeof core.read>)=>{maxTransfer=Math.max(maxTransfer,args[3]);return core.read(...args);};
+      if(key==='write')return async(...args:Parameters<NonNullable<typeof core.write>>)=>{maxTransfer=Math.max(maxTransfer,args[3].length);return core.write!(...args);};
+      const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
+    }});
     await fs.writeFile("/script", payload);
     const args = mode === "read" ? [":memory:", ".read /script"] : mode === "init" ? ["-init", "/script", ":memory:"] : [":memory:"];
     const result = await createSqlite3Command().execute({ command: "sqlite3", ...createCommandArguments(args),
@@ -52,16 +45,13 @@ for (const outcome of ["read-error", "limit", "cancel", "quit"] as const) {
   test(`sqlite3 cleans staged scripts on ${outcome} without premature execution`, async () => {
     const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("script interrupted");
     let opened = 0, closed = 0, returned = false, output = "", diagnostic = "";
-    const filesystem = new Proxy(fs, { get(target, key) {
-      if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-        const handle = await fs.open(...args); opened++;
-        return new Proxy(handle, { get(target, key) {
-          if (key === "close") return async () => { closed++; await handle.close(); };
-          const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-        } });
-      };
-      const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const core=fs.fuse!;
+    const filesystem = new Proxy(core, {get(target,key){
+      if(key==='open')return async(...args:Parameters<typeof core.open>)=>{const handle=await core.open(...args);opened++;return handle;};
+      if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof core.createAnonymous>>)=>{const file=await core.createAnonymous!(...args);opened++;return file;};
+      if(key==='release')return async(...args:Parameters<typeof core.release>)=>{await core.release(...args);closed++;};
+      const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
+    }});
     const source: ByteSource = { async *[Symbol.asyncIterator]() {
       try {
         yield encoder.encode(outcome === "quit" ? '.quit\n' : '.print premature\n');

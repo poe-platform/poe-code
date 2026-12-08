@@ -45,7 +45,7 @@ it.each([false, true, "filter"])("converts vector colors and preserves invalid-p
   const pixel = page.renderToBitmap({ scale: 1 }).data.slice(0, 3);
   expected.forEach((value, index) => expect(Math.abs(pixel[index]! - value)).toBeLessThanOrEqual(1));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
   const retained = await PdfRetainedDocument.open(source, storage);
   try {
     const color = await convertRetainedContentColor(retained, undefined, "Profile", [.8, .6, .2], resources, storage);
@@ -77,7 +77,7 @@ it("converts directly into an RGB output profile without clipping through sRGB",
 it("propagates output-profile limits and cancellation through retained color reads", async () => {
   const input = readFileSync(new URL("../fixtures/verapdf-output-intent-explicit-icc.pdf", import.meta.url));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input);
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
   const retained = await PdfRetainedDocument.open(source, storage);
   try {
     const doc = PdfDocument.load(input);

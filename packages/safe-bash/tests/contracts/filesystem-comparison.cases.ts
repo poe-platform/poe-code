@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { EntryComparison, FileSystem, FsOptions } from "../../src/contracts/index.js";
+import type { FsOptions } from "../../src/contracts/index.js";
+import type { EntryComparison, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 
 type Same<Actual, Expected> =

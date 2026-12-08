@@ -13,7 +13,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       const args = [...(command === "magick" ? ["identify"] : []), ...(ping ? ["-ping"] : []), "-format", "%m %wx%h %[profiles]|%[icc:description]", "/input.avif"];
       const runSync = command === "magick" ? runMagickCliSync : runIdentifyCliSync;
       const run = command === "magick" ? runMagickCli : runIdentifyCli;
-      const result = mode === "sync" ? runSync(args, files) : await run(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+      const result = mode === "sync" ? runSync(args, files) : await run(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       if (ping) expect(result).toEqual({ exitCode: 0, stdout: "AVIF 57x57 icc|sRGB IEC61966-2.1", stderr: "" });
       else {
         expect(result.exitCode).toBe(1);
@@ -32,7 +32,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const files = new Map([["/control.tif", tiff]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/control.tif", tiff);
     const args = ["-ping", "-format", "%m %wx%h %[profiles]|%[icc:description]", "/control.tif"];
-    const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+    const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stdout: "TIFF 57x57 icc|sRGB IEC61966-2.1", stderr: "" });
   });
 }
@@ -55,7 +55,7 @@ for (const mode of ["sync", "retained"] as const) {
     await filesystem.writeFile("/input.tif", tiff);
     const args = ["-ping", "-format", "%[profiles]", "/input.tif"];
     const result = mode === "sync" ? runIdentifyCliSync(args, new Map([["/input.tif", tiff]]))
-      : await runIdentifyCli(args, { filesystem, cwd: "/" });
+      : await runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   });
 }

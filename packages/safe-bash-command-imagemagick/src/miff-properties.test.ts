@@ -8,7 +8,7 @@ it("writes comment and label properties through the public magick command", asyn
     const fs = new MemoryFileSystem();
     const result = await createMagickCommand().execute({
         command: "magick", args: ["xc:#123456", "-set", "comment", "side A", "-set", "label", "badge", "out.miff"],
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }
     });
     expect(result.exitCode).toBe(0);

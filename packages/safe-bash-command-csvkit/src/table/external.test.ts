@@ -5,7 +5,7 @@ import { RowStorage, externalSort } from "./external.js";
 
 test("external sort is stable through bounded multi-pass merges and bigint replay", async () => {
   const fs = new MemoryFileSystem();
-  const storage = new RowStorage(() => createReplayFile(fs, "/", new AbortController().signal));
+  const storage = new RowStorage(() => createReplayFile(fs.fuse!, "/", new AbortController().signal));
   const rows = Array.from({ length: 257 }, (_, ordinal) => ({ key: ordinal % 7, ordinal, time: BigInt(ordinal) }));
   async function* source() { for (const row of rows) yield row; }
   try {

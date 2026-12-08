@@ -1,8 +1,9 @@
-import { Shell, type FileSystem } from '@poe-platform/safe-bash';
+import { Shell } from '@poe-platform/safe-bash';
+import type { FuseFileSystem } from '@poe-code/safe-fs/contracts';
 import type { MediaEngineRequest } from '../src/index.js';
 import { mediaCommands } from '../../safe-bash/src/commands/media/plugin.js';
 export interface WorkerRuntime {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   engine: { execute(request: MediaEngineRequest): Promise<{ exitCode: number }> };
 }
 export function createWorkerShell(runtime: WorkerRuntime): Shell {

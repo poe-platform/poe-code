@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
                 files.set("out.png", bytes);
                 await filesystem.writeFile("/out.png", bytes);
             }
-            const result = await runConvertCli(["input.png", option, "value", "out.png"], retained ? { filesystem, cwd: "/" } : files);
+            const result = await runConvertCli(["input.png", option, "value", "out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(11);
             expect(result.stderr).toContain(`unrecognized option '${option}'`);
             expect(result.stdout).toBe("");
@@ -30,7 +30,7 @@ for (const retained of [false, true]) {
         const bytes = await sharp(Uint8Array.of(100, 150, 200, 255), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
         const files = new Map([["-unknown-thing", bytes]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/-unknown-thing", bytes);
-        const result = await runConvertCli(["--", "-unknown-thing", "out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["--", "-unknown-thing", "out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
     });
@@ -45,11 +45,11 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
             const args = ["xc:red", option, "-depth", "8", ...(output === "info:out" ? ["-format", "%w,%h"] : []), output];
             let stdout = "", stderr = "";
             const result = mode === "command" ? { ...await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             const success = option === "-magnify";
             expect(result.exitCode).toBe(success ? 0 : 11);
             expect(result.stdout).toBe("");

@@ -22,7 +22,7 @@ for (const flags of [[], ['-layout'], ['-fixed', '8']]) it(`streams Type 3 spaci
   const args = createCommandArguments([...flags, 'input.pdf', '-']);
   const chunks: Uint8Array[] = [];
   const result = await createPdftotextCommand().execute({
-    command: 'pdftotext', args: args.args, argumentValues: args, cwd: '/', env: { TMPDIR: '/scratch' }, fs,
+    command: 'pdftotext', args: args.args, argumentValues: args, cwd: '/', env: { TMPDIR: '/scratch' }, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } },

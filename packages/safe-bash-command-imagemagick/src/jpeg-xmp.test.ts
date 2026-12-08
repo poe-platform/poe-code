@@ -19,7 +19,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       const files = new Map<string, Uint8Array>([["/input", input]]), fs = new MemoryFileSystem();
       await fs.writeFile("/input", input);
       const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-        : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
       for (const ping of [[], ["-ping"]]) {
         const identified = await run(["identify", ...ping, "-format", "%[profiles]", "/input"]);
         expect(identified.exitCode, identified.stderr).toBe(0);

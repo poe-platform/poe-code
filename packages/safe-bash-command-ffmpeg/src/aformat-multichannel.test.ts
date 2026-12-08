@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -24,20 +25,16 @@ for (const channels of [2, 3, 4, 6]) {
         it(`converts ${channels} channels with ${filter} (graph=${graph}, autoConvert=${autoConvert})`, async () => {
           const volume = Volume.fromJSON({ "/in.raw": input, "/out": "KEEP" });
           let stderr = "";
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args: ["-y", "-v", "error", ...(!autoConvert ? ["-noauto_conversion_filters"] : []),
               "-f", "s16le", "-ar", "8000", "-ac", String(channels), "-i", "/in.raw",
               ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
               "-f", "s16le", "/out"],
             cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return volume.readFileSync(path); },
-              async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+          } as never, volume);
           const output = volume.readFileSync("/out") as Buffer;
           if (!autoConvert) {
             assert.notEqual(result.exitCode, 0);

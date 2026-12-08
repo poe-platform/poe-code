@@ -8,7 +8,7 @@ const jpeg = new Uint8Array([255,216,...segment(219,[0,...Array<number>(64).fill
 const picture = String.raw`{\pict\jpegblip ` + [...jpeg].map(byte => byte.toString(16).padStart(2, "0")).join("") + "}";
 const encoder = new TextEncoder();
 async function parity(to: string, content: string, script?: string, authority: "fs" | "resolver" | "none" = "fs") {
-  const input = {bytes: encoder.encode(String.raw`{\rtf1 ` + content + "}")}, fs = new MemoryFileSystem();
+  const input = {bytes: encoder.encode(String.raw`{\rtf1 ` + content + "}")}, fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   const options = {from: "rtf", to, ...(script ? {filters: [{kind: "lua" as const, path: "/filter.lua"}]} : {})};
   const filters = script ? {filters: createLuaFilterCapability({readStream: () => [encoder.encode(script)]})} : {};
   const resolve = vi.fn(async (): Promise<Uint8Array> => {throw new Error("Parser-owned resource reached external resolver");});
@@ -18,7 +18,7 @@ async function parity(to: string, content: string, script?: string, authority: "
   const collect = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole-input collection forbidden"));
   const output: number[] = []; let actual: unknown;
   try {
-    const result = await convertToOutput([input], options, {...filters, ...capabilities, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+    const result = await convertToOutput([input], options, {...filters, ...capabilities, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
       async write(bytes) {output.push(...bytes);}, async close() {expect(await fs.readdir("/")).toEqual([]);}, async abort() {}
     }});
     actual = {bytes: Uint8Array.from(output), diagnostics: result.diagnostics};
@@ -51,8 +51,8 @@ it("preserves real JSON-filter diagnostics for parser-owned relative image targe
   const filters = createJsonFilterCapability({async run() {throw new Error("Unexpected invocation");}, async runStream() {throw new Error("Unexpected invocation");}});
   const input = {bytes: encoder.encode(String.raw`{\rtf1 ` + picture + "}")}, options = {from: "rtf", to: "plain", filters: [{kind: "json" as const, path: "/filter"}]};
   const expected = await convert([input], options, {filters}).catch(error => error);
-  const fs = new MemoryFileSystem(), apply = vi.spyOn(filters, "apply").mockRejectedValue(new Error("Resident filter forbidden"));
-  const actual = await convertToOutput([input], options, {filters, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}}).catch(error => error);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, apply = vi.spyOn(filters, "apply").mockRejectedValue(new Error("Resident filter forbidden"));
+  const actual = await convertToOutput([input], options, {filters, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {}, async close() {}, async abort() {}}}).catch(error => error);
   expect(actual).toMatchObject({code: expected.code, message: expected.message});
   expect(apply).not.toHaveBeenCalled(); expect(await fs.readdir("/")).toEqual([]);
 });

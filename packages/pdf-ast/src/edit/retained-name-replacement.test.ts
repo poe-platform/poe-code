@@ -1,3 +1,5 @@
+import { anonymousFileSystem } from "../../testing/fuse.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { replaceRetainedPdfName } from "./retained-name-replacement.js";
@@ -26,7 +28,7 @@ for (const chunkSize of [1, 3, 17]) it(`renames names with buffered semantics ac
   ]) {
     const input = Uint8Array.from(text!, ch => ch.charCodeAt(0) & 255), actual: Uint8Array[] = [];
     async function* chunks() { for (let at = 0; at < input.length; at += chunkSize) yield input.subarray(at, at + chunkSize); }
-    for await (const bytes of replaceRetainedPdfName(chunks(), oldName!, newName!, { fs, directory: "/scratch" }, { chunkBytes: 7 })) { expect(bytes.buffer.byteLength).toBeLessThanOrEqual(7); actual.push(bytes); }
+    for await (const bytes of replaceRetainedPdfName(chunks(), oldName!, newName!, { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 7 })) { expect(bytes.buffer.byteLength).toBeLessThanOrEqual(7); actual.push(bytes); }
     const expected = Uint8Array.from(replace(text!, oldName!, newName!).split(""), ch => ch.charCodeAt(0) & 255);
     expect(Buffer.concat(actual)).toEqual(Buffer.from(expected));
   }
@@ -36,7 +38,7 @@ for (const chunkSize of [1, 3, 17]) it(`renames names with buffered semantics ac
 it("checks cancellation when a suspended final output resumes", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   const controller = new AbortController();
-  const output = replaceRetainedPdfName([new Uint8Array([65])], "Font", "Other", { fs, directory: "/scratch" }, { signal: controller.signal });
+  const output = replaceRetainedPdfName([new Uint8Array([65])], "Font", "Other", { fs: fs.fuse!, directory: "/scratch" }, { signal: controller.signal });
   expect((await output.next()).value).toEqual(new Uint8Array([65]));
   controller.abort(new Error("stopped"));
   await expect(output.next()).rejects.toThrow("stopped");
@@ -52,7 +54,7 @@ it("matches overlapping literal searches for deterministic generated inputs", as
     const name = Array.from({ length: random(8) }, () => alphabet[random(alphabet.length)]).join("");
     const text = Array.from({ length: random(90) }, () => alphabet[random(alphabet.length)]).join("") + `/${name}`;
     const actual: Uint8Array[] = [];
-    for await (const bytes of replaceRetainedPdfName([Buffer.from(text)], name, "renamed", { fs, directory: "/scratch" }, { chunkBytes: 5 })) actual.push(bytes);
+    for await (const bytes of replaceRetainedPdfName([Buffer.from(text)], name, "renamed", { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 5 })) actual.push(bytes);
     expect(Buffer.concat(actual).toString()).toBe(replace(text, name, "renamed"));
   }
   expect(await fs.readdir("/scratch")).toEqual([]);
@@ -68,7 +70,7 @@ for (const failure of ["producer", "budget", "consumer"] as const) it(`closes th
       reads++; yield Buffer.from("untouched");
     } finally { closed = true; }
   }
-  const output = replaceRetainedPdfName(input(), name, "replaced", { fs, directory: "/scratch" }, { chunkBytes: 3, maxOutputBytes: failure === "budget" ? 2 : Infinity });
+  const output = replaceRetainedPdfName(input(), name, "replaced", { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 3, maxOutputBytes: failure === "budget" ? 2 : Infinity });
   if (failure === "consumer") {
     const first = (await output.next()).value!;
     expect(first).toEqual(new Uint8Array([47, 114, 101]));
@@ -84,33 +86,18 @@ for (const length of [10000, 100000]) it(`uses generated external backing for a 
   // This backend stores only a length. The slash followed by a's has an all-zero
   // fallback table, so spilled bytes can be validated and regenerated on demand.
   let size = 0, writes = 0, reads = 0, opened = 0, closed = 0, pending = 0, peak = 0;
-  const stat = { type: "file", size: 0, identity: "table", revision: "v1" };
-  const fs = {
-    async stat() { return { ...stat, type: "directory" }; },
-    async removeFileConditional() {},
-    async open() {
-      opened++;
-      return {
-        capabilities: { positionedRead: true, positionedWrite: true },
-        async stat() { return stat; },
-        async write(bytes: Uint8Array, position: number) {
-          pending += bytes.byteLength; peak = Math.max(peak, pending);
-          expect(bytes.buffer.byteLength).toBeLessThanOrEqual(16384);
-          expect(bytes.every(byte => byte === 0)).toBe(true);
-          await Promise.resolve();
-          size = Math.max(size, position + bytes.byteLength); writes++; pending -= bytes.byteLength; return bytes.byteLength;
-        },
-        async read(bytes: Uint8Array, position: number) {
-          expect(bytes.buffer.byteLength).toBeLessThanOrEqual(16384);
-          expect(position + bytes.byteLength).toBeLessThanOrEqual(size);
-          bytes.fill(0); reads++; return bytes.byteLength;
-        },
-        async close() { closed++; },
-      };
+  const fs = anonymousFileSystem({
+    create() { opened++; return null; }, size: () => size,
+    async write(_state, position, bytes) {
+      pending += bytes.byteLength; peak = Math.max(peak, pending); expect(bytes.buffer.byteLength).toBeLessThanOrEqual(16384);
+      expect(bytes.every(byte => byte === 0)).toBe(true); await Promise.resolve();
+      size = Math.max(size, position + bytes.byteLength); writes++; pending -= bytes.byteLength;
     },
-    async readFile() { throw new Error("whole read forbidden"); },
-    async writeFile() { throw new Error("whole write forbidden"); },
-  } as unknown as Parameters<typeof replaceRetainedPdfName>[3]["fs"];
+    async read(_state, position, length) {
+      expect(length).toBeLessThanOrEqual(16384); expect(position + length).toBeLessThanOrEqual(size); reads++; return new Uint8Array(length);
+    },
+    async release() { closed++; }
+  });
   const name = "a".repeat(length), chunks: Uint8Array[] = [];
   async function* input() {
     yield Uint8Array.of(47, 97, 98, 47);
@@ -118,7 +105,7 @@ for (const length of [10000, 100000]) it(`uses generated external backing for a 
     for (let count = 0; count < length - 100; count += 100) yield block;
     yield Uint8Array.of(98); // Force fallback to the earliest spilled prefix.
   }
-  for await (const bytes of replaceRetainedPdfName(input(), name, "b", { fs, directory: "/scratch" }, { chunkBytes: 4096 })) chunks.push(bytes);
+  for await (const bytes of replaceRetainedPdfName(input(), name, "b", { fs: fs, directory: "/scratch" }, { chunkBytes: 4096 })) chunks.push(bytes);
   expect(Buffer.concat(chunks).toString()).toBe(`/ab/${"a".repeat(length - 100)}b`);
   expect(opened).toBe(1); expect(closed).toBe(opened); expect(writes).toBeGreaterThan(0); expect(reads).toBeGreaterThan(0);
   expect(peak).toBeLessThanOrEqual(16384); expect(pending).toBe(0);
@@ -127,25 +114,14 @@ for (const length of [10000, 100000]) it(`uses generated external backing for a 
 for (const failure of ["write", "read", "cancel"] as const) it(`releases prefix handles after backing ${failure}`, async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   const controller = new AbortController(), reason = new Error("backing failed"); let opened = 0, closed = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof fs.open>>) => {
-      const descriptor = await fs.open!(...args); opened++;
-      return { ...descriptor, capabilities: descriptor.capabilities, stat: descriptor.stat.bind(descriptor),
-        async write(...writeArgs: Parameters<typeof descriptor.write>) {
-          if (failure === "write") throw reason;
-          if (failure === "cancel") controller.abort(reason);
-          return descriptor.write(...writeArgs);
-        },
-        async read(...readArgs: Parameters<typeof descriptor.read>) {
-          if (failure === "read") throw reason;
-          return descriptor.read(...readArgs);
-        },
-        async close() { closed++; await descriptor.close(); },
-      };
-    };
-    const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-  } });
-  const output = replaceRetainedPdfName([Buffer.from("/ab")], "a".repeat(40000), "b", { fs: guarded, directory: "/scratch" }, { signal: controller.signal });
+  const native = fs.fuse!;
+  const guarded = {...native,
+    async createAnonymous(...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) { const file = await native.createAnonymous!(...args); opened++; return file; },
+    async write(...args: Parameters<NonNullable<FuseFileSystem["write"]>>) { if (failure === "write") throw reason; if (failure === "cancel") controller.abort(reason); return native.write!(...args); },
+    async read(...args: Parameters<FuseFileSystem["read"]>) { if (failure === "read") throw reason; return native.read(...args); },
+    async release(...args: Parameters<FuseFileSystem["release"]>) { closed++; await native.release(...args); }
+  };
+  const output = replaceRetainedPdfName([Buffer.from("/ab")], "a".repeat(40000), "b", { fs:guarded, directory: "/scratch" }, { signal: controller.signal });
   await expect(async () => { for await (const ignoredBytes of output) { /* drain */ } }).rejects.toBe(reason);
   expect(opened).toBe(1); expect(closed).toBe(opened); expect(await fs.readdir("/scratch")).toEqual([]);
 });

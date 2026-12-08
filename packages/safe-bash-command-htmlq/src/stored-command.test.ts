@@ -8,12 +8,12 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 test("command projection stores its DOM in caller storage and retires backing files", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   let opens = 0, outputBytes = 0, active = 0, peak = 0;
-  const guarded = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Payload-wide filesystem I/O"); };
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => { opens++; return fs.open(...args); };
-    const value: unknown = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  const guarded = { ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      opens++; return core.createAnonymous!(...args);
+    }
+  };
   const context = {
     command: "htmlq", args: [], fs: guarded, cwd: "/scratch", env: {}, signal: new AbortController().signal,
     stdin: (async function* () {
@@ -40,24 +40,17 @@ for (const during of ["spill", "sink", "abort"] as const) {
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
     const controller = new AbortController(), primary = new Error(during), cleanup = new Error("close");
     let closed = 0, returned = 0;
-    const guarded = new Proxy(fs, { get(target, key) {
-      if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-        const handle = await fs.open(...args);
-        return new Proxy(handle, { get(target, key) {
-          if (key === "write" && during !== "sink") return async () => {
-            if (during === "abort") controller.abort(primary);
-            throw primary;
-          };
-          if (key === "close") return async (...args: Parameters<typeof handle.close>) => {
-            closed++; await handle.close(...args); if (during !== "abort") throw cleanup;
-          };
-          const value: unknown = Reflect.get(target, key);
-          return typeof value === "function" ? value.bind(target) : value;
-        } });
-      };
-      const value: unknown = Reflect.get(target, key);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const core = fs.fuse!;
+    const guarded = { ...core,
+      async write(...args: Parameters<NonNullable<typeof core.write>>) {
+        if (during === "abort") controller.abort(primary);
+        if (during !== "sink") throw primary;
+        return core.write!(...args);
+      },
+      async release(...args: Parameters<typeof core.release>) {
+        closed++; await core.release(...args); if (during !== "abort") throw cleanup;
+      }
+    };
     const context = {
       command: "htmlq", args: [], fs: guarded, cwd: "/scratch", env: {}, signal: controller.signal,
       stdin: (async function* () {
@@ -89,7 +82,7 @@ test("base detection and href rewriting keep large values out of native URL", as
   const prefix = "https://example.test/joined\n", payloadLength = 16 * 4096;
   let offset = 0, peak = 0;
   const context = {
-    command: "htmlq", args: [], fs, cwd: "/scratch", env: {}, signal: new AbortController().signal,
+    command: "htmlq", args: [], fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal,
     stdin: (async function* () {
       const encode = (value: string) => new TextEncoder().encode(value), chunk = encode("x".repeat(4096));
       yield encode('<base href="https://example.test/');
@@ -125,7 +118,7 @@ test("retained-limit rejection bounds storage operations and permits recovery", 
     appends++; return append.apply(this, args);
   });
   const invoke = (input: string) => htmlq({
-    command: "htmlq", args: [], fs, cwd: "/", env: {}, signal: new AbortController().signal,
+    command: "htmlq", args: [], fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () { try { yield new TextEncoder().encode(input); } finally { returned++; } })(),
     stdout: { async write(bytes: Uint8Array) { output += new TextDecoder().decode(bytes); } },
     stderr: { async write() {} }

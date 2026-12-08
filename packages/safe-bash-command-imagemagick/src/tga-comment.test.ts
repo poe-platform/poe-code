@@ -19,7 +19,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const args = ["/in.png", "-compress", compression, "-write", "/plain.tga", "-set", "comment", "ticket",
           "-write", "/comment.tga", "+set", "comment", "/cleared.tga"];
         expect(mode === "sync" ? runConvertCliSync(args, files)
-          : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+          : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
         const [plain, output, cleared] = await Promise.all(["/plain.tga", "/comment.tga", "/cleared.tga"].map(
           async path => mode === "retained" ? filesystem.readFile(path) : files.get(path)!
         ));

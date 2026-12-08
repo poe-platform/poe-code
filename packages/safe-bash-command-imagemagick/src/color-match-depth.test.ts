@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
         const fs = new MemoryFileSystem();
         await fs.writeFile("/input.png", source);
         const files = new Map([["/input.png", source]]);
-        expect(await runConvertCli(["/input.png", "-fill", "white", operation, `#123456789abc${alpha === 65535 ? "" : alpha.toString(16).padStart(4, "0")}`, "/output.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+        expect(await runConvertCli(["/input.png", "-fill", "white", operation, `#123456789abc${alpha === 65535 ? "" : alpha.toString(16).padStart(4, "0")}`, "/output.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
           .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const output = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
         const expected = Array.from(data16);

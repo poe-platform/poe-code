@@ -15,7 +15,7 @@ for (const mode of ["sync", "buffered", "stored"] as const) {
                     : operator === "draw" ? ["xc:white", "-draw", "text 20,60 'Hello'"] : [`${operator}:Hello`]),
                 "-depth", "8", "rgb:out"];
             const result = mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "stored" ? { filesystem: fs, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "stored" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
             const pixels = mode === "stored" ? await fs.readFile("/out") : files.get("out")!;
             let red = 0, yellow = 0, white = 0;

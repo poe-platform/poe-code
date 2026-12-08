@@ -16,7 +16,7 @@ export async function virtualDiagnostic(row: DiagnosticRow) {
   }
   await fs.symlink("directory", `${row.cwd}/dirlink`);
   const source = row.mode === "root" ? row.source : `${row.mode} -c ${quote(row.source)} shell`;
-  const result = await new Shell({ fs, cwd: row.cwd, env: { PATH: "", LC_ALL: "C", LANG: "C", HOME: row.cwd, TZ: "UTC" } }).exec(source);
+  const result = await new Shell({ fs: fs.fuse!, cwd: row.cwd, env: { PATH: "", LC_ALL: "C", LANG: "C", HOME: row.cwd, TZ: "UTC" } }).exec(source);
   const files = Object.fromEntries(await Promise.all(Object.keys(diagnosticFiles).map(async name => [name, Buffer.from(await fs.readFile(`${row.cwd}/${name}`)).toString("base64")])));
   return { stdout: Buffer.from(result.stdoutBytes).toString("base64"), stderr: Buffer.from(result.stderrBytes).toString("base64"), status: result.exitCode, files };
 }

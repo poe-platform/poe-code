@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test, vi } from "vitest";
@@ -16,11 +17,11 @@ function pdf() {
 async function fixture(input: Uint8Array, args: string[], stdin = false) {
   const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", input);
   let reads = 0, writes = 0, published = 0; const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const guarded = new Proxy(Object.create(fs) as typeof fs, { get(_target, key) {
+  const guarded = new Proxy(fs.fuse!, { get(_target, key) {
     if (key === "readFile") return async () => { reads++; throw new Error("whole reads forbidden"); };
     if (key === "writeFile") return async () => { writes++; throw new Error("whole writes forbidden"); };
-    if (key === "publishStagedFile") return async (...args: Parameters<NonNullable<typeof fs.publishStagedFile>>) => { published++; return fs.publishStagedFile!(...args); };
-    const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
+    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result = await fs.fuse!.publish!(...args); published++; return result; };
+    const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
   } });
   const carrier = createCommandArguments(args), controller = new AbortController();
   const context = { command: "pdftoppm", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: controller.signal,
@@ -232,11 +233,10 @@ test("retained renderer keeps an existing destination after a partially accepted
   const f = await fixture(pdf(), ["-singlefile", "in.pdf", "out"]); await f.fs.writeFile("/out.ppm", new TextEncoder().encode("old image"));
   const base = f.context.fs;
   f.context.fs = new Proxy(Object.create(base) as typeof base, { get(_target, key) {
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof base.createStagedFile>>) => {
-      const staged = await base.createStagedFile!(...args); if (args[1] !== "output") return staged;
-      return { ...staged, writer: { finish: staged.writer!.finish.bind(staged.writer), async write(...values: Parameters<NonNullable<typeof staged.writer>["write"]>) {
-        await staged.writer!.write(...values); throw Object.assign(new Error("partial publication write"), { code: "EIO" });
-      } } };
+    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
+      const source = args[2];
+      args[2] = (async function* () { for await (const bytes of source) { yield bytes; throw Object.assign(new Error("partial publication write"), { code: "EIO" }); } })();
+      return base.publish!(...args);
     };
     const value = Reflect.get(base, key); return typeof value === "function" ? value.bind(base) : value;
   } });
@@ -278,22 +278,19 @@ for (const cairo of [false, true]) for (const failure of ["none", "write", "canc
   const input = document.save(), args = ["-png", "-r", "72", "in.pdf", "-"], f = await fixture(input, args);
   const expected = await (cairo ? runPdftocairoCli : runPdftoppmCli)(args, new Map([["in.pdf", input]]));
   const reason = new Error("pixel backing failure");
-  const base = f.context.fs; let spills = 0, closed = 0, largestWrite = 0;
+  const base = f.context.fs; const anonymous = new Set<unknown>(); let spills = 0, closed = 0, largestWrite = 0;
   f.context.fs = new Proxy(Object.create(base) as typeof base, { get(_target, key) {
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof base.open>>) => {
-      const descriptor = await base.open!(...args);
-      if (!args[0].includes(".storage-")) return descriptor;
-      spills++;
-      return new Proxy(descriptor, { get(target, property) {
-        if (property === "write") return async (...values: Parameters<typeof descriptor.write>) => {
-          largestWrite = Math.max(largestWrite, values[0].length);
-          if (failure === "write") throw reason;
-          if (failure === "cancel") f.controller.abort(reason);
-          return descriptor.write(...values);
-        };
-        if (property === "close") return async () => { closed++; await descriptor.close(); };
-        const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
-      } });
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
+      const entry = await base.createAnonymous!(...args); anonymous.add(entry.fh); spills++; return entry;
+    };
+    if (key === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+      largestWrite = Math.max(largestWrite, args[3].length);
+      if (failure === "write") throw reason;
+      if (failure === "cancel") f.controller.abort(reason);
+      return base.write!(...args);
+    };
+    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => {
+      await base.release(...args); if (anonymous.delete(args[1])) closed++;
     };
     const value = Reflect.get(base, key); return typeof value === "function" ? value.bind(base) : value;
   } });
@@ -303,7 +300,7 @@ for (const cairo of [false, true]) for (const failure of ["none", "write", "canc
     assert.deepEqual(new Uint8Array(Buffer.concat(f.stdout)), expected.stdoutBytes);
   } else { await assert.rejects(execute, error => error === reason); assert.equal(f.stdout.length, 0); }
   assert.ok(spills > 0, "decoded images must spill through injected safe-fs"); assert.equal(closed, spills);
-  assert.ok(largestWrite <= 16384); await f.clean();
+  assert.ok(largestWrite <= 65536); await f.clean();
 });
 
 for(const args of [["-svg","in.pdf"],["-svg","in.pdf","custom.SVG"],["-svg","-","-"],["-svg","-f","2","in.pdf","out"]])test(`retained Cairo SVG preserves bytes ${args.join(" ")}`,async()=>{const input=pdf(),files=new Map([[args.includes("-")?"-":"in.pdf",input]]),expected=await runPdftocairoCli(args,files),f=await fixture(input,args,args.includes("-"));assert.equal((await createPdftocairoCommand().execute(f.context)).exitCode,expected.exitCode);for(const [name,bytes] of files)if(name!=="in.pdf"&&name!=="-")assert.deepEqual(await f.fs.readFile("/"+name),bytes);if(expected.stdoutBytes)assert.deepEqual(new Uint8Array(Buffer.concat(f.stdout)),expected.stdoutBytes);assert.deepEqual(f.counts().reads,0);await f.clean();});

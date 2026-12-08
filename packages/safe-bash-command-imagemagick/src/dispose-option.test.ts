@@ -18,7 +18,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         const result = mode === "sync" ? runMagickCliSync(args, new Map())
             : mode === "buffered" ? await runMagickCli(args, new Map())
             : await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+                command: "magick", args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write() {} }
@@ -33,7 +33,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         const result = mode === "sync" ? runMagickCliSync(args, files)
             : mode === "buffered" ? await runMagickCli(args, files)
             : await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             });

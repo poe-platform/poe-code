@@ -59,7 +59,7 @@ it(`F47 exact JSON source encoding and single leading BOM; strict=${strict}; kin
   } else {
     const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained forced destination");
     await fs.writeFile("/input 海.docx", input); await fs.writeFile("/output 海.docx", destination); await fs.writeFile("/payload JSON 海", payload);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits }) }));
     try {
       const quote = (value: string) => "'" + value.split("'").join("'\\''") + "'";
       const flag = operation === "batch" ? "--ops-" : "--data-";

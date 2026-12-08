@@ -16,7 +16,7 @@ describe("compiled optional asynchronous negation boundaries", { skip: selected 
         const { createMemoryFileSystem } = await import("poe-code/safe-fs");
         const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
         const fs = createMemoryFileSystem();
-        const shell = new published.Shell({ fs, extensions: [optional.jobsExtension()], limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 } }).use(published.agentCommands());
+        const shell = new published.Shell({ fs: fs.fuse!, extensions: [optional.jobsExtension()], limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 } }).use(published.agentCommands());
         context.after(() => shell.dispose());
         const reference = extendedNegationJobReference(id);
         if (route !== "inline") await fs.writeFile("/negation.sh", new TextEncoder().encode(reference.source));

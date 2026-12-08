@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { FsError, type ByteSource, type CommandContext, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { TableTextCommandsOptions } from "../../../src/commands/table-text/index.js";
 
 const factory: typeof import("../../../src/commands/table-text/index.js") = await import(process.env.TABLE_TEXT_CONTROL_MODULE ?? "../../../src/commands/table-text/index.js");

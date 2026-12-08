@@ -1,5 +1,5 @@
 import type { ByteSource } from "@poe-code/office-package";
-import type { FileSystem } from "@poe-code/safe-fs/core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/core";
 import { documentByteView } from "./byte-input.js";
 import {
   archiveSettings,
@@ -19,7 +19,7 @@ export interface DocumentFontMetrics {
 /** A caller-granted virtual read capability. Object identity is its authority. */
 export interface DocumentVfsCapability {
   /** Optional, explicit conditional publication authority for this read namespace. */
-  readonly filesystem?: FileSystem;
+  readonly filesystem?: FuseFileSystem;
   open(
     path: string,
     options: { readonly signal: AbortSignal; readonly maxBytes: number }
@@ -84,7 +84,7 @@ function captureVfs(value: DocumentVfsCapability): DocumentVfsCapability {
   contextData(value, ["open", "filesystem"]);
   if (typeof value.open !== "function")
     throw new InputTypeError("Expected an explicit virtual read capability.");
-  if (value.filesystem !== undefined && (!value.filesystem || typeof value.filesystem.lstat !== "function"))
+  if (value.filesystem !== undefined && (!value.filesystem || typeof value.filesystem.lookup !== "function" || typeof value.filesystem.getattr !== "function"))
     throw new InputTypeError("Expected an explicit publication filesystem.");
   const result = Object.freeze({ open: value.open.bind(value), ...(value.filesystem ? { filesystem: value.filesystem } : {}) });
   vfsOrigins.set(result, vfsOrigins.get(value) ?? value);

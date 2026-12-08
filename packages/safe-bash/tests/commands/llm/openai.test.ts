@@ -44,7 +44,7 @@ test("OpenAI admits aggregate image bytes before decoding and uses bounded decod
     assert.ok(largest <= 8192, `pre-output decode allocation: ${largest} base64 characters`);
     assert.ok(chunks.every(chunk => chunk.length <= 6144));
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs, limits: cloudflareWorkerLimits }).use(llmCommands({ providers: [provider(fake(response({ data: [{ b64_json: payload.toString("base64") }] })).transport)] }));
+    const shell = new Shell({ fs: fs.fuse!, limits: cloudflareWorkerLimits }).use(llmCommands({ providers: [provider(fake(response({ data: [{ b64_json: payload.toString("base64") }] })).transport)] }));
     assert.equal((await shell.exec("llm -m custom-image x > /image.png")).exitCode, 0);
     assert.deepEqual(Buffer.from(await fs.readFile("/image.png")), payload);
     assert.ok(largest <= 8192, `Worker shell decode allocation: ${largest}`);

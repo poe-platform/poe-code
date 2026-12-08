@@ -16,7 +16,7 @@ it.each(["0b10", "0o10", "0", "6%"])(`validates threshold %s before replacing th
     const args = ["/input.png", "-wavelet-denoise", threshold, "PNG32:/out.png"];
     const argumentValues = createCommandArguments(args);
     const context = {
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
     } as unknown as CommandContext;
@@ -39,7 +39,7 @@ it.each(["impulse", "zero", "constant", "softness", "quantum"])(`denoises %s lik
     await fs.writeFile("/input.png", input);
     const threshold = kind === "zero" ? "0" : kind === "softness" ? "10%x0.5" : kind === "quantum" ? "6553.5" : "10%";
     const args = mogrify ? ["-wavelet-denoise", threshold, "input.png"] : ["input.png", "-wavelet-denoise", threshold, "out.png"];
-    const result = await (mogrify ? runMogrifyCli : runConvertCli)(args, retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await (mogrify ? runMogrifyCli : runConvertCli)(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const name = mogrify ? "input.png" : "out.png";
     const output = decodeImage(retained ? await fs.readFile(`/${name}`) : files.get(name)!);
@@ -59,7 +59,7 @@ it(`preserves nonopaque alpha (retained=${retained})`, async () => {
     const input = await sharp(pixels, { raw: { width: 8, height: 8, channels: 4 } }).png().toBuffer();
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    const result = await runConvertCli(["input.png", "-wavelet-denoise", "10%", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["input.png", "-wavelet-denoise", "10%", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(output.data.filter((_, i) => i % 4 === 3)).toEqual(pixels.filter((_, i) => i % 4 === 3));

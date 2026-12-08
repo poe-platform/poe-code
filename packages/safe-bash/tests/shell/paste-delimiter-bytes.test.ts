@@ -9,7 +9,7 @@ for (const options of ["-sd $'\\xff'", "-s -d $'\\xff'", "-s --del=$'\\xff'"]) {
  for (const captured of [false, true]) {
   test(`paste preserves raw delimiter bytes through shell ${options}, captured=${captured}`, async context => {
    const fs = new MemoryFileSystem();
-   const shell = new Shell({ fs }).use(standardCommands()).use(pasteCommands());
+   const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(pasteCommands());
    context.after(() => shell.dispose());
    await fs.writeFile("/rows", new TextEncoder().encode("1\n2\n3\n4\n"));
    const command = `paste ${options} /rows`;

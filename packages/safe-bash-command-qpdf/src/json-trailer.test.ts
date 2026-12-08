@@ -36,7 +36,7 @@ for (const [name, bytes, ids] of [
     const carrier = createCommandArguments(args);
     const stdout: Uint8Array[] = [];
     const result = await createQpdfCommand().execute({
-      command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+      command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
       signal: new AbortController().signal,
       stdin: (async function* () { yield assert.fail("unexpected stdin read"); })(),
       stdout: { async write(chunk: Uint8Array) { stdout.push(chunk.slice()); } },

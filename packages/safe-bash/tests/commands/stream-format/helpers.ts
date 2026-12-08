@@ -4,7 +4,7 @@ import { type StreamFormatCommandsOptions } from "../../../src/commands/stream-f
 
 export function shell(options: StreamFormatCommandsOptions = {}, env: Record<string, string> = { LC_ALL: "C" }): Shell {
   const { replace, ...streamFormat } = options;
-  return new Shell({ fs: createMemoryFileSystem(), env }).use(agentCommands({ streamFormat, ...(replace === undefined ? {} : { replace }) }));
+  return new Shell({ fs: createMemoryFileSystem().fuse!, env }).use(agentCommands({ streamFormat, ...(replace === undefined ? {} : { replace }) }));
 }
 
 export const quote = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;

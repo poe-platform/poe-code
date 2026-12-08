@@ -5,8 +5,8 @@ import {BackedText} from "./backed-text.js";
 import {BackedTextSet} from "./backed-text-set.js";
 
 it("indexes long text and resolves colliding hashes without collecting keys", async () => {
-  const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {}), set = new BackedTextSet(storage, text);
   try {
     for (const value of ["costarring", "liquid", "a".repeat(20000), "a".repeat(19999) + "b", "", "\ud800"]) {
@@ -27,7 +27,7 @@ it("indexes long text and resolves colliding hashes without collecting keys", as
 
 
 it("interns replayable keys without duplicate storage, including equal-length hash collisions", async () => {
-  const fs = new MemoryFileSystem(), storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {}), set = new BackedTextSet(storage, text);
   let started = 0, closed = 0;
   const source = (value: string, size: number) => async function* () {
@@ -56,7 +56,7 @@ it("interns replayable keys without duplicate storage, including equal-length ha
 });
 
 it("iterates unique strings in insertion order, including additions during iteration", async () => {
-  const fs = new MemoryFileSystem(), storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const set = new BackedTextSet(storage, new BackedText(storage, async () => {}));
   try {
     for (const value of ["", "6Y9t8bYY", "a6ocHS7q", "\ud800", "x".repeat(20000)]) await set.add(value);

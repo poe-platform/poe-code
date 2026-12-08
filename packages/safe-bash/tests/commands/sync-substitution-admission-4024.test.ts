@@ -7,7 +7,7 @@ import { createTextProgramCommands } from "../../src/commands/text-programs/inde
 import { CommandRegistry } from "../../src/contracts/index.js";
 
 async function execute(source: string) {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]) });
   try { return await shell.exec(source); } finally { await shell.dispose(); }
 }
 

@@ -26,7 +26,7 @@ it(`expands ordered ${identify ? "identify" : "conversion"} lists via ${mode}, q
     const command = createMagickCommand(), argumentValues = createCommandArguments(identify ? ["identify", ...args] : args);
     let stdout = "", stderr = "";
     const context: CommandContext = {
-      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(), registerCleanup() {},
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -34,7 +34,7 @@ it(`expands ordered ${identify ? "identify" : "conversion"} lists via ${mode}, q
     result = { ...await command.execute(context), stdout, stderr };
   } else {
     result = mode === "sync" ? (identify ? runIdentifyCliSync : runConvertCliSync)(args, files)
-      : await (identify ? runIdentifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await (identify ? runIdentifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   }
   expect(result.stderr).toBe("");
   expect(result.exitCode).toBe(0);
@@ -49,7 +49,7 @@ it(`identify continues after missing listed images, retained: ${retained}`, asyn
     files.set(name!, bytes);
     await fs.writeFile("/" + name, bytes);
   }
-  const result = await runIdentifyCli(["-format", "%wx%h;", "@batch.lst"], retained ? { filesystem: fs, cwd: "/" } : files);
+  const result = await runIdentifyCli(["-format", "%wx%h;", "@batch.lst"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
   expect(result.exitCode).toBe(1);
   expect(result.stdout).toBe("1x1;1x1;");
   expect(result.stderr).toContain("unable to open image 'missing.ppm'");
@@ -60,7 +60,7 @@ it(`charges ${identify ? "identify" : "conversion"} list bytes to the input budg
   const fs = new MemoryFileSystem(), failure = new Error("list input limit");
   await fs.writeFile("/batch.lst", new TextEncoder().encode("a.ppm\n"));
   await expect((identify ? runIdentifyCli : runConvertCli)(identify ? ["@batch.lst"] : ["@batch.lst", "info:"], {
-    filesystem: fs, cwd: "/", inputBudget: { check(total) { if (total > 5) throw failure; } }
+    filesystem: fs.fuse!, cwd: "/", inputBudget: { check(total) { if (total > 5) throw failure; } }
   })).rejects.toBe(failure);
 });
 
@@ -72,5 +72,5 @@ it(`reports missing lists consistently for ${identify ? "identify" : "conversion
   expect(expected.exitCode).toBe(1);
   expect(expected.stderr).toContain("unable to open image '@absent.lst'");
   expect(await (identify ? runIdentifyCli : runConvertCli)(args, files)).toEqual(expected);
-  expect(await (identify ? runIdentifyCli : runConvertCli)(args, { filesystem: new MemoryFileSystem(), cwd: "/" })).toEqual(expected);
+  expect(await (identify ? runIdentifyCli : runConvertCli)(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" })).toEqual(expected);
 });

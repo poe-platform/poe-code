@@ -14,7 +14,7 @@ for (const file of [false, true]) {
       let stdout = "", stderr = "";
       const result = await createMikeYqCommand().execute({ command: "yq",
         ...createCommandArguments([mode === "eval-all" ? "eval-all" : "eval", "-p=json", "-ojson", "-I0", ...(mode === "inplace" ? ["-i"] : []), ".", ...(file ? ["/input.json"] : [])]),
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: fs.fuse, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield input; } },
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -32,7 +32,7 @@ for (const file of [false, true]) {
       let stdout = "", stderr = "";
       const result = await createMikeYqCommand({ limits }).execute({ command: "yq",
         ...createCommandArguments(["-p=json", "-ojson", "-I0", ".", ...(file ? ["/input.json"] : [])]),
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: fs.fuse, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield input; } },
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

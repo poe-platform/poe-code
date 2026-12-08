@@ -7,7 +7,7 @@ import { textProgramCommands, type TextProgramOptions } from "../../../src/comma
 const originalPadStart = String.prototype.padStart;
 
 async function run(program: string, options: TextProgramOptions = {}) {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(textProgramCommands({ maxBufferBytes: 512, ...options }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(textProgramCommands({ maxBufferBytes: 512, ...options }));
   try { return await shell.exec(`awk '${program}'`); }
   finally { await shell.dispose(); }
 }

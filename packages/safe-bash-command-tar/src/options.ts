@@ -1,3 +1,4 @@
+import { realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { parseDate, TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { ownEnvironment } from "safe-bash-calendar-engine/time-env/shared";
 import { parseTransform,type NameTransform } from "./transform.js";
@@ -87,8 +88,8 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
   };
   const directory = async (name: string) => {
     checkPath(name, limits);
-    const path = await operation(context, () => context.fs.realpath(vfsPath(cwd, name), { signal: context.signal }));
-    const stat = await operation(context, () => context.fs.stat(path, { signal: context.signal }));
+    const path = await operation(context, () => realpathFusePath(context.fs, vfsPath(cwd, name), { signal: context.signal }));
+    const stat = await operation(context, () => statFusePath(context.fs, path, { signal: context.signal }));
     if (stat.type !== "directory") fail(`not a directory: ${name}`);
     cwd = path;
   };

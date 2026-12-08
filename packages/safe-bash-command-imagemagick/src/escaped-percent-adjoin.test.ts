@@ -21,11 +21,11 @@ it(`preserves percent-pattern frame grouping: ${mode}, write=${write}, split=${s
     if (mode === "command") {
         const command = createMagickCommand(), arguments_ = createCommandArguments(args);
         const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
-        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } } as CommandContext)).toEqual({ exitCode: 0 });
+        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } } as CommandContext)).toEqual({ exitCode: 0 });
         expect(Buffer.concat(errors).toString()).toBe("");
         stdout = Buffer.concat(chunks);
     } else {
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
         stdout = result.stdoutBytes ?? new Uint8Array();
     }

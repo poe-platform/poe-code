@@ -1,3 +1,6 @@
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { observeFiles } from "./test-filesystem.test.js";
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -14,17 +17,13 @@ for (const first of [undefined, 7, 2147483647]) {
     const outputArgs = ["-c", "copy", "-movflags", "+empty_moov+frag_keyframe", ...(first === undefined ? [] : ["-fragment_index", String(first)])];
     const args = ["-y", "-i", "/in.mp4", ...outputArgs, "/out.mp4"];
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: [...args, "-c", "copy", "-movflags", "+empty_moov+frag_keyframe", "/default.mp4"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const bytes = new Uint8Array(volume.readFileSync("/out.mp4") as Buffer);
     assert.equal(evalSyncFfmpeg(args, undefined,
@@ -54,13 +53,12 @@ for (const value of ["0", "-1", "1.5", "2147483648", "invalid", ""]) {
       () => input, () => { written = true; return true; }),
     undefined);
     let stderr = "";
+    const memory = createMemoryFileSystem();
+    await memory.writeFile("/in.mp4", input);
     const result = await createFfmpegCommand().execute({
       args: ["-i", "/in.mp4", "-c", "copy", "-fragment_index", value, "/out.mp4"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile() { return input; },
-        async writeFile() { written = true; }
-      },
+      fs: observeFiles(memory, { create() { written = true; } }),
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
     } as never);

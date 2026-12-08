@@ -42,7 +42,7 @@ for (const reason of [false, null, 0, ""]) test(`actual Shell searchBre preserve
   } };
   const executor = new RegexExecutor(provider);
   const selected: BreSearchDescriptor = { kind: "bre-search", pattern: Buffer.from("\\(a\\|aa\\)*b"), profile: "byte", limits: exprMatchCeilings };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use({ name: "independent-bre", setup(host) {
+  const shell = new Shell({ fs: new MemoryFileSystem().fuse! }).use({ name: "independent-bre", setup(host) {
     host.commands.register({ name: "bre-review", async execute(context) {
       return withRegexSession(context, executor, async session => {
         await session.searchBre(selected, Buffer.from("a".repeat(32)));
@@ -70,7 +70,7 @@ for (const prepareOnly of [false, true]) test(`csplit recompilation shares invoc
     worker.postMessage = request => { requests.push(request); post(request); };
     return worker;
   } };
-  const shell = new Shell({ fs, cwd: "/work" }).use(csplitCommands({ regexExecutor: provider, limits: { maxWork: 1000 } }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csplitCommands({ regexExecutor: provider, limits: { maxWork: 1000 } }));
   try {
     const result = await shell.exec(`csplit input ${prepareOnly ? Array<string>(20).fill("/z/").join(" ") : "/z/"}`);
     assert.equal(result.exitCode, 1);

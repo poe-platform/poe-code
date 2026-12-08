@@ -68,11 +68,11 @@ it.each(["TR", "TR2"])(
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
     await fs.writeFile("/input.pdf", doc.save());
-    const sourceFile = await PdfFileSource.open(fs, "/input.pdf"),
-      storage = { fs, directory: "/scratch" };
+    const sourceFile = await PdfFileSource.open(fs.fuse!, "/input.pdf"),
+      storage = { fs: fs.fuse!, directory: "/scratch" };
     const retained = await PdfRetainedDocument.open(sourceFile, storage);
     const pixels = new PagedStorage({
-      fs,
+      fs:fs.fuse!,
       cwd: "/scratch",
       env: {},
       signal: new AbortController().signal

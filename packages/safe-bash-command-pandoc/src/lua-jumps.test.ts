@@ -8,8 +8,8 @@ import runtime from "./fengari.generated.js";
 import {LuaJumps} from "./lua-jumps.js";
 
 async function usingJumps(run: (jumps: LuaJumps, program: LuaProgram, heap: LuaStorage, prototype: number) => Promise<void>) {
-  const fs=new MemoryFileSystem(), context=new ExecutionContext("convert",{});
-  const storage=new PagedStorage({fs,cwd:"/",env:{},signal:new AbortController().signal},1);
+  const fs=new MemoryFileSystem(), nativeFs = fs.fuse!, context=new ExecutionContext("convert",{});
+  const storage=new PagedStorage({fs: nativeFs,cwd:"/",env:{},signal:new AbortController().signal},1);
   const heap=new LuaStorage(storage,units => context.cooperate(units));
   const program=new LuaProgram(storage,heap,units => context.cooperate(units));
   const prototype=await program.create({parameters:0,vararg:true,registers:2});

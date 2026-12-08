@@ -47,7 +47,7 @@ for (const route of ["sdk", "command"]) for (const chartTab of [true, false]) fo
       if (selector === "cancel") controller.abort();
       let stderr = "";
       const execute = async () => route === "sdk" ? await runSofficeCli(args, files, "/", { signal: controller.signal }) :
-        await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+        await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
           ...createCommandArguments(args), signal: controller.signal, stdin: toByteSource(""),
           stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
@@ -84,7 +84,7 @@ for (const route of ["sdk", "command", "sync"]) for (const existing of [false, t
     if (existing) { files.set("/out/input.html", saved); await fs.writeFile("/out/input.html", saved); }
     const args = ["--headless", "--convert-to", "html", "--outdir", "/out", "/input.xls"];
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "sdk" ? await runSofficeCli(args, files) :
-      await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write() {} }
       });

@@ -15,7 +15,7 @@ for (const selector of ["--eval 'console.log(3)'", "--print '3'", "-"]) {
   test(`node --enable-source-maps accepts ${selector} with native output`, async () => {
     const args = selector === "-" ? ["-"] : selector.startsWith("--eval") ? ["--eval", "console.log(3)"] : ["--print", "3"];
     const native = spawnSync(process.execPath, ["--enable-source-maps", ...args], { input: "console.log(3)", encoding: "utf8" });
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(nodeCommands({ runtime }));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
     try {
       const result = await shell.exec(`node --enable-source-maps ${selector}`, { stdin: "console.log(3)" });
       assert.equal(result.exitCode, native.status, result.stderr);
@@ -32,7 +32,7 @@ for (const inline of [false, true]) {
     const directive = inline ? "data:application/json;base64," + Buffer.from(JSON.stringify(map)).toString("base64") : "compiled.js.map";
     await fs.writeFile("/work/compiled.js", Buffer.from(program + '\n//# sourceMappingURL=' + directive));
     await fs.writeFile("/work/compiled.js.map", Buffer.from(JSON.stringify(map)));
-    const shell = new Shell({ fs, cwd: "/work" }).use(nodeCommands({ runtime }));
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(nodeCommands({ runtime }));
     try {
       const enabled = await shell.exec("node --enable-source-maps compiled.js");
       assert.equal(enabled.exitCode, 0, enabled.stderr);
@@ -56,7 +56,7 @@ for (const inline of [false, true]) {
 test("node ignores missing, malformed and remote source maps and retains original guest positions", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/invalid.map", Buffer.from('{"version":3,"sources":["wrong.ts"],"mappings":"!"}'));
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
   try {
     for (const directive of ["missing.map", "invalid.map", "https://example.com/map", "data:application/json;base64,bm90IGpzb24="]) {
       await fs.writeFile("/compiled.js", Buffer.from(program + '\n//# sourceMappingURL=' + directive));
@@ -72,7 +72,7 @@ test("source-map reads preserve caller cancellation and map byte limits", async 
   const fs = new MemoryFileSystem();
   await fs.writeFile("/compiled.js", Buffer.from(program + '\n//# sourceMappingURL=compiled.map'));
   await fs.writeFile("/compiled.map", Buffer.from(JSON.stringify({ ...map, sourcesContent: ["x".repeat(1024)] })));
-  const bounded = new Shell({ fs }).use(nodeCommands({ runtime, limits: { maxSourceBytes: 256 } }));
+  const bounded = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime, limits: { maxSourceBytes: 256 } }));
   try {
     const result = await bounded.exec("node --enable-source-maps compiled.js");
     assert.equal(result.exitCode, 124, result.stderr);
@@ -85,7 +85,7 @@ test("source-map reads preserve caller cancellation and map byte limits", async 
     if (path.endsWith(".map")) controller.abort(reason);
     return readStream(path, options);
   };
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
   try {
     await assert.rejects(shell.exec("node --enable-source-maps compiled.js", { signal: controller.signal }), error => error === reason);
   } finally { await shell.dispose(); }
@@ -95,7 +95,7 @@ test("source-map directives inside multiline strings are ignored", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/compiled.js", Buffer.from('const text = `\n//# sourceMappingURL=compiled.map\n`;\n' + program));
   await fs.writeFile("/compiled.map", Buffer.from(JSON.stringify({ ...map, mappings: "AAAA;AAAA;AAAA;AAAA" })));
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec("node --enable-source-maps compiled.js");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -108,7 +108,7 @@ test("decoded source-map entries obey the invocation array limit", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/compiled.js", Buffer.from('console.log(3);\n//# sourceMappingURL=compiled.map'));
   await fs.writeFile("/compiled.map", Buffer.from(JSON.stringify({ ...map, mappings: Array.from({ length: 101 }, () => "AAAA").join(";") })));
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime, limits: { arrayLength: 100 } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime, limits: { arrayLength: 100 } }));
   try {
     const result = await shell.exec("node --enable-source-maps compiled.js");
     assert.equal(result.exitCode, 124, result.stderr);
@@ -120,7 +120,7 @@ test("quoted characters inside regular expressions do not hide real map comments
   const fs = new MemoryFileSystem();
   await fs.writeFile("/compiled.js", Buffer.from("const pattern = /'/;\n" + program + '\n//# sourceMappingURL=compiled.map'));
   await fs.writeFile("/compiled.map", Buffer.from(JSON.stringify({ ...map, mappings: ";AAIE" })));
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime }));
   try {
     const result = await shell.exec("node --enable-source-maps compiled.js");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -136,7 +136,7 @@ test("resolved source-map filenames obey data admission before running the engin
     mappings: ["AAAA", ...Array.from({ length: 99 }, () => "ECAA")].join(","),
   })));
   let runs = 0;
-  const shell = new Shell({ fs }).use(nodeCommands({ runtime: { ...runtime, async run() { runs++; return { ok: true }; } },
+  const shell = new Shell({ fs: fs.fuse! }).use(nodeCommands({ runtime: { ...runtime, async run() { runs++; return { ok: true }; } },
     limits: { arrayLength: 1000, dataSize: 1024 * 1024 } }));
   try {
     const result = await shell.exec("node --enable-source-maps compiled.js");

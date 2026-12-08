@@ -22,7 +22,7 @@ const filters = [
 ] as const;
 for (const [input, filter, expected] of filters) {
   for (const loop of [false, true]) test(`jq ${filter}, loop=${loop}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createStructuredCommands()]) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createStructuredCommands()]) });
     try {
       const assignment = `out=$(printf '%s' "$s" | jq -rc '${filter}')`;
       const result = await shell.exec(`s='${input}'; ${loop ? `for ((i=0;i<2;i++)); do ${assignment}; done` : assignment}; printf '%s' "$out"`);
@@ -34,7 +34,7 @@ for (const [input, filter, expected] of filters) {
 }
 for (const read of ['jq .a /data.json', 'jq .a < /data.json', 'cat /data.json | jq .a']) {
   for (const write of ['echo bad > /data.json', 'echo bad >> /data.json', 'echo bad >| /data.json', 'printf bad | tee /data.json > /dev/null']) test(`mutable jq input: ${read}, ${write}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createStructuredCommands()]) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createStructuredCommands()]) });
     try {
       const result = await shell.exec(`echo '{"a":1}' > /data.json; out=""; for ((i=0;i<2;i++)); do out+=$(${read}); ${write}; done; printf 'out=%s' "$out"`);
       assert.equal(result.stdout, write.includes('>>') ? 'out=11' : 'out=1');
@@ -46,7 +46,7 @@ for (const read of ['jq .a /data.json', 'jq .a < /data.json', 'cat /data.json | 
 
 for (const loop of ['for i in 1 2', 'i=0; while ((i++<2))']) {
   for (const write of ['if true; then echo bad > /data.json; fi', '{ echo bad; } > /data.json', 'ignored=$(echo bad > /data.json)']) test(`nested file mutation: ${loop}, ${write}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createStructuredCommands()]) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createStructuredCommands()]) });
     try {
       const result = await shell.exec(`echo '{"a":1}' > /data.json; out=""; ${loop}; do out+=$(jq .a /data.json); ${write}; done; printf '%s' "$out"`);
       assert.equal(result.stdout, "1");
@@ -55,7 +55,7 @@ for (const loop of ['for i in 1 2', 'i=0; while ((i++<2))']) {
   });
 }
 test("jq validates unused fallback syntax", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createStructuredCommands()]) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createStructuredCommands()]) });
   try {
     const result = await shell.exec(`s='{"a":"ok"}'; out=$(printf '%s' "$s" | jq -r '.a // "unterminated'); status=$?; printf '%s:%s' "$out" "$status"`);
     assert.equal(result.stdout, ":3");

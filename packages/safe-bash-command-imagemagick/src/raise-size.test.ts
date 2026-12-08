@@ -13,7 +13,7 @@ it.each(["6x1", "7x2", "1x5", "1x6", "5"])(`rejects oversized ${option} %s witho
     await filesystem.writeFile("/input.png", input);
     const args = ["input.png", option, geometry, "out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("size must exceed bevel width");
     expect(files.has("out.png")).toBe(false);
@@ -29,7 +29,7 @@ it.skipIf(spawnSync("magick", ["-version"]).status !== 0).each([8, 16])(`matches
     await filesystem.writeFile("/input.png", input.stdout);
     const args = ["input.png", option, "5x4", "out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
     const reference = spawnSync("magick", ["png:-", option, "5x4", "-depth", String(depth), "rgba:-"], { input: input.stdout });

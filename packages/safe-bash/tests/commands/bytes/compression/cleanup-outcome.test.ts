@@ -25,7 +25,7 @@ for (const cleanupFailure of [false, 0, "", null, undefined]) {
       seen: unknown[] = [];
     const failure = new TypeError("private write failure");
     const shell = new Shell({
-      fs,
+      fs: fs.fuse!,
       commands: new CommandRegistry(createCompressionCommands()),
       onInternalError(error) {
         seen.push(error);
@@ -65,7 +65,7 @@ for (const cancelled of [false, true]) {
       cleanupFailure = new Error("cleanup private"),
       seen: unknown[] = [];
     const shell = new Shell({
-      fs,
+      fs: fs.fuse!,
       commands: new CommandRegistry(createCompressionCommands()),
       onInternalError(error) {
         seen.push(error);

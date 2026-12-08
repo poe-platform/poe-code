@@ -27,7 +27,7 @@ test('streaming store adapter preserves receiver, byte compatibility and source 
 });
 
 test('manifest publication streams escaped large metadata without the buffered store method',async()=>{
- const controller=new AbortController(),ctx={fs:new MemoryFileSystem(),cwd:'/',signal:controller.signal};
+ const controller=new AbortController(),ctx={fs:new MemoryFileSystem().fuse!,cwd:'/',signal:controller.signal};
  const snapshot={version:3,installed:['fixture==1'],records:[['fixture',('x'.repeat(1023)+'\ud83d\ude00\ud800\n').repeat(100),'',[],[],null]]};
  let bytes=0,chunks=0,stored='';
  const store=createPythonPackageStreamingManifestStore({
@@ -49,7 +49,7 @@ test('manifest publication streams escaped large metadata without the buffered s
 });
 
 for(const outcome of ['limit','cancel','incomplete','conflict'] as const)test(`streamed manifest publication preserves ${outcome} failure`,async()=>{
- const controller=new AbortController(),ctx={fs:new MemoryFileSystem(),cwd:'/',signal:controller.signal};
+ const controller=new AbortController(),ctx={fs:new MemoryFileSystem().fuse!,cwd:'/',signal:controller.signal};
  const reason=new Error('cancel publication');let installed=0,completed=false;
  const store=createPythonPackageStreamingManifestStore({
   async get(){return undefined;},

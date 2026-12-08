@@ -16,7 +16,7 @@ it.each(["P2", "P3", "P5", "P6"].flatMap(magic => [65535, 1023, 2, 7].flatMap(ma
   const fractional = maxval === 65535 ? undefined : Float64Array.from(Array.from({length: width}, (_, pixel) => [...Array.from({length: 3}, (_, channel) => Math.fround(samples[pixel * channels + (channels === 1 ? 0 : channel)]! * 65535 / maxval) / 257), 255]).flat());
   expect(decodeNetpbmImage(bytes).evaluateSamples).toEqual(fractional);
   const signal = new AbortController().signal;
-  const storage = new PagedStorage({fs: new MemoryFileSystem(), cwd: "/", env: {}, signal}, 1);
+  const storage = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal}, 1);
   try {
     const image = await decodeNetpbmToStorage({size: bytes.length, async read(position, length) {return bytes.subarray(position, position + length);}}, storage, signal);
     if (fractional) {

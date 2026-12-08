@@ -480,7 +480,7 @@ test("quoted folding preserves paragraphs through a VFS shell invocation", async
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/input.yaml", new TextEncoder().encode('text: "first\n  second\n\n  paragraph"\n'));
-  const shell = new Shell({ fs, cwd: "/work" }).use(yqCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(yqCommands());
   try {
     const result = await shell.exec("yq -o json -c '.' input.yaml");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -589,7 +589,7 @@ test("supplementary Unicode in a VFS file survives shell yq invocation", async (
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/input.yaml", new TextEncoder().encode("label: 😀\n"));
-  const shell = new Shell({ fs, cwd: "/work" }).use(yqCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(yqCommands());
   try {
     const result = await shell.exec("yq -o json -c '.' input.yaml");
     assert.equal(result.exitCode, 0, result.stderr);

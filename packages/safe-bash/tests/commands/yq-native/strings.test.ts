@@ -21,7 +21,7 @@ for (const [expression, input, expected] of [
 ] as const) test(`Mike yq string operator ${expression} on ${JSON.stringify(input)}`, async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.yaml", Buffer.from(input));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   try {
     const result = await shell.exec(`yq '${expression}' /input.yaml`);
     assert.equal(result.exitCode, 0, result.stderr);

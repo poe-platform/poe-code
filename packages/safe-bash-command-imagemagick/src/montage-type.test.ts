@@ -17,7 +17,7 @@ for (const mode of ["sync", "buffered", "retained", "command", "montage"] as con
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const context: CommandContext = {
-          command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+          command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
           stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
@@ -28,7 +28,7 @@ for (const mode of ["sync", "buffered", "retained", "command", "montage"] as con
         return { exitCode: result.exitCode, stderr, hex: Buffer.concat(chunks).toString("hex"), existing: await filesystem.readFile("/existing.rgb") };
       }
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       return { exitCode: result.exitCode, stderr: result.stderr, hex: Buffer.from(result.stdoutBytes ?? []).toString("hex"),
         existing: mode === "retained" ? await filesystem.readFile("/existing.rgb") : files.get("/existing.rgb") };
     }

@@ -16,7 +16,7 @@ it.each([[72, "28.34", "28.34"], [150, "59.05", "59.049999999999997"], [300, "11
     expect(runIdentifyCliSync(args, files)).toMatchObject(expected);
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.png", bytes);
-    expect(await runIdentifyCli(args, { filesystem, cwd: "/" })).toMatchObject(expected);
+    expect(await runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject(expected);
   }
 );
 
@@ -30,7 +30,7 @@ it.each([
   expect(await runIdentifyCli(args, new Map([["input.png", bytes]]))).toMatchObject({ exitCode: 0, stdout, stderr: "" });
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/input.png", bytes);
-  expect(await runIdentifyCli(args, { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stdout, stderr: "" });
+  expect(await runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stdout, stderr: "" });
 });
 
 for (const mode of ["buffered", "retained", "sync", "identify", "magick"])
@@ -44,13 +44,13 @@ it.each([
   const args = ["-format", "%x|%y|%[resolution.x]|%[resolution.y]", path];
   let result;
   if (mode === "sync") result = runIdentifyCliSync(args, files);
-  else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   else {
     const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
     const argumentValues = createCommandArguments([...(mode === "magick" ? ["identify"] : []), ...args]);
     let output = "", stderr = "";
     const status = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -71,7 +71,7 @@ it("preserves native short resolution precision across command and SDK routes", 
   const files = new Map([["/input.png", bytes]]);
   const args = ["-format", format, "/input.png"];
   expect(runIdentifyCliSync(args, files)).toEqual(expected);
-  for (const input of [files, { filesystem: fs, cwd: "/" }]) {
+  for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
     expect(await runIdentifyCli(args, input)).toEqual(expected);
     expect(await runMagickCli(["/input.png", "-format", format, "info:"], input))
       .toEqual(expected);
@@ -82,7 +82,7 @@ it("preserves native short resolution precision across command and SDK routes", 
     const argumentValues = createCommandArguments([...(command.name === "magick" ? ["identify"] : []), ...args]);
     let stdout = "", stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

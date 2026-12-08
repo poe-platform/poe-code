@@ -38,7 +38,7 @@ for (const command of [createPdftoppmCommand(), createPdftocairoCommand()]) {
         await fs.writeFile("/page.png", new Uint8Array([1, 2, 3]));
         const args = createCommandArguments(["-q", "-png", "-r", "72", "-singlefile", input, "/page"]);
         let stderr = "";
-        const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
           stdin: (async function* () { if (input === "-") yield bytes; })(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } } });
         expect(result.exitCode).toBe(valid ? 0 : 1);

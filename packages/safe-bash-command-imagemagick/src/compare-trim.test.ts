@@ -38,13 +38,13 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
                 const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...argv]);
                 let stdout = "", stderr = "";
                 result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                     stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }), stdout, stderr };
             } else result = mode === "sync" ? runCompareCliSync(argv, files)
-                : await runCompareCli(argv, mode === "memory" ? files : { filesystem, cwd: "/" });
+                : await runCompareCli(argv, mode === "memory" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: metric === "0 (0)" ? 0 : 1, stdout: "", stderr: metric });
             const output = mode === "sync" || mode === "memory" ? files.get("diff.pgm")! : await filesystem.readFile("/diff.pgm");
             const diff = decodeImage(output);
@@ -65,7 +65,7 @@ for (const inputs of [["(", "framed.pgm", "-trim", "body.pgm"], ["framed.pgm", "
         const args = [...inputs, "diff.pgm"];
         expect(runCompareCliSync(args, files).exitCode).toBe(2);
         expect(files.get("diff.pgm")).toEqual(keep);
-        expect((await runCompareCli(args, { filesystem, cwd: "/" })).exitCode).toBe(2);
+        expect((await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).exitCode).toBe(2);
         expect(await filesystem.readFile("/diff.pgm")).toEqual(keep);
     });
 }
@@ -87,7 +87,7 @@ for (const retained of [false, true]) {
         const filesystem = new MemoryFileSystem();
         for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
         const args = ["(", "framed.pgm", "-trim", ")", "other.pgm", "diff.pgm"];
-        const result = retained ? await runCompareCli(args, { filesystem, cwd: "/" }) : runCompareCliSync(args, files);
+        const result = retained ? await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" }) : runCompareCliSync(args, files);
         expect(result).toEqual(direct);
         expect(retained ? await filesystem.readFile("/diff.pgm") : files.get("diff.pgm")).toEqual(files.get("direct.pgm"));
     });

@@ -17,18 +17,18 @@ it.each(["sync", "sdk", "command"])("reports verbose color counts (%s)", async r
         const argumentValues = createCommandArguments(["identify", ...args]);
         let stdout = "", stderr = "";
         const status = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues,
-            fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+            fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         result = { ...status, stdout, stderr };
-    } else result = route === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, { filesystem, cwd: "/" });
+    } else result = route === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     expect(result.stdout).toContain("  Colors: 2\n  Histogram:\n");
     expect(result.stdout.split("\n").map(line => line.trim())).toEqual(expect.arrayContaining([
         "30: (0,0,0) #000000 black", "12: (255,255,255) #FFFFFF white"
     ]));
-    expect((await runIdentifyCli(["/shape.png"], { filesystem, cwd: "/" })).stdout).not.toContain("Histogram:");
-    expect((await runIdentifyCli(["-verbose", "-format", "%k", "/shape.png"], { filesystem, cwd: "/" })).stdout).toBe("2");
+    expect((await runIdentifyCli(["/shape.png"], { filesystem:filesystem.fuse!, cwd: "/" })).stdout).not.toContain("Histogram:");
+    expect((await runIdentifyCli(["-verbose", "-format", "%k", "/shape.png"], { filesystem:filesystem.fuse!, cwd: "/" })).stdout).toBe("2");
     expect((await filesystem.readdir("/")).map(entry => entry.name)).toEqual(["shape.png"]);
 });
 
@@ -40,7 +40,7 @@ it.each([false, true])("preserves distinct 16-bit colors and alpha (alpha=%s)", 
         data16: Uint16Array.from(samples), data: Uint8Array.from(samples, value => Math.round(value / 257)) }, { format: "png" }).data;
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/q.png", bytes);
-    for (const result of [runIdentifyCliSync(["-verbose", "/q.png"], new Map([["/q.png", bytes]])), await runIdentifyCli(["-verbose", "/q.png"], { filesystem, cwd: "/" })]) {
+    for (const result of [runIdentifyCliSync(["-verbose", "/q.png"], new Map([["/q.png", bytes]])), await runIdentifyCli(["-verbose", "/q.png"], { filesystem:filesystem.fuse!, cwd: "/" })]) {
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(result.stdout).toContain("  Colors: 2\n");
         const bins = result.stdout.split("\n").filter(line => line.includes("#")).map(line => {

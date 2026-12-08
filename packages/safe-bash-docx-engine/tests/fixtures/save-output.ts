@@ -1,60 +1,33 @@
-import { Volume } from "memfs";
 import { vi } from "vitest";
-import type { FileStat, FileSystem } from "@poe-code/safe-fs/core";
+import { MemoryFileSystem, readFuseFileStream, statFusePath } from "@poe-code/safe-fs/core";
 
-/** Original conditional adapter: all filesystem effects stay inside memfs. */
-export function saveFixture() {
-  const volume = Volume.fromJSON({ "/work/keep": "unrelated", "/work/output": "previous" });
-  const stat = async (path: string): Promise<FileStat> => {
-    const s = volume.lstatSync(path);
-    return { type: s.isDirectory() ? "directory" : s.isSymbolicLink() ? "symlink" : "file",
-      size: s.size, mode: s.mode, mtimeMs: s.mtimeMs, ctimeMs: s.ctimeMs, atimeMs: s.atimeMs,
-      ino: s.ino, dev: s.dev, nlink: s.nlink, identityScope: volume, revision: s.mtimeMs };
-  };
-  const check = async (path: string, expected: FileStat | null) => {
-    const actual = volume.existsSync(path) ? await stat(path) : null;
-    const fields = expected?.type === "directory" ? ["ino", "dev", "type"] as const
-      : ["ino", "dev", "type", "size", "revision", "ctimeMs", "nlink"] as const;
-    if ((actual === null) !== (expected === null) || fields.some(key => actual?.[key] !== expected?.[key]))
-      throw Object.assign(new Error("conditional collision"), { code: "EAGAIN" });
-  };
+/** Native in-memory publication and independently owned staged output sinks. */
+export async function saveFixture() {
+  const volume = new MemoryFileSystem();
+  await volume.mkdir("/work");
+  await volume.writeFile("/work/keep", new TextEncoder().encode("unrelated"));
+  await volume.writeFile("/work/output", new TextEncoder().encode("previous"));
+  const core = volume.fuse!;
   const fs = {
-    capabilities: { atomicFileStaging: true, write: true },
-    capabilitiesFor: vi.fn(async () => ({ atomicFileStaging: true, write: true })),
-    stat, lstat: vi.fn(stat),
-    compareEntry: vi.fn(async (path: string, peer: FileSystem, other: string) =>
-      (await peer.lstat(other)).identityScope !== volume ? "unknown" : volume.statSync(path).ino === volume.statSync(other).ino ? "same" : "distinct"),
-    createStagedFile: vi.fn<NonNullable<FileSystem["createStagedFile"]>>(async (directory, name, content, options) => {
-      await check("/work", options.parent);
-      if (content.type !== "file") throw new Error("Expected file");
-      volume.mkdirSync(directory);
-      volume.writeFileSync(`${directory}/${name}`, content.data);
-      return { parent: { path: "/work", stat: await stat("/work") },
-        directory: { path: directory, stat: await stat(directory) },
-        file: { path: `${directory}/${name}`, stat: await stat(`${directory}/${name}`) } };
-    }),
-    publishStagedFile: vi.fn<NonNullable<FileSystem["publishStagedFile"]>>(async (stage, path, options) => {
-      await check("/work", options.parent);
-      await check(path, options.destination);
-      volume.renameSync(stage.file.path, path);
-    }),
-    removeStagedFile: vi.fn<NonNullable<FileSystem["removeStagedFile"]>>(async stage => {
-      volume.rmSync(stage.directory.path, { recursive: true });
-    })
-  } as unknown as FileSystem;
-  const vfs = { filesystem: fs, open: vi.fn((path: string) => ({ async *[Symbol.asyncIterator]() {
-    yield new Uint8Array(volume.readFileSync(path) as Uint8Array);
-  } })) };
+    ...core,
+    publish: vi.fn(core.publish!.bind(core)),
+    lookup: vi.fn(core.lookup.bind(core)),
+    getattr: vi.fn(core.getattr.bind(core)),
+    access: vi.fn(core.access.bind(core)),
+    forget: vi.fn(core.forget.bind(core))
+  };
+  const stat = (path: string) => statFusePath(fs, path, { followFinal: false });
+  const vfs = { filesystem: fs, open: vi.fn((path: string) => readFuseFileStream(fs, path)) };
   const events: string[] = [];
   const staged = {
-    write: vi.fn(async (chunk: Uint8Array) => { events.push("write"); volume.appendFileSync("/work/stage", chunk); }),
+    write: vi.fn(async (chunk: Uint8Array) => { events.push("write"); await volume.appendFile("/work/stage", chunk); }),
     close: vi.fn(async () => { events.push("close"); }),
-    commit: vi.fn(async () => { events.push("commit"); volume.renameSync("/work/stage", "/work/output"); }),
-    abort: vi.fn(async () => { events.push("abort"); volume.rmSync("/work/stage", { force: true }); })
+    commit: vi.fn(async () => { events.push("commit"); await volume.rename("/work/stage", "/work/output"); }),
+    abort: vi.fn(async () => { events.push("abort"); await volume.rm("/work/stage", { force: true }); })
   };
   const sink = { stage: vi.fn(async (_signal?: AbortSignal) => {
-    events.push("stage"); volume.writeFileSync("/work/stage", "", { flag: "wx" }); return staged;
+    events.push("stage"); await volume.writeFile("/work/stage", new Uint8Array(), { flag: "wx" }); return staged;
   }) };
-  const bytes = (path = "/work/output") => new Uint8Array(volume.readFileSync(path) as Uint8Array);
+  const bytes = (path = "/work/output") => volume.readFile(path);
   return { volume, fs, stat, vfs, sink, staged, events, bytes };
 }

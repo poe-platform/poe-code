@@ -28,7 +28,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       const argumentValues = createCommandArguments(["montage", ...args.slice(0, -1), "sheet.png"]);
       const stderr: unknown[] = [];
       const context: CommandContext = {
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
       };
@@ -37,7 +37,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       output = await fs.readFile("/sheet.png");
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -66,7 +66,7 @@ for (const mode of ["sync", "retained"] as const) {
   ])(`matches native montage RGB ordering via ${mode}: $tail`, async ({ tail, pixels }) => {
     const args = ["-background", "white", "-geometry", "1x1+0+0", "-tile", "3x", "xc:red", "xc:lime", "xc:blue", ...tail, "-depth", "8", "rgb:-"];
     const result = mode === "sync" ? runMontageCliSync(args, new Map())
-      : await runMontageCli(args, { filesystem: new MemoryFileSystem(), cwd: "/" });
+      : await runMontageCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     expect(Array.from(result.stdoutBytes!)).toEqual(pixels);
   });
@@ -79,7 +79,7 @@ for (const mode of ["sync", "retained"] as const) {
     ]) {
       const args = ["-geometry", "+0+0", "-tile", "2x1", ...inputs, "png:-"];
       const result = mode === "sync" ? runMontageCliSync(args, new Map())
-        : await runMontageCli(args, { filesystem: new MemoryFileSystem(), cwd: "/" });
+        : await runMontageCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       outputs.push(decodeImage(result.stdoutBytes!));
     }

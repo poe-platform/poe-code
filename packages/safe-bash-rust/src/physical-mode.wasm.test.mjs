@@ -166,7 +166,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
     await fs.mkdir("/work/real/child",{recursive:true});
     await fs.symlink("/work/real/child","/work/link");
     await fs.writeFile("/work/script.sh",new TextEncoder().encode('cd ..; printf "%s" "${PWD##*/}"'));
-    const shell=runtime === "TypeScript" ? new Shell({fs,cwd:"/work"}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/work",forceNative:true});
+    const shell=runtime === "TypeScript" ? new Shell({fs: fs.fuse,cwd:"/work"}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/work",forceNative:true});
     try {
       const r=await shell.exec(entry.source,{env:{LC_ALL:"C"}});
       assert.deepEqual([r.stdout,r.stderr,r.exitCode],[entry.stdout,entry.stderr,entry.exitCode]);

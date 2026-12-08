@@ -1,5 +1,5 @@
 import type { CommandInput } from "./command.js";
-import type { FileStat } from "./filesystem.js";
+import type { FuseStat } from "./filesystem.js";
 
 export type DescriptorRight = "read" | "write" | "seek" | "stat";
 
@@ -12,7 +12,7 @@ export interface DescriptorLease {
   read?: CommandInput["read"];
   write?(bytes: Uint8Array, signal: AbortSignal): Promise<number>;
   seek?: NonNullable<CommandInput["seek"]>;
-  stat?(signal: AbortSignal): Promise<FileStat>;
+  stat?(signal: AbortSignal): Promise<FuseStat>;
   close(): Promise<void>;
 }
 

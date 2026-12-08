@@ -19,13 +19,13 @@ for (const mode of ["buffered", "retained", "sync", "montage", "command"] as con
             ...(mode === "montage" ? ["-tile", "x1", "-geometry", "1x1+0+0", "-background", "black"] : ["+append"]), "PNG24:out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, fs: filesystem, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(args).args, fs: filesystem.fuse!, cwd: "/", env: {},
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         })
             : mode === "montage" ? await runMontageCli(args, files)
             : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(count === "2foo" ? 1 : 0);
         if (count === "2foo") {
             expect(files.has("out.png")).toBe(false);

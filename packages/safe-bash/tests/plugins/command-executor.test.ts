@@ -29,7 +29,7 @@ for (const name of ["bc", "sqlite3", "fd"]) {
 
 for (const search of [searchCommands, grepCommands]) {
   test(`${search.name} preserves explicit registration and invocation limits`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), limits: { commandLimits: { split: { maxSuffixLength: 2 } } } })
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { commandLimits: { split: { maxSuffixLength: 2 } } } })
       .use(search()).use(bcCommands({ limits: { maxInputBytes: 3 } })).use(splitCommands());
     context.after(() => shell.dispose());
     const allowed = await shell.exec("bc", { stdin: "1+1" });

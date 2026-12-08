@@ -19,7 +19,7 @@ async function run(filter: string, graph = false, samples = 32) {
     args: ["-v", "error", "-i", "/in.wav",
       ...(graph ? ["-filter_complex", `[0:a]${filter}[o]`, "-map", "[o]"] : ["-af", filter]),
       "-c:a", "pcm_f32le", "-f", "f32le", "pipe:1"],
-    command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write(chunk) { chunks.push(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });
@@ -75,7 +75,7 @@ for (const [type, hash] of [
     const result = await createFfmpegCommand().execute({
       args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
         "-af", `asetnsamples=n=8:p=0,adenorm@a=level=-120:type=${type}`, "-f", "f32le", "pipe:1"],
-      command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write(chunk) { chunks.push(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
     });

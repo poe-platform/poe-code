@@ -11,7 +11,7 @@ test('build-system inspection retains its input limit and returns typed configur
   const send=(value:any)=>start.host!.request({version:1,operation:'call',capability:'python_build',value});
   received=await send({op:'request'});await send({op:'text',text:JSON.stringify(result)});await send({op:'done'});return 0;
  }})});
- const context={fs:new MemoryFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,maxBytes:1024,stdout:{async write(){}},stderr:{async write(){}}};
+ const context={fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,maxBytes:1024,stdout:{async write(){}},stderr:{async write(){}}};
  try{
   const running=backend({hook:'read_build_system',source:'/source',name:'fixture'},context);context.maxBytes=Infinity;
   const value=await running;assert.deepEqual(value,result);

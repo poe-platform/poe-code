@@ -28,7 +28,7 @@ for (const args of invalid) {
     const fs = createMemoryFileSystem();
     fs.mkdir = async () => { assert.fail("must not access storage for invalid arguments"); };
     const result = await createPdfdetachCommand().execute({
-      command: "pdfdetach", args, cwd: "/", env: {}, fs,
+      command: "pdfdetach", args, cwd: "/", env: {}, fs: fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield assert.fail("must not consume stdin"); } },
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

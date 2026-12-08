@@ -26,12 +26,11 @@ for (const [name, input, program, expected, redirected] of [
     let stdout = "", stderr = "";
     const context: CommandContext = {
       command: "awk", args, argumentValues: createCommandArguments(args),
-      cwd: "/", env: {}, fs, stdin: toByteSource(""),
+      cwd: "/", env: {}, fs: fs.fuse, stdin: toByteSource(""),
       signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },
       stderr: { async write(bytes) { stderr += decoder.decode(bytes); } },
     };
-    Object.assign(context, { _fastMemoryBackingFs: fs });
     const result = await awkCommand().execute(context);
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(stderr, "");

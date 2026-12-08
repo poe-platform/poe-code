@@ -1,5 +1,6 @@
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { type CommandContext, type ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createStreamInspectionCommands, type StreamInspectionCommandsOptions } from "../../../src/commands/stream-inspection/index.js";
 
 export type Name = "tac" | "expand" | "fold" | "strings";
@@ -15,7 +16,7 @@ export function fixture(id: string, command: Name, args: readonly string[], stdi
   return { id, command, args, stdinHex: Buffer.from(stdin).toString("hex"), ...(files ? { files } : {}) };
 }
 
-export async function runFixture(specimen: Fixture, options: StreamInspectionCommandsOptions = {}, overrides: Partial<CommandContext> = {}, chunkSize = 7) {
+export async function runFixture(specimen: Fixture, options: StreamInspectionCommandsOptions = {}, overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FileSystem } = {}, chunkSize = 7) {
   const fs = overrides.fs ?? createMemoryFileSystem();
   await fs.mkdir("/work", { recursive: true });
   for (const [name, hex] of Object.entries(specimen.files ?? {})) await fs.writeFile(`/work/${name}`, Buffer.from(hex, "hex"));
@@ -25,10 +26,10 @@ export async function runFixture(specimen: Fixture, options: StreamInspectionCom
   })();
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: specimen.command, args: specimen.args, stdin, fs, cwd: "/work", env: { LC_ALL: "C" },
+    command: specimen.command, args: specimen.args, stdin, cwd: "/work", env: { LC_ALL: "C" },
     signal: new AbortController().signal,
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
-    stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } }, ...overrides,
+    stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } }, ...overrides, fs: fs.fuse!,
   };
   const definition = createStreamInspectionCommands(options).find(candidate => candidate.name === specimen.command)!;
   const result = await definition.execute(context);

@@ -8,7 +8,7 @@ test("UTF-16 byte order is independent for every input file", async () => {
   await fs.writeFile("/be", Uint8Array.of(0xfe, 0xff, 0, 65));
   await fs.writeFile("/le", Uint8Array.of(0xff, 0xfe, 66, 0));
   await fs.writeFile("/plain", Uint8Array.of(67, 0));
-  const result = await run(["-f", "UTF-16", "-t", "UTF-8", "/be", "/le", "/be", "/plain"], undefined, {}, { fs });
+  const result = await run(["-f", "UTF-16", "-t", "UTF-8", "/be", "/le", "/be", "/plain"], undefined, {}, { fs: fs.fuse! });
   assert.deepEqual(result, { exitCode: 0, stdoutHex: "41424143", stderrHex: "" });
 });
 

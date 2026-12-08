@@ -21,7 +21,7 @@ it.each(fixtures)("preserves inline HTML: $name", async (fixture) => {
     const run = async () => {
       if (retained) {
         await convertToOutput([{bytes}], options, {
-          workingFiles: {fs: new MemoryFileSystem(), directory: "/", cacheBytes: 16384},
+          workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
           output: {async write(chunk) {output += new TextDecoder().decode(chunk);}, async close() {}, async abort() {}}
         });
       } else {
@@ -56,7 +56,7 @@ it("does not replace a saved file when nested raw content cannot be converted", 
   await fs.writeFile("/saved.txt", new TextEncoder().encode("KEEP"));
   const result = await createStandalonePandocCommand().execute({
     args: ["-f", "gfm", "-t", "plain", "-o", "/saved.txt"],
-    stdin: [new TextEncoder().encode("before\n\n- a<!-- hidden -->b")], fs,
+    stdin: [new TextEncoder().encode("before\n\n- a<!-- hidden -->b")], fs: fs.fuse!,
     signal: new AbortController().signal, stdout: {async write() {}}, stderr: {async write() {}}
   });
   expect(result.exitCode).not.toBe(0);

@@ -20,7 +20,7 @@ test("actual Shell pipelines, redirects and sh VFS invocation preserve binary ou
       };
     },
   };
-  const shell = new Shell({ fs }).use(wkhtmltopdfCommands({ limits: wkhtmltopdfLimits, renderer }));
+  const shell = new Shell({ fs: fs.fuse! }).use(wkhtmltopdfCommands({ limits: wkhtmltopdfLimits, renderer }));
   shell.use(standardCommands());
   try {
     const pipeline = await shell.exec("printf '<p>chunked</p>' | wkhtmltopdf - - | cat > /pipe.pdf");
@@ -39,7 +39,7 @@ test("actual Shell pipelines, redirects and sh VFS invocation preserve binary ou
 test("Shell redirects have partial effects independently of PDF staging", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/existing.pdf", encoder.encode("old"));
-  const shell = new Shell({ fs }).use(wkhtmltopdfCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(wkhtmltopdfCommands());
   try {
     const result = await shell.exec("wkhtmltopdf /missing.html - > /existing.pdf");
     assert.equal(result.exitCode, 1);
@@ -54,7 +54,7 @@ test("actual Shell preserves distinct single-job loader statuses and failed-outp
     await fs.writeFile("/input.html", encoder.encode("html"));
     await fs.writeFile("/output.pdf", encoder.encode("old"));
     let closed = 0;
-    const shell = new Shell({ fs }).use(wkhtmltopdfCommands({ limits: wkhtmltopdfLimits,
+    const shell = new Shell({ fs: fs.fuse! }).use(wkhtmltopdfCommands({ limits: wkhtmltopdfLimits,
       renderer: { profile: { id: "loader-status-control", features: [] }, async open() {
         return { success: true, errorCode, chunks: [encoder.encode("must not publish")], async close() { closed++; } };
       } },

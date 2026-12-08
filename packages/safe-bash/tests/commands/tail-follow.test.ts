@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { getEventListeners } from "node:events";
-import { FsError, toByteSource, type CommandContext, type FileSystem, type ByteSource } from "../../src/contracts/index.js";
+import { FsError, toByteSource, type CommandContext, type FuseFileSystem, type ByteSource } from "../../src/contracts/index.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { streamCommands } from "../../src/commands/streams.js";
 import { tailFollowScheduler } from "../../src/commands/tail-follow.js";
@@ -45,21 +45,13 @@ class Clock {
   }
 }
 
-function composition(fs: FileSystem, open: NonNullable<FileSystem["openReadFile"]>): FileSystem {
-  return new Proxy(fs, { get(target, key) {
-    if (key === "openReadFile") return open;
-    const value: unknown = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-}
-
 async function fixture() {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/log", encode("first\nlast\n"));
   return fs;
 }
 
-function launch(args: readonly string[], fs: FileSystem, overrides: Partial<CommandContext> = {}, cap = 64) {
+function launch(args: readonly string[], fs: FuseFileSystem, overrides: Partial<CommandContext> = {}, cap = 64) {
   const controller = new AbortController();
   const stdout: number[] = [];
   const stderr: number[] = [];
@@ -77,7 +69,7 @@ function launch(args: readonly string[], fs: FileSystem, overrides: Partial<Comm
 }
 
 for (const mode of ["-f", "-F", "-fF", "-Ff"]) test(`tail ${mode} supports bounded initial-only selection`, async () => {
-  const run = launch([mode, "--max-idle", "0", "-n1", "/log"], await fixture());
+  const run = launch([mode, "--max-idle", "0", "-n1", "/log"], (await fixture()).fuse!);
   assert.equal((await run.completion).exitCode, 0, run.errors());
   assert.equal(run.text(), "last\n");
   assert.equal(run.errors(), "");
@@ -87,7 +79,7 @@ test("tail follow initial selection uses NUL records and appends raw bytes", asy
   const clock = new Clock(context);
   const fs = await fixture();
   await fs.writeFile("/log", encode("first\nrecord\0last\nrecord\0"));
-  const run = launch(["-zf", "-n1", "/log"], fs);
+  const run = launch(["-zf", "-n1", "/log"], (fs).fuse!);
   try {
     await until(() => clock.timers.size > 0 || run.settled);
     assert.equal(run.text(), "last\nrecord\0");
@@ -100,13 +92,13 @@ test("tail follow initial selection uses NUL records and appends raw bytes", asy
 });
 
 test("tail -f on consumed stdin finishes at EOF", async () => {
-  const run = launch(["-f", "-n1"], await fixture());
+  const run = launch(["-f", "-n1"], (await fixture()).fuse!);
   assert.equal((await run.completion).exitCode, 0, run.errors());
   assert.equal(run.text(), "last\n");
 });
 
 test("tail -F explicitly refuses stdin by name", async () => {
-  const run = launch(["-F", "-"], await fixture());
+  const run = launch(["-F", "-"], (await fixture()).fuse!);
   assert.equal((await run.completion).exitCode, 1);
   assert.match(run.errors(), /cannot follow.*by name/u);
 });
@@ -114,8 +106,7 @@ test("tail -F explicitly refuses stdin by name", async () => {
 for (const option of ["-1", "1e2", "NaN", "Infinity", "0.0001", "9007199254741"]) test(`max-idle rejects unsupported duration ${option} before opening`, async () => {
   let opened = 0;
   const fs = await fixture();
-  const bound = Object.create(fs) as FileSystem;
-  bound.openReadFile = async () => { opened++; throw new FsError("EIO"); };
+  const bound={...fs.fuse!,async open(){opened++;throw new FsError("EIO");}};
   const run = launch(["-f", `--max-idle=${option}`, "/log"], bound);
   assert.equal((await run.completion).exitCode, 2);
   assert.equal(opened, 0);
@@ -124,8 +115,7 @@ for (const option of ["-1", "1e2", "NaN", "Infinity", "0.0001", "9007199254741"]
 test("named reservation preflight includes the F candidate and precedes filesystem effects", async () => {
   let opened = 0;
   const fs = await fixture();
-  const bound = Object.create(fs) as FileSystem;
-  bound.openReadFile = async () => { opened++; throw new FsError("EIO"); };
+  const bound={...fs.fuse!,async open(){opened++;throw new FsError("EIO");}};
   const run = launch(["-F", "--max-idle=0", "/log"], bound, {}, 1);
   assert.equal((await run.completion).exitCode, 2);
   assert.match(run.errors(), /maxTailFollowHandles/u);
@@ -138,7 +128,7 @@ for (const cap of [-1, 1.5, -Infinity, NaN, Number.MAX_SAFE_INTEGER + 1]) test(`
 
 test("finite tail and head remain unchanged", async () => {
   const fs = await fixture();
-  const run = launch(["-n1", "/log"], fs, {}, 0);
+  const run = launch(["-n1", "/log"], (fs).fuse!, {}, 0);
   assert.equal((await run.completion).exitCode, 0);
   assert.equal(run.text(), "last\n");
 });
@@ -153,24 +143,24 @@ for (const factory of [createStandardCommands, createDefaultCommands, createAgen
 });
 
 for (const args of [["-F", "-f"], ["-fFf"], ["-vFn1", "-f"]]) test(`ordered mode selection ${args.join(" ")}`, async () => {
-  const run = launch([...args, "--max-idle=0", "/log"], await fixture(), {}, 1);
+  const run = launch([...args, "--max-idle=0", "/log"], (await fixture()).fuse!, {}, 1);
   assert.equal((await run.completion).exitCode, 0, run.errors());
 });
 
 test("count values and literal operands are not follow flags", async () => {
   const fs = await fixture();
   await fs.writeFile("/-F", encode("literal\n"));
-  const run = launch(["-f", "--max-idle=0", "--", "-F"], fs, {}, 1);
+  const run = launch(["-f", "--max-idle=0", "--", "-F"], (fs).fuse!, {}, 1);
   assert.equal((await run.completion).exitCode, 0);
   assert.equal(run.text(), "literal\n");
-  const invalid = launch(["-n", "-F", "/log"], fs);
+  const invalid = launch(["-n", "-F", "/log"], (fs).fuse!);
   assert.equal((await invalid.completion).exitCode, 2);
 });
 
 for (const mode of ["-f", "-F"]) test(`${mode} append, no duplicate bytes, truncation and exact idle`, async context => {
   const clock = new Clock(context);
   const fs = await fixture();
-  const run = launch([mode, "-n1", "--max-idle=.2", "/log"], fs);
+  const run = launch([mode, "-n1", "--max-idle=.2", "/log"], (fs).fuse!);
   try {
     await until(() => clock.timers.size > 0 || run.settled);
     assert.equal(run.text(), "last\n");
@@ -195,7 +185,7 @@ for (const mode of ["-f", "-F"]) test(`${mode} append, no duplicate bytes, trunc
 for (const mode of ["-f", "-F"]) test(`${mode} follows the selected retained identity across replacement`, async context => {
   const clock = new Clock(context);
   const fs = await fixture();
-  const run = launch([mode, "-n0", "/log"], fs);
+  const run = launch([mode, "-n0", "/log"], (fs).fuse!);
   try {
     await until(() => clock.timers.size > 0 || run.settled);
     await fs.rename("/log", "/old");
@@ -214,14 +204,10 @@ test("initial retained selection does not chase append after its first stat", as
   const fs = await fixture();
   let appended = false;
   const reads: number[] = [];
-  const bound = composition(fs, async (...args) => {
-    const handle = await fs.openReadFile!(...args);
-    return { ...handle, async stat(options) {
-      const stat = await handle.stat(options);
-      if (!appended) { appended = true; await fs.appendFile("/log", encode("later\n")); }
-      return stat;
-    }, async read(position, maximum, options) { reads.push(maximum); return handle.read(position, maximum, options); } };
-  });
+  const core=fs.fuse!,bound={...core,
+    async getattr(...args:Parameters<typeof core.getattr>){const stat=await core.getattr(...args);if(args[1]&&!appended){appended=true;await fs.appendFile("/log",encode("later\n"));}return stat;},
+    async read(...args:Parameters<typeof core.read>){reads.push(args[3]);return core.read(...args);},
+  };
   const run = launch(["-f", "-n1", "--max-idle=0", "/log"], bound);
   assert.equal((await run.completion).exitCode, 0, run.errors());
   assert.equal(run.text(), "last\n");
@@ -231,10 +217,7 @@ test("initial retained selection does not chase append after its first stat", as
 test("short reads preserve line suffixes and raw unterminated bytes", async () => {
   const fs = await fixture();
   await fs.writeFile("/log", Uint8Array.of(255, 10, 254, 253));
-  const bound = composition(fs, async (...args) => {
-    const handle = await fs.openReadFile!(...args);
-    return { ...handle, read: (position, maximum, options) => handle.read(position, Math.min(1, maximum), options) };
-  });
+  const core=fs.fuse!,bound={...core,read(ino:Parameters<typeof core.read>[0],fh:Parameters<typeof core.read>[1],position:bigint,maximum:number,options:Parameters<typeof core.read>[4]){return core.read(ino,fh,position,Math.min(1,maximum),options);}};
   const run = launch(["-f", "-n1", "--max-idle=0", "/log"], bound);
   assert.equal((await run.completion).exitCode, 0);
   assert.deepEqual(run.stdout, [254, 253]);
@@ -244,7 +227,7 @@ for (const bytes of [false, true]) test(`positive ${bytes ? "byte" : "line"} ini
   const clock = new Clock(context);
   const fs = await fixture();
   await fs.writeFile("/log", encode("a\n"));
-  const run = launch(["-f", bytes ? "-c+5" : "-n+5", "/log"], fs);
+  const run = launch(["-f", bytes ? "-c+5" : "-n+5", "/log"], (fs).fuse!);
   try {
     await until(() => clock.timers.size > 0 || run.settled);
     assert.equal(run.text(), bytes ? "a\n" : "");
@@ -260,7 +243,7 @@ for (const initial of [false, true]) test(`name recovery restarts zero and ${ini
   const clock = new Clock(context);
   const fs = await fixture();
   let unavailable = initial;
-  const bound = composition(fs, async (...args) => { if (unavailable) throw new FsError("ENOENT", { path: "/log" }); return fs.openReadFile!(...args); });
+  const core=fs.fuse!,bound={...core,async open(...args:Parameters<typeof core.open>){if(unavailable)throw new FsError("ENOENT",{path:"/log"});return core.open(...args);}};
   const run = launch(["-F", "-n1", "--max-idle=.3", "/log"], bound);
   try {
     await until(() => clock.timers.size > 0 || run.settled);
@@ -286,7 +269,7 @@ test("repeated missing names and empty replacements do not reset idle", async co
   const clock = new Clock(context);
   const fs = await fixture();
   await fs.writeFile("/empty", encode(""));
-  const run = launch(["-F", "--max-idle=.3", "/missing", "/empty"], fs);
+  const run = launch(["-F", "--max-idle=.3", "/missing", "/empty"], (fs).fuse!);
   try {
     for (let poll = 0; poll < 3; poll++) {
       await until(() => clock.timers.size > 0 || run.settled);
@@ -304,7 +287,7 @@ test("initial EISDIR emits a header and positive lines stop before later operand
   const fs = await fixture();
   await fs.mkdir("/directory");
   const opened: string[] = [];
-  const bound = composition(fs, async (path, options) => { opened.push(path); return fs.openReadFile!(path, options); });
+  const core=fs.fuse!,bound={...core,async open(...args:Parameters<typeof core.open>){opened.push(new TextDecoder().decode((await core.getpath!(args[0])).bytes()));return core.open(...args);}};
   const run = launch(["-F", "-n+1", "--max-idle=0", "/directory", "/log"], bound);
   assert.equal((await run.completion).exitCode, 1);
   assert.equal(run.text(), "==> /directory <==\n");
@@ -316,7 +299,8 @@ test("late access loss emits the observed empty header and recovery replays from
   const fs = await fixture();
   await fs.writeFile("/other", encode("other\n"));
   let denied = false;
-  const bound = composition(fs, async (path, options) => { if (denied && path === "/log") throw new FsError("EACCES", { path }); return fs.openReadFile!(path, options); });
+  const names = new Map<bigint, string>();
+  const core=fs.fuse!,bound={...core,async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); names.set(entry.ino, `/${new TextDecoder().decode(args[1])}`); return entry; },async open(...args:Parameters<typeof core.open>){const path=names.get(args[0]);if(denied&&path==="/log")throw new FsError("EACCES",{path});return core.open(...args);}};
   const run = launch(["-F", "-n1", "/log", "/other"], bound);
   try {
     await until(() => clock.timers.size > 0 || run.settled);
@@ -337,10 +321,8 @@ test("fair finite-size rounds use 64 KiB reads without sleeping for backlog chun
   await fs.writeFile("/a", encode(""));
   await fs.writeFile("/b", encode(""));
   const reads: { path: string; maximum: number }[] = [];
-  const bound = composition(fs, async (path, options) => {
-    const handle = await fs.openReadFile!(path, options);
-    return { ...handle, read(position, maximum, input) { reads.push({ path, maximum }); return handle.read(position, maximum, input); } };
-  });
+  const names = new Map<bigint, string>();
+  const core=fs.fuse!,bound={...core,async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); names.set(entry.ino, `/${new TextDecoder().decode(args[1])}`); return entry; },async read(...args:Parameters<typeof core.read>){const path=names.get(args[0])!;reads.push({path,maximum:args[3]});return core.read(...args);}};
   const run = launch(["-qf", "-n0", "/a", "/b"], bound);
   try {
     await until(() => clock.timers.size > 0 || run.settled);
@@ -359,7 +341,7 @@ test("blocked writes are not idle expiration and acknowledge progress only when 
   const clock = new Clock(context);
   const release = deferred();
   let writing = false;
-  const run = launch(["-f", "-n1", "--max-idle=.1", "/log"], await fixture(), { stdout: { async write() { writing = true; await release.promise; } } });
+  const run = launch(["-f", "-n1", "--max-idle=.1", "/log"], (await fixture()).fuse!, { stdout: { async write() { writing = true; await release.promise; } } });
   try {
     await until(() => writing || run.settled);
     assert.equal(writing, true);
@@ -384,7 +366,7 @@ for (const duration of ["0", ".1"]) test(`stdin idle ${duration} flushes bounded
     next() { pulls++; return pulls === 1 ? Promise.resolve({ done: false, value: encode("first\nlast\n") }) : pending.promise; },
     async return() { returns++; pending.resolve({ done: true, value: undefined }); await close.promise; return { done: true, value: undefined }; },
   }; } };
-  const run = launch(["-f", "-n1", `--max-idle=${duration}`], await fixture(), { stdin }, 0);
+  const run = launch(["-f", "-n1", `--max-idle=${duration}`], (await fixture()).fuse!, { stdin }, 0);
   try {
     await until(() => pulls === 2 || run.settled);
     assert.equal(pulls, 2);
@@ -404,7 +386,7 @@ test("positive stdin selection emits before EOF and mixed EOF does not stop name
   const fs = await fixture();
   const ended = deferred();
   const stdin = (async function* () { yield encode("first\nsecond\n"); await ended.promise; })();
-  const run = launch(["-qf", "-n+2", "-", "/log"], fs, { stdin, stdinIsDefault: false });
+  const run = launch(["-qf", "-n+2", "-", "/log"], (fs).fuse!, { stdin, stdinIsDefault: false });
   try {
     await until(() => run.text() === "second\n" || run.settled);
     assert.equal(run.text(), "second\n");
@@ -417,23 +399,17 @@ test("positive stdin selection emits before EOF and mixed EOF does not stop name
   } finally { ended.resolve(); run.controller.abort(); await run.completion.catch(() => {}); }
 });
 
-test("missing identity is refused instead of using pathname, size or timestamps", async () => {
-  const fs = await fixture();
-  let closed = 0;
-  const bound = composition(fs, async (...args) => {
-    const handle = await fs.openReadFile!(...args);
-    return { ...handle, async stat(options) { const stat = { ...await handle.stat(options) }; delete stat.identityScope; return stat; }, async close() { closed++; await handle.close(); } };
-  });
-  const run = launch(["-F", "--max-idle=0", "/log"], bound);
-  assert.equal((await run.completion).exitCode, 1);
-  assert.match(run.errors(), /complete retained identity/u);
-  assert.equal(closed, 1);
+test("native inode identity does not depend on display metadata",async()=>{
+  const fs=await fixture(),core=fs.fuse!;let closed=0;
+  const bound={...core,async getattr(...args:Parameters<typeof core.getattr>){const {identityDomain:ignoredDomain,dev:ignoredDev,ino:ignoredIno,...stat}=await core.getattr(...args);return stat;},async release(...args:Parameters<typeof core.release>){closed++;await core.release(...args);}};
+  const run=launch(["-F","--max-idle=0","/log"],bound);
+  assert.equal((await run.completion).exitCode,0,run.errors());assert.equal(closed,1);
 });
 
 test("polling reuses one session cleanup registration", async context => {
   const clock = new Clock(context);
   const cleanups: (() => void | Promise<void>)[] = [];
-  const run = launch(["-F", "/log"], await fixture(), { registerCleanup: cleanup => { cleanups.push(cleanup); } });
+  const run = launch(["-F", "/log"], (await fixture()).fuse!, { registerCleanup: cleanup => { cleanups.push(cleanup); } });
   try {
     for (let poll = 0; poll < 8; poll++) { await until(() => clock.timers.size > 0 || run.settled); clock.advance(100); }
     assert.equal(cleanups.length, 1);
@@ -450,7 +426,7 @@ for (const reason of [undefined, null, false, 0, ""]) test(`falsey stdin primary
     next: () => Promise.reject(reason),
     return: () => { closed++; return Promise.reject(closeFailure); },
   }; } };
-  const run = launch(["-f"], await fixture(), { stdin, onInternalError(error) { reported.push(error); } });
+  const run = launch(["-f"], (await fixture()).fuse!, { stdin, onInternalError(error) { reported.push(error); } });
   assert.equal((await run.completion).exitCode, 1);
   assert.equal(run.errors(), "tail: internal error\n");
   assert.equal(reported.length, 1);
@@ -465,12 +441,10 @@ test("late acquired handles and closing comparison slots remain owned until rele
   const release = deferred();
   let opened = 0;
   let closed = 0;
-  const bound = composition(fs, async (...args) => {
-    const handle = await fs.openReadFile!(...args);
-    opened++;
-    await acquisition.promise;
-    return { ...handle, async close() { closed++; await release.promise; await handle.close(); } };
-  });
+  const core=fs.fuse!,bound={...core,
+    async open(...args:Parameters<typeof core.open>){const fh=await core.open(...args);opened++;await acquisition.promise;return fh;},
+    async release(...args:Parameters<typeof core.release>){closed++;await release.promise;await core.release(...args);},
+  };
   const run = launch(["-F", "/log"], bound, {}, 2);
   try {
     await until(() => opened === 1 || run.settled);
@@ -490,7 +464,7 @@ test("late acquired handles and closing comparison slots remain owned until rele
 test("configured cap of 64 reserves independent slots for duplicate operands before opening", async () => {
   const fs = await fixture();
   let opened = 0;
-  const bound = composition(fs, async (...args) => { opened++; return fs.openReadFile!(...args); });
+  const core=fs.fuse!,bound={...core,async open(...args:Parameters<typeof core.open>){opened++;return core.open(...args);}};
   for (const [mode, count] of [["-f", 65], ["-F", 64]] as const) {
     const run = launch([mode, "--max-idle=0", ...Array<string>(count).fill("/log")], bound);
     assert.equal((await run.completion).exitCode, 2);
@@ -503,7 +477,7 @@ test("configured cap of 64 reserves independent slots for duplicate operands bef
 });
 
 test("zero named cap still permits stdin follow and leaves the first tee cap argument intact", async () => {
-  const run = launch(["-f"], await fixture(), {}, 0);
+  const run = launch(["-f"], (await fixture()).fuse!, {}, 0);
   assert.equal((await run.completion).exitCode, 0);
   assert.equal(run.text(), "first\nlast\n");
   assert.throws(() => streamCommands(-1, 64), /maxTeeTargets/u);
@@ -518,18 +492,11 @@ test("name comparison cannot reuse a held or failed close slot", async context =
   let closed = 0;
   let live = 0;
   let maximum = 0;
-  const bound = composition(fs, async (...args) => {
-    const handle = await fs.openReadFile!(...args);
-    const ordinal = ++opened;
-    live++;
-    maximum = Math.max(maximum, live);
-    return { ...handle, async close() {
-      closed++;
-      if (ordinal === 2) { await release.promise; await handle.close(); throw false; }
-      await handle.close();
-      live--;
-    } };
-  });
+  const core=fs.fuse!,ordinals=new Map<import("@poe-code/safe-fs").FuseFileHandle,number>();
+  const bound={...core,
+    async open(...args:Parameters<typeof core.open>){const fh=await core.open(...args);ordinals.set(fh,++opened);live++;maximum=Math.max(maximum,live);return fh;},
+    async release(...args:Parameters<typeof core.release>){closed++;if(ordinals.get(args[1])===2){await release.promise;await core.release(...args);throw false;}await core.release(...args);live--;},
+  };
   const run = launch(["-F", "-n0", "/log"], bound, { onInternalError(error) { reported.push(error); } }, 2);
   try {
     await until(() => closed === 1 || run.settled);
@@ -548,41 +515,23 @@ test("name comparison cannot reuse a held or failed close slot", async context =
   assert.equal(clock.timers.size, 0);
 });
 
-for (const retainedRead of [false, undefined]) test(`follow refuses ${String(retainedRead)} capability without attempting an open`, async () => {
-  const fs = await fixture();
-  let opened = 0;
-  const bound = composition(fs, async (...args) => { opened++; return fs.openReadFile!(...args); });
-  const unsupported = new Proxy(bound, { get(target, key) {
-    if (key === "capabilitiesFor") return async () => ({ ...fs.capabilities, retainedRead });
-    return Reflect.get(target, key);
-  } });
-  const run = launch(["-f", "--max-idle=0", "/log"], unsupported);
-  assert.equal((await run.completion).exitCode, 1);
-  assert.match(run.errors(), /ENOTSUP/u);
-  assert.equal(opened, 0);
+test("native retained-open refusal is not bypassed by pathname reads",async()=>{
+  const fs=await fixture(),core=fs.fuse!;let opened=0;
+  const bound={...core,async open(){opened++;throw new FsError("ENOTSUP");}};
+  const run=launch(["-f","--max-idle=0","/log"],bound);
+  assert.equal((await run.completion).exitCode,1);assert.match(run.errors(),/ENOTSUP/);assert.equal(opened,1);
 });
 
-test("stock overridden adapter refusal is not bypassed by path reads", async () => {
-  class OverrideMemory extends MemoryFileSystem {
-    reads = 0;
-    override async readFile(...args: Parameters<MemoryFileSystem["readFile"]>) { this.reads++; return super.readFile(...args); }
-  }
-  const fs = new OverrideMemory();
-  await fs.writeFile("/log", encode("data"));
-  const run = launch(["-f", "--max-idle=0", "/log"], fs);
-  assert.equal((await run.completion).exitCode, 1);
-  assert.match(run.errors(), /ENOTSUP/u);
-  assert.equal(fs.reads, 0);
-});
+
 
 for (const reason of [undefined, null, false, 0, ""]) test(`retained stat primary ${String(reason)} is not replaced by failed candidate cleanup`, async () => {
   const fs = await fixture();
   const reported: unknown[] = [];
   let closed = 0;
-  const bound = composition(fs, async (...args) => {
-    const handle = await fs.openReadFile!(...args);
-    return { ...handle, async stat() { throw reason; }, async close() { closed++; await handle.close(); throw new Error("secondary close"); } };
-  });
+  const core=fs.fuse!,bound={...core,
+    async getattr(...args:Parameters<typeof core.getattr>){if(args[1])throw reason;return core.getattr(...args);},
+    async release(...args:Parameters<typeof core.release>){closed++;await core.release(...args);throw new Error("secondary close");},
+  };
   const run = launch(["-F", "--max-idle=0", "/log"], bound, { onInternalError(error) { reported.push(error); } });
   assert.equal((await run.completion).exitCode, 1);
   assert.equal(run.errors(), "tail: internal error\n");
@@ -596,10 +545,7 @@ test("timer clear failure is exact and still closes retained readers", async con
   const fs = await fixture();
   const reported: unknown[] = [];
   let closed = 0;
-  const bound = composition(fs, async (...args) => {
-    const handle = await fs.openReadFile!(...args);
-    return { ...handle, async close() { closed++; await handle.close(); } };
-  });
+  const core=fs.fuse!,bound={...core,async release(...args:Parameters<typeof core.release>){closed++;await core.release(...args);}};
   const run = launch(["-f", "--max-idle=.1", "/log"], bound, { onInternalError(error) { reported.push(error); } });
   try {
     await until(() => clock.timers.size > 0 || run.settled);

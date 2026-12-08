@@ -22,6 +22,6 @@ Shuffle lines from files, standard input, `-e` arguments, or `-i LO-HI` numeric 
 ```ts
 import { createMemoryFileSystem, Shell, agentCommands } from "@poe-platform/safe-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
 const res = await shell.exec("shuf -i 1-10 -n 3");
 ```

@@ -7,7 +7,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite rejects in
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
     const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
   }
   try {
     for (const sql of ["WITH", "WITH RECURSIVE", "WITH broken AS SELECT 1", "WITH c AS (SELECT 1)", "WITH c AS (SELECT 1),", "WITH c (SELECT 1) SELECT 2", "WITH c AS (SELECT 1 SELECT 2", "WITH c AS () SELECT 2"]) {

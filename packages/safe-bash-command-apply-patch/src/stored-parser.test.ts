@@ -11,7 +11,7 @@ import { Work } from "./shared.js";
 import { settings } from "./options.js";
 
 function context(): CommandContext {
-  return { command: "apply_patch", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  return { command: "apply_patch", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} } };
 }

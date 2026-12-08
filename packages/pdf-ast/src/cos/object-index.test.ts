@@ -1,6 +1,8 @@
+import {rangeFileSystem} from '../../testing/fuse.js';
+import {anonymousFileSystem} from '../../testing/fuse.js';
+import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import type { FileStat, FileSystem } from "@poe-code/safe-fs/contracts";
 import type { PdfXRefEntry } from "../ast.js";
 import { PdfFileSource } from "../source.js";
 import { openPdfCrossReference } from "./cross-reference.js";
@@ -9,65 +11,37 @@ import { PdfObjectIndex } from "./object-index.js";
 // This backend stores only constant-size descriptors for each live sorted run.
 // Record bytes are checked on write and generated on read, never RAM-spooled.
 function externalOracle() {
-  const scope = {};
-  const live = new Map<string, { first: number; count: number; identity: string; revision: number; visited: boolean }>();
-  let peakFiles = 0;
-  let maxWrite = 0;
-  let reads = 0;
-  const stat = (state: { count: number; identity: string; revision: number }): FileStat => ({
-    type: "file", size: state.count * 32, identityScope: scope, opaqueIdentity: state.identity, revision: state.revision, mode: 0o600, mtimeMs: state.revision, ctimeMs: state.revision, atimeMs: 0,
+  const live = new Set<{first:number;count:number;visited:boolean}>();
+  let peakFiles=0,maxWrite=0,reads=0;
+  const fs=anonymousFileSystem({
+    create(){const state={first:-1,count:0,visited:false};live.add(state);peakFiles=Math.max(peakFiles,live.size);return state;},
+    size:state=>state.count*32,
+    async write(state,position,bytes){
+      expect(position).toBe(state.count*32);maxWrite=Math.max(maxWrite,bytes.buffer.byteLength);expect(bytes.length%32).toBe(0);
+      for(let offset=0;offset<bytes.length;offset+=32){
+        const view=new DataView(bytes.buffer,bytes.byteOffset+offset,32),key=view.getFloat64(0);
+        if(state.first<0){state.first=key;state.visited=key===9&&view.getFloat64(8)===0;}
+        expect(key).toBe(state.first+state.count);expect(view.getFloat64(8)).toBe(state.visited?0:key*10);
+        expect(view.getFloat64(16)).toBe(0);expect(view.getFloat64(24)).toBe(1);state.count++;
+      }
+    },
+    async read(state,position,length){
+      reads++;const result=new Uint8Array(Math.min(length,state.count*32-position)),record=new Uint8Array(32),view=new DataView(record.buffer);
+      for(let i=0;i<result.length;i++){
+        const absolute=position+i,key=state.first+Math.floor(absolute/32);
+        view.setFloat64(0,key);view.setFloat64(8,state.visited?0:key*10);view.setFloat64(16,0);view.setFloat64(24,1);result[i]=record[absolute%32]!;
+      }
+      return result;
+    },
+    async release(state){live.delete(state);},
   });
-  const fs = {
-    capabilities: { retainedRead: true, retainedStagingWrite: true, retainedStagingCleanup: true },
-    stat: async () => ({ type: "directory", size: 0 }),
-    async createStagedFile(path: string) {
-      const state = { first: -1, count: 0, identity: path, revision: 0, visited: false };
-      const file = path + "/bytes";
-      live.set(file, state);
-      peakFiles = Math.max(peakFiles, live.size);
-      return { file: { path: file, stat: stat(state) }, cleanup: { remove: async () => { live.delete(file); }, close: async () => {} },
-        writer: { async write(bytes: Uint8Array) {
-          maxWrite = Math.max(maxWrite, bytes.buffer.byteLength);
-          expect(bytes.length % 32).toBe(0);
-          for (let offset = 0; offset < bytes.length; offset += 32) {
-            const view = new DataView(bytes.buffer, bytes.byteOffset + offset, 32);
-            const key = view.getFloat64(0);
-            if (state.first < 0) { state.first = key; state.visited = key === 9 && view.getFloat64(8) === 0; }
-            expect(key).toBe(state.first + state.count);
-            expect(view.getFloat64(8)).toBe(state.visited ? 0 : key * 10);
-            expect(view.getFloat64(16)).toBe(0);
-            expect(view.getFloat64(24)).toBe(1);
-            state.count++;
-          }
-          state.revision++;
-        }, finish: async () => stat(state) } };
-    },
-    async openReadFile(path: string) {
-      const state = live.get(path)!;
-      return { stat: async () => stat(state), close: async () => {}, async read(position: number, length: number) {
-        reads++;
-        const result = new Uint8Array(Math.min(length, state.count * 32 - position));
-        const record = new Uint8Array(32);
-        const view = new DataView(record.buffer);
-        for (let i = 0; i < result.length; i++) {
-          const absolute = position + i;
-          const key = state.first + Math.floor(absolute / 32);
-          view.setFloat64(0, key); view.setFloat64(8, state.visited ? 0 : key * 10); view.setFloat64(16, 0); view.setFloat64(24, 1);
-          result[i] = record[absolute % 32]!;
-        }
-        return result;
-      } };
-    },
-    readFile() { throw new Error("whole-file reads forbidden"); },
-    writeFile() { throw new Error("whole-file writes forbidden"); },
-  } as unknown as FileSystem;
-  return { fs, directory: "/authorized", live, get peakFiles() { return peakFiles; }, get maxWrite() { return maxWrite; }, get reads() { return reads; } };
+  return {fs,directory:'/authorized',live,get peakFiles(){return peakFiles;},get maxWrite(){return maxWrite;},get reads(){return reads;}};
 }
 
 async function storage() {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/authorized");
-  return { fs, directory: "/authorized" };
+  return { fs: fs.fuse!, directory: "/authorized" };
 }
 const options = { runEntries: 2, chunkBytes: 64, cacheBytes: 128 };
 
@@ -106,10 +80,10 @@ describe("externally backed PDF object index", () => {
     const keys: number[] = [];
     for await (const entry of index.entries()) keys.push(entry.objectNumber);
     expect(keys).toEqual([1, 2, 3, 4]);
-    expect(await backing.fs.readdir("/authorized")).toHaveLength(1);
+    expect(await readFuseDirectory(backing.fs,"/authorized")).toHaveLength(0);
     await index.close();
     await index.close();
-    expect(await backing.fs.readdir("/authorized")).toEqual([]);
+    expect(await readFuseDirectory(backing.fs,"/authorized")).toEqual([]);
   });
 
   it.each([1, 2, 3, 5, 30])("keeps the last row of a revision across merge batches of %i", async runEntries => {
@@ -120,7 +94,7 @@ describe("externally backed PDF object index", () => {
     const index = await PdfObjectIndex.build(entries, backing, { ...options, runEntries, duplicate: "last" });
     for (let i = 0; i < 4; i++) expect(await index.get(i)).toMatchObject(entries.filter(entry => entry.objectNumber === i).at(-1)!);
     await index.close();
-    expect(await backing.fs.readdir("/authorized")).toEqual([]);
+    expect(await readFuseDirectory(backing.fs,"/authorized")).toEqual([]);
   });
 
   it("copies reused input records before asking for the next one", async () => {
@@ -143,23 +117,19 @@ describe("externally backed PDF object index", () => {
     }
     await expect(PdfObjectIndex.build(entries(), backing, { ...options, maxEntries: 3 })).rejects.toMatchObject({ code: "E_LIMIT" });
     expect(returned).toBe(true);
-    expect(await backing.fs.readdir("/authorized")).toEqual([]);
+    expect(await readFuseDirectory(backing.fs,"/authorized")).toEqual([]);
     await expect(PdfObjectIndex.build(entries(), backing, { ...options, maxStagingBytes: 80 })).rejects.toMatchObject({ code: "E_LIMIT" });
-    expect(await backing.fs.readdir("/authorized")).toEqual([]);
+    expect(await readFuseDirectory(backing.fs,"/authorized")).toEqual([]);
   });
 
   it("does not consume later batches while a staged write is pending", async () => {
     const backing = await storage();
-    const create = backing.fs.createStagedFile!.bind(backing.fs);
+    const write = backing.fs.write!.bind(backing.fs);
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
     let entered!: () => void;
     const started = new Promise<void>(resolve => { entered = resolve; });
-    vi.spyOn(backing.fs, "createStagedFile").mockImplementation(async (...args) => {
-      const staged = await create(...args);
-      const write = staged.writer!.write.bind(staged.writer);
-      return { ...staged, writer: { ...staged.writer!, write: async (...writeArgs) => { entered(); await gate; await write(...writeArgs); } } };
-    });
+    vi.spyOn(backing.fs, "write").mockImplementation(async (...args) => { entered(); await gate; return write(...args); });
     let consumed = 0;
     function* entries() { for (let i = 0; i < 8; i++) { consumed++; yield { objectNumber: i, type: "uncompressed" as const, offset: i }; } }
     const pending = PdfObjectIndex.build(entries(), backing, options);
@@ -204,7 +174,7 @@ describe("externally backed PDF object index", () => {
     controller.abort(failure);
     expect(await result).toBe(failure);
     expect(returned).toHaveBeenCalledOnce();
-    expect(await backing.fs.readdir("/authorized")).toEqual([]);
+    expect(await readFuseDirectory(backing.fs,"/authorized")).toEqual([]);
   });
 
   it("rejects use after close even for an empty index", async () => {
@@ -219,17 +189,18 @@ describe("externally backed PDF object index", () => {
 
   it("preserves staging failures and removes earlier runs", async () => {
     const backing = await storage();
-    const create = backing.fs.createStagedFile!.bind(backing.fs);
+    const create = backing.fs.createAnonymous!.bind(backing.fs);
+    const write = backing.fs.write!.bind(backing.fs);
+    let failing: unknown;
     const failure = new Error("staging write failed");
     let count = 0;
-    vi.spyOn(backing.fs, "createStagedFile").mockImplementation(async (...args) => {
-      const staged = await create(...args);
-      if (++count !== 3) return staged;
-      return { ...staged, writer: { ...staged.writer!, write: async () => { throw failure; } } };
+    vi.spyOn(backing.fs, "createAnonymous").mockImplementation(async (...args) => {
+      const staged=await create(...args);if(++count===3)failing=staged.fh;return staged;
     });
+    vi.spyOn(backing.fs, "write").mockImplementation(async (...args)=>{if(args[1]===failing)throw failure;return write(...args);});
     function* entries() { for (let i = 0; i < 8; i++) yield { objectNumber: i, type: "uncompressed" as const, offset: i }; }
     await expect(PdfObjectIndex.build(entries(), backing, options)).rejects.toBe(failure);
-    expect(await backing.fs.readdir("/authorized")).toEqual([]);
+    expect(await readFuseDirectory(backing.fs,"/authorized")).toEqual([]);
   });
 
   it("retains exact safe-integer keys, large offsets and compressed index aliases", async () => {
@@ -251,7 +222,7 @@ describe("externally backed PDF object index", () => {
     controller.abort(failure);
     await expect(index.get(1)).rejects.toBe(failure);
     await index.close();
-    expect(await backing.fs.readdir("/authorized")).toEqual([]);
+    expect(await readFuseDirectory(backing.fs,"/authorized")).toEqual([]);
   });
 
   it("does not retain a cancellation reaction for every index entry", async () => {
@@ -284,11 +255,7 @@ describe("externally backed PDF object index", () => {
     const size = head.length + count * 20 + tail.length;
     const scratch = new Uint8Array(64);
     let maximumRead = 0;
-    const input = {
-      capabilities: { retainedRead: true },
-      async openReadFile() { return {
-        stat: async () => ({ type: "file", size }), close: async () => {},
-        async read(position: number, length: number) {
+    const input = rangeFileSystem(()=>(size),async (position: number,length: number)=>{
           maximumRead = Math.max(maximumRead, length);
           expect(length).toBeLessThanOrEqual(64);
           const available = Math.min(length, size - position);
@@ -303,10 +270,7 @@ describe("externally backed PDF object index", () => {
             }
           }
           return scratch.subarray(0, available);
-        },
-      }; },
-      readFile() { throw new Error("full input reads forbidden"); },
-    } as unknown as FileSystem;
+        },async () => {});
     const source = await PdfFileSource.open(input, "/generated.pdf", { chunkBytes: 64, cacheBytes: 128 });
     const result = await openPdfCrossReference(source, backend, { index: { runEntries: 32, chunkBytes: 64, cacheBytes: 128 } });
     expect(result.index.size).toBe(count);

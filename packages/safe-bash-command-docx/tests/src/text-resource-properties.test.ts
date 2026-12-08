@@ -13,7 +13,7 @@ it(`${route} reports every stored run font slot and hidden state without style-n
   if (route === "sdk") data = await api.inspectDocumentRun(input, { paragraph: 1, run: 1 }, textContext);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec("docx runs get /input --paragraph 1 --run 1 --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); data = JSON.parse(result.stdout).data; expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
   }
   const properties = data.item.properties;

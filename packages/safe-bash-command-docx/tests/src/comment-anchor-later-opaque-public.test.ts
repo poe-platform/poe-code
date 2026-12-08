@@ -63,7 +63,7 @@ it(`later opaque comment anchor ownership; runtime=${runtime}; strict=${strict};
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", retained);
     await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? `docx comments add /input --select '${select}' --author '' --timestamp 2026-03-04T05:06:07Z --text 'Coastal observation'` : "docx batch /input --ops-file /operations" + (model ? " --timestamp 2026-03-04T05:06:07Z" : "");
       const result = await shell.exec(command + " --output /destination --force --json" + (remaining === "default" ? "" : ` --limit insertedNodes=${remaining}`));

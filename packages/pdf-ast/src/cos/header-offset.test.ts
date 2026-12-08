@@ -27,13 +27,13 @@ for (const kind of ["table", "stream", "incremental", "unindexed", "linearized"]
     }
     expect(PdfDocument.load(bytes).getPage(0).getMediaBox()).toEqual(expected.getPage(0).getMediaBox());
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", bytes);
-    const source = await PdfFileSource.open(fs, "/input.pdf", { chunkBytes: 7, cacheBytes: 14 });
+    const source = await PdfFileSource.open(fs.fuse!, "/input.pdf", { chunkBytes: 7, cacheBytes: 14 });
     try {
-      const retained = await PdfRetainedDocument.open(source, { fs, directory: "/scratch" }, { onWarning: warning => warnings.push(warning) });
+      const retained = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" }, { onWarning: warning => warnings.push(warning) });
       try {
         expect(retained.crossReference.revisionCount).toBe(buffered.revisions.length);
         const order: number[] = [];
-        for await (const number of retainedObjectOrder(retained, source, { fs, directory: "/scratch" }, new AbortController().signal)) order.push(number);
+        for await (const number of retainedObjectOrder(retained, source, { fs: fs.fuse!, directory: "/scratch" }, new AbortController().signal)) order.push(number);
         expect(order).toEqual([...buffered.objects.keys()]);
         for (const [id, row] of buffered.revisions[0]!.entries) expect(await retained.crossReference.index.get(id)).toEqual(row);
         let count = 0; for await (const page of retained.pages()) { expect(page.index).toBe(0); count++; }

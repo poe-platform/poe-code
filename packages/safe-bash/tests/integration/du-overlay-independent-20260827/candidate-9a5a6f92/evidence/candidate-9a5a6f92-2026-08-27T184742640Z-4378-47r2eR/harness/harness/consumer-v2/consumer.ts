@@ -11,7 +11,7 @@ const lower = createMemoryFileSystem();
 const upper = createMemoryFileSystem();
 const overlay = createOverlayFileSystem({ upper, lower });
 const command: CommandDefinition = createDuCommand();
-const shell = new Shell({ fs: overlay });
+const shell = new Shell({ fs: overlay.fuse! });
 shell.register(command);
 const aggregate: readonly CommandDefinition[] = createAgentCommands();
 void aggregate;

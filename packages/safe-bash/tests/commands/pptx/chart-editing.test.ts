@@ -86,7 +86,7 @@ function chartShell(files: Record<string, Buffer>) {
     options?.signal?.throwIfAborted();
     yield new Uint8Array(volume.readFileSync(path) as Buffer);
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxArgumentBytes: 16384, maxOutputBytes: 524288 })
     })
@@ -217,7 +217,7 @@ test("pptx chart creation preserves scatter pairs through quoted virtual shell d
     options?.signal?.throwIfAborted();
     yield new Uint8Array(volume.readFileSync(path) as Buffer);
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxArgumentBytes: 16384, maxOutputBytes: 524288 })
     })

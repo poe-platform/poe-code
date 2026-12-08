@@ -44,7 +44,7 @@ test("silent preserves fatal conversion diagnostics, failure status and prefix",
 test("Shell executes silent and verbose controls with output-file conversion", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/source", new TextEncoder().encode("Changed café\n"));
-  const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(iconvCommands());
+  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(iconvCommands());
   try {
     const result = await shell.exec("iconv --silent --verbose -f UTF-8 -t UTF-16BE -o result source");
     assert.equal(result.exitCode, 0);

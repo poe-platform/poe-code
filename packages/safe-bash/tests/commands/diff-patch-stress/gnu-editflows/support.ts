@@ -3,7 +3,8 @@ import { dirname } from "node:path/posix";
 import { Shell } from "../../../../src/shell/index.js";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { diffPatchCommands, type DiffPatchOptions } from "../../../../src/commands/diff-patch/index.js";
-import type { ByteSource, FileSystem } from "../../../../src/contracts/index.js";
+import type { ByteSource } from "../../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { Fixture, Step } from "./fixtures.js";
 import type { Namespace } from "./native.js";
 
@@ -38,7 +39,7 @@ export async function snapshot(fs: FileSystem): Promise<Namespace> {
 }
 
 export function shell(fs: FileSystem, options: DiffPatchOptions = {}): Shell {
-  return new Shell({ fs, cwd, limits: { maxOutputBytes: 65_536 } }).use(diffPatchCommands(options));
+  return new Shell({ fs: fs.fuse!, cwd, limits: { maxOutputBytes: 65_536 } }).use(diffPatchCommands(options));
 }
 
 export async function execute(instance: Shell, step: Step, signal?: AbortSignal, stdin?: ByteSource) {

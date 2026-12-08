@@ -1,12 +1,13 @@
+import {openFuseFile} from "@poe-code/safe-fs/runtime-core";
 import {readProperties,readPropertiesFromSource} from "./properties.js";
-import {compareIdentity,compareFileVersion,FsError,type FileSystem} from "@poe-code/safe-fs/contracts";
+import {FsError,type FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {resolvePath} from "safe-bash-contracts/path";
 import {drainCooperativeSteps} from "safe-bash-contracts/yield";
 import {tryPdfDecode,tryPdfMetadata,readImageMetadata,decodeImage,computeImageStatsSteps,readImageMetadataFromSource,decodeImageToStorage,computeStoredImageStats,UnsupportedStoredResource,isPdfBytes,type ImageMetadata,type ImageStats,type SharpInputOptions,type ImageByteSource} from "@poe-code/image-ast/portable";
 
 export interface IdentifyFileInput {
- readonly filesystem:FileSystem;
+ readonly filesystem:FuseFileSystem;
  readonly cwd:string;
  readonly inputBudget?:{check(bytes:number):void};
 }
@@ -25,21 +26,17 @@ export function createIdentifyReader(input:IdentifyFileInput,signal:AbortSignal,
  let total=0;
  return async(_path,base,page,verbose)=>{
   signal.throwIfAborted();const fs=input.filesystem,path=resolvePath(input.cwd,base),options=page===undefined?undefined:{page};
-  let capabilities;try{capabilities=await fs.capabilitiesFor?.(path,{signal})??fs.capabilities;}catch(error){if(missing(error))return undefined;throw error;}
-  if(!capabilities?.retainedRead||!fs.openReadFile){
-   let bytes:Uint8Array;try{bytes=await fs.readFile(path,{signal});}catch(error){if(missing(error))return undefined;throw error;}
-   total+=bytes.length;input.inputBudget?.check(total);return inspectIdentifyBytes(bytes,options,verbose,signal,properties);
-  }
-  let handle;try{handle=await fs.openReadFile(path,{signal});}catch(error){if(missing(error))return undefined;throw error;}
+  let handle;try{handle=await openFuseFile(fs,path,{flag:"r",signal});}catch(error){if(missing(error))return undefined;throw error;}
   let failure:{error:unknown}|undefined,result:IdentifyInspection|undefined,storage:PagedStorage|undefined;
   try{
-   const initial={...await handle.stat({signal})};signal.throwIfAborted();
+   const initial={...await fs.getattr(handle.ino,handle.fh,{signal})};signal.throwIfAborted();
    if(initial.type!=="file")throw new FsError("EISDIR",{path});
-   if(!Number.isSafeInteger(initial.size)||initial.size<0)throw new FsError("EIO",{path});
-   total+=initial.size;input.inputBudget?.check(total);
-   const source:ImageByteSource={size:initial.size,async read(position,length){
+   if(initial.revision===undefined)throw new FsError("ENOTSUP",{path});
+   if(initial.size<0n||initial.size>BigInt(Number.MAX_SAFE_INTEGER))throw new FsError("EIO",{path});
+   total+=Number(initial.size);input.inputBudget?.check(total);
+   const source:ImageByteSource={size:Number(initial.size),async read(position,length){
     const bytes=new Uint8Array(length);
-    for(let offset=0;offset<length;){signal.throwIfAborted();let chunk:Uint8Array;try{chunk=await handle.read(position+offset,length-offset,{signal});}catch(error){throw new ReadFailure(error);}signal.throwIfAborted();if(!(chunk instanceof Uint8Array)||!chunk.length||chunk.length>length-offset)throw new ReadFailure(new FsError("EIO",{path}));bytes.set(chunk,offset);offset+=chunk.length;}
+    for(let offset=0;offset<length;){signal.throwIfAborted();let chunk:Uint8Array;try{chunk=await fs.read(handle.ino,handle.fh,BigInt(position+offset),length-offset,{signal});}catch(error){throw new ReadFailure(error);}signal.throwIfAborted();if(!(chunk instanceof Uint8Array)||!chunk.length||chunk.length>length-offset)throw new ReadFailure(new FsError("EIO",{path}));bytes.set(chunk,offset);offset+=chunk.length;}
     return bytes;
    }};
    storage=new PagedStorage({fs,cwd:input.cwd,env:{},signal});
@@ -52,22 +49,18 @@ export function createIdentifyReader(input:IdentifyFileInput,signal:AbortSignal,
      const stats=image?await computeStoredImageStats(image,storage,signal):undefined;
      result={metadata:pdfMetadata,size:source.size,...(stats?{stats}:{}),...(properties?{properties:await readPropertiesFromSource(source,"pdf",signal)}:{})};
     }
-    else if(isPdfBytes(prefix)){
-     // Preserve legacy adapters that lack retained PDF staging capabilities.
-     const bytes=new Uint8Array(source.size);for(let offset=0;offset<bytes.length;offset+=16384)bytes.set(await source.read(offset,Math.min(16384,bytes.length-offset),{signal}),offset);
-     result=await inspectIdentifyBytes(bytes,options,verbose,signal,properties);
-    }else{
+    else{
      const {storedDelay:ignoredDelay,...metadata}=await readImageMetadataFromSource(source,signal,options,storage);
      const stats=verbose?await computeStoredImageStats(await decodeImageToStorage(source,storage,signal,options),storage,signal):undefined;
      result={metadata,size:source.size,...(stats?{stats}:{}),...(properties?{properties:await readPropertiesFromSource(source,metadata.format,signal)}:{})};
     }
    }catch(error){signal.throwIfAborted();if(error instanceof ReadFailure)throw error.reason;if(error instanceof FsError)throw error;result={error:error instanceof UnsupportedStoredResource?new Error("Input buffer contains unsupported image format"):error};}
-   const final=await handle.stat({signal});signal.throwIfAborted();
-   if(compareIdentity(initial,final)==="distinct"||!compareFileVersion(initial,final))throw new FsError("EAGAIN",{path,message:"Image source changed while inspecting"});
+   const final=await fs.getattr(handle.ino,handle.fh,{signal});signal.throwIfAborted();
+   if(initial.revision!==final.revision||initial.size!==final.size)throw new FsError("EAGAIN",{path,message:"Image source changed while inspecting"});
   }catch(error){failure={error};}
   finally{
    try{await storage?.close();}catch(error){failure??={error};}
-   try{await handle.close();}catch(error){failure??={error};}
+   try{await handle.release();}catch(error){failure??={error};}
   }
   if(failure){if(missing(failure.error))return undefined;throw failure.error;}return result;
  };

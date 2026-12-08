@@ -14,12 +14,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const args = [...input, ...output];
         let stdout = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
           stderr: { write: async () => {} },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-          : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+          : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         return "stdout" in result ? result.stdout : stdout;
       };
@@ -51,7 +51,7 @@ for (const method of ["OptimizeFrame", "OptimizePlus"]) {
       [["xc:red", "xc:none", "xc:blue"], "3x2 Previous;1x1 None;3x2 None;"],
     ] as const) {
       const result = await runConvertCli(["-size", "3x2", ...input, "-layers", method, "-format", "%wx%h %D;", "info:"],
-        retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+        retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
       expect(result).toMatchObject({ exitCode: 0, stdout: expected });
     }
   });

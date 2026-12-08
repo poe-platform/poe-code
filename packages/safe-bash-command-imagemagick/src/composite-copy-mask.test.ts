@@ -40,14 +40,14 @@ for (const { compose, masked, hex } of [
     let exitCode: number;
     if (route === "command") {
       ({ exitCode } = await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       }));
     } else {
       ({ exitCode, stdout, stderr } = route === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files));
+        : await runMagickCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files));
     }
     expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     for (const [path, expected] of [["/out.raw", hex], ["/side.raw", "4b454550"]] as const) {

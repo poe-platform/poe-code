@@ -11,7 +11,7 @@ interface Member { name: string; body?: string | Uint8Array; mode?: number; meth
 test("unzip double-quiet listings compose with awk and wc", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("echo hi > a; zip -q z.zip a; unzip -qq -l z.zip | awk '{print $1, $4}'; unzip -qql z.zip | wc -l");
     assert.equal(result.exitCode, 0);
@@ -89,7 +89,7 @@ function wrapped(fs: FileSystem, overrides: Partial<FileSystem>): FileSystem {
 
 test("unzip Shell excludes multiple patterns and preserves case-sensitive defaults", async () => {
   const fs = await fixture([{ name: "a.txt", body: "a" }, { name: "b.log", body: "b" }, { name: "c.tmp", body: "c" }]);
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("unzip -q sample.zip -x '*.log' '*.tmp' -d out");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -105,7 +105,7 @@ test("unzip Shell excludes multiple patterns and preserves case-sensitive defaul
 test("unzip zipinfo names mode lists selected members without extracting or printing comments", async () => {
   const fs = await fixture();
   await fs.writeFile("/work/sample.zip", zip([{ name: "folder/" }, { name: "folder/a.txt", body: "a" }, { name: "b.bin", body: "b" }], "archive comment"));
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("unzip -Z -1 sample.zip");
     assert.equal(result.exitCode, 0);
@@ -120,7 +120,7 @@ test("unzip -n preserves existing files without reading overwrite answers", asyn
   const fs = await fixture([{ name: "dir/keep", body: "replace" }, { name: "dir/new", body: "new" }]);
   await fs.mkdir("/work/target"); await fs.mkdir("/work/target/dir");
   await fs.writeFile("/work/target/dir/keep", Buffer.from("keep"));
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("unzip -n sample.zip -d target");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -134,7 +134,7 @@ test("unzip quiet extraction reproduces the reported Shell command", async () =>
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/archive.zip", Buffer.from("UEsDBBQAAAAAAAAAIVhOgYhHBAAAAAQAAAAFAAAAaW5wdXRhYmMKUEsBAhQDFAAAAAAAAAAhWE6BiEcEAAAABAAAAAUAAAAAAAAAAAAAAIABAAAAAGlucHV0UEsFBgAAAAABAAEAMwAAACcAAAAAAA==", "base64"));
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("unzip -q archive.zip; cat input");
     assert.equal(result.exitCode, 0);
@@ -145,7 +145,7 @@ test("unzip quiet extraction reproduces the reported Shell command", async () =>
 
 test("unzip real Shell accounts filesystem payload against output limit", async () => {
   const fs = await fixture([{ name: "file", body: "x".repeat(8192), method: 8 }]);
-  const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 1024 } });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 1024 } });
   shell.use({ name: "test-unzip", setup(host) { host.commands.register(createUnzipCommand()); } });
   try {
     await assert.rejects(shell.exec("unzip sample.zip"), /maxOutputBytes/u);
@@ -157,7 +157,7 @@ test("unzip real Shell accounts filesystem payload against output limit", async 
 for (const operand of ["archive", "selection", "destination"]) test(`unzip Shell rejects invalid UTF-8 ${operand} without aliasing a replacement-character name`, async () => {
   const fs = await fixture([{ name: "\ufffd", body: "keep", flags: 0x800 }]);
   await fs.rename("/work/sample.zip", "/work/\ufffd.zip");
-  const shell = new Shell({ fs, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
   shell.use({ name: "test-unzip", setup(host) { host.commands.register(createUnzipCommand()); } });
   try {
     const positive = await shell.exec("unzip -l '\ufffd.zip' '\ufffd'");

@@ -35,7 +35,7 @@ for (const strict of [false, true]) for (const example of examples)
       const context = { ...textContext, encoding: { order: "input" as const, compression: "store" as const }, stdout: sink };
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input", before); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-      const shell = route.startsWith("cli") ? new Shell({fs}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})})) : null;
+      const shell = route.startsWith("cli") ? new Shell({fs: fs.fuse!}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})})) : null;
       let output: Uint8Array | undefined, actual: string | undefined;
       try {
         if (mode === "read") {

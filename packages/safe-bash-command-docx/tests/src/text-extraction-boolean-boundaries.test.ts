@@ -19,7 +19,7 @@ it(`rejects malformed selected text formatting boolean without output; ${field};
   else if (route === "sdk-batch") await expect(api.executeDocumentBatch(input, batch, {}, { ...textContext, encoding: { order: "input" as const, compression: "store" as const }, stdout: { async write() { throw new Error("Rejected read wrote output"); } } })).rejects.toMatchObject({ code: "invalid-package" });
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retained destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? "docx text get /input --json" : `docx batch /input --ops-json '${JSON.stringify(batch)}' --json`;
       const result = await shell.exec(command); expect(result.exitCode, result.stdout + result.stderr).toBe(1);

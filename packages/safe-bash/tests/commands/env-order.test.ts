@@ -15,7 +15,7 @@ for (const [script, expected] of [
   test(`env preserves assignment order: ${script}`, async () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work", { recursive: true });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.exitCode, 0);

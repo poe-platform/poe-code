@@ -16,7 +16,7 @@ for (const { angle, rgba } of fixture.cases) {
             const argumentValues = createCommandArguments(args);
             let stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
@@ -45,7 +45,7 @@ for (const { options, rgba } of fixture.variants) {
         const args = ["/i.png", ...options, "PNG32:/o.png"];
         expect(runConvertCliSync(args, files).exitCode).toBe(0);
         expect([...decodeImage(files.get("/o.png")!).data]).toEqual(rgba);
-        expect((await runConvertCli(args, { filesystem: fs, cwd: "/" })).exitCode).toBe(0);
+        expect((await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })).exitCode).toBe(0);
         expect([...decodeImage(await fs.readFile("/o.png")).data]).toEqual(rgba);
     });
 }
@@ -58,7 +58,7 @@ it.each(["", "bad", "30", "30x", "30x45x60", "Infinity"])("rejects invalid shade
     const args = ["/i.png", "-shade", spec, "/o.png"];
     expect(runConvertCliSync(args, files).exitCode).not.toBe(0);
     expect(files.get("/o.png")).toEqual(input);
-    expect((await runConvertCli(args, { filesystem: fs, cwd: "/" })).exitCode).not.toBe(0);
+    expect((await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })).exitCode).not.toBe(0);
     expect(await fs.readFile("/o.png")).toEqual(input);
 });
 
@@ -68,7 +68,7 @@ it("preserves native 16-bit shade samples", async () => {
     await fs.writeFile("/i.png", input);
     const args = ["/i.png", "-shade", "30x45", "PNG64:/o.png"];
     expect(runConvertCliSync(args, files).exitCode).toBe(0);
-    expect((await runConvertCli(args, { filesystem: fs, cwd: "/" })).exitCode).toBe(0);
+    expect((await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })).exitCode).toBe(0);
     const expected = Uint16Array.from({ length: fixture.highDepth.rgba.length / 2 }, (_, i) => fixture.highDepth.rgba[i * 2]! + 256 * fixture.highDepth.rgba[i * 2 + 1]!);
     expect(decodeImage(files.get("/o.png")!).data16).toEqual(expected);
     expect(decodeImage(await fs.readFile("/o.png")).data16).toEqual(expected);

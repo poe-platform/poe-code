@@ -10,7 +10,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   it(`uses the last verbose boolean (${mode}, ${connectivity}, ${value})`, async () => {
    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
    const args = ["xc:red", "-define", `connected-components:verbose=${!verbose}`, "-define", `connected-components:verbose=${value}`, "-connected-components", String(connectivity), "null:"];
-   const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+   const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
    expect(result).toEqual({ exitCode: 0, stderr: "", stdout: verbose ? "Objects (id: bounding-box centroid area mean-color):\n  0: 1x1+0+0 0.0,0.0 1 srgb(255,0,0)\n" : "" });
   });
  }
@@ -22,7 +22,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
  ] as const) it(`reports native alpha for area and merging (${mode}, ${size}, ${color}, ${merge})`, async () => {
   const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
   const args = ["-size", size, `xc:${color}`, ...(merge ? ["xc:#ff0000ff", "xc:#ff000080", "+append", "-define", "connected-components:area-threshold=2"] : []), "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"];
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result).toEqual({ exitCode: 0, stderr: "", stdout: `Objects (id: bounding-box centroid area mean-color):\n  0: ${row}\n` });
  });
  it(`matches native Q16-HDRI RGBA component reports (${mode})`, async () => {
@@ -31,7 +31,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
   await fs.writeFile("/input.png", input);
   const args = ["input.png", "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"];
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result).toEqual({ exitCode: 0, stderr: "", stdout: "Objects (id: bounding-box centroid area mean-color):\n  0: 1x1+0+0 0.0,0.0 1 srgba(255,0,0,65535.5)\n  1: 1x1+1+0 1.0,0.0 1 srgba(255,0,0,65536)\n  2: 1x1+2+0 2.0,0.0 1 srgba(255,0,0,65535.5)\n" });
  });
  for (const excludeHeader of [false, true]) for (const excludeIds of [false, true]) for (const reset of [false, true]) {
@@ -39,7 +39,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
    const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
    await fs.writeFile("/input.png", bytes);
    const args = ["input.png", "-define", `connected-components:exclude-header=${excludeHeader}`, "-define", `connected-components:exclude-ids=${excludeIds}`, ...(reset ? ["+define", "connected-components:exclude-header", "+define", "connected-components:exclude-ids"] : []), "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"];
-   const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+   const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
    const ids = excludeIds && !reset, header = excludeHeader && !reset ? "" : `Objects (${ids ? "" : "id: "}bounding-box centroid area mean-color):\n`;
    expect(result).toEqual({ exitCode: 0, stderr: "", stdout: header + rows.map((row, i) => `  ${ids ? "" : `${[0, 2, 1][i]}: `}${row}\n`).join("") });
    expect((mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png"))?.length).toBeGreaterThan(0);

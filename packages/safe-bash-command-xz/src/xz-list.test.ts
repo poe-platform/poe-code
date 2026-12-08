@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import listingFixtures from '../tests/list-fixtures.json' with { type: 'json' };
 import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
 import assert from 'node:assert/strict';
@@ -23,14 +24,14 @@ test('XZ listing validates a multi-window index', async () => {
   const archive = Buffer.concat([fixture.subarray(0, 12), blocks, index, footer]);
   const fs = createMemoryFileSystem();
   await fs.writeFile('/many.xz', archive);
-  const result = await run('xz', ['--robot', '-l', '/many.xz'], chunks(), { fs });
+  const result = await run('xz', ['--robot', '-l', '/many.xz'], chunks(), { fs: fs.fuse! });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.toString(), `name\t/many.xz\nfile\t1\t32768\t${archive.length}\t131072\t6.500\tCRC32\t0\ntotals\t1\t32768\t${archive.length}\t131072\t6.500\tCRC32\t0\t1\n`);
   for (const offset of [65535, 65537]) {
     const damaged = Buffer.from(archive);
     damaged[12 + blocks.length + offset]! ^= 1;
     await fs.writeFile('/many.xz', damaged);
-    const invalid = await run('xz', ['-l', '/many.xz'], chunks(), { fs });
+    const invalid = await run('xz', ['-l', '/many.xz'], chunks(), { fs: fs.fuse! });
     assert.equal(invalid.exitCode, 1);
     assert.equal(invalid.stderr, 'xz: /many.xz: Compressed data is corrupt\n');
   }
@@ -41,7 +42,7 @@ for (const size of [0, 1, 4, 8, 12, 16, 23, 24, 25, 32, 1024, 1717]) {
     const fs = createMemoryFileSystem();
     const bytes = Buffer.alloc(size, 97);
     await fs.writeFile('/plain', bytes);
-    const result = await run('xz', ['-l', 'plain'], chunks(), { fs });
+    const result = await run('xz', ['-l', 'plain'], chunks(), { fs: fs.fuse! });
     const diagnostic = size === 0 ? 'File is empty'
       : size < 24 ? 'Too small to be a valid .xz file' : 'File format not recognized';
     assert.equal(result.exitCode, 1);
@@ -56,7 +57,7 @@ test('XZ listing still reports a truncated XZ footer as corruption', async () =>
   const bytes = Buffer.from(fixture.hex, 'hex');
   const fs = createMemoryFileSystem();
   await fs.writeFile('/broken.xz', bytes.subarray(0, bytes.length - 4));
-  const result = await run('xz', ['-l', 'broken.xz'], chunks(), { fs });
+  const result = await run('xz', ['-l', 'broken.xz'], chunks(), { fs: fs.fuse! });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stderr, 'xz: broken.xz: Compressed data is corrupt\n');
 });
@@ -71,36 +72,36 @@ test('XZ human units and list mode selectors match native', () => {
 test('XZ robot listing reads metadata and preserves files', async () => {
   const encoded = await run('xz', ['-3c', '--block-size=4'], chunks(Buffer.from('hello world')));
   const fs = encoded.fs;
-  await fs.writeFile('/data.xz', encoded.stdout);
-  const result = await run('xz', ['--robot', '--list', '/data.xz'], chunks(), { fs });
+  await writeFuseFile(fs, '/data.xz', encoded.stdout);
+  const result = await run('xz', ['--robot', '--list', '/data.xz'], chunks(), { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.toString(), 'name\t/data.xz\nfile\t1\t3\t120\t11\t---\tCRC64\t0\ntotals\t1\t3\t120\t11\t---\tCRC64\t0\t1\n');
-  assert.deepEqual(Buffer.from(await fs.readFile('/data.xz')), encoded.stdout);
-  assert.equal((await run('xz', ['--list', '--lzma2=dict=bad', '/data.xz'], chunks(), { fs })).exitCode, 1);
-  assert.equal((await run('xz', ['--list', '--lzma2', '--x86', '/data.xz'], chunks(), { fs })).exitCode, 0);
-  assert.equal((await run('xz', ['--list', '--memlimit=1', '/data.xz'], chunks(), { fs })).exitCode, 1);
-  assert.equal((await run('xz', ['--list', '--memlimit=1MiB', '/data.xz'], chunks(), { fs })).exitCode, 0);
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, '/data.xz')), encoded.stdout);
+  assert.equal((await run('xz', ['--list', '--lzma2=dict=bad', '/data.xz'], chunks(), { fs: fs })).exitCode, 1);
+  assert.equal((await run('xz', ['--list', '--lzma2', '--x86', '/data.xz'], chunks(), { fs: fs })).exitCode, 0);
+  assert.equal((await run('xz', ['--list', '--memlimit=1', '/data.xz'], chunks(), { fs: fs })).exitCode, 1);
+  assert.equal((await run('xz', ['--list', '--memlimit=1MiB', '/data.xz'], chunks(), { fs: fs })).exitCode, 0);
   // Listing does not validate the compressed payload, unlike --test.
   const damaged = encoded.stdout.slice();
   damaged[28] = damaged[28]! ^ 255;
-  await fs.writeFile('/data.xz', damaged);
-  assert.equal((await run('xz', ['--list', '/data.xz'], chunks(), { fs })).exitCode, 0);
-  assert.equal((await run('xz', ['-t', '/data.xz'], chunks(), { fs })).exitCode, 1);
+  await writeFuseFile(fs, '/data.xz', damaged);
+  assert.equal((await run('xz', ['--list', '/data.xz'], chunks(), { fs: fs })).exitCode, 0);
+  assert.equal((await run('xz', ['-t', '/data.xz'], chunks(), { fs: fs })).exitCode, 1);
 });
 test('XZ listing checks indices, concatenated streams and stdin restrictions', async () => {
   const encoded = await run('xz', ['-3c'], chunks(Buffer.from('hello world')));
   const fs = encoded.fs;
   const concatenated = Buffer.concat([encoded.stdout, Buffer.alloc(4), encoded.stdout, Buffer.alloc(8)]);
-  await fs.writeFile('/data.xz', concatenated);
-  const result = await run('xzcat', ['--list', '--robot', '/data.xz'], chunks(), { fs });
+  await writeFuseFile(fs, '/data.xz', concatenated);
+  const result = await run('xzcat', ['--list', '--robot', '/data.xz'], chunks(), { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.match(result.stdout.toString(), /file\t2\t2\t148\t22\t6\.727\tCRC64\t12/);
   const corrupt = concatenated.slice();
   corrupt[corrupt.length - 17] = corrupt[corrupt.length - 17]! ^ 1;
-  await fs.writeFile('/data.xz', corrupt);
-  assert.equal((await run('xz', ['--list', '/data.xz'], chunks(), { fs })).exitCode, 1);
+  await writeFuseFile(fs, '/data.xz', corrupt);
+  assert.equal((await run('xz', ['--list', '/data.xz'], chunks(), { fs: fs })).exitCode, 1);
   assert.equal((await run('xz', ['--list'], chunks(encoded.stdout))).exitCode, 1);
-  const missing = await run('xz', ['--robot', '--list', '/missing', '/data.xz'], chunks(), { fs });
+  const missing = await run('xz', ['--robot', '--list', '/missing', '/data.xz'], chunks(), { fs: fs });
   assert.equal(missing.exitCode, 1);
   assert.match(missing.stdout.toString(), /totals\t0\t0\t0\t0\t---\tNone\t0\t0/);
 });
@@ -113,12 +114,12 @@ test('XZ human listing prints a header only when a file can be listed', async ()
   await fs.writeFile('/bad.xz', bytes.subarray(0, bytes.length - 4));
   const expected = fixture.outputs.find(value => value.args.length === 1 && value.args[0] === '-l')!.stdout;
   for (const operand of ['bad.xz', 'missing.xz', '-']) {
-    const failed = await run('xz', ['-l', operand], chunks(), { fs });
+    const failed = await run('xz', ['-l', operand], chunks(), { fs: fs.fuse! });
     assert.equal(failed.exitCode, 1, operand);
     assert.equal(failed.stdout.toString(), '', operand);
     assert.notEqual(failed.stderr, '', operand);
     for (const operands of [[operand, 'data.xz'], ['data.xz', operand]]) {
-      const mixed = await run('xz', ['-l', ...operands], chunks(), { fs });
+      const mixed = await run('xz', ['-l', ...operands], chunks(), { fs: fs.fuse! });
       assert.equal(mixed.exitCode, 1, operands.join(' '));
       assert.equal(mixed.stdout.toString(), expected, operands.join(' '));
     }
@@ -134,13 +135,13 @@ test('XZ listing follows VFS symlinks and preserves the operand name and files',
   await fs.writeFile('/archives/data.xz', bytes);
   await fs.symlink('archives/data.xz', '/link.xz');
   for (const args of [['-l'], ['-lv'], ['-lvv'], ['--robot', '-l']]) {
-    const direct = await run('xz', [...args, 'archives/data.xz'], chunks(), { fs });
-    const linked = await run('xz', [...args, 'link.xz'], chunks(), { fs });
+    const direct = await run('xz', [...args, 'archives/data.xz'], chunks(), { fs: fs.fuse! });
+    const linked = await run('xz', [...args, 'link.xz'], chunks(), { fs: fs.fuse! });
     assert.equal(linked.exitCode, 0, linked.stderr);
     assert.equal(linked.stdout.toString(), direct.stdout.toString().replaceAll('archives/data.xz', 'link.xz'));
   }
   for (const args of [[], ['-d'], ['-df']]) {
-    assert.equal((await run('xz', [...args, 'link.xz'], chunks(), { fs })).exitCode, 1);
+    assert.equal((await run('xz', [...args, 'link.xz'], chunks(), { fs: fs.fuse! })).exitCode, 1);
   }
   assert.equal(await fs.readlink('/link.xz'), 'archives/data.xz');
   assert.deepEqual(Buffer.from(await fs.readFile('/archives/data.xz')), bytes);
@@ -153,7 +154,7 @@ test('XZ listing rejects dangling, cyclic and directory symlink targets', async 
   await fs.mkdir('/directory');
   await fs.symlink('directory', '/directory.xz');
   for (const name of ['dangling.xz', 'cycle.xz', 'directory.xz']) {
-    assert.equal((await run('xz', ['-l', name], chunks(), { fs })).exitCode, 1);
+    assert.equal((await run('xz', ['-l', name], chunks(), { fs: fs.fuse! })).exitCode, 1);
   }
 });
 
@@ -168,7 +169,7 @@ test('XZ symlink listing rejects a target replaced before the checked read', asy
     await fs.writeFile('/data.xz', Buffer.from(fixture.hex, 'hex'));
     return openReadFile(path, options);
   };
-  const result = await run('xz', ['-l', 'link.xz'], chunks(), { fs });
+  const result = await run('xz', ['-l', 'link.xz'], chunks(), { fs: fs.fuse! });
   assert.equal(result.exitCode, 1);
   assert.doesNotMatch(result.stderr, /non-symlink/);
   assert.doesNotMatch(result.stdout.toString(), /link.xz/);
@@ -179,7 +180,7 @@ for (const fixture of listingFixtures) {
     const fs = createMemoryFileSystem();
     await fs.writeFile('/data.xz', Buffer.from(fixture.hex, 'hex'));
     for (const { args, stdout } of fixture.outputs) {
-      const result = await run('xz', [...args, 'data.xz'], chunks(), { fs });
+      const result = await run('xz', [...args, 'data.xz'], chunks(), { fs: fs.fuse! });
       assert.equal(result.exitCode, 0, result.stderr);
       // liblzma's estimates include native structs: wasm32 uses smaller pointers
       // than the arm64 build that captured these fixtures. All other fields match.
@@ -203,12 +204,12 @@ test('very verbose listing validates headers without decoding block payloads', a
   const bytes = Buffer.from(fixture.hex, 'hex');
   bytes[24] = bytes[24]! ^ 255;
   await fs.writeFile('/data.xz', bytes);
-  assert.equal((await run('xz', ['-lvv', 'data.xz'], chunks(), { fs })).exitCode, 0);
-  assert.equal((await run('xz', ['-t', 'data.xz'], chunks(), { fs })).exitCode, 1);
+  assert.equal((await run('xz', ['-lvv', 'data.xz'], chunks(), { fs: fs.fuse! })).exitCode, 0);
+  assert.equal((await run('xz', ['-t', 'data.xz'], chunks(), { fs: fs.fuse! })).exitCode, 1);
   bytes[20] = bytes[20]! ^ 1; // Block Header CRC
   await fs.writeFile('/data.xz', bytes);
-  assert.equal((await run('xz', ['-lv', 'data.xz'], chunks(), { fs })).exitCode, 0);
-  const invalid = await run('xz', ['-lvv', 'data.xz'], chunks(), { fs });
+  assert.equal((await run('xz', ['-lv', 'data.xz'], chunks(), { fs: fs.fuse! })).exitCode, 0);
+  const invalid = await run('xz', ['-lvv', 'data.xz'], chunks(), { fs: fs.fuse! });
   assert.equal(invalid.exitCode, 1);
   assert.match(invalid.stderr, /Compressed data is corrupt/);
 });

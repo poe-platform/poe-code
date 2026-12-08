@@ -18,7 +18,7 @@ it(`admits numbering style type but refuses direct utility creation without publ
     await expect(run).rejects.toMatchObject({ code: "unsupported-edit" }); expect(volume.readFileSync("/out").length).toBe(0);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? 'docx styles add /input --name "Original list" --type numbering' : `docx batch /input --ops-json '${JSON.stringify(batch)}'`;
       const r = await shell.exec(command + ` --output /destination --force --json${dryRun ? " --dry-run" : ""}`);

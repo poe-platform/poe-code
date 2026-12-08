@@ -17,7 +17,7 @@ for (const route of ["buffered", "retained"]) {
       const filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/input.xlsx", bytes);
       let stderr = "";
-      const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} },
+      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
       assert.equal(result.exitCode, 0, stderr);
       output = await filesystem.readFile("/input.pdf");

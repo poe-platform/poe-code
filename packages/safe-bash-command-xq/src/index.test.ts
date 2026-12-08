@@ -11,7 +11,7 @@ test("xq behavior works through the standalone portable factory", async () => {
  let output = "";
  const result = await createXqCommand().execute({
   command: "xq", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource("<root>ok</root>"),
+  fs: createMemoryFileSystem().fuse!, stdin: toByteSource("<root>ok</root>"),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -23,7 +23,7 @@ test("xq behavior works through the standalone portable factory", async () => {
 for (const failure of [new SyntaxError("sink failed"), new XmlQueryError("sink failed", 6)]) test(`xq preserves output failure identity (${failure.name})`, async () => {
   const command = createXqCommand();
   await assert.rejects(Promise.resolve(command.execute({
-    command: "xq", args: ["."], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "xq", args: ["."], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource("<a/>"),
     stdout: { async write() { throw failure; } },
     stderr: { async write() { assert.fail("output failure must not become an XML diagnostic"); } },
@@ -38,7 +38,7 @@ for (const operand of ["filter", "filename"] as const) test(`xq rejects lossy UT
   let reads = 0;
   const result = await command.execute({
     command: "xq", args: carrier.args, argumentValues: carrier,
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: (async function* () { reads++; yield Buffer.from("<a/>"); })(),
     stdout: { async write() { assert.fail("invalid arguments must not emit output"); } },
     stderr: { async write() {} },

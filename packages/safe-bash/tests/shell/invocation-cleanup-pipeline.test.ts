@@ -21,22 +21,23 @@ for (const cleanup of ["cancellation", "distinct EPIPE", "false"] as const) {
     const secondary = cleanup === "false" ? false : new FsError("EPIPE", { syscall: "independent cleanup" });
     let returns = 0;
     await fs.writeFile("/source", Uint8Array.of(65));
-    fs.readStream = (_path, options) => ({ [Symbol.asyncIterator]() { return {
-      async next() {
-        reading.resolve();
-        const signal = options!.signal!;
-        await new Promise<void>(resolve => {
-          if (signal.aborted) resolve();
-          else signal.addEventListener("abort", () => resolve(), { once: true });
-        });
-        return { done: false, value: Uint8Array.of(65) };
-      },
-      async return() {
-        returns++;
-        assert.equal(options!.signal!.aborted, true);
-        throw cleanup === "cancellation" ? options!.signal!.reason : secondary;
-      },
-    }; } });
+    let readingSignal: AbortSignal;
+    fs.fuse!.read = async (_ino, _fh, _offset, _maximum, options) => {
+      reading.resolve();
+      readingSignal = options!.signal!;
+      await new Promise<void>(resolve => {
+        if (readingSignal.aborted) resolve();
+        else readingSignal.addEventListener("abort", () => resolve(), { once: true });
+      });
+      return Uint8Array.of(65);
+    };
+    const release = fs.fuse!.release;
+    fs.fuse!.release = async (...args) => {
+      await release(...args);
+      returns++;
+      assert.equal(readingSignal.aborted, true);
+      throw cleanup === "cancellation" ? readingSignal.reason : secondary;
+    };
     commands.register({ name: "refuse", async execute(context) {
       await reading.promise;
       await writeText(context.stderr, "refused\n");

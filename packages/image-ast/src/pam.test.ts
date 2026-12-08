@@ -16,9 +16,9 @@ for (const [tuple, channels, maximum, hex, rgba] of [
         await filesystem.writeFile("/in", input);
         const expected = Buffer.from(rgba, "hex");
         expect(Buffer.from(decodeImage(input).data)).toEqual(expected);
-        const metadata = await sharp("/in", { filesystem }).metadata();
+        const metadata = await sharp("/in", { filesystem: filesystem.fuse! }).metadata();
         expect(metadata).toMatchObject({ format: "pam", width: 2, height: 1, channels, hasAlpha: tuple.endsWith("_ALPHA") });
-        await sharp("/in", { filesystem }).toFormat("pam").toFile("/out");
+        await sharp("/in", { filesystem: filesystem.fuse! }).toFormat("pam").toFile("/out");
         const sync = Buffer.from(sharp(input).toFormat("pam").toBufferSync());
         expect(Buffer.from(await filesystem.readFile("/out"))).toEqual(sync);
         expect(Buffer.from(decodeImage(sync).data)).toEqual(expected);
@@ -41,7 +41,7 @@ for (const header of [
     expect(() => decodeImage(input)).toThrow();
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in", input);
-    await expect(sharp("/in", { filesystem }).png().toFile("/out")).rejects.toThrow();
+    await expect(sharp("/in", { filesystem: filesystem.fuse! }).png().toFile("/out")).rejects.toThrow();
 });
 
 for (const depth of [8, 16]) for (const alpha of [false, true]) {
@@ -55,7 +55,7 @@ for (const depth of [8, 16]) for (const alpha of [false, true]) {
         const sync = encodeImage(decodeImage(input), { format: "pam" });
         expect(Buffer.from(sync.data)).toEqual(input);
         expect(sync.channels).toBe(channels);
-        await sharp("/in.pam", { filesystem }).toFormat("pam").toFile("/out.pam");
+        await sharp("/in.pam", { filesystem: filesystem.fuse! }).toFormat("pam").toFile("/out.pam");
         expect(Buffer.from(await filesystem.readFile("/out.pam"))).toEqual(input);
     });
 }
@@ -68,12 +68,12 @@ for (const depth of [1, 2, 3, 4, 5]) {
         await filesystem.writeFile("/in.pam", input);
         if (depth < 3) {
             expect(() => decodeImage(input)).toThrow("Truncated PAM raster");
-            await expect(sharp("/in.pam", { filesystem }).png().toFile("/out.png")).rejects.toThrow("Truncated PAM raster");
+            await expect(sharp("/in.pam", { filesystem: filesystem.fuse! }).png().toFile("/out.png")).rejects.toThrow("Truncated PAM raster");
         } else {
             const expected = Buffer.from("123456ff80abcdff", "hex");
             expect(Buffer.from(decodeImage(input).data)).toEqual(expected);
-            expect(await sharp("/in.pam", { filesystem }).metadata()).toMatchObject({ channels: 3, hasAlpha: false });
-            await sharp("/in.pam", { filesystem }).png().toFile("/out.png");
+            expect(await sharp("/in.pam", { filesystem: filesystem.fuse! }).metadata()).toMatchObject({ channels: 3, hasAlpha: false });
+            await sharp("/in.pam", { filesystem: filesystem.fuse! }).png().toFile("/out.png");
             expect(Buffer.from(decodeImage(await filesystem.readFile("/out.png")).data)).toEqual(expected);
         }
     });
@@ -85,6 +85,6 @@ it("keeps concatenated untyped PAM frames separate", async () => {
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.pam", input);
     expect(await sharp(input).metadata()).toMatchObject({ pages: 2, channels: 3, hasAlpha: false });
-    expect(await sharp("/in.pam", { filesystem }).metadata()).toMatchObject({ pages: 2, channels: 3, hasAlpha: false });
+    expect(await sharp("/in.pam", { filesystem: filesystem.fuse! }).metadata()).toMatchObject({ pages: 2, channels: 3, hasAlpha: false });
     expect(Buffer.from(decodeImage(input, { page: 1 }).data)).toEqual(Buffer.from("123456ff", "hex"));
 });

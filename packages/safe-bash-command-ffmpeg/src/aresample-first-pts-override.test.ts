@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -19,19 +20,15 @@ for (const [options, firstPts] of [
       const volume = Volume.fromJSON({ "/out.pcm": "KEEP" });
       volume.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000, channels: [samples] }));
       let stderr = "";
-      const result = await createFfmpegCommand({ limits: { maxDurationSeconds: 1 } }).execute({
+      const result = await executeWithVolume(createFfmpegCommand({ limits: { maxDurationSeconds: 1 } }), {
         args: ["-v", "error", "-y", "-i", "/in.wav", ...(graph
           ? ["-filter_complex", `[0:a]aresample=${options}[out]`, "-map", "[out]"]
           : ["-af", `aresample=${options}`]), "-f", "s16le", "/out.pcm"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const expected = Buffer.alloc((512 - firstPts) * 2);
       expected.writeInt16LE(24000, (128 - firstPts) * 2);

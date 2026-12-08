@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -77,20 +78,16 @@ for (const [filter, expected, frames] of [
       const stdout: Uint8Array[] = [];
       let stderr = "";
       const chain = `${filter},ashowinfo`;
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-hide_banner", "-nostats", "-v", "info", "-f", "s16le", "-ar", "1000", "-ac", "2", "-i", "/in.raw",
           ...(graph ? ["-filter_complex", `[0:a]${chain}[out]`, "-map", "[out]"] : ["-af", chain]),
           "-f", "s16le", "-"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return fs.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-          async stat(path: string) { return fs.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       const output = Buffer.concat(stdout);
       assert.deepEqual(Array.from({ length: output.length / 4 }, (_, i) =>
@@ -109,19 +106,15 @@ for (const graph of [false, true]) {
     const fs = Volume.fromJSON({ "/in.raw": Buffer.alloc(40), "/out.raw": "KEEP" });
     const filter = "asetnsamples=n=3:p=0,asendcmd=c=0.003 adelay@d delays 0S|5S,adelay@d=0S|3S";
     let stderr = "";
-    const result = await createFfmpegCommand({ limits: { maxDurationSeconds: 0.014 } }).execute({
+    const result = await executeWithVolume(createFfmpegCommand({ limits: { maxDurationSeconds: 0.014 } }), {
       args: ["-v", "error", "-y", "-f", "s16le", "-ar", "1000", "-ac", "2", "-i", "/in.raw",
         ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
         "-f", "s16le", "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return fs.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-        async stat(path: string) { return fs.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, 1, stderr);
     assert.ok(stderr.includes("maxDurationSeconds"), stderr);
     assert.equal(fs.readFileSync("/out.raw", "utf8"), "KEEP");

@@ -7,7 +7,7 @@ test("ExifTool public command composes with Shell argv, pipelines and VFS script
   const fs = createMemoryFileSystem();
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+i p1sAAAAASUVORK5CYII=".split(" ").join(""), "base64");
   await fs.writeFile("/image.png", png);
-  const shell = new Shell({ fs }).use(standardCommands()).use(exiftoolCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(exiftoolCommands());
   try {
     const write = await shell.exec("exiftool -overwrite_original -Title=1e999 /image.png");
     assert.equal(write.exitCode, 0, write.stderr);

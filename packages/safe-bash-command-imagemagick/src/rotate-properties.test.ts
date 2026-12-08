@@ -19,10 +19,10 @@ for (const mode of ["command", "retained", "buffered", "sync", "mogrify"] as con
         const args = mode === "mogrify" ? [...options, "in.png"] : ["in.png", ...options, "PNG32:out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await (mode === "mogrify" ? runMogrifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        }) : mode === "sync" ? runConvertCliSync(args, files) : await (mode === "mogrify" ? runMogrifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         const invalid = angle === "invalid" || angle === "%[bad-angle]";
         expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(invalid ? 1 : 0);
         const output = mode === "buffered" || mode === "sync" ? files.get("out.png")! : await filesystem.readFile(mode === "mogrify" ? "/in.png" : "/out.png");
@@ -44,10 +44,10 @@ for (const mode of ["command", "retained", "buffered", "sync", "mogrify"] as con
             const options = ["-set", "option:turn", angle, "-rotate", value];
             const args = mode === "mogrify" ? [...options, "in.png"] : ["in.png", ...options, "PNG32:out.png"];
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write() {} },
-            }) : mode === "sync" ? runConvertCliSync(args, files) : await (mode === "mogrify" ? runMogrifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            }) : mode === "sync" ? runConvertCliSync(args, files) : await (mode === "mogrify" ? runMogrifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.exitCode).toBe(0);
             const output = mode === "buffered" || mode === "sync" ? files.get("out.png")! : await filesystem.readFile(mode === "mogrify" ? "/in.png" : "/out.png");
             const image = decodeImage(output);

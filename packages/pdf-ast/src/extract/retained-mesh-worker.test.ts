@@ -6,16 +6,18 @@ import {fileURLToPath} from "node:url";
 
 it("bounds Worker mesh allocations and keeps lattice/patch backing outside the isolate",async()=>{
  const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../../../../",import.meta.url)),sourcefile:"mesh-worker.ts",contents:`
+ import {anonymousFileSystem,rangeFileSystem} from './packages/pdf-ast/testing/fuse.ts';
  import {renderRetainedMesh} from './packages/pdf-ast/src/extract/retained-mesh.ts';
  import {renderShadingDictToImage} from './packages/pdf-ast/src/content/evaluator.ts';
  import {PdfDocument} from './packages/pdf-ast/src/document.ts';
  import {cosDict,cosNumber,cosArray,cosName,cosStream} from './packages/pdf-ast/src/ast.ts';
- export default {async fetch(request,env){const {type,repeats}=await request.json();let id=0,opened=0,closed=0,removed=0,maxAllocation=0,reads=0;const scope={},files=new Map();
-const stat=(file,type='file')=>({type,size:file.size,mode:420,mtimeMs:1,ctimeMs:1,atimeMs:1,identityScope:scope,opaqueIdentity:file.id,opaqueVersion:'1'}),parent=stat({id:'root',size:0},'directory');
- const fs={capabilities:{retainedRead:true,retainedStagingWrite:true,retainedStagingCleanup:true},async stat(){return parent;},async capabilitiesFor(){return this.capabilities;},
- async openReadFile(path){const file=files.get(path);if(!file)throw new Error('missing retained source');opened++;return {async stat(){return stat(file);},async read(position,length){if(length>65536)throw new Error('large request');reads++;const response=await env.BACKING.fetch('https://backing/'+file.id+'?position='+position+'&length='+length);return new Uint8Array(await response.arrayBuffer());},async close(){closed++;}};},
- async createStagedFile(path,name){const file={id:String(++id),size:0},filePath=path+'/'+name;files.set(filePath,file);return {parent:{path:'/',stat:parent},directory:{path,stat:parent},file:{path:filePath,stat:stat(file)},writer:{async write(chunk){if(chunk.length>65536)throw new Error('large write');await env.BACKING.fetch('https://backing/'+file.id+'?position='+file.size,{method:'PUT',body:chunk});file.size+=chunk.length;},async finish(){return stat(file);}},cleanup:{async remove(){files.delete(filePath);removed++;await env.BACKING.fetch('https://backing/'+file.id,{method:'DELETE'});},async close(){}}};},
- readFile(){throw new Error('whole input');},writeFile(){throw new Error('whole output');}};
+ export default {async fetch(request,env){const {type,repeats}=await request.json();let id=0,opened=0,closed=0,removed=0,maxAllocation=0,reads=0;const files=new Map();
+const fs=anonymousFileSystem({
+ create(){const file={id:String(++id),size:0};files.set(file.id,file);opened++;return file;},size:file=>file.size,
+ async write(file,position,chunk){if(chunk.length>65536)throw Error('large write');await env.BACKING.fetch('https://backing/'+file.id+'?position='+position,{method:'PUT',body:chunk});file.size=Math.max(file.size,position+chunk.length);},
+ async read(file,position,length){if(length>65536)throw Error('large request');reads++;return new Uint8Array(await(await env.BACKING.fetch('https://backing/'+file.id+'?position='+position+'&length='+length)).arrayBuffer());},
+ async release(file){closed++;removed++;files.delete(file.id);await env.BACKING.fetch('https://backing/'+file.id,{method:'DELETE'});}
+ });
 
  const originals=new Map();
  for(const name of ['Uint8Array','Float32Array','Float64Array','Int32Array','Uint32Array','ArrayBuffer']){const Native=globalThis[name];originals.set(name,Native);globalThis[name]=new Proxy(Native,{construct(target,args){const length=typeof args[0]==='number'?args[0]*(target.BYTES_PER_ELEMENT??1):args[0]?.byteLength??0;maxAllocation=Math.max(maxAllocation,length);if(length>65536)throw Error('Unbounded mesh allocation: '+length);return Reflect.construct(target,args);}});}

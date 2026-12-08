@@ -17,12 +17,12 @@ for (const route of ["sync", "map", "filesystem", "command"]) {
     let result;
     if (route === "sync") result = runMagickCliSync(argv, files);
     else if (route === "map") result = await runMagickCli(argv, files);
-    else if (route === "filesystem") result = await runMagickCli(argv, { filesystem: fs, cwd: "/" });
+    else if (route === "filesystem") result = await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" });
     else {
       const command = createMagickCommand(), argumentValues = createCommandArguments(argv);
       let stdout = "", stderr = "";
       const execution = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }

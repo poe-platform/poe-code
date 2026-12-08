@@ -1,8 +1,10 @@
+import type { FuseFileHandle } from "@poe-code/safe-fs";
+import type { FuseInode } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { toByteSource, type FileSystem } from "safe-bash-contracts";
+import { type FuseFileSystem, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { toByteSource } from "safe-bash-contracts";
 import { Budget } from "safe-bash-diff-engine/shared";
 import { createDiffCommand } from "./index.js";
 import { createBufferedDiffCommand } from "./helpers.test-support.js";
@@ -20,7 +22,7 @@ for (const [args, expected] of [
   t.mock.method(Budget.prototype, "readDiff", async () => assert.fail("whole document loader"));
   let output = "", error = "";
   const result = await createDiffCommand().execute({
-    command: "diff", args: [...args, "/left", "/right"], cwd: "/", env: {}, fs,
+    command: "diff", args: [...args, "/left", "/right"], cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); await Promise.resolve(); output += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
@@ -35,7 +37,7 @@ test("indexed hunks preserve buffered output across deterministic edit patterns"
     const chunks: Uint8Array[] = [];
     let error = "";
     const result = await (buffered ? createBufferedDiffCommand : createDiffCommand)().execute({
-      command: "diff", args: [...args, "/left", "/right"], cwd: "/", env: {}, fs,
+      command: "diff", args: [...args, "/left", "/right"], cwd: "/", env: {}, fs: fs.fuse!,
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
@@ -67,7 +69,7 @@ for (const count of [4094, 4095, 4096]) test(`indexed matrix preserves alignment
     const chunks: Uint8Array[] = [];
     let error = "";
     const result = await (buffered ? createBufferedDiffCommand : createDiffCommand)().execute({
-      command: "diff", args: [...(buffered ? ["-I", "^NEVER$"] : []), "-U1", "/left", "/right"], cwd: "/", env: {}, fs,
+      command: "diff", args: [...(buffered ? ["-I", "^NEVER$"] : []), "-U1", "/left", "/right"], cwd: "/", env: {}, fs: fs.fuse!,
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
@@ -88,44 +90,46 @@ for (const failure of ["none", "write", "cancel"] as const) test(`generated long
   let opened = 0, closed = 0, writes = 0, reads = 0, inputClosed = 0, outputBytes = 0;
   let outstanding = 0, peak = 0, error = "";
   const hash = createHash("sha256");
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "readStream" || key === "writeFile") return () => assert.fail(`whole payload IO: ${String(key)}`);
-    if (key === "stat" || key === "lstat") return async (path: string) => {
-      const stat = await target[key](path);
-      return path === "/left" || path === "/right" ? { ...stat, size } : stat;
-    };
-    if (key === "openReadFile") return async (path: string) => {
-      const stat = { ...await target.stat(path), size };
-      return {
-        async stat() { return stat; },
-        async read(position: number, length: number) {
-          assert.ok(length <= slab.length); assert.ok(position + length <= size);
-          reads++; slab.fill(path === "/left" ? 65 : 66); return slab.subarray(0, length);
-        },
-        async close() { inputClosed++; },
-      };
-    };
-    if (key === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-      const descriptor = await target.open!(...args); opened++;
-      return new Proxy(descriptor, { get(handle, method) {
-        if (method === "write") return async (...params: Parameters<typeof descriptor.write>) => {
-          assert.ok(params[0].byteLength <= 16384);
-          outstanding += params[0].byteLength; peak = Math.max(peak, outstanding);
-          try {
-            writes++;
-            if (writes === 2 && failure === "write") throw reason;
-            if (writes === 2 && failure === "cancel") controller.abort(reason);
-            return await handle.write(...params);
-          } finally { outstanding -= params[0].byteLength; }
-        };
-        if (method === "close") return async (...params: Parameters<typeof descriptor.close>) => { closed++; return handle.close(...params); };
-        const value = Reflect.get(handle, method, handle);
-        return typeof value === "function" ? value.bind(handle) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } }) as FileSystem;
+  const core = fs.fuse!;
+  const names = new Map<FuseInode, string>(), anonymous = new Set<FuseFileHandle>();
+  const view: FuseFileSystem = {
+    ...core,
+    async lookup(...args) {
+      const entry = await core.lookup(...args), name = new TextDecoder().decode(args[1]);
+      if (name === "left" || name === "right") {
+        names.set(entry.ino, name);
+        return { ...entry, attr: { ...entry.attr, size: BigInt(size) } };
+      }
+      return entry;
+    },
+    async getattr(...args) {
+      const attr = await core.getattr(...args);
+      return names.has(args[0]) ? { ...attr, size: BigInt(size) } : attr;
+    },
+    async read(ino, fh, position, length, options) {
+      if (!names.has(ino)) return core.read(ino, fh, position, length, options);
+      assert.ok(length <= slab.length); assert.ok(position + BigInt(length) <= BigInt(size));
+      reads++; slab.fill(names.get(ino) === "left" ? 65 : 66); return slab.subarray(0, length);
+    },
+    async createAnonymous(...args) {
+      const entry = await core.createAnonymous!(...args); opened++; anonymous.add(entry.fh); return entry;
+    },
+    async write(...args) {
+      assert.ok(args[3].byteLength <= 16384);
+      outstanding += args[3].byteLength; peak = Math.max(peak, outstanding);
+      try {
+        writes++;
+        if (writes === 2 && failure === "write") throw reason;
+        if (writes === 2 && failure === "cancel") controller.abort(reason);
+        return await core.write!(...args);
+      } finally { outstanding -= args[3].byteLength; }
+    },
+    async release(...args) {
+      if (anonymous.delete(args[1])) closed++;
+      else inputClosed++;
+      return core.release(...args);
+    },
+  };
   t.mock.method(Budget.prototype, "readDiff", async () => assert.fail("whole document loader"));
   const execute = async () => createDiffCommand().execute({
     command: "diff", args: ["/left", "/right"], cwd: "/", env: {}, fs: view,
@@ -164,7 +168,7 @@ for (const args of [["-u", "-", "/right"], ["-u", "/dev/stdin", "/right"], ["-Nu
     const run = async (forceBuffer: boolean) => {
       let stdout = "", stderr = "", pulls = 0;
       const result = await (forceBuffer ? createBufferedDiffCommand : createDiffCommand)().execute({
-        command: "diff", args: [...(forceBuffer ? ["-I", "^NEVER$"] : []), ...args], cwd: "/", env: {}, fs,
+        command: "diff", args: [...(forceBuffer ? ["-I", "^NEVER$"] : []), ...args], cwd: "/", env: {}, fs: fs.fuse!,
         signal: new AbortController().signal,
         stdin: (async function* () { pulls++; yield new TextEncoder().encode("old\n"); })(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
@@ -184,19 +188,18 @@ test("LCS cells spill to caller storage instead of allocating a full matrix", as
   await fs.writeFile("/left", new TextEncoder().encode("a\n".repeat(200)));
   await fs.writeFile("/right", new TextEncoder().encode("b\n".repeat(200)));
   let opened = 0, closed = 0;
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-      opened++;
-      const handle = await target.open!(...args);
-      return new Proxy(handle, { get(descriptor, method) {
-        if (method === "close") return async (...params: Parameters<typeof handle.close>) => { closed++; return descriptor.close(...params); };
-        const value = Reflect.get(descriptor, method, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  const anonymous = new Set<FuseFileHandle>();
+  const view: FuseFileSystem = {
+    ...core,
+    async createAnonymous(...args) {
+      const entry = await core.createAnonymous!(...args); opened++; anonymous.add(entry.fh); return entry;
+    },
+    async release(...args) {
+      if (anonymous.delete(args[1])) closed++;
+      return core.release(...args);
+    },
+  };
   let stdout = "", stderr = "";
   const result = await createDiffCommand({ maxMatrixCells: 201 * 201 }).execute({
     command: "diff", args: ["/left", "/right"], cwd: "/", env: {}, fs: view,

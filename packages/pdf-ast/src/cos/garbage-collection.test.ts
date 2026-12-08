@@ -7,7 +7,7 @@ import { discardUnreachableRetainedObjects } from "./garbage-collection.js";
 
 it("preserves shared resources and trailer roots while sweeping detached cycles beyond the resident index", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const storage = { fs, directory: "/scratch" }, store = new PdfMutableObjectStore(storage);
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, store = new PdfMutableObjectStore(storage);
   try {
     const rootRef = await store.allocate(), infoRef = await store.allocate(cosDict({ Count: cosNumber(1) }));
     const id = await store.allocate(cosNumber(17));

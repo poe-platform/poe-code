@@ -10,7 +10,7 @@ test("expression compilation preserves lazy boolean actions independently of tra
   const fs = createMemoryFileSystem();
   const context: CommandContext = {
     command: "find", args: [".", "-false", "-a", "-exec", "probe", "skipped", ";", "-o", "-exec", "probe", "{}", ";"],
-    cwd: "/", env: {}, fs, stdin: toByteSource(""), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} },
   };
   const expression = await compileFindExpression(context, async child => {
@@ -20,6 +20,6 @@ test("expression compilation preserves lazy boolean actions independently of tra
   assert.deepEqual(calls, []);
   assert.deepEqual(expression.roots, ["."]);
   assert.equal(await expression.evaluate({ path: "/", display: ".", root: ".", relative: "", depth: 0,
-    stat: await fs.stat("/"), name: ".", symlink: false, prune: false }), true);
+    stat: await fs.fuse!.getattr(fs.fuse!.root), name: ".", symlink: false, prune: false }), true);
   assert.deepEqual(calls, [["."]]);
 });

@@ -1,19 +1,14 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
-import { FsError, dirname, resolvePath, type ByteSource, type FileStat } from "safe-bash-contracts";
+import { resolveFusePath, resolveFusePublicationTarget, type ResolvedFusePath, type FusePublicationTarget, type FuseCreatedEntry, type FuseEntry, type FuseTreeCleanup } from "@poe-code/safe-fs/runtime-core";
+import { FsError, dirname, resolvePath, type ByteSource } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
-import { retainFileSystemCleanup } from "@poe-code/safe-fs/core";
 import { Budget, CsplitError, fsDetail, missing, pathText } from "./internal.js";
 import type { Options } from "./options.js";
+
+const byteLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), "byteLength")!.get!;
 
 const retainedLineUnits = 128;
 const retainedOutputUnits = 256;
 const outputBufferBytes = 65_536;
-
-export function sameIdentity(first: FileStat, second: FileStat): boolean {
-  return ((typeof first.identityScope === "object" && first.identityScope !== null) || typeof first.identityScope === "symbol")
-    && first.identityScope === second.identityScope && Number.isSafeInteger(first.dev) && Number.isSafeInteger(first.ino)
-    && first.dev! >= 0 && first.ino! >= 0 && first.dev === second.dev && first.ino === second.ino;
-}
 
 export class Lifecycle {
   private readonly pending = new Set<Promise<unknown>>();
@@ -62,11 +57,12 @@ export class Lines {
   private iterator: AsyncIterator<Uint8Array> | undefined;
   private ended = false;
   private path: string | undefined;
-  identity: FileStat | undefined;
+  identity: ResolvedFusePath | undefined;
   constructor(readonly lifecycle: Lifecycle) {
     lifecycle.cleanup(async () => {
       try { if (!this.ended) await this.iterator?.return?.(); }
       finally {
+        await this.identity?.forget();
         this.lines.length = 0; this.partial = [];
         lifecycle.budget.reserveBuffered(this, 0);
         lifecycle.budget.reserveBuffered(this.fallbackAllocation, 0);
@@ -77,22 +73,38 @@ export class Lines {
     this.lifecycle.budget.reserveBuffered(this, this.total * 2 + (this.lines.length + extraLines + this.partial.length + extraParts) * retainedLineUnits);
   }
   async open(name: string): Promise<void> {
-    if (name === "-") { this.identity = this.lifecycle.budget.context.stdinInput?.stat; return; }
+    if (name === "-") return;
     const { context, limits } = this.lifecycle.budget;
     this.lifecycle.budget.check(name.length, limits.maxPathBytes, "input path bytes");
     this.path = resolvePath(context.cwd, pathText(name));
-    this.identity = await this.lifecycle.operation(() => context.fs.stat(this.path!, { signal: context.signal }));
-    if (this.identity.type !== "file") throw new CsplitError("read error: Is a directory");
+    await this.lifecycle.operation(async () => { this.identity = await resolveFusePath(context.fs, this.path!, { signal: context.signal }); });
+    if (this.identity!.attr.type !== "file") throw new CsplitError("read error: Is a directory");
   }
-  assertOutput(path: string, existing: FileStat | undefined): void {
-    if (path === this.path || existing && this.identity && sameIdentity(existing, this.identity)) throw new CsplitError("output would overwrite the input file");
-    if (existing && this.identity && !sameIdentity(this.identity, this.identity)) throw new CsplitError("cannot overwrite an existing output with unknown input identity");
+  assertOutput(path: string, existing: FuseEntry | undefined): void {
+    if (path === this.path || existing && this.identity && existing.ino === this.identity.ino) throw new CsplitError("output would overwrite the input file");
+    if (existing && !this.identity && this.lifecycle.budget.context.stdinInput?.stat?.type === "file") throw new CsplitError("cannot overwrite an existing output with unknown input identity");
   }
   private async source(): Promise<ByteSource> {
     const { context } = this.lifecycle.budget;
     if (this.path === undefined) return context.stdin;
     const { fs, signal } = context;
-    return readFileStream(fs, this.path, { signal, chunkSize: 65536 });
+    const entry = this.identity!;
+    return (async function* () {
+      const fh = await fs.open(entry.ino, { access: "read", signal });
+      try {
+        for (let position = 0n;;) {
+          signal.throwIfAborted();
+          const bytes = await fs.read(entry.ino, fh, position, 65536, { signal });
+          signal.throwIfAborted();
+          if (!(bytes instanceof Uint8Array)) throw new FsError("EIO");
+          const length = byteLength.call(bytes) as number;
+          if (length > 65536) throw new FsError("EIO");
+          if (!length) break;
+          position += BigInt(length);
+          yield bytes;
+        }
+      } finally { await fs.release(entry.ino, fh); }
+    })();
   }
   private appendLine(): void {
     const { budget } = this.lifecycle;
@@ -125,12 +137,13 @@ export class Lines {
       }
       const chunk = result.value;
       if (!(chunk instanceof Uint8Array)) throw new CsplitError("input produced a non-byte chunk");
-      this.total += chunk.length;
+      const length = byteLength.call(chunk) as number;
+      this.total += length;
       budget.check(this.total, budget.limits.maxInputBytes, "input bytes");
       this.reserve();
-      if (!chunk.length) budget.check(++this.emptyChunks, budget.limits.maxEmptyChunks, "empty input chunks");
-      budget.charge(chunk.length);
-      const owned = Uint8Array.from(chunk);
+      if (!length) budget.check(++this.emptyChunks, budget.limits.maxEmptyChunks, "empty input chunks");
+      budget.charge(length);
+      const owned = new Uint8Array(chunk);
       let start = 0;
       for (let offset = 0; offset < owned.length; offset++) {
         if (owned[offset] === 10) {
@@ -168,10 +181,11 @@ export class Lines {
 
 interface Output {
   readonly path: string;
-  readonly parent: FileStat;
   readonly metadataBytes: number;
-  identity?: FileStat;
-  created: boolean;
+  target?: FusePublicationTarget;
+  file?: FuseCreatedEntry;
+  owned?: FuseTreeCleanup;
+  position: bigint;
   removed: boolean;
   elided: boolean;
   failed: boolean;
@@ -188,70 +202,57 @@ export class Outputs {
   preserve = false;
   succeeded = false;
   constructor(readonly lifecycle: Lifecycle, readonly options: Options, readonly format: (index: number) => string, readonly input: Lines) {}
-  private async parents(path: string): Promise<{ path: string; identity: FileStat }[]> {
-    const { budget } = this.lifecycle;
-    const { context, limits } = budget;
-    const components = dirname(path).split("/").filter(Boolean);
-    budget.check(components.length, limits.maxPathDepth, "path depth");
-    const parents: { path: string; identity: FileStat }[] = [];
-    let current = "/";
-    for (const component of ["", ...components]) {
-      if (component) current = resolvePath(current, component);
-      const identity = Object.freeze({ ...await this.lifecycle.operation(() => context.fs.lstat(current, { signal: context.signal })) });
-      if (identity.type !== "directory" || !sameIdentity(identity, identity)) throw new CsplitError("unsafe output directory identity");
-      parents.push({ path: current, identity });
-    }
-    return parents;
-  }
-  private async checkedParents(parents: readonly { path: string; identity: FileStat }[]): Promise<void> {
-    const { context } = this.lifecycle.budget;
-    for (const parent of parents) {
-      const current = await this.lifecycle.operation(() => context.fs.lstat(parent.path, { signal: context.signal }));
-      if (current.type !== "directory" || !sameIdentity(current, parent.identity)) throw new CsplitError("output parent changed before mutation");
-    }
-  }
   async open(): Promise<void> {
     const { budget } = this.lifecycle;
     const { context, limits } = budget;
+    const { fs, signal } = context;
     budget.check(++this.attempts, limits.maxFileAttempts, "output file attempts");
     budget.check(this.index + 1, limits.maxFiles, "output file count");
     const name = this.options.prefix + this.format(this.index);
     budget.check(name.length, limits.maxPathBytes, "output filename bytes");
     const path = resolvePath(context.cwd, pathText(name));
-    try {
-    const capabilities = await this.lifecycle.operation(async () => await context.fs.capabilitiesFor?.(path, { signal: context.signal, create: true }) ?? context.fs.capabilities);
-    if (capabilities.atomicFileMutation !== true || !context.fs.writeFileConditional || !context.fs.removeFileConditional) throw new CsplitError("atomic output mutations are not supported");
-    const parents = await this.parents(path);
-    let existing: FileStat | undefined;
-    try { existing = Object.freeze({ ...await this.lifecycle.operation(() => context.fs.lstat(path, { signal: context.signal })) }); }
-    catch (error) { context.signal.throwIfAborted(); if (!missing(error)) throw error; }
-    if (existing && (existing.type !== "file" || !sameIdentity(existing, existing))) throw new CsplitError(`unsafe output file ${budget.quote(name)}`);
-    this.input.assertOutput(path, existing);
+    budget.check(dirname(path).split("/").filter(Boolean).length, limits.maxPathDepth, "path depth");
+    if (!fs.create || !fs.write) throw new CsplitError("atomic output mutations are not supported");
     const metadataBytes = retainedOutputUnits + path.length * 2;
-    const output: Output = { path, parent: parents.at(-1)!.identity, metadataBytes, created: false, removed: false, elided: false, failed: false, size: 0, buffered: 0, cleanup: async () => {} };
+    const output: Output = { path, metadataBytes, position: 0n, removed: false, elided: false, failed: false, size: 0, buffered: 0, cleanup: async () => {} };
     budget.reserveBuffered(output, metadataBytes);
-    output.cleanup = this.lifecycle.cleanup(retainFileSystemCleanup(context.fs, async view => {
+    output.cleanup = this.lifecycle.cleanup(async () => {
       delete output.buffer;
       output.buffered = 0;
       budget.reserveBuffered(output, 0);
-      if (!output.created || !output.identity || !output.elided && (this.succeeded || this.options.keep || this.preserve)) return;
-      try {
-        if (!view.removeFileConditional) throw new FsError("ENOTSUP");
-        await view.removeFileConditional(path, { expected: output.identity, parent: output.parent });
-        output.removed = true;
-      } catch (error) { if (!missing(error) && !(error instanceof FsError && error.code === "EAGAIN")) throw error; }
-    }, { maxOperations: 1 }));
+      const failures: unknown[] = [];
+      if (output.file) {
+        try { await fs.release(output.file.ino, output.file.fh); } catch (error) { failures.push(error); }
+        try { await fs.forget(output.file.ino, 1); } catch (error) { failures.push(error); }
+        delete output.file;
+      }
+      if (output.owned) {
+        try {
+          if (!output.elided && (this.succeeded || this.options.keep || this.preserve)) await output.owned.close();
+          else { await output.owned.remove(); output.removed = true; }
+        } catch (error) { if (!missing(error) && !(error instanceof FsError && error.code === "EAGAIN")) failures.push(error); }
+      }
+      try { await output.target?.forget(); } catch (error) { failures.push(error); }
+      delete output.target;
+      if (failures.length === 1) throw failures[0];
+      if (failures.length > 1) throw new AggregateError(failures, "csplit output cleanup failed");
+    });
     try {
-      await this.checkedParents(parents);
       await this.lifecycle.operation(async () => {
-        output.identity = Object.freeze({ ...await context.fs.writeFileConditional!(path, new Uint8Array(), {
-          signal: context.signal, expected: existing ?? null, parent: output.parent,
-        }) });
-        output.created = true;
+        output.target = await resolveFusePublicationTarget(fs, path, { signal, followFinal: false });
+        const existing = output.target.entry;
+        if (existing && existing.attr.type !== "file") throw new CsplitError(`unsafe output file ${budget.quote(name)}`);
+        this.input.assertOutput(path, existing);
+        if (existing && !existing.attr.revision) throw new FsError("ENOTSUP");
+        output.file = await fs.create!(output.target.parent, output.target.name, {
+          signal, flag: existing ? "w" : "wx", access: "write", ancestors: output.target.ancestors,
+          expected: existing?.attr.revision ?? null, ownCleanup: true,
+        });
+        if (!output.file.cleanup) throw new FsError("ENOTSUP", { message: "creation did not transfer cleanup authority" });
+        output.owned = output.file.cleanup;
       });
-    } finally { parents.length = 0; }
-    this.index++;
-    this.current = output;
+      this.index++;
+      this.current = output;
     } catch (error) {
       if (error instanceof FsError) throw new CsplitError(`${name}: ${fsDetail(error)}`);
       throw error;
@@ -260,11 +261,16 @@ export class Outputs {
   private async flush(output: Output): Promise<void> {
     if (!output.buffered) return;
     const { context } = this.lifecycle.budget;
+    const { fs, signal } = context;
+    const file = output.file!;
     try {
       await this.lifecycle.operation(() => writeFileOutput(context, output.buffer!.subarray(0, output.buffered), async chunk => {
-        output.identity = Object.freeze({ ...await context.fs.writeFileConditional!(output.path, chunk, {
-          signal: context.signal, expected: output.identity!, parent: output.parent, append: true,
-        }) });
+        for (let offset = 0; offset < chunk.length;) {
+          signal.throwIfAborted();
+          const count = await fs.write!(file.ino, file.fh, output.position, chunk.subarray(offset), { signal });
+          if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length - offset) throw new FsError("EIO");
+          offset += count; output.position += BigInt(count);
+        }
         output.buffered = 0;
       }));
     } catch (error) { output.failed = true; throw error; }

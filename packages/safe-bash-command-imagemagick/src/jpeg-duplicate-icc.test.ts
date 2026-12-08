@@ -18,7 +18,7 @@ for (const route of ["command", "async", "sync"] as const) {
       if (route === "sync") return runMagickCliSync(args, files);
       let stdout = "", stderr = "";
       const result = await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
+        command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }

@@ -28,7 +28,7 @@ for (const { delta, left, right, joined } of [...equalSizeCases, ...mixedSizeCas
     const expected = joined ? "tudin line   tas line" : delta < 0 ? "tudin line\n             tas line" : "             tas line\ntudin line";
     expect(page.extractText({ mode: "layout" })).toBe(expected);
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-    const index = await PdfRawTextIndex.create(page.evaluateDisplayList().glyphs, { fs, directory: "/scratch" }, { mode: "layout", pageWidth: 792 });
+    const index = await PdfRawTextIndex.create(page.evaluateDisplayList().glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode: "layout", pageWidth: 792 });
     try {
       let text = "";
       for await (const part of index.layoutText()) text += part;

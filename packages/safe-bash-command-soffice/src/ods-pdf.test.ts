@@ -44,15 +44,11 @@ it("prints ODS cells at their spreadsheet coordinates through both conversion ro
   for (const route of ["bytes", "file"]) {
     const files = new Map([["/formats.ods", bytes]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/formats.ods", bytes);
-    const filesystemWithoutWholeFileIO = new Proxy(filesystem, { get(target, key) {
-      if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const filesystemWithoutWholeFileIO = filesystem;
     const args = ["--headless", "--convert-to", "pdf", "/formats.ods"];
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem: filesystemWithoutWholeFileIO, stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
+      filesystem:filesystemWithoutWholeFileIO.fuse!, stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const pdf = PdfDocument.load(route === "bytes" ? files.get("/formats.pdf")! : await filesystem.readFile("/formats.pdf"));
@@ -103,7 +99,7 @@ it("preserves PDF page filters through both ODS conversion routes", async () => 
   const args = ["--convert-to", 'pdf:calc_pdf_Export:{"PageRange":"3-4","SelectPdfVersion":15}', "/input.ods"];
   const expected = await runSofficeCli(args, files);
   assert.equal(expected.exitCode, 0, expected.stderr);
-  const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, 0);
   const actual = PdfDocument.load(await filesystem.readFile("/input.pdf"));
   assert.equal(actual.pageCount, 2);

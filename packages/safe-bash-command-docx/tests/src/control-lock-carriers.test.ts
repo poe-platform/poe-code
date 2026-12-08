@@ -26,7 +26,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   if (route.startsWith("inspect")) {
     let data;
     if (route === "inspect-sdk") data = await inspectDocument(input, context);
-    else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx inspect /input --json"); expect(result.exitCode, result.stderr).toBe(0); data = JSON.parse(result.stdout).data; expect(await fs.readFile("/input")).toEqual(original);}
+    else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx inspect /input --json"); expect(result.exitCode, result.stderr).toBe(0); data = JSON.parse(result.stdout).data; expect(await fs.readFile("/input")).toEqual(original);}
     expect(data).toMatchObject({protected: active, protection: active ? [{part: "/reports/body.xml", kind: "lock", enforced: true, edit: "sdtContentLocked"}] : []});
   } else for (const unrelated of [false, true]) {
     memory.writeFileSync("/output", "");
@@ -35,7 +35,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     if (route.startsWith("shell")) {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement);
       const command = route === "shell-edit" ? `text replace /input --find '${find}' --with Changed --first --output -` : "xml set /input --part /reports/body.xml --file /replacement --output -";
-      const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx " + command + " > /output");
+      const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx " + command + " > /output");
       expect(result.exitCode, result.stderr).toBe(reject ? 1 : 0); expect(result.stdout).toBe(""); if (reject) expect(result.stderr).toContain("unsupported-edit"); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(original);
     } else {
       const pending = route === "model-xml" ? (async () => {

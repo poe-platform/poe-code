@@ -19,7 +19,7 @@ for (const fixture of cases) for (const mode of [undefined, true, false]) {
       if (baseline) expect(image.data).toEqual(baseline);
       baseline = image.data;
       const signal = new AbortController().signal;
-      const storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal }, 1);
+      const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, 1);
       try {
         const stored = await decodeJpegToStorage({ size: bytes.length, read: async (offset, length) => bytes.slice(offset, offset + length) }, storage, signal, options);
         expect(await storage.read(stored.position, image.data.length, { signal })).toEqual(image.data);
@@ -39,7 +39,7 @@ it("keeps wide spans and rolling strip boundaries consistent with progressive de
   const expectedHash = createHash("sha256").update(decoded.data).digest("hex");
   expect(createHash("sha256").update(decodeJpegImage(progressive).data).digest("hex")).toBe(expectedHash);
   const signal = new AbortController().signal;
-  const storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal }, 1);
+  const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, 1);
   try {
     const stored = await decodeJpegToStorage({ size: bytes.length, read: async (offset, length) => { expect(length).toBeLessThanOrEqual(4096); return bytes.slice(offset, offset + length); } }, storage, signal);
     const storedHash = createHash("sha256");

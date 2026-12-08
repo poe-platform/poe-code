@@ -22,7 +22,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const args = ["-size", "4x4", "xc:red", "-background", "blue", "-rotate", "30", "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([8, 8]);
@@ -34,7 +34,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const args = ["-size", size, "xc:red", "-background", "none", "-rotate", String(angle), "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([width, height]);
@@ -56,7 +56,7 @@ it.each([
     const result = await createImagemagickCommand().execute({
         command: "magick",
         args: createCommandArguments(["/input.png", "-background", "yellow", "-rotate", String(angle), "/output.png"]).args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(),
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(),
         signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     });

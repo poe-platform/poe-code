@@ -50,7 +50,7 @@ test("memory metadata, hardlinks, and truncate operate through the bridge", asyn
 test("concrete Shell accepts the structural adapter and preserves its VFS backing through execution views", { timeout: 3000 }, async () => {
   const fs = new MemoryFileSystem();
   const otherFs = new MemoryFileSystem();
-  const shell = new Shell({ fs: otherFs });
+  const shell = new Shell({ fs: otherFs.fuse! });
   shell.register({
     name: "relay",
     async execute(context) {

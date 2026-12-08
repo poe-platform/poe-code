@@ -26,7 +26,7 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...argv] : argv);
       const output: Uint8Array[] = [], errors: Uint8Array[] = [];
       const result = await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute({
-        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { output.push(chunk.slice()); } },
         stderr: { async write(chunk) { errors.push(chunk.slice()); } }
@@ -36,7 +36,7 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
       actual = Buffer.concat(output);
     } else {
       const result = mode === "sync" ? runMontageCliSync(argv, files)
-        : await runMontageCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMontageCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
       expect(result.stderr).toBe("");
       expect(result.exitCode).toBe(0);
       actual = Buffer.from(result.stdoutBytes ?? result.stdout);

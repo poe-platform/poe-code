@@ -15,7 +15,7 @@ for (const mode of ["public", "memory", "sync"] as const) {
     const files = new Map([["/rgba.png", source as Uint8Array]]);
     const args = ["/rgba.png", "-posterize", "2", `${explicit ? "PNG32:" : ""}/out.png`];
     const result = mode === "public" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write() {} }
     }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);

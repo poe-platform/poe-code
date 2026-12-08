@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -31,20 +32,16 @@ for (const [format, chroma, oddChroma] of [
         volume.writeFileSync("/seq2.U", u.subarray(1));
       }
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", "error", "-f", "image2", "-video_size", mode === "odd-size" ? "3x3" : "2x2",
           "-pixel_format", format, "-i", "/seq%d.Y",
           ...(mode === "copy" ? ["-c:v", "copy"] : mode === "default-output" ? [] : ["-pix_fmt", format]),
           "-f", "rawvideo", "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (["missing-chroma", "short-chroma", "shifted-boundary"].includes(mode)) {
         assert.notEqual(result.exitCode, 0);
         assert.ok(stderr.includes(mode === "missing-chroma" ? "seq2.U" : "Invalid image2 plane sizes"), stderr);

@@ -15,10 +15,10 @@ it(`selects morphology pixels for ${spelling} (${mode})`, async () => {
     await fs.writeFile("/in.png", input);
     const args = ["/in.png", "-morphology", spelling, "Square:1", "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result, JSON.stringify(result)).toMatchObject({ exitCode: 0 });
     const actual = decodeImage(mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png")).data;
     const expected = pixels.split(" ").flatMap(pixel => [...Buffer.from(pixel, "hex"), 255]);
@@ -36,7 +36,7 @@ for (const retained of [false, true]) {
                 const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
                 await fs.writeFile("/in.png", input);
                 const args = ["/in.png", ...(channel ? ["-channel", channel] : []), "-morphology", method, "3x1:1,1,1", "+channel", "/out.png"];
-                expect(await runConvertCli(args, retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+                expect(await runConvertCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
                 const actual = decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!).data;
                 const expected = indices.flatMap((index, x) => pixels[index]!.map((value, c) => !channel || c === (channel === "R" ? 0 : 3) ? value : pixels[x]![c]!));
                 expect([...actual], `${method} ${channel ?? "RGBA"}`).toEqual(expected);
@@ -55,7 +55,7 @@ for (const retained of [false, true]) {
         ] as const) {
             const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
             await fs.writeFile("/in.png", input);
-            expect(await runConvertCli(["/in.png", "-morphology", method, kernel, "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+            expect(await runConvertCli(["/in.png", "-morphology", method, kernel, "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
             const actual = decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!).data;
             expect([...actual], `${method} ${kernel}`).toEqual(indices.flatMap(index => pixels[index]!));
         }
@@ -72,7 +72,7 @@ it(`compares full-depth pixels across retained I/O chunks (retained=${retained})
     }, { format: "png" }).data;
     const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/in.png", input);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file morphology I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;

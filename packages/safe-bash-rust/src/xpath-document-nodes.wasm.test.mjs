@@ -22,7 +22,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const input of ["stdin", "fil
     ["<!--a--><?b c?><r/><!--d--><?e f?>", "/r/following-sibling::node()[1]", "<!--d-->\n"],
   ]) test(`${runtime} ${input} document nodes: ${xml} ${query}`, { skip: runtime === "Rust" && !WebAssembly.Suspending }, async () => {
     const fs = createMemoryFileSystem();
-    const shell = runtime === "Rust" ? new RustWasmBash({ fs, forceNative: true }) : new Shell({ fs }).use(agentCommands());
+    const shell = runtime === "Rust" ? new RustWasmBash({ fs, forceNative: true }) : new Shell({ fs: fs.fuse }).use(agentCommands());
     try {
       await fs.writeFile("/document.xml", new TextEncoder().encode(xml));
       const result = await shell.exec(`xmllint --xpath '${query}' ${input === "stdin" ? "-" : "/document.xml"}`, { stdin: xml });

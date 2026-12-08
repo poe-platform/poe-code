@@ -19,7 +19,7 @@ for (const retained of [false, true]) {
     }
     let output = "";
     const result = await convertToOutput([input(blocks)], {from: "json", to}, {
-      workingFiles: {fs: new MemoryFileSystem(), directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
     });
     expect(result.diagnostics).toEqual([]);

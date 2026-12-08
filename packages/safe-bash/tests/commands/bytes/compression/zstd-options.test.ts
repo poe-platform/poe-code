@@ -10,7 +10,7 @@ test('Zstd excludes compressed file names even with stdout and force, retaining 
   const fs = createMemoryFileSystem();
   await fs.writeFile('/archive.gz', input);
   await fs.writeFile('/plain', input);
-  const shell = new Shell({ fs, commands: new CommandRegistry(createCompressionCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createCompressionCommands()) });
   const result = await shell.exec('zstd --exclude-compressed -fc /archive.gz /plain | unzstd -c');
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, input.toString());

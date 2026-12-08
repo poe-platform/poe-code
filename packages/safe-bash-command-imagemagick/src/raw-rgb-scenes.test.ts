@@ -31,7 +31,7 @@ for (const mode of ["file", "stream", "sync"] as const) {
             await fs.writeFile("/out", Buffer.from("KEEP"));
             const args = createCommandArguments(argv);
             const result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal,
                 stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -71,7 +71,7 @@ for (const mode of ["file", "stream", "sync"] as const) {
                 const args = createCommandArguments(argv);
                 let stderr = "";
                 const result = await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                     signal: new AbortController().signal,
                     stdin: (async function* () { yield bytes; })(),
                     stdout: { async write(chunk) { stdout = Buffer.concat([stdout, chunk]); } },

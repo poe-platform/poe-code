@@ -19,7 +19,7 @@ test("persisted CLI workflow matches llm 0.27.1 deterministic configuration char
   for (const fixture of reference.cases) {
     const output: Uint8Array[] = [], errors: Uint8Array[] = [];
     const context: CommandContext = {
-      command: "llm", args: fixture.argv, fs, cwd: "/", env: { LLM_USER_PATH: "/settings" },
+      command: "llm", args: fixture.argv, fs: fs.fuse!, cwd: "/", env: { LLM_USER_PATH: "/settings" },
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { output.push(bytes.slice()); } },
       stderr: { async write(bytes) { errors.push(bytes.slice()); } },
@@ -41,7 +41,7 @@ test("alias listing, query selection and option clearing match the pinned refere
   const command = createLlmCommand({ providers: [{ name: "fixture", models: [{ id: "fixture-chat", aliases: ["echo"], options: { temperature: { type: "number", minimum: 0, maximum: 2 }, seed: { type: "integer" } } }], async *complete() { yield "unused"; } }] });
   for (const fixture of characterization.cases) {
     const output: Uint8Array[] = [], errors: Uint8Array[] = [];
-    const result = await command.execute({ command: "llm", args: fixture.argv, fs, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
+    const result = await command.execute({ command: "llm", args: fixture.argv, fs: fs.fuse!, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
     const label = fixture.argv.join(" ");
     assert.equal(result.exitCode, fixture.exitCode, label);
     assert.equal(Buffer.concat(output).toString(), fixture.stdout, label);

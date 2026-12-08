@@ -27,7 +27,7 @@ Install `toolcraft` and `@poe-platform/safe-bash` in the application that owns t
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { toolcraftCommands, toolcraftDefaults } from "toolcraft/safe-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem(), env: {} });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {} });
 shell.use(toolcraftCommands(myToolcraftLibrary));
 const result = await shell.exec("tools list-users --limit 10 --output json");
 await shell.dispose();
@@ -66,7 +66,7 @@ Service objects retain their client identities and cannot override runtime field
 same public execution contract without plugin registration. A single-root executor
 accepts arguments after the root command; a multiple-root executor expects the root
 name/alias as its first token. `ToolcraftInvocation` supplies async byte sinks,
-stdin, cancellation, virtual filesystem/cwd, explicit environment, services and
+stdin, cancellation, native FUSE filesystem/cwd, explicit environment, services and
 optional authorized fetch/human-in-loop capabilities. The result is `{ exitCode }`.
 Help/version/results use stdout; errors and diagnostics use stderr. Both sinks are
 awaited, and streaming commands wait for writes before consuming the next event.

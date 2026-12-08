@@ -14,7 +14,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const files = new Map<string, Uint8Array>([["/input.webp", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.webp", input);
     const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files)
-      : runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     const read = (path: string) => mode === "retained" ? filesystem.readFile(path) : files.get(path)!;
     expect(await run(["/input.webp", "/input.png"])).toMatchObject({ exitCode: 0, stderr: "" });
     for (const source of ["/input.webp", "/input.png"]) for (const compression of ["None", "Zip"]) for (const strip of [false, true]) {

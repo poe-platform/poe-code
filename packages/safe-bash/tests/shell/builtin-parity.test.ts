@@ -56,7 +56,7 @@ caller; printf 'global=%s\n' "$v"
   ["printf strftime dialect", "TZ=UTC printf '%(%Q|%N|%q|%P|%:z|%v|%+)T\\n' 0", "Q|N|q|P|:z| 1-Jan-1970|Thu Jan  1 00:00:00 UTC 1970\n"],
 ] as const) {
   test(`default shell ${name}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
     shell.use(standardCommands());
     try {
       const result = await shell.exec(source);
@@ -78,7 +78,7 @@ for (const [zone, epoch, stdout] of [
   ["CET-1", 1720000000, "2024-07-03 10:46:40 +0100 CET"],
 ] as const) {
   test(`printf virtual TZ ${zone} at ${epoch}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     try {
       const result = await shell.exec(`TZ='${zone}' LC_ALL=C printf '%(%F %T %z %Z)T' ${epoch}`);
       assert.equal(result.stdout, stdout);
@@ -96,7 +96,7 @@ test("read and mapfile extensions are public factories", () => {
 for (const child of [false, true]) test(`printf time uses current and shell start times independently of SECONDS, child=${child}`, async t => {
   let now = 1_700_000_000_000;
   t.mock.method(Date, "now", () => now);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   shell.register({ name: "advance", execute() { now += 2000; return { exitCode: 0 }; } });
   try {
     const source = "advance; SECONDS=99; printf '%(%s)T %(%s)T %(%s)T\\n' -2 -1; printf -v stamp '%(%Y-%m-%d)T' 1700000000; echo \"$stamp\"";
@@ -110,7 +110,7 @@ test("caller tracks script main, nested functions, sources and subshells", async
   const fs = new MemoryFileSystem();
   await fs.writeFile("/script", new TextEncoder().encode("outer() { inner; }\ninner() { caller 0; caller 1; (caller 0); }\nouter\nsource /sourced\ncaller\n"));
   await fs.writeFile("/sourced", new TextEncoder().encode("caller 0\nleaf() { caller 0; caller 1; }\nleaf\n"));
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec("bash /script");
     assert.equal(result.stderr, "");
@@ -120,7 +120,7 @@ test("caller tracks script main, nested functions, sources and subshells", async
 });
 
 test("mapfile and read share descriptor cursors and reject closed descriptors", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   try {
     const result = await shell.exec("printf 'one\\ntwo\\nthree\\n' >/f; exec 3</f; read -u 3 first; mapfile -tn1 -u3 rows; read -u3 last; printf '%s\\n' \"$first\" \"${rows[@]}\" \"$last\"; exec 3<&-; mapfile -u3 rows; echo status:$?; echo \"${rows[@]}\"");
     assert.equal(result.stdout, "one\ntwo\nthree\nstatus:1\ntwo\n");
@@ -131,7 +131,7 @@ test("mapfile and read share descriptor cursors and reject closed descriptors", 
 test("printf shell start time is fresh when an invocation reuses the shell runtime", async t => {
   let now = 1_700_000_000_000;
   t.mock.method(Date, "now", () => now);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   try {
     await shell.exec("printf '%(%s)T\\n' -2");
     await shell.exec("echo prime");

@@ -22,7 +22,7 @@ it.each(["sync", "command"])("honors virtual pixels in formatted coordinates thr
       let stdout = "", stderr = "";
       const execution = await createMagickCommand().execute({
         command: "magick", args: argumentValues.args, argumentValues,
-        fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+        fs: (new MemoryFileSystem()).fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

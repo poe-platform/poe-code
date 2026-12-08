@@ -27,7 +27,7 @@ it(`uses the contract BatchData for ${scenario} reads without creating parts; ${
   await sdk.save({async write(bytes) {memory.appendFileSync("/model", bytes);}});
   expect(readPackage(new Uint8Array(memory.readFileSync("/model") as Buffer))).toEqual(parts);
   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify(batch)));
-  const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+  const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
   const result = await shell.exec("docx batch /input --ops-file /ops --json"); expect(result.exitCode, result.stderr).toBe(0);
   const envelope = JSON.parse(result.stdout);
   expect(Object.keys(envelope).sort()).toEqual(["affected", "data", "errors", "locations", "ok", "operation", "version", "warnings"]);

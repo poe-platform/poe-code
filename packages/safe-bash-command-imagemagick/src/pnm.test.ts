@@ -18,7 +18,7 @@ for (const sync of [false, true]) for (const fixture of fixtures) {
             const filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/input", fixture.input);
             const args = ["input", ...(write ? ["-write", destination, "null:"] : [destination])];
-            const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+            const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result.stderr).toBe("");
             expect(result.exitCode).toBe(0);
             const path = destination === "out.pnm" ? "out.pnm" : "out.bin";
@@ -33,7 +33,7 @@ for (const sync of [false, true]) it(`honors ASCII and depth settings for PNM, s
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input", fixtures[1]!.input);
     const args = ["input", "-depth", "4", "-compress", "None", "pnm:-"];
-    const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+    const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect(Buffer.from(result.stdoutBytes!).toString().trim().split("\n").flatMap(line => line.split(" ")).filter(Boolean)).toEqual(["P2", "2", "1", "255", "51", "170"]);
 });

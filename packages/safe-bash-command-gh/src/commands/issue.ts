@@ -1,3 +1,4 @@
+import { readFuseFile } from "safe-bash-contracts/filesystem";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { type CommandContext, type CommandDefinition, type CommandHandler } from "safe-bash-contracts";
 import {
@@ -140,7 +141,7 @@ export async function handleIssueCommand(
       bodyFile !== undefined
         ? bodyFile === "-"
           ? await readStdinText()
-          : decodeUtf8(await context.fs.readFile(resolvePath(context.cwd, bodyFile), { signal: context.signal }))
+          : decodeUtf8(await readFuseFile(context.fs, resolvePath(context.cwd, bodyFile), { signal: context.signal }))
         : (getStringFlag(parsed, "body") ?? "");
 
     const issue = backend.createIssue(repo, {
@@ -334,7 +335,7 @@ export async function handleIssueCommand(
       bodyFile !== undefined
         ? bodyFile === "-"
           ? await readStdinText()
-          : decodeUtf8(await context.fs.readFile(resolvePath(context.cwd, bodyFile), { signal: context.signal }))
+          : decodeUtf8(await readFuseFile(context.fs, resolvePath(context.cwd, bodyFile), { signal: context.signal }))
         : (getStringFlag(parsed, "body") ?? "");
     if (!body) {
       await writeErr("body cannot be blank; provide -b/--body or -F/--body-file\n");
@@ -394,7 +395,7 @@ export async function handleIssueCommand(
     const bodyFile = getStringFlag(parsed, "body-file");
     const body = bodyFile !== undefined
       ? bodyFile === "-" ? await readStdinText()
-        : decodeUtf8(await context.fs.readFile(resolvePath(context.cwd, bodyFile), { signal: context.signal }))
+        : decodeUtf8(await readFuseFile(context.fs, resolvePath(context.cwd, bodyFile), { signal: context.signal }))
       : getStringFlag(parsed, "body");
     if (body !== undefined) issue.body = body;
     for (const lblName of getStringArrayFlag(parsed, "add-label")) {

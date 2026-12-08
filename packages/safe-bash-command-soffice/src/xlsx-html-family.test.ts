@@ -17,14 +17,11 @@ for (const route of ["command", "async", "sync", "retained"]) it(`preserves defa
     const files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.xlsx", source);
     const args = ["--convert-to", "html", "/input.xlsx"];
-    const filesystem = new Proxy(fs, { get(target, key) {
-      if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-      const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const filesystem = fs;
     let stderr = "";
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
-      : route === "retained" ? await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
-      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      : route === "retained" ? await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
+      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, 0, stderr);
     const output = ["command", "retained"].includes(route) ? await fs.readFile("/input.html") : files.get("/input.html")!;
@@ -56,8 +53,8 @@ for (const route of ["command", "async", "sync", "retained"]) it(`preserves font
     let stderr = "";
     const streams = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
-      : route === "retained" ? await runSofficeFileCli(args, { filesystem: fs, ...streams })
-      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      : route === "retained" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...streams })
+      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), ...streams });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const html = new TextDecoder().decode(["command", "retained"].includes(route) ? await fs.readFile("/input.html") : files.get("/input.html"));

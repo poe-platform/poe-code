@@ -31,7 +31,7 @@ it.each([
     stdout = result.stdout;
     stderr = result.stderr;
   } else result = await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
     stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import type { ByteSource, CommandContext, FileSystem } from "../../../src/contracts/index.js";
+import type { ByteSource, CommandContext } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { ArchiveCommandsOptions } from "../../../src/commands/archive/index.js";
 
 const archiveUrl = process.env.ARCHIVE_ACCEPTANCE_SOURCE

@@ -1497,6 +1497,15 @@
       "safe-bash-command-printf/*": [
         "../safe-bash-command-printf/src/*.ts",
         "../safe-bash-command-printf/src/*"
+      ],
+      "@poe-code/safe-fs/storage": [
+        "../safe-fs/src/storage.ts"
+      ],
+      "@poe-code/safe-fs/fs/s3": [
+        "../safe-fs/src/fs/s3/index.ts"
+      ],
+      "@poe-code/safe-fs/fs/webdav": [
+        "../safe-fs/src/fs/webdav/index.ts"
       ]
     },
     "baseUrl": "."

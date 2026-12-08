@@ -30,7 +30,7 @@ it(`public note run marks existing document-owned comment; strict=${strict}; kin
     await batch.save({ async write(bytes: Uint8Array) { memory.appendFileSync("/output", bytes); } });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /operations --timestamp 2026-03-04T05:06:07Z --output /reviewed --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);

@@ -17,7 +17,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   ]) test(`${runtime} Cairo PDF page sizes and selection: ${flags}`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       const doc = PdfDocument.create(); doc.setTitle("Paper selection");
@@ -41,7 +41,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} Cairo PDF rejects invalid paper options without replacing output`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       const doc = PdfDocument.create(); doc.addPage([100, 100]); await fs.writeFile("/in.pdf", doc.save());
@@ -63,7 +63,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   for (const rotation of [0, 90, 180, 270]) test(`${runtime} Cairo PDF preserves artwork at shifted origin with rotation ${rotation}`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       const doc = PdfDocument.create(), page = doc.addPage([200, 200]);
@@ -91,7 +91,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} Cairo PDF keeps image resources and shared content arrays through crop and stdout`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       const doc = PdfDocument.create();

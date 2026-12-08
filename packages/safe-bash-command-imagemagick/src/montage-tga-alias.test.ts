@@ -16,13 +16,13 @@ for (const mode of ["sync", "map", "filesystem", "magick", "montage"]) {
         const result = mode === "magick" || mode === "montage"
           ? await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute({
             command: mode, args: createCommandArguments([...(mode === "magick" ? ["montage"] : []), ...args]).args,
-            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout.push(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
           })
           : mode === "sync" ? runMontageCliSync(args, files)
-            : await runMontageCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+            : await runMontageCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const path = target.includes(":") ? target.slice(target.indexOf(":") + 1) : target;

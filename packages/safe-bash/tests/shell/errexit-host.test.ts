@@ -7,7 +7,7 @@ import { StateMonitor, type Restoration } from "../../src/shell/arrays/state.js"
 
 function setup() {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   const calls: string[] = [];
   shell.use(async (context, next) => { calls.push(context.command); return next(); });
   return { shell, fs, calls };
@@ -117,7 +117,7 @@ for (const source of ["opaque", "a=(owned); opaque"]) for (const reason of [fals
     const opaque = new Promise<number>((_resolve, reject) => { rejectHandler = reject; });
     let cleaned = false, settled = false;
     const controller = new AbortController();
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [{ name: "opaque-cleanup", create: () => ({ builtins: [{
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "opaque-cleanup", create: () => ({ builtins: [{
       name: "opaque", execute(context) {
         context.registerCleanup(async () => { startCleanup(); await cleanup; cleaned = true; });
         enter();

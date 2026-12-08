@@ -88,14 +88,14 @@ it("rejects nested DOCX notes without changing the source or existing destinatio
   await expect(convert([{bytes: source}], {from: "json", to: "docx"}, {})).rejects.toMatchObject({
     code: "E_UNSUPPORTED_FEATURE", message: "Nested footnotes are not supported in Word documents"
   });
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFileSystem(), nativeFs = fs.fuse!;
   await fs.mkdir("/work");
   await fs.writeFile("/work/input.json", source);
   const original = new TextEncoder().encode("Existing document must survive");
   await fs.writeFile("/work/output.docx", original);
   const errors: string[] = [];
   const result = await createPandocCommand().execute({
-    command: "pandoc", args: ["input.json", "-f", "json", "-o", "output.docx"], cwd: "/work", env: {}, fs,
+    command: "pandoc", args: ["input.json", "-f", "json", "-o", "output.docx"], cwd: "/work", env: {}, fs: nativeFs,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
     stderr: {async write(bytes: Uint8Array) {errors.push(new TextDecoder().decode(bytes));}}
   });

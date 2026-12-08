@@ -19,7 +19,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const args = ["/input.png", "-seed", String(fixture.seed), ...fixture.channels, "-evaluate", "UniformNoise", fixture.value, "/out.png"];
         for (let repeat = 0; repeat < 2; repeat++) {
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
             const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
             expect([...decodeImage(output).data]).toEqual(fixture.expected);
@@ -36,13 +36,13 @@ it("preserves the native random stream across retained chunks and resets for eac
     await filesystem.writeFile("/input.png", input);
     const args = ["/input.png", "-seed", "123", "-evaluate", "UniformNoise", "0.5", "/out.png"];
     expect(await runConvertCli(args, files)).toMatchObject({ exitCode: 0 });
-    expect(await runConvertCli(args, { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0 });
+    expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0 });
     const buffered = decodeImage(files.get("/out.png")!).data;
     const retained = decodeImage(await filesystem.readFile("/out.png")).data;
     expect(retained).toEqual(buffered);
     expect(createHash("sha256").update(retained).digest("hex"))
         .toBe("da867e2fdb9f8d98d2d563a29c22ee23e01d4d32ab232acfc3feebb524bcf2c2");
-    expect(await runConvertCli(["/input.png", ...args.slice(0, -1), "/out-%d.png"], { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0 });
+    expect(await runConvertCli(["/input.png", ...args.slice(0, -1), "/out-%d.png"], { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0 });
     expect(decodeImage(await filesystem.readFile("/out-0.png")).data).toEqual(retained);
     expect(decodeImage(await filesystem.readFile("/out-1.png")).data).toEqual(retained);
 });

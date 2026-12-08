@@ -22,7 +22,7 @@ it(`review range identity variants retain scoped rejection; strict=${strict}; ki
     await api.executeDocumentBatch(input, { version: 1, operations: [{ operation: "text.replace", arguments: { find: "Coast", with: "Shore", all: true } }] }, { output: "-" }, context);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", new TextEncoder().encode("Retained"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       for (const find of ["Inside", "Coast"]) {
         const response = await shell.exec((route === "cli-batch" ? `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations: [{ operation: "text.replace", arguments: { find, with: "Shore", all: true } }] })}'` : `docx text replace /input --find ${find} --with Shore --all`) + " --output /output --force --json");

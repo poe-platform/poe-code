@@ -31,11 +31,11 @@ it(`${mode}: ${inputs.join(" ")} ${options.join(" ")}`, async () => {
     const args = [...inputs, ...options, ...(info ? ["-format", "%[colorspace]|%[fx:u.r]", "info:/out"] : ["rgba:/out"])];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
     const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
     expect(Buffer.from(bytes).toString(info ? "utf8" : "hex")).toBe(expected);

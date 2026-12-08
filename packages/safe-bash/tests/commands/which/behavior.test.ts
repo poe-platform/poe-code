@@ -182,7 +182,7 @@ test("all remaining typed codes use fixed descriptions; raw/code-shaped failures
 
 test("actual Shell plugin uses exported invocation PATH, readonly filesystem and byte pipeline", async () => {
   const fs = new ReadOnlyFileSystem(await seed());
-  const shell = new Shell({ fs, cwd: "/v", env: { PATH: "/a:/b" } }).use(whichCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/v", env: { PATH: "/a:/b" } }).use(whichCommands());
   const seen: Uint8Array[] = [];
   shell.commands.register({ name: "capture", async execute(context) {
     for await (const bytes of context.stdin) seen.push(new Uint8Array(bytes));

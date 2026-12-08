@@ -12,7 +12,7 @@ test("the plural mdq factory returns one executable definition with the configur
     assert.deepEqual(commands.map(command => command.name), ["mdq"]);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = await commands[0]!.execute({
-      command: "mdq", args: ["# Title"], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+      command: "mdq", args: ["# Title"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
       signal: new AbortController().signal, stdin: toByteSource(input),
       stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
       stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } },

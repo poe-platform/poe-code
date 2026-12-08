@@ -10,7 +10,7 @@ for (const retained of [false, true]) {
         const files = new Map([["/in.png", input], ["/out.png", destination]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", input);
         await fs.writeFile("/out.png", destination);
-        const result = await runMagickCli(["/in.png", "-color-matrix", matrix, "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.png", "-color-matrix", matrix, "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         const output = retained ? await fs.readFile("/out.png") : files.get("/out.png")!;
         if (matrix !== "1x1: bogus") {
             expect(result.exitCode).toBe(1);

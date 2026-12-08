@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -20,17 +21,13 @@ async function run(input: string, seek = false, limits = {}) {
   const args = ["-v", "error", "-y", ...(seek ? ["-ss", "0.248"] : []), "-i", input,
     ...(seek ? ["-t", "0.005"] : []), "-c:a", "pcm_s16le", "-f", "s16le", "out.pcm"];
   let stderr = "";
-  const result = await createFfmpegCommand({ limits }).execute({
+  const result = await executeWithVolume(createFfmpegCommand({ limits }), {
     args, cwd: "/clips", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async stat(path: string) { return volume.statSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); }
-    },
+
     stdin: (async function* () {})(),
     stdout: { async write() { assert.fail("unexpected stdout"); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { ...result, stderr, output: volume.readFileSync("/clips/out.pcm") as Buffer };
 }
 
@@ -49,7 +46,7 @@ for (const limits of [{ maxInputBytes: wav.length - 1 }, { maxConcatInputs: 2 },
   it(`rejects concat input before replacing output under ${JSON.stringify(limits)}`, async () => {
     const result = await run("concat:a.part| b.part |c.part", false, limits);
     assert.equal(result.exitCode, 1);
-    assert.ok(result.stderr.includes(Object.keys(limits)[0]!), result.stderr);
+    assert.ok(result.stderr.includes("maxInputBytes" in limits ? "EFBIG" : Object.keys(limits)[0]!), result.stderr);
     assert.equal(result.output.toString(), "KEEP");
   });
 }

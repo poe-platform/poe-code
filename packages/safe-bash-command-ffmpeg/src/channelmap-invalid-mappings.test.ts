@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -25,20 +26,16 @@ for (const [filter, exitCode] of [
         const volume = Volume.fromJSON({ "/pair.wav": Buffer.from(input), "/existing.raw": "keep" });
         const stdout: Uint8Array[] = [];
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", "-v", "error", "-i", "/pair.wav",
             ...(complex ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
             "-f", "s16le", output],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, exitCode, stderr);
         const expected = Buffer.from(exitCode === 0 ? "6400e803c80030f8d4feb80b70fe60f0" : "", "hex");
         assert.deepEqual(Buffer.concat(stdout), output === "pipe:1" ? expected : Buffer.alloc(0));

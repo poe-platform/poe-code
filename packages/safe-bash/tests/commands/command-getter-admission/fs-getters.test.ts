@@ -3,7 +3,8 @@ import test from "node:test";
 import { createPrCommand } from "../../../src/commands/pr/index.js";
 import { createTsortCommand } from "../../../src/commands/tsort/index.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { toByteSource, type FileSystem } from "../../../src/contracts/index.js";
+import { toByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 
 for (const [name, create, args] of [["pr", createPrCommand, ["-t", "input"]], ["tsort", createTsortCommand, ["input"]]] as const) {
   for (const family of ["stat", "readStream", "readFile", "capabilitiesFor"] as const) {

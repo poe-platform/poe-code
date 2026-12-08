@@ -20,7 +20,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const args = ["-size", "1x1", `xc:${color}`, "-modulate", value, "out.png"];
             const result = mode === "sync"
                 ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
             const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
             expect([...decodeImage(output).data]).toEqual([...rgb[values.indexOf(value)]!, alpha]);
@@ -45,7 +45,7 @@ for (const mode of ["buffered", "command", "sync"] as const) {
         const args = ["-size", "1x1", "xc:#1964dc", "-modulate", value, "out.png"];
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
@@ -73,11 +73,11 @@ for (const mode of ["buffered", "retained", "command", "sync"] as const) {
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/dest") : files.get("/dest")!;

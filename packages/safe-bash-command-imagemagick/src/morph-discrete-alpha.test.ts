@@ -20,12 +20,12 @@ it.each([
     const args = createCommandArguments(argv), chunks: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const bytes = mode === "command" ? Buffer.concat(chunks) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
@@ -44,7 +44,7 @@ it(`interpolates Discrete Q16 opacity (${mode}, resized=${resized}, cmyk=${cmyk}
     ];
     const files = new Map<string, Uint8Array>();
     const result = mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: new MemoryFileSystem(), cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe("7071".repeat(resized ? 4 : 1));

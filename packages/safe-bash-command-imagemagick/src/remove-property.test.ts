@@ -18,14 +18,14 @@ for (const mode of ["buffered", "retained", "command", "mogrify"]) {
       const args = ["/input.png", "+set", property, outputPath];
       if (mode === "command") {
         expect(await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} }
         })).toMatchObject({ exitCode: 0 });
       } else {
         const result = mode === "mogrify"
-          ? await runMogrifyCli(["+set", property, outputPath], { filesystem: fs, cwd: "/" })
-          : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+          ? await runMogrifyCli(["+set", property, outputPath], { filesystem: fs.fuse!, cwd: "/" })
+          : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       }
       const output = mode === "buffered" ? files.get(outputPath)! : await fs.readFile(outputPath);

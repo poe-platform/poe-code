@@ -24,12 +24,12 @@ for (const mode of ["buffered", "retained", "command"] as const) {
             const args = createCommandArguments(argv);
             ({ exitCode } = await createMagickCommand().execute({
                 command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {},
-                signal: new AbortController().signal, stdin: (async function* () {})(), fs: filesystem,
+                signal: new AbortController().signal, stdin: (async function* () {})(), fs: filesystem.fuse!,
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }));
         } else {
-            ({ exitCode, stdout, stderr } = await runMagickCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" }));
+            ({ exitCode, stdout, stderr } = await runMagickCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" }));
         }
         expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: `${width}x${height} ${stats}`, stderr: "" });
         const image = decodeImage(mode === "buffered" ? files.get("/image.png")! : await filesystem.readFile("/image.png"));
@@ -40,7 +40,7 @@ for (const mode of ["buffered", "retained", "command"] as const) {
 
 for (const mode of ["buffered", "retained"] as const) {
     it(`resizes the logo at its native size and preserves the source on repeated reads (${mode})`, async () => {
-        const input = mode === "buffered" ? new Map<string, Uint8Array>() : { filesystem: new MemoryFileSystem(), cwd: "/" };
+        const input = mode === "buffered" ? new Map<string, Uint8Array>() : { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" };
         const result = await runMagickCli(["-size", "10x10", "LoGo:", "-resize", "50%", "logo:", "-format", "%wx%h ", "info:"], input);
         expect(result).toEqual({ exitCode: 0, stdout: "320x240 640x480 ", stderr: "" });
     });
@@ -50,7 +50,7 @@ for (const mode of ["buffered", "retained"] as const) {
         [["-size", "200x100", "tile:granite:"], 200, 100, "279f494385d3af5b1d284fc44fbf6eb47f30056ff5c779f3fa11dd9180a8b584"]
     ] as const)(`preserves native crop/tile pixels for %j (${mode})`, async (args, width, height, hash) => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        expect(await runMagickCli([...args, "/image.png"], mode === "buffered" ? files : { filesystem, cwd: "/" }))
+        expect(await runMagickCli([...args, "/image.png"], mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" }))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const image = decodeImage(mode === "buffered" ? files.get("/image.png")! : await filesystem.readFile("/image.png"));
         expect([image.width, image.height]).toEqual([width, height]);

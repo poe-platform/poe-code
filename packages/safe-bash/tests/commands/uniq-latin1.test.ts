@@ -22,7 +22,7 @@ for (const [env, folded] of [
     for (const source of ["stdin", "file"]) {
       const fs = await fixture({ in: input });
       const result = await run("uniq", ["-i", ...(source === "file" ? ["in"] : [])], {
-        fs, commands: textCommands(), stdin: chunks(input), env,
+        fs: fs, commands: textCommands(), stdin: chunks(input), env,
       });
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
@@ -66,7 +66,7 @@ test("uniq applies Latin-1 folding after field, character and width selection", 
 
 test("uniq shell file, redirection, pipeline and substitution routes retain Latin-1 bytes", async context => {
   const fs = await fixture({ in: Buffer.from("c90ae90a", "hex") });
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: latin1 } });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: latin1 } });
   for (const command of [...basicCommands(), ...textCommands()]) shell.commands.register(command);
   context.after(() => shell.dispose());
   for (const source of ["uniq -i in", "uniq -i < in", "printf '\\311\\n\\351\\n' | uniq -i"]) {

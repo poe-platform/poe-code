@@ -1,3 +1,4 @@
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createFfmpegCommand } from "./index.js";
@@ -9,7 +10,7 @@ for (const [option, ratio] of [[":sar=4/3", "4/3"], [":sar=1/1", "1/1"], ["", "1
       const result = await createFfmpegCommand().execute({
         args: ["-v", "error", "-f", "lavfi", "-i", `testsrc2=s=64x48:r=2:d=1${option}`,
           "-pix_fmt", "yuv420p", "-f", format, "pipe:1"],
-        cwd: "/", env: {}, fs: {}, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }

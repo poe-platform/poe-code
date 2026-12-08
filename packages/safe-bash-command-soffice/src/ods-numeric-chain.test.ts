@@ -27,8 +27,8 @@ for (const variant of ["original", "edited", "uncached", "edited-uncached"]) {
         let stderr = "";
         const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
         const result = route === "map" ? await runSofficeCli(args, files) : route === "file"
-          ? await runSofficeFileCli(args, { filesystem: fs, ...io })
-          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+          ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
+          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
             ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
         assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
         assert.equal("stderr" in result ? result.stderr : stderr, "");

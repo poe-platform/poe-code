@@ -14,7 +14,7 @@ it.each([false, true])("reports trim bounds without changing canvas dimensions (
     await fs.writeFile("/shape.png", bytes);
     const args = ["-format", "%@|%wx%h|%g|%%@", "/shape.png"];
     const expected = `${empty ? "0x0+2+2" : "4x3+1+2"}|${width}x${height}|${width}x${height}+0+0|%@`;
-    for (const input of [new Map([["/shape.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
+    for (const input of [new Map([["/shape.png", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
         const result = await runIdentifyCli(args, input);
         expect(result.stdout).toBe(expected);
         expect(result.exitCode).toBe(0);
@@ -23,7 +23,7 @@ it.each([false, true])("reports trim bounds without changing canvas dimensions (
     const argumentValues = createCommandArguments(["identify", ...args]);
     let stdout = "", stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

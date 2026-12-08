@@ -1,4 +1,5 @@
-import type { FileSystem } from "../contracts/index.js";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "../contracts/index.js";
 import type { InvocationScope } from "./cleanup.js";
 import type { ShellLimits } from "./types.js";
 import { shellValueByteLength } from "../contracts/value.js";
@@ -50,14 +51,14 @@ export class PathLookup {
     scope.registerFinalizer(resume);
   }
 
-  async isFile(fs: FileSystem, path: string, signal: AbortSignal): Promise<boolean> {
+  async isFile(fs: FuseFileSystem, path: string, signal: AbortSignal): Promise<boolean> {
     signal.throwIfAborted();
     const cached = this.#entries.get(path);
     if (cached) return cached.file;
     const generation = this.#generation;
     let file: boolean;
     try {
-      file = (await fs.stat(path, { signal })).type === "file";
+      file = (await statFusePath(fs, path, { signal })).type === "file";
     } catch (error) {
       signal.throwIfAborted();
       const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;

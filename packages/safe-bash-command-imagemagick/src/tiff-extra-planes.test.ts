@@ -12,7 +12,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/in.tiff", files.get("/in.tiff")!);
             const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files)
-                : runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             const read = async (path: string) => mode === "retained" ? filesystem.readFile(path) : files.get(path)!;
             expect(await run(["/in.tiff", "-format", "%[channels]", "info:"])).toMatchObject({ exitCode: 0, stdout: fixture.channels, stderr: "" });
             expect(await run(["/in.tiff", "-depth", "8", "rgba:/color.raw"])).toMatchObject({ exitCode: 0, stderr: "" });

@@ -21,7 +21,7 @@ for (const mode of ["sync", "async", "filesystem"]) {
       if (mode === "filesystem") {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/break.html", input);
-        const result = await runSofficeFileCli(args, { filesystem,
+        const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
           stdout: { async write(bytes) { text += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
         });

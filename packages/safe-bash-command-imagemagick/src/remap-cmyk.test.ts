@@ -23,11 +23,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 ...(output === "raw" ? ["-depth", "8", "rgba:/out"] : ["-format", "%[colorspace]|%k", "info:/out"])];
             const argumentValues = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
             if (output === "count") expect(Buffer.from(bytes).toString()).toBe(`${srgb ? "sRGB" : "CMYK"}|4`);
@@ -57,11 +57,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 "-colorspace", "sRGB", "rgba:/out"];
             const argumentValues = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             for (const [path, expected] of [["/palette", original], ["/source", "ac006c5fff"], ["/space", "CMYK"], ["/inks", remapped], ["/out", rgb]] as const) {
                 const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;

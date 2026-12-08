@@ -1,8 +1,8 @@
-import { FsError, type FileSystem } from 'safe-bash-contracts';
-import type { FileDescriptor } from '@poe-code/safe-fs/contracts';
+import { FsError, type FuseFileSystem } from 'safe-bash-contracts';
+import { openFuseFile, statFusePath, removeFusePath } from '@poe-code/safe-fs/core';
 import { readSqliteFile, writeSqliteFile } from './file-io.js';
 
-export type SqliteFileSystem = Pick<FileSystem, 'open' | 'stat' | 'unlink'>;
+export type SqliteFileSystem = FuseFileSystem;
 
 /** Native SQLite callbacks for one connection in an exclusively owned private
  * directory. Pass a caller-confined filesystem: these callbacks do not lock or
@@ -15,11 +15,10 @@ export function createSqliteVfs(options: {
   filenames?: readonly {path:string;name:string}[];
 }) {
   const { fs, directory, signal, maxOpenFiles, maxFileBytes } = options;
-  if (!fs.open || !fs.unlink) throw new FsError('ENOTSUP', { message: 'SQLite requires positioned file descriptors' });
+  if (!fs.write || !fs.setattr || !fs.unlink || !fs.create) throw new FsError('ENOTSUP', { message: 'SQLite requires positioned native file IO' });
   if (!directory.startsWith('/') || directory === '/' || directory.split('/').slice(1).some(part => !part || part === '.' || part === '..')) throw new RangeError('Invalid SQLite private directory');
   if (!Number.isSafeInteger(maxOpenFiles) || maxOpenFiles < 1 || !Number.isSafeInteger(maxFileBytes) || maxFileBytes < 0) throw new RangeError('Invalid SQLite file limits');
-  const open = fs.open.bind(fs), unlink = fs.unlink.bind(fs);
-  type Entry = { file: FileDescriptor; name: string; remove: boolean };
+  type Entry = { file: Awaited<ReturnType<typeof openFuseFile>> & { fs: FuseFileSystem }; name: string; remove: boolean };
   const handles = new Map<number, Entry>();
   const pending = new Set<Promise<number>>();
   const opening = new Map<number, string>();
@@ -59,18 +58,19 @@ export function createSqliteVfs(options: {
     if (!value) throw new FsError('EBADF', { message: 'Unknown SQLite file handle' });
     return value;
   };
-  const offset = (value: number | bigint, length = 0): number => {
-    const number = Number(value);
-    if (!Number.isSafeInteger(number) || number < 0 || !Number.isSafeInteger(number + length)) throw new RangeError('Invalid native SQLite file range');
-    return number;
+  const offset = (value: number | bigint, length = 0): bigint => {
+    if (typeof value !== 'bigint' && !Number.isSafeInteger(value)) throw new RangeError('Invalid native SQLite file range');
+    const exact = BigInt(value);
+    if (exact < 0n || exact + BigInt(length) > 0x7fffffffffffffffn) throw new RangeError('Invalid native SQLite file range');
+    return exact;
   };
-  const growth = (size: number): void => { if (size > maxFileBytes) throw new FsError('EFBIG', { message: 'SQLite private file exceeds its byte budget' }); };
+  const growth = (size: bigint): void => { if (size > BigInt(maxFileBytes)) throw new FsError('EFBIG', { message: 'SQLite private file exceeds its byte budget' }); };
   const remove = async (name: string): Promise<void> => {
-    try { await unlink(name); } catch (error) { if (!(error instanceof FsError) || error.code !== 'ENOENT') throw error; }
+    try { await removeFusePath(fs, name); } catch (error) { if (!(error instanceof FsError) || error.code !== 'ENOENT') throw error; }
   };
   const close = async (value: Entry): Promise<void> => {
     const errors: unknown[] = [];
-    try { await value.file.close(); } catch (error) { errors.push(error); }
+    try { await value.file.release(); } catch (error) { errors.push(error); }
     if (value.remove) try { await remove(value.name); } catch (error) { errors.push(error); }
     if (errors.length === 1) throw errors[0];
     if (errors.length) throw new AggregateError(errors, 'SQLite file cleanup failed');
@@ -102,12 +102,12 @@ export function createSqliteVfs(options: {
         if ([...opening.values()].includes(path) || (!shared.has(path) && [...handles.values()].some(value => value.name === path))) throw new FsError('EBUSY', { path, message: 'SQLite private files require a single connection' });
         opening.set(id, path);
         try {
-          const file = await open(path, { access: flags & 1 ? 'read' : 'readwrite', creation: temporary || flags & 16 ? 'exclusive' : flags & 4 ? 'ifMissing' : 'never', noFollow: true, mode: 0o600, signal });
+          const file = { ...await openFuseFile(fs, path, { access: flags & 1 ? 'read' : 'readwrite', flag: temporary || flags & 16 ? 'wx' : flags & 4 ? 'a' : 'r', noFollow: true, mode: 0o600, signal }), fs };
           const value = { file, name: path, remove: temporary || Boolean(flags & 8) };
           try {
             admit();
-            if (!file.capabilities.positionedRead || (!(flags & 1) && (!file.capabilities.positionedWrite || !file.capabilities.truncate))) throw new FsError('ENOTSUP', { message: 'SQLite requires positioned descriptor IO' });
-            const stat = await file.stat({ signal });
+            if (!fs.fileInfo || !(await fs.fileInfo(file.ino, file.fh, { signal })).seekable) throw new FsError('ENOTSUP', { message: 'SQLite requires positioned native IO' });
+            const stat = await fs.getattr(file.ino, file.fh, { signal });
             if (stat.type !== 'file') throw new FsError('EINVAL', { path });
             growth(offset(stat.size)); admit();
             out.setInt32(0, flags, true); handles.set(id, value); return 0;
@@ -125,24 +125,24 @@ export function createSqliteVfs(options: {
       return execute(async () => await readSqliteFile(entry(id).file, bytes, offset(position, bytes.length), signal) ? 0 : 522);
     },
     async jWrite(id: number, bytes: Uint8Array, position: number | bigint): Promise<number> {
-      return execute(async () => { const start = offset(position, bytes.length); growth(start + bytes.length); await writeSqliteFile(entry(id).file, bytes, start, signal); return 0; });
+      return execute(async () => { const start = offset(position, bytes.length); growth(start + BigInt(bytes.length)); await writeSqliteFile(entry(id).file, bytes, start, signal); return 0; });
     },
     async jTruncate(id: number, size: number | bigint): Promise<number> {
-      return execute(async () => { const length = offset(size); growth(length); await entry(id).file.truncate(length, { signal }); return 0; });
+      return execute(async () => { const length = offset(size); growth(length); const file = entry(id).file; await fs.setattr!(file.ino, { size: length }, file.fh, { signal }); return 0; });
     },
     async jFileSize(id: number, out: DataView): Promise<number> {
-      return execute(async () => { const stat = await entry(id).file.stat({ signal }); const size = offset(stat.size); growth(size); out.setBigInt64(0, BigInt(size), true); return 0; });
+      return execute(async () => { const file = entry(id).file, stat = await fs.getattr(file.ino, file.fh, { signal }); const size = offset(stat.size); growth(size); out.setBigInt64(0, size, true); return 0; });
     },
     async jSync(id: number, _flags: number): Promise<number> {
-      return execute(async () => { await entry(id).file.sync(false, { signal }); return 0; });
+      return execute(async () => { const file = entry(id).file; if (!fs.fsync) throw new FsError('ENOTSUP'); await fs.fsync(file.ino, file.fh, false, { signal }); return 0; });
     },
     async jDelete(name: string, _syncDir?: number): Promise<number> {
-      return execute(async () => { await unlink(filename(name), { signal }); return 0; });
+      return execute(async () => { await removeFusePath(fs, filename(name), { signal }); return 0; });
     },
     async jAccess(name: string, _flags: number, out: DataView): Promise<number> {
       return execute(async () => {
         const path = filename(name);
-        try { await fs.stat(path, { signal }); out.setInt32(0, 1, true); }
+        try { await statFusePath(fs, path, { signal }); out.setInt32(0, 1, true); }
         catch (error) { if (!(error instanceof FsError) || error.code !== 'ENOENT') throw error; out.setInt32(0, 0, true); }
         return 0;
       });

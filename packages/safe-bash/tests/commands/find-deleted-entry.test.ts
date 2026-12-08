@@ -9,7 +9,7 @@ test("find ignores deleted memory-directory entries", async () => {
   await fs.writeFile("/kept", Uint8Array.of(65));
   await fs.writeFile("/deleted", Uint8Array.of(66));
   await fs.unlink("/deleted");
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   try {
     const result = await shell.exec("find / -type f");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -28,7 +28,7 @@ for (const deletedName of ["a.txt", "b.txt", "c.txt"]) {
       if (name === deletedName && deletedType === "directory") await fs.mkdir(`/dir/${name}`);
       else await fs.writeFile(`/dir/${name}`, Uint8Array.of(65));
     }
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     try {
       const removed = await shell.exec(`rm -r /dir/${deletedName}`);
       assert.equal(removed.exitCode, 0, removed.stderr);
@@ -52,7 +52,7 @@ for (const deletedName of ["a.txt", "b.txt", "c.txt"]) {
 for (const operation of ["rm /dir/a.txt /dir/c.txt", "mv /dir/a.txt /dir/c.txt /moved/"]) {
   test(`find ignores multiple vacated entries after ${operation}`, async () => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     try {
       const setup = await shell.exec(`mkdir /dir /moved && touch /dir/a.txt /dir/b.txt /dir/c.txt && ${operation}`);
       assert.equal(setup.exitCode, 0, setup.stderr);

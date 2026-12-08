@@ -36,7 +36,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                   args: createCommandArguments(args).args,
                   cwd: "/",
                   env: {},
-                  fs: filesystem,
+                  fs: filesystem.fuse!,
                   stdin: (async function* () {})(),
                   signal: new AbortController().signal,
                   stdout: { async write() {} },
@@ -44,7 +44,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                 })
               : mode === "sync"
                 ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
           expect(result.exitCode).toBe(0);
           for (const path of split
             ? ["/copy-0.gif", "/out-0.gif", ...(animated ? ["/copy-1.gif", "/out-1.gif"] : [])]
@@ -93,7 +93,7 @@ it.each([false, true])(
         "+dither",
         "/none.gif"
       ],
-      retained ? { filesystem, cwd: "/" } : files
+      retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files
     );
     expect(result.exitCode).toBe(0);
     for (const [path, expected] of [

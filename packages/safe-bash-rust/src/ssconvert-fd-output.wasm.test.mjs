@@ -6,7 +6,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} ssconvert uses command streams for fd output`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const memory = createMemoryFileSystem();
-    const shell = runtime === "TypeScript" ? new Shell({fs: memory, cwd: "/"}).use(agentCommands())
+    const shell = runtime === "TypeScript" ? new Shell({fs: memory.fuse, cwd: "/"}).use(agentCommands())
       : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = runtime === "TypeScript" ? memory : shell.fs;
     try {

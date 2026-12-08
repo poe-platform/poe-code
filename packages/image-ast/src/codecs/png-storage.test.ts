@@ -37,7 +37,7 @@ function source(bytes: Uint8Array) {
 }
 function backing() {
   const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
   vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
   return {fs, storage};

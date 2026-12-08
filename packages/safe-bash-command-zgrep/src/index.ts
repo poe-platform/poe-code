@@ -5,6 +5,7 @@ import { createGrepCommand, type GrepCommandsOptions } from "safe-bash-command-g
 import { GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS } from "safe-bash-command-grep/grep";
 import { decodedInput } from "safe-bash-compression-engine/decoded-input";
 import { options as parseOptions, diagnostic, UsageError } from "safe-bash-io-engine/internal";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 
 export interface ZgrepLimits { readonly maxDecodedBytes: number; }
 export interface ZgrepCommandsOptions extends GzipHelperOptions, GrepCommandsOptions {}
@@ -50,7 +51,7 @@ export function createZgrepCommand(options: ZgrepCommandsOptions = {}): CommandD
     const information = await informationOption(context.args, async file => {
       if (file === "-") {
         stdinPatterns ??= await collect(input(context), context.signal, options.maxPatternBytes);
-      } else if ((await context.fs.stat(pathOf(context, file), {signal: context.signal})).type !== "file") {
+      } else if ((await statFusePath(context.fs, pathOf(context, file), {signal: context.signal})).type !== "file") {
         await collect(input(context, file), context.signal, options.maxPatternBytes);
       }
     });

@@ -10,7 +10,7 @@ It has no standalone executable. See the [package README](../../packages/safe-ba
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(docxCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(docxCommands());
 try {
   console.log((await shell.exec("docx schema text replace")).stdout);
 } finally {

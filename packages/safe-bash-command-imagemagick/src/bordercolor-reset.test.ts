@@ -26,7 +26,7 @@ for (const mode of ["command", "map"] as const) {
         let stderr = "";
         const result = mode === "map" ? await runMagickCli(args.args, files).then(result => { stderr = result.stderr; return result; })
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             });

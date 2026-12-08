@@ -50,7 +50,7 @@ for (const [source, expected] of [
   ['x=$(printf "\ufeffé\\n" | tr x y); echo "$x"', "\ufeffé\n"],
 ] as const) {
   test(`shell runs without global Buffer: ${source}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), ...(source.startsWith("trap") ? { extensions: [portableTrapExtension()] } : {}) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, ...(source.startsWith("trap") ? { extensions: [portableTrapExtension()] } : {}) });
     shell.use({ name: "portable-fixture", setup(host) {
       for (const command of [...basicCommands(), ...streamCommands(), textCommands().find(command => command.name === "sort")!]) host.commands.register(command);
     } });

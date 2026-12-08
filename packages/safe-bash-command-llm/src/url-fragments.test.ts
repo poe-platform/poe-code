@@ -61,7 +61,7 @@ for (const streamed of [false, true])
       const result = await command.execute({
         command: "llm",
         args: ["-f", "https://example.test/context", "question"],
-        fs,
+        fs: fs.fuse!,
         cwd: "/",
         env: {},
         signal: new AbortController().signal,
@@ -241,7 +241,7 @@ for (const budget of ["success", "shell", "buffered", "total"] as const)
     const result = await command.execute({
       command: "llm",
       args: ["-f", "https://example.test/context"],
-      fs,
+      fs: fs.fuse!,
       cwd: "/",
       env: {},
       signal: new AbortController().signal,

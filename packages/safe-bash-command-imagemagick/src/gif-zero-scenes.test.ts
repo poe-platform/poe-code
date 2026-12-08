@@ -27,14 +27,14 @@ for (const [selector, dimensions, scenes] of [
             const argumentValues = createCommandArguments(route === "magick" && identify ? ["identify", ...args] : args);
             let stdout = "", stderr = "";
             const status = await command.execute({
-                command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
             result = { ...status, stdout, stderr };
         } else if (route === "sync") result = (identify ? runIdentifyCliSync : runConvertCliSync)(args, files);
-        else result = await (identify ? runIdentifyCli : runConvertCli)(args, route === "buffered" ? files : { filesystem, cwd: "/" });
+        else result = await (identify ? runIdentifyCli : runConvertCli)(args, route === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stdout: identify ? scenes : dimensions, stderr: "" });
     });
 }

@@ -23,7 +23,7 @@ for (const [operation, method, expected] of [
     const args = ["/a.ppm", operation === "-clut" ? "/lut.ppm" : "/h.ppm", "-interpolate", method, operation, "-endian", "MSB", "-depth", "8", "rgb:/out"];
     const argumentValues = createCommandArguments(args);
     const context = {
-        command: "magick", args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
     } as unknown as CommandContext;
@@ -51,7 +51,7 @@ it(`blend weights translucent lookup colors at quarter boundaries, retained=${re
         ["#c0c0c0", "00000000ffffffff"],
     ]) {
         const args = [`xc:${color}`, "/lut.png", "-interpolate", "blend", "-clut", "-endian", "MSB", "-depth", highDepth ? "16" : "8", "rgba:/out"];
-        expect((await runConvertCli(args, retained ? { filesystem, cwd: "/" } : files)).exitCode).toBe(0);
+        expect((await runConvertCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
         const output = retained ? await filesystem.readFile("/out") : files.get("/out")!;
         const native = Buffer.from(expected!, "hex");
         expect(Buffer.from(output)).toEqual(highDepth ? native : Buffer.from([native[0]!, native[2]!, native[4]!, native[6]!]));

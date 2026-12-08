@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
     ])(`clips $input to $box (retained=${retained})`, async ({ input, box, expected }) => {
         const files = new Map<string, Uint8Array>();
         const filesystem = new MemoryFileSystem();
-        const result = await runConvertCli(["-size", "5x3", "-define", `gradient:bounding-box=${box}`, input, "PNG64:out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["-size", "5x3", "-define", `gradient:bounding-box=${box}`, input, "PNG64:out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
         // Native Q16-to-8-bit rounding can differ by one.
@@ -23,7 +23,7 @@ for (const retained of [false, true]) {
     it.each(["+1+1", "50%", "3x2-1+1", "3x3+8+0"])(`rejects invalid bounds %s (retained=${retained})`, async box => {
         const files = new Map<string, Uint8Array>();
         const filesystem = new MemoryFileSystem();
-        const result = await runConvertCli(["-size", "5x3", "-define", `gradient:bounding-box=${box}`, "gradient:black-white", "-depth", "8", "gray:-"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["-size", "5x3", "-define", `gradient:bounding-box=${box}`, "gradient:black-white", "-depth", "8", "gray:-"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stdout).toBe("");
         expect(result.stderr).toContain("no images");
@@ -32,7 +32,7 @@ for (const retained of [false, true]) {
     it.each(["3x3+1+0", "+1+1", "50%"])(`resets the bounding box %s (retained=${retained})`, async box => {
         const files = new Map<string, Uint8Array>();
         const filesystem = new MemoryFileSystem();
-        await runConvertCli(["-size", "5x3", "-define", `gradient:bounding-box=${box}`, "+define", "gradient:bounding-box", "gradient:black-white", "PNG64:out.png"], retained ? { filesystem, cwd: "/" } : files);
+        await runConvertCli(["-size", "5x3", "-define", `gradient:bounding-box=${box}`, "+define", "gradient:bounding-box", "gradient:black-white", "PNG64:out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
         expect(Array.from(image.data).filter((_, i) => i % 4 === 0)).toEqual([0,0,0,0,0, 128,128,128,128,128, 255,255,255,255,255]);
     });
@@ -44,7 +44,7 @@ it.each(["gradient", "radial-gradient"])("clips %s through the public command", 
     const result = await createMagickCommand().execute({
         command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write() {} }, stderr: { async write() {} }, fs: filesystem
+        stdout: { async write() {} }, stderr: { async write() {} }, fs: filesystem.fuse!
     });
     expect(result.exitCode).toBe(0);
     const image = decodeImage(await filesystem.readFile("/out.png"));
@@ -62,7 +62,7 @@ it.each(["+1+1", "50%"])("rejects %s through the public command without writing 
         command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout.push(chunk); } },
-        stderr: { async write(chunk) { stderr.push(chunk); } }, fs: filesystem
+        stderr: { async write(chunk) { stderr.push(chunk); } }, fs: filesystem.fuse!
     });
     expect(result.exitCode).toBe(1);
     expect(stdout).toEqual([]);

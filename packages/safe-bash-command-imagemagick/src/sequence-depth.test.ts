@@ -51,7 +51,7 @@ it.each([
     const args = [...files.keys(), "-evaluate-sequence", operation, "PNG64:/out.png"];
     const commandArgs = createCommandArguments(args);
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: commandArgs.args, argumentValues: commandArgs,
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
         : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
     expect(result.exitCode).toBe(0);

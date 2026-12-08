@@ -18,12 +18,12 @@ it(`${mode}: preserves ${coder} scenes [${selector}] from ${frameCount} frames i
     const argumentValues = createCommandArguments(argv);
     let stdout = "", stderr = "";
     const result = mode === "command" || mode === "stream" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () { yield input; })(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runMagickCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     if ("stdout" in result) stdout = String(result.stdout);
     if ("stderr" in result) stderr = String(result.stderr);
     expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });

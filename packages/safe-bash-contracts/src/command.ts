@@ -1,5 +1,5 @@
 import { builtInDirectContextExecutors } from "./runtime-control.js";
-import type { FileStat, FileSystem } from "./filesystem.js";
+import type { FuseStat, FuseFileSystem } from "./filesystem.js";
 import type { CommandFileSystemRequirement } from "./command-requirements.js";
 import type { ByteSink, ByteSource } from "./io.js";
 import type { ProcessSignals } from "./process.js";
@@ -221,7 +221,7 @@ export function getCommandArguments(context: Pick<CommandContext, "args" | "argu
 }
 
 export interface CommandInput {
-  readonly stat?: FileStat;
+  readonly stat?: FuseStat;
   readonly position: number;
   read(maxBytes: number, signal: AbortSignal): Promise<IteratorResult<Uint8Array>>;
   /** Read one available fragment, stopping after at most maxDelimiters (default 1) delimiter bytes. */
@@ -280,7 +280,9 @@ export interface CommandContext {
     option(name: string): boolean;
     terminal(descriptor: number): boolean;
     /** Metadata of an open virtual file descriptor; undefined when closed, ENOTSUP when unobservable. */
-    descriptorStat?(descriptor: number): Promise<FileStat | undefined>;
+    descriptorStat?(descriptor: number): Promise<FuseStat | undefined>;
+    /** Compare retained shell descriptors with each other or a live pathname. */
+    sameFile?(left: string, right: string): Promise<boolean>;
   };
   readonly capabilities?: InvocationCapabilities | undefined;
   readonly admittedHandles?: AdmittedHandles | undefined;
@@ -298,7 +300,7 @@ export interface CommandContext {
   readonly stderr: ByteSink;
   cwd: string;
   env: Record<string, string>;
-  readonly fs: FileSystem;
+  readonly fs: FuseFileSystem;
   readonly signal: AbortSignal;
   readonly inputBudget?: { readonly maxBytes: number; check(totalBytes: number): void };
   readonly invoke?: CommandInvoker;

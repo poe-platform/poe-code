@@ -4,7 +4,7 @@ import { Shell, createMemoryFileSystem } from "../../../../src/index.js";
 import { agentCommands } from "../../../../src/plugins/index.js";
 
 test("basenc URL-safe tokens, hexadecimal decoding and base32 pipelines", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
   const result = await shell.exec("printf 'hello?>' | basenc --base64url; echo \"rc=$?\"; printf '68656C6C6F' | basenc --base16 -d; echo; printf 'hello' | basenc --base32");
   assert.equal(result.stdout, "aGVsbG8_Pg==\nrc=0\nhello\nNBSWY3DP\n");
   assert.equal(result.stderr, "");

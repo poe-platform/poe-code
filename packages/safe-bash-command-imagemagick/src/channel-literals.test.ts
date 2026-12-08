@@ -23,12 +23,12 @@ for (const mode of ["buffered", "retained", "sync", "command", "mogrify"] as con
         const args = ["/input.png", ...options, "+append", "PNG32:/out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], { filesystem, cwd: "/" })
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], { filesystem:filesystem.fuse!, cwd: "/" })
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
         const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")!
             : await filesystem.readFile(mode === "mogrify" ? "/input.png" : "/out.png");
@@ -44,7 +44,7 @@ for (const retained of [false, true]) {
         const input16 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABEAYAAABPhRjKAAAAEUlEQVQI12MQMnFNr5jVwAgAClUChnqUAgUAAAAASUVORK5CYII=", "base64");
         const files = new Map([["/input.png", input16]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", input16);
-        const result = await runConvertCli(["/input.png", "-channel-fx", "red=50%,blue=12345", "PNG64:/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["/input.png", "-channel-fx", "red=50%,blue=12345", "PNG64:/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([...output.data16!]).toEqual([32768, 0x4567, 12345, 0x8001]);
@@ -53,7 +53,7 @@ for (const retained of [false, true]) {
     it.each(["red=", "red=bogus", "red=50%junk", "red=Infinity", "red=NaN", "red=50%=10", "unknown=50%", "red=50%,"])(`rejects malformed literal %s without replacing output, retained=${retained}`, async expression => {
         const original = new Uint8Array([1, 2, 3]), files = new Map([["/out.png", original]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/out.png", original);
-        const result = await runConvertCli(["xc:red", "-channel-fx", expression, "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["xc:red", "-channel-fx", expression, "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("channel-fx");
         expect(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(original);
@@ -68,7 +68,7 @@ for (const retained of [false, true]) {
     ])(`retains literal precision from 8-bit input, retained=${retained}: $expression`, async ({ expression, following, expected }) => {
         const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", input);
-        const result = await runConvertCli(["/input.png", "-channel-fx", expression, ...following, "PNG64:/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["/input.png", "-channel-fx", expression, ...following, "PNG64:/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([...output.data16!]).toEqual([expected, 0x3434, 0x5656, 0x7878, expected, 0xcdcd, 0xefef, 0xeeee]);
@@ -77,7 +77,7 @@ for (const retained of [false, true]) {
 
 it("sets literals and existing alpha across retained chunk boundaries", async () => {
     const filesystem = new MemoryFileSystem();
-    expect(await runConvertCli(["-size", "4097x1", "xc:red", "-alpha", "set", "-channel-fx", "green=50%,alpha=25%", "-depth", "8", "rgba:/out.rgba"], { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(await runConvertCli(["-size", "4097x1", "xc:red", "-alpha", "set", "-channel-fx", "green=50%,alpha=25%", "-depth", "8", "rgba:/out.rgba"], { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
     const output = await filesystem.readFile("/out.rgba");
     expect(output.length).toBe(4097 * 4);
     for (let offset = 0; offset < output.length; offset += 4) expect([...output.subarray(offset, offset + 4)]).toEqual([255, 128, 0, 64]);

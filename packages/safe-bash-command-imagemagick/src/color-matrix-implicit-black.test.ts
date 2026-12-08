@@ -21,12 +21,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             const chunks: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "command" ? { ...await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }), stdout: "", stdoutBytes: Buffer.concat(chunks), stderr } : mode === "sync" ? runMagickCliSync(argv, new Map())
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
             expect(result.exitCode).toBe(0);
             expect(result.stderr).toBe("");
             expect(Buffer.from(result.stdoutBytes ?? result.stdout).toString("hex")).toBe(output === "black" ? black : rgba);

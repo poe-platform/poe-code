@@ -47,7 +47,7 @@ export async function execute(vector: Vector, route: "direct" | "shell", transpo
   try {
     const result = await withHarnessWatchdog(watchdogMs, async signal => route === "direct"
       ? await createStructuredCommands(options).find(command => command.name === "jq")!.execute({ command: "jq", args: vector.argv!, fs, cwd: "/", env: {}, stdin, stdinIsDefault: false, stdout: sink("stdout", stdout.sink), stderr: sink("stderr", stderr.sink), signal })
-      : await new Shell({ fs, cwd: "/", env: {}, limits: { maxOutputBytes: 65536 } }).use(structuredCommands(options)).exec(["jq", ...vector.argv!.map(quote)].join(" "), { stdin, stdout: sink("stdout", stdout.sink), stderr: sink("stderr", stderr.sink), signal }));
+      : await new Shell({ fs: fs.fuse!, cwd: "/", env: {}, limits: { maxOutputBytes: 65536 } }).use(structuredCommands(options)).exec(["jq", ...vector.argv!.map(quote)].join(" "), { stdin, stdout: sink("stdout", stdout.sink), stderr: sink("stderr", stderr.sink), signal }));
     const triple = { status: result.exitCode, stdoutHex: stdout.hex(), stderrHex: stderr.hex() };
     trace("jq-execute-complete", { ...identity, durationMs: performance.now() - started, sha256: createHash("sha256").update(JSON.stringify(triple)).digest("hex") });
     return triple;

@@ -12,7 +12,7 @@ test("which behavior works through the standalone portable factory", async () =>
  await fs.writeFile("/bin/demo", new Uint8Array(), { mode: 0o755 });
  const result = await createWhichCommand().execute({
   command: "which", args: values.args, argumentValues: values, cwd: "/", env: { PATH: "/bin" },
-  fs, stdin: toByteSource(""),
+  fs: fs.fuse!, stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,

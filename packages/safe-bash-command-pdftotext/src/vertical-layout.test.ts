@@ -25,7 +25,7 @@ for (const [name, input, columns] of [
       const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
       const argumentValues = createCommandArguments(args), stdout: Uint8Array[] = [];
       const retained = await createPdftotextCommand().execute({
-        command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },

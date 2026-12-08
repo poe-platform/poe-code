@@ -1349,7 +1349,7 @@ it.each(vectors)("retains text raster semantics %j", async (v) => {
   const result = readImageResource(
     undefined,
     { text: v.spec, density: 96 },
-    new MemoryFileSystem(),
+    new MemoryFileSystem().fuse!,
     storage,
     new AbortController().signal
   );
@@ -1388,7 +1388,7 @@ it.each(["over", "multiply", "source"] as const)(
         .png()
         .toBufferSync();
     await fs.writeFile("/in", input);
-    const guarded = new Proxy(fs, {
+    const guarded = new Proxy(fs.fuse!, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -1484,7 +1484,7 @@ for (const cancel of [false, true])
 
 it("publishes generated text through caller storage without whole-file writes", async () => {
   const fs = new MemoryFileSystem(),
-    guarded = new Proxy(fs, {
+    guarded = new Proxy(fs.fuse!, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -1506,9 +1506,9 @@ it("publishes generated text through caller storage without whole-file writes", 
 it("publishes generated color images without acquiring input read authority", async () => {
   const fs = new MemoryFileSystem(),
     create = { width: 71, height: 29, channels: 3 as const, background: "red" },
-    guarded = new Proxy(fs, {
+    guarded = new Proxy(fs.fuse!, {
       get(target, key) {
-        if (key === "readFile" || key === "writeFile" || key === "openReadFile")
+        if (key === "readFile" || key === "writeFile" || key === "open")
           return () => {
             throw new Error("input/whole-file I/O forbidden");
           };
@@ -1531,29 +1531,15 @@ for (const cancel of [false, true])
     await fs.writeFile("/out.png", before);
     let opened = 0,
       closed = 0;
-    const guarded = new Proxy(fs, {
+    const guarded = new Proxy(fs.fuse!, {
       get(target, key) {
-        if (key === "publishFileConditional" || key === "publishStagedFile")
+        if (key === "publish")
           return async () => {
             if (cancel) controller.abort(reason);
             throw reason;
           };
-        if (key === "open")
-          return async (...args: Parameters<typeof fs.open>) => {
-            const handle = await fs.open(...args);
-            opened++;
-            return new Proxy(handle, {
-              get(t, k) {
-                if (k === "close")
-                  return async () => {
-                    closed++;
-                    await t.close();
-                  };
-                const value = Reflect.get(t, k, t);
-                return typeof value === "function" ? value.bind(t) : value;
-              }
-            });
-          };
+        if (key === "createAnonymous") return async (...args: Parameters<NonNullable<typeof target.createAnonymous>>) => {opened++;return target.createAnonymous!(...args);};
+        if (key === "release") return async (...args: Parameters<typeof target.release>) => {closed++;await target.release(...args);};
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
       }

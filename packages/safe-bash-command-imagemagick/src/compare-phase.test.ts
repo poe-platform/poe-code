@@ -35,7 +35,7 @@ for (const [name, a, b, expected, status] of cases) {
         expect(runCompareCliSync(args, files)).toEqual(result);
         const filesystem = new MemoryFileSystem();
         for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
-        expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(result);
+        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(result);
     });
 }
 

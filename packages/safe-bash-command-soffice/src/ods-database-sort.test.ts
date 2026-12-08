@@ -17,7 +17,7 @@ for (const route of ["sdk", "command"]) it(`exports ODS saved database sorts wit
     const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.ods"];
     let stderr = "";
     const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });

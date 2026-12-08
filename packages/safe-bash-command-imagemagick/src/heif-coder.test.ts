@@ -21,11 +21,11 @@ for (const mode of ["command", "sync", "buffered", "retained"] as const) {
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = mode === "command" ? { ...await (command === "magick" ? createMagickCommand() : createIdentifyCommand()).execute({
-          command, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+          command, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stdout, stderr } : mode === "sync" ? sync(args, files) : await async(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        }), stdout, stderr } : mode === "sync" ? sync(args, files) : await async(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         if (coder === "png:") {
           expect(result.exitCode).toBe(1);
           expect(result.stdout).toBe("");

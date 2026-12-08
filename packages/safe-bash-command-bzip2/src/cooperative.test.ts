@@ -16,7 +16,7 @@ test("bzip2 observes timer cancellation with frozen clocks and empty input chunk
   t.after(() => clearTimeout(timer));
   const result = createBzip2Command().execute({
     command: "bzip2", args: createCommandArguments([]).args, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), signal: controller.signal,
+    fs: createMemoryFileSystem().fuse!, signal: controller.signal,
     stdin: (async function* () { for (let i = 0; i < 10000; i++) yield new Uint8Array(); })(),
     stdout: { write: async () => {} }, stderr: { write: async () => {} },
   });

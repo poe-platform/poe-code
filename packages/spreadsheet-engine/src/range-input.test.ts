@@ -26,19 +26,11 @@ it("reads a caller-owned range source without collecting its payload", async () 
 });
 
 it("spills reused input chunks only into the injected filesystem and reads bounded ranges", async () => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs);
+  const fs = createMemoryFileSystem(), core = fs.fuse!;
   let persisted = 0, largestWrite = 0, largestRead = 0;
-  const acquisition = vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args);
-    const read = handle.read.bind(handle), write = handle.write.bind(handle);
-    vi.spyOn(handle, "read").mockImplementation(async (bytes, position, options) => {
-      largestRead = Math.max(largestRead, bytes.length); return read(bytes, position, options);
-    });
-    vi.spyOn(handle, "write").mockImplementation(async (bytes, position, options) => {
-      persisted += bytes.length; largestWrite = Math.max(largestWrite, bytes.length); return write(bytes, position, options);
-    });
-    return handle;
-  });
+  const acquisition=vi.spyOn(core,'createAnonymous'),read=core.read.bind(core),write=core.write!.bind(core);
+  vi.spyOn(core,'read').mockImplementation(async(...args)=>{largestRead=Math.max(largestRead,args[3]);return read(...args);});
+  vi.spyOn(core,'write').mockImplementation(async(...args)=>{persisted+=args[3].length;largestWrite=Math.max(largestWrite,args[3].length);return write(...args);});
   const readFile = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("payload readFile"));
   const writeFile = vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("payload writeFile"));
   const buffered = vi.fn(async () => { throw new Error("buffered reader"); });
@@ -49,7 +41,7 @@ it("spills reused input chunks only into the injected filesystem and reads bound
       return book;
     }
   };
-  const engine = createEngine({ codecs: [codec], workingFiles: { fs, directory: "/", cacheBytes: 32768 } });
+  const engine = createEngine({ codecs: [codec], workingFiles: { fs:core, directory: "/", cacheBytes: 32768 } });
   await engine.readWorkbook({ kind: "stream", source: (async function* () {
     const chunk = new Uint8Array(4096);
     for (let i = 0; i < 256; i++) { chunk.fill(i); yield chunk; }
@@ -134,7 +126,7 @@ it("keeps the opened file identity after pathname replacement and revokes ranges
       expect(await source.read(0, 1)).toEqual(Uint8Array.of(42));
       return book;
     }
-  }], filesystem: { openInput: createVfsInput(fs), async read() { throw new Error("sequential input"); }, async write() {} } });
+  }], filesystem: { openInput: createVfsInput(fs.fuse!), async read() { throw new Error("sequential input"); }, async write() {} } });
   await engine.readWorkbook({ kind: "resource", uri: "/input" }, { importType: "range" }, operation());
   expect(await fs.readFile("/input")).toEqual(Uint8Array.of(99));
   await expect(saved.read(0, 1)).rejects.toThrow("closed");
@@ -142,21 +134,15 @@ it("keeps the opened file identity after pathname replacement and revokes ranges
 });
 
 it.each(["write", "cancel"] as const)("retires input and backing handles after spill %s failure", async failure => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs), controller = new AbortController();
+  const fs = createMemoryFileSystem(), core = fs.fuse!, controller = new AbortController();
   const reason = new Error("spill failed");
   let retired = 0, closed = 0;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), close = handle.close.bind(handle);
-    vi.spyOn(handle, "write").mockImplementation(async () => {
-      if (failure === "cancel") controller.abort(reason);
-      throw reason;
-    });
-    vi.spyOn(handle, "close").mockImplementation(async options => { closed++; await close(options); });
-    return handle;
-  });
+  const release=core.release.bind(core);
+  vi.spyOn(core,'write').mockImplementation(async()=>{if(failure==='cancel')controller.abort(reason);throw reason;});
+  vi.spyOn(core,'release').mockImplementation(async(...args)=>{closed++;await release(...args);});
   const readSource = vi.fn(async () => book);
   const engine = createEngine({ codecs: [{ id: "range", description: "range fixture", extensions: [], readSource }],
-    workingFiles: { fs, directory: "/", cacheBytes: 32768 } });
+    workingFiles: { fs:core, directory: "/", cacheBytes: 32768 } });
   await expect(engine.readWorkbook({ kind: "stream", source: (async function* () {
     try { const chunk = new Uint8Array(4096); for (let i = 0; i < 32; i++) yield chunk; }
     finally { retired++; }
@@ -230,8 +216,8 @@ it("routes uppercase resource schemes through retained input adapters", async ()
 it.each(["closed", "denied"] as const)("does not acquire a retained handle when ownership is %s", async mode => {
   const { createVfsInput } = await import("./io/retained-input.js");
   const fs = createMemoryFileSystem();
-  const openReadFile = vi.fn(fs.openReadFile.bind(fs));
-  const input = createVfsInput({ capabilities: fs.capabilities, openReadFile });
+  const open = vi.spyOn(fs.fuse!, "open");
+  const input = createVfsInput(fs.fuse!);
   const engine = createEngine({ codecs: [{ id: "range", description: "fixture", extensions: [],
     async readSource(_source, context) {
       let cleanup: void | Promise<void>;
@@ -240,7 +226,7 @@ it.each(["closed", "denied"] as const)("does not acquire a retained handle when 
         cleanup = close();
       } })).rejects.toThrow(mode === "denied" ? "ownership denied" : "closed");
       await cleanup!;
-      expect(openReadFile).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
       return book;
     }
   }] });

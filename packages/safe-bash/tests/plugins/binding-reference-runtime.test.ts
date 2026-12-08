@@ -95,7 +95,7 @@ describe("compiled generic reference-binding contract", { skip: selected === und
         };
         const fs = createMemoryFileSystem();
         const shell = new published.Shell({
-          fs,
+          fs: fs.fuse!,
           extensions: [optional.arraysExtension(), optional.readExtension(), referenceExtension],
           limits: { maxWallClockMs: 2000, maxOutputBytes: 65536, maxCommands: 128 },
         });

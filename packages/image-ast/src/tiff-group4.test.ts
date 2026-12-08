@@ -21,7 +21,7 @@ for (const width of [1, 7, 9, 23, 3001, 8193]) {
     for (const retained of [false, true]) {
       const filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/in.png", input);
-      const image = retained ? sharp("/in.png", { filesystem }) : sharp(input);
+      const image = retained ? sharp("/in.png", { filesystem: filesystem.fuse! }) : sharp(input);
       image.tiff({ compression: "ccittfax4" });
       const bytes = retained ? (await image.toFile("/out.tif"), await filesystem.readFile("/out.tif")) : image.toBufferSync();
       expect(decodeImage(bytes).data).toEqual(expected);

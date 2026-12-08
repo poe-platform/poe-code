@@ -25,7 +25,7 @@ it.each([
     const stdout: Uint8Array[] = [];
     let stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout.push(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -35,7 +35,7 @@ it.each([
   } else {
     const files = new Map([["/in.ppm", source]]);
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }
@@ -51,7 +51,7 @@ it.each([
 ])("rejects invalid montage color counts: $args", async ({ args, message }) => {
   for (const result of [
     runMontageCliSync(["xc:red", ...args], new Map()),
-    await runMontageCli(["xc:red", ...args], { filesystem: new MemoryFileSystem(), cwd: "/" })
+    await runMontageCli(["xc:red", ...args], { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" })
   ]) {
     expect(result.exitCode).toBe(1);
     expect(result.stdout).toBe("");

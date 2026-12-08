@@ -20,12 +20,12 @@ for (const mode of ["command", "sync", "buffered", "retained"] as const) {
       const args = [...options, "/input.heic"], argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const result = mode === "command" ? { ...await createIdentifyCommand().execute({
-        command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        command: "identify", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }), stdout, stderr } : mode === "sync" ? runIdentifyCliSync(args, files)
-        : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       const metadataOnly = options.length === 0 || options.lastIndexOf("-ping") > options.lastIndexOf("+ping");
       if (good || metadataOnly) {
         expect(result.exitCode, result.stderr).toBe(0);
@@ -48,7 +48,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) for (const orient 
     for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
     const args = ["/input.heic", ...(orient ? ["-auto-orient"] : []), "/output.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+      : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(files.get("/output.png")).toEqual(previous);
     expect(await filesystem.readFile("/output.png")).toEqual(previous);

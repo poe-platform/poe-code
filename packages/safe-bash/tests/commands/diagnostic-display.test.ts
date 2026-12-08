@@ -23,7 +23,7 @@ async function run(source: string, stdin?: string, additional?: CommandDefinitio
   const fs = createMemoryFileSystem();
   await fs.mkdir("/names");
   await fs.writeFile(`/names/${marker}`, Buffer.from("payload"));
-  const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
   if (additional) shell.register(additional, { replace: true });
   try { return await shell.exec(source, stdin === undefined ? {} : { stdin }); }
   finally { await shell.dispose(); }

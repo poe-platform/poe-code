@@ -30,7 +30,7 @@ for (const flag of ["--evaluate", "-e", "--evaluate-file", "-f"]) {
 
 test("expression flags run through the Shell plugin and retain literal/slice controls", async () => {
   const fs = await fixture({ data: 'name,n\n"Ada",1\nGrace,2\n', expr: "name" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(xanCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(xanCommands());
   for (const command of ["xan select -e name data", "xan select -f expr data", "xan select --evaluate name data", "xan select --evaluate-file expr data"]) {
     const result = await shell.exec(command);
     assert.equal(result.exitCode, 0, result.stderr);

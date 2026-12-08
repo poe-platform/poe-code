@@ -12,7 +12,7 @@ import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
 
 function setup(create: () => ShellExtensionInstance, extensions: readonly ShellExtension[] = []) {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [{ name: "checkpoint-consumer", create }, ...extensions] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "checkpoint-consumer", create }, ...extensions] });
   for (const command of basicCommands()) shell.register(command);
   return shell;
 }

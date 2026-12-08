@@ -43,7 +43,7 @@ it(`bundled ${route} model returns use declared types regardless of constructor 
     output = new Uint8Array(volume.readFileSync("/out") as Buffer);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", new Uint8Array(volume.readFileSync("/input") as Buffer)); await fs.writeFile("/destination", volume.readFileSync("/destination") as Buffer);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: runtime.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: runtime.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' --output /result --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);

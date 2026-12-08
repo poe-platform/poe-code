@@ -26,7 +26,7 @@ for (const [name, source, stdin] of cases) test(`process positional bytes: ${nam
   const fs = createMemoryFileSystem();
   await fs.writeFile("/child.sh", Buffer.from('#!/bin/bash\nprintf "<%s>" "$@"\n'));
   await fs.chmod!("/child.sh", 0o755);
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(prefix + source, { ...(stdin === undefined ? {} : { stdin }), env: { LC_ALL: "C" } });
@@ -43,7 +43,7 @@ test("pinned Bash child positional byte witness uses explicit interpreter bindin
 });
 
 test("child positional replacement cannot mutate parent bytes", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(prefix + `set -- "\${a[@]}"; bash -c 'shift; set -- changed; a=(changed)' child "$@"; printf '<%s>' "$@" "\${a[@]}"`);
@@ -52,7 +52,7 @@ test("child positional replacement cannot mutate parent bytes", async context =>
 });
 
 test("literal invoke preserves owned argv identity through process positionals", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   context.after(() => shell.dispose());
   const input = Uint8Array.of(255);
   const value = shellValueFromBytes(input);
@@ -75,7 +75,7 @@ test("literal invoke preserves owned argv identity through process positionals",
 });
 
 for (const reason of [false, 0, "", null]) test(`raw child cancellation retains falsey identity: ${String(reason)}`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   context.after(() => shell.dispose());
   const controller = new AbortController();
   let cleaned = false;
@@ -90,7 +90,7 @@ for (const reason of [false, 0, "", null]) test(`raw child cancellation retains 
 });
 
 test("raw child argv respects the shared expansion budget before dispatch", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxExpansionBytes: 128 } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxExpansionBytes: 128 } });
   context.after(() => shell.dispose());
   let dispatched = false;
   shell.register({ name: "inspect", execute() { dispatched = true; return { exitCode: 0 }; } });
@@ -110,7 +110,7 @@ const zeroCases = [
 ] as const;
 
 for (const [body, output] of zeroCases) test(`raw child zero survives positional scopes: ${body}`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(`bash -c '${body}' $'\\xff' argument`);

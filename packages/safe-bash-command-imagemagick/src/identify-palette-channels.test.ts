@@ -22,14 +22,14 @@ it.each(fixtures)(`${mode} palette channels and summary ${options}, formatted=${
         const command = createIdentifyCommand(), argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
         result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runIdentifyCliSync(args, files)
-        : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     const ping = options.at(-1) === "-ping" || (!formatted && options.length === 0);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");

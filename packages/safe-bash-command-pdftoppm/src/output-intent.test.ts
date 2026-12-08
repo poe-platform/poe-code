@@ -20,7 +20,7 @@ it.each(["explicit-icc", "explicit-no-intent", "input"])("honors catalog output 
       const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
       const argumentValues = createCommandArguments(argv), stderr: Uint8Array[] = [];
       const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: argumentValues.args, argumentValues,
-        cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+        cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr.push(bytes); } } });
       expect(result.exitCode).toBe(0); expect(stderr).toEqual([]);
       output = await fs.readFile("/page.png");

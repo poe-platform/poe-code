@@ -43,7 +43,7 @@ for (const route of ["sdk", "cli", "batch"] as const)
     if (route === "sdk") items = (await api.inspectDocumentFonts(input, options, textContext)).items;
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const operations = { version: 1, operations: [{ operation: "fonts.list", arguments: options }] };
         await fs.writeFile("/operations", encode(JSON.stringify(operations)));
@@ -89,7 +89,7 @@ for (const route of ["sdk", "cli", "batch"] as const)
     if (route === "sdk") expect((await api.inspectDocumentFonts(input, options, textContext)).items.map(item => item.name)).toEqual(expected);
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: options }] })));
         const flags = selection === "section" ? "--section 1" : selection === "section-run" ? "--section 1 --paragraph 1 --run 1" : "--select " + options.select;
@@ -144,7 +144,7 @@ for (const selection of ["body", "all-stories", "headers", "all", "header-paragr
     if (route === "sdk") await expect(api.inspectDocumentFonts(new Uint8Array(), options, textContext)).rejects.toMatchObject({ code: "usage" });
     else {
       const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: options }] })));
         const flags = selection === "all" ? "--all" : selection === "header-paragraph" ? "--scope headers --paragraph 1" : selection === "footnote" || selection === "endnote" ? `--scope ${selection === "footnote" ? "footnotes" : "endnotes"} --note 1` : "--scope " + selection;
@@ -161,7 +161,7 @@ for (const route of ["sdk", "cli", "batch"] as const)
     if (route === "sdk") await expect(api.inspectDocumentFonts(input, { revision: 1 }, textContext)).rejects.toMatchObject({ code: "missing-selection" });
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: { revision: 1 } }] })));
         const result = await shell.exec(route === "cli" ? "docx fonts list /input --revision 1 --json" : "docx batch /input --ops-file /ops --json");
@@ -181,7 +181,7 @@ for (const route of ["sdk", "cli", "batch"] as const) for (const revision of [1,
       else expect((await api.inspectDocumentFonts(input, { revision }, textContext)).items.map(item => item.name)).toEqual(expected);
     } else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: { revision } }] })));
         const result = await shell.exec(route === "cli" ? `docx fonts list /input --revision ${revision} --json` : "docx batch /input --ops-file /ops --json");
@@ -208,7 +208,7 @@ for (const route of ["sdk", "cli", "batch"] as const)
     if (route === "sdk") expect((await api.inspectDocumentFonts(input, { paragraph: 1 }, textContext)).items.map(item => item.name)).toEqual(expected);
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: { paragraph: 1 } }] })));
         const result = await shell.exec(route === "cli" ? "docx fonts list /input --paragraph 1 --json" : "docx batch /input --ops-file /ops --json");
@@ -241,7 +241,7 @@ for (const route of ["sdk", "cli", "batch"] as const) for (const ordering of ["p
     if (route === "sdk") items = (await api.inspectDocumentFonts(input, {}, textContext)).items;
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: {} }] })));
         const result = await shell.exec(route === "cli" ? "docx fonts list /input --json" : "docx batch /input --ops-file /ops --json");

@@ -26,7 +26,7 @@ for (const expected of cases) for (const route of ["command", "async", "sync"]) 
       const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
     } });
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded.fuse!, signal: new AbortController().signal,
       stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
     assert.equal(result.exitCode, expected.exitCode);
     if (expected.stdoutBytes) assert.deepEqual(Buffer.concat(stdout), Buffer.from(expected.stdoutBytes, "base64"));
@@ -43,7 +43,7 @@ it("rejects a combined inspection exceeding its total output budget before publi
   const object = runQpdfCliSync(["--show-object=2", "in.pdf"], new Map([["in.pdf", input]]));
   let written = 0;
   await assert.rejects(async () => createQpdfCommand({ limits: { maxOutputBytes: object.stdout.length } }).execute({
-    command: "qpdf", args: ["--show-npages", "--show-object=2", "in.pdf"], cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+    command: "qpdf", args: ["--show-npages", "--show-object=2", "in.pdf"], cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { written += bytes.length; } }, stderr: { async write() {} },
   }), /limit/i);
   assert.equal(written, 0);

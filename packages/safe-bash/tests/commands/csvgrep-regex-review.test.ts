@@ -23,7 +23,7 @@ function csvCell(value: string): string {
 for (const observation of reference.cases) {
   if (observation.disposition !== "supported" || !("matches" in observation.reference)) continue;
   test(`csvgrep independent frozen regex transport ${JSON.stringify(observation.pattern)}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
     try {
       for (const inverse of [false, true]) {
         const stdin = "value\n" + observation.texts.map(csvCell).join("");
@@ -41,7 +41,7 @@ for (const observation of reference.cases) {
 test("csvgrep independent blockers close input without successful or partial matching claims", async () => {
   for (const pattern of ["(?P<name>a)", "(a)\\1", "(a)?(?(1)b|c)", "(?i:a)", "[z-a]"]) {
     let retired = 0;
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
     try {
       const result = await shell.exec(`csvgrep -c value -r '${pattern}'`, {
         stdin: { async *[Symbol.asyncIterator]() {
@@ -58,7 +58,7 @@ test("csvgrep independent blockers close input without successful or partial mat
 });
 
 test("csvgrep independent omitted-minimum repetition respects anchored limits", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvgrep -c value -r '^a{,2}$'", { stdin: 'value\n""\na\naa\naaa\nb\n' });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -19,21 +20,17 @@ for (const [filter, hex] of [
       const chunks: Uint8Array[] = [];
       let stderr = "";
       const chain = `${filter},showinfo`;
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-hide_banner", "-nostats", "-v", "info", "-f", "rawvideo", "-pixel_format", "gray",
           "-video_size", "2x2", "-framerate", "4", "-i", "/in.raw",
           ...(graph ? ["-filter_complex", `[0:v]${chain}[v]`, "-map", "[v]"] : ["-vf", chain]),
           "-fps_mode", "passthrough", "-pix_fmt", "gray", "-bitexact", "-f", "rawvideo", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(data: Uint8Array) { chunks.push(data); } },
         stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(Buffer.concat(chunks).toString("hex"), hex);
       const lines = stderr.split("\n").filter(line => line.includes("pts_time:"));
@@ -50,18 +47,14 @@ for (const option of ["radius=0", "radius=128", "sigma=-0.1", "sigma=1.1", "plan
   it(`rejects ${option} without overwriting output`, async () => {
     const volume = Volume.fromJSON({ "/in.raw": input, "/out.raw": "KEEP" });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "gray", "-video_size", "2x2",
         "-framerate", "4", "-i", "/in.raw", "-vf", `tmidequalizer=${option}`, "-f", "rawvideo", "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-    } as never);
+    } as never, volume);
     assert.notEqual(result.exitCode, 0, stderr);
     assert.ok(stderr.includes("tmidequalizer:"), stderr);
     assert.equal(volume.readFileSync("/out.raw").toString(), "KEEP");

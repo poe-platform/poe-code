@@ -35,7 +35,7 @@ const cases = [
 for (const form of ["conditional", "test", "bracket"] as const) {
   for (const [label, setup, selector, expected] of cases) {
     test(`${form} -v: ${label}`, async context => {
-      const shell = new Shell({ fs: new MemoryFileSystem() });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
       context.after(() => shell.dispose());
       for (const command of predicateCommands()) shell.commands.register(command);
       const predicate = form === "conditional" ? `[[ -v ${selector} ]]`
@@ -50,7 +50,7 @@ for (const form of ["conditional", "test", "bracket"] as const) {
 for (const source of ["probe", "/probe-script"]) {
   test(`private variable presence survives invocation context copies: ${source}`, async context => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     context.after(() => shell.dispose());
     for (const command of predicateCommands()) shell.commands.register(command);
     shell.commands.register({ name: "probe", async execute(command) {
@@ -67,7 +67,7 @@ for (const source of ["probe", "/probe-script"]) {
 for (const form of ["conditional", "unquoted conditional", "test", "bracket"] as const) {
   for (const key of ["a$b", '"quoted"', "'quoted'", "a\\b", "$(probe)", "`probe`", "a]b", "é", "x".repeat(4097) + "$(probe)"]) {
     test(`${form} -v preserves literal associative key ${JSON.stringify(key.slice(0, 40))}`, async context => {
-      const shell = new Shell({ fs: new MemoryFileSystem() });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
       context.after(() => shell.dispose());
       for (const command of predicateCommands()) shell.commands.register(command);
       let executions = 0;
@@ -94,7 +94,7 @@ for (const form of ["conditional", "unquoted conditional", "test", "bracket"] as
 for (const form of ["conditional", "test", "bracket"] as const) {
   for (const selector of ["arr[]", "arr[-5]", "arr[4294967296]"]) {
     test(`${form} -v rejects invalid indexed subscript ${selector} without an internal error`, async context => {
-      const shell = new Shell({ fs: new MemoryFileSystem() });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
       context.after(() => shell.dispose());
       for (const command of predicateCommands()) shell.commands.register(command);
       const predicate = form === "conditional" ? `[[ -v "${selector}" ]]`
@@ -110,7 +110,7 @@ for (const form of ["conditional", "test", "bracket"] as const) {
 for (const form of ["conditional", "test", "bracket"] as const) {
   for (const target of ["map", "map[$key]"]) {
     test(`${form} -v preserves nameref target ${target}`, async context => {
-      const shell = new Shell({ fs: new MemoryFileSystem() });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
       context.after(() => shell.dispose());
       for (const command of predicateCommands()) shell.commands.register(command);
       const operand = target === "map" ? '"ref[$key]"' : "ref";

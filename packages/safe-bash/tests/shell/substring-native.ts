@@ -15,7 +15,7 @@ export async function virtualSubstring(fixture: SubstringCase, locale: string): 
   const fs = new MemoryFileSystem();
   for (const [name, text] of Object.entries(fixture.files ?? {})) await fs.writeFile(`/${name}`, Buffer.from(text));
   const mounted = createMountFileSystem({ root: new MemoryFileSystem(), mounts: { "/fixture": fs } });
-  const shell = new Shell({ fs: mounted, cwd: "/fixture", commands: new CommandRegistry(createStandardCommands()), env: { PATH: "", LC_ALL: locale, LANG: locale, TZ: "UTC" } });
+  const shell = new Shell({ fs: mounted.fuse!, cwd: "/fixture", commands: new CommandRegistry(createStandardCommands()), env: { PATH: "", LC_ALL: locale, LANG: locale, TZ: "UTC" } });
   const result = await shell.exec(`bash -c ${quote(fixture.source)} shell`);
   const files: Record<string, string> = {};
   for (const entry of (await fs.readdir("/")).sort((left, right) => left.name.localeCompare(right.name))) if (entry.type === "file") files[entry.name] = Buffer.from(await fs.readFile(`/${entry.name}`)).toString("base64");

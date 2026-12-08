@@ -32,7 +32,7 @@ for (const retained of [false, true]) {
         files.set(path, bytes);
         await fs.writeFile(path, bytes);
       }
-      const input = retained ? { filesystem: fs, cwd: "/" } : files;
+      const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
       const settings = ["-compose", "Luminize"];
       const result = entry === "sync"
         ? runCompositeCliSync(["-compose", "Luminize", "/overlay.png", "/base.png", "/out.png"], files)

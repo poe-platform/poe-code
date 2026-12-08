@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import {commandArguments} from './command-arguments.js';
 import { FsError } from "safe-bash-contracts";
 import { pathOf } from 'safe-bash-contracts/path';
@@ -23,7 +24,7 @@ export async function embeddingCommand(context:CommandContext,service:LlmService
   if(!metadata||typeof metadata!=='object'||Array.isArray(metadata))return fail("Invalid value for '--metadata': metadata must be a JSON object",2,true);
  }
  if(values.input&&values.input!=='-'){
-  try{await context.fs.stat(pathOf(context,values.input),{signal:context.signal});}
+  try{await statFusePath(context.fs, pathOf(context,values.input),{signal:context.signal});}
   catch(error){if(error instanceof FsError&&error.code==='ENOENT')return fail(`Invalid value for '-i' / '--input': Path '${values.input}' does not exist.`,2,true);throw error;}
  }
  if(operands.length===1)return fail('Must provide both collection and id');

@@ -34,7 +34,7 @@ for (const mode of ["command", "sync"] as const) {
         const files = new Map([["/in.pam", input as Uint8Array]]);
         const argumentValues = createCommandArguments(argv);
         const result = mode === "sync" ? runConvertCliSync(argv, files) : await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         });
@@ -52,7 +52,7 @@ it.each([0.001, -0.001])("counts and sorts distinct samples beyond the storage c
     ]));
     const argumentValues = createCommandArguments(["/in.pam", "-evaluate", "multiply", String(multiplier), "-format", "%c", "histogram:info:/out"]);
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     });

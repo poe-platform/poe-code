@@ -16,7 +16,7 @@ for (const mode of ["plain", "stdout", "stdin", "drop_xfa", "drop_xmp", "need_ap
   const args = [mode === "duplicate-handle" ? "A=other.pdf" : mode === "stdin" ? "-" : "in.pdf", ...(mode === "duplicate-handle" ? ["A=in.pdf"] : []), ...(mode.startsWith("keep_") ? ["other.pdf"] : []), ...(mode === "encrypted" ? ["input_pw", "secret"] : []), "output", mode === "stdout" ? "-" : "out.pdf", ...flags, ...(mode === "encrypt-output" ? ["user_pw", "reader", "owner_pw", "owner", "allow", "Printing"] : [])];
   const files = new Map([[mode === "stdin" ? "-" : "in.pdf", input], ["other.pdf", other]]), expected = await runPdftkCli(args, files);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/other.pdf", other);
-  const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file output I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file output I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args), output: Uint8Array[] = []; let errors = "";
   const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
     stdin: (async function* () { if (mode === "stdin") yield input; })(), stdout: { async write(bytes) { expect(bytes.buffer.byteLength).toBeLessThanOrEqual(65536); output.push(bytes.slice()); await Promise.resolve(); } }, stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } } });
@@ -35,10 +35,8 @@ it.each(["cancel", "sink", "staging"])("releases output backing after %s failure
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   const doc = PdfDocument.create(); doc.addPage().drawText("cleanup", { x: 10, y: 10 }); await fs.writeFile("/in.pdf", doc.save());
   const controller = new AbortController(), reason = new Error("output failed");
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (mode === "staging" && key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const file = await fs.createStagedFile!(...args); return { ...file, writer: { ...file.writer!, write: async () => { throw reason; } } };
-    };
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+    if(mode === "staging" && key === "write")return async()=>{ throw reason; };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const args = createCommandArguments(["in.pdf", "output", "-", "compress"]);

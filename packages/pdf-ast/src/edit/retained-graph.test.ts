@@ -1,3 +1,4 @@
+import type { FuseFileSystem, FuseFileHandle } from "@poe-code/safe-fs/contracts";
 import { it, expect } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
@@ -6,9 +7,9 @@ import { PdfRetainedDocument } from "../retained-document.js";
 import { editRetainedDocument } from "./retained-graph.js";
 
 it("drops the information reference after removing information without ModDate", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs, directory: "/scratch" };
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" };
   const input = PdfDocument.create(); input.addPage(); input.setTitle("Removed"); await fs.writeFile("/input", input.save());
-  const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
   const edited = await editRetainedDocument(document, storage, { removeInfo: true });
   try { expect(edited.document.crossReference.infoRef).toBeUndefined(); expect(await edited.document.info()).toEqual({}); }
   finally { await edited.close(); await document.close(); await source.close(); }
@@ -20,18 +21,19 @@ for (const mode of ["write", "cancel"]) it(`cleans editable graph backing after 
   const base = createMemoryFileSystem(); await base.mkdir("/scratch");
   const input = PdfDocument.create(); input.addPage(); input.cos.allocateObject(cosStream(new Uint8Array(262144).fill(65), { compress: false })); await base.writeFile("/input", input.save());
   const controller = new AbortController(), reason = new Error("graph backing failure"); let active = false, opened = 0, closed = 0;
-  const fs = new Proxy(base, { get(owner, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file graph I/O forbidden"); };
-    if (key === "open") return async (...args: Parameters<NonNullable<typeof base.open>>) => {
-      const handle = await base.open!(...args); if (!active) return handle; opened++;
-      return new Proxy(handle, { get(owner, key) {
-        if (key === "write") return async (...args: Parameters<typeof handle.write>) => { if (mode === "cancel") controller.abort(reason); else throw reason; return handle.write(...args); };
-        if (key === "close") return async () => { closed++; await handle.close(); };
-        const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-      } });
-    };
-    const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
-  } });
+  const native = base.fuse!, tracked = new Set<FuseFileHandle>();
+  const fs = {...native,
+    async createAnonymous(...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) {
+      const file = await native.createAnonymous!(...args); if (active) { tracked.add(file.fh); opened++; } return file;
+    },
+    async write(...args: Parameters<NonNullable<FuseFileSystem["write"]>>) {
+      if (tracked.has(args[1])) { if (mode === "cancel") controller.abort(reason); else throw reason; }
+      return native.write!(...args);
+    },
+    async release(...args: Parameters<FuseFileSystem["release"]>) {
+      if (tracked.delete(args[1])) closed++; await native.release(...args);
+    }
+  };
   const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
   const before = await base.readdir("/scratch"); active = true;
   try { await expect(editRetainedDocument(document, storage, { signal: controller.signal })).rejects.toBe(reason); expect(opened).toBeGreaterThan(0); expect(closed).toBe(opened); expect(await base.readdir("/scratch")).toEqual(before); }
@@ -47,8 +49,8 @@ it.each([false, true])("appends a linearization marker while preserving trailer 
   const idArray = cosArray([cosString("retained identifier"), cosString("retained revision")]);
   const input = serializeCosDocument({ objects: [...original.cos.objects.values()], rootRef: original.cos.rootRef, infoRef: original.cos.infoRef, idArray, linearize: existing });
   const expected = PdfDocument.load(input); expected.cos.allocateObject(cosDict({ Linearized: cosNumber(1), N: cosNumber(2) }));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input); const storage = { fs, directory: "/scratch" };
-  const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage), edited = await editRetainedDocument(document, storage, { linearize: true });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input); const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage), edited = await editRetainedDocument(document, storage, { linearize: true });
   try {
     expect(edited.document.crossReference.idArray).toEqual(document.crossReference.idArray);
     expect(dictGet(edited.document.crossReference.trailer, "ID")).toEqual(document.crossReference.idArray);
@@ -71,8 +73,8 @@ it.each([false, true])("replaces page labels through caller-backed pairs (empty=
     items.push(cosNumber(label.index), value);
   }
   dictSet(expected.cos.resolveDict(expected.cos.rootRef)!, "PageLabels", expected.cos.allocateObject(cosDict({ Nums: cosArray(items) })));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input); const storage = { fs, directory: "/scratch" };
-  const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input); const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
   const edited = await editRetainedDocument(document, storage, { removePageLabels: true, pageLabels: (async function* () { yield* labels; })() });
   try {
     const chunks = []; for await (const bytes of saveRetainedDocumentChunks(edited.document, storage)) chunks.push(bytes);
@@ -82,9 +84,9 @@ it.each([false, true])("replaces page labels through caller-backed pairs (empty=
 });
 
 it("closes label backing when the replacement iterable fails", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs, directory: "/scratch" };
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" };
   const input = PdfDocument.create(); input.addPage(); await fs.writeFile("/input", input.save());
-  const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage), before = await fs.readdir("/scratch"), reason = new Error("label source failed");
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage), before = await fs.readdir("/scratch"), reason = new Error("label source failed");
   async function* pageLabels() { yield { index: 0, prefix: "First" }; throw reason; }
   try { await expect(editRetainedDocument(document, storage, { pageLabels: pageLabels() })).rejects.toBe(reason); expect(await fs.readdir("/scratch")).toEqual(before); }
   finally { await document.close(); await source.close(); }
@@ -94,7 +96,7 @@ it("closes label backing when the replacement iterable fails", async () => {
 for (const field of ["attachments", "attachmentCopies"] as const) it.each(["short", "long", "cancel", "throw"])(`cleans ${field} staging after %s input`, async mode => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   const original = PdfDocument.create(); original.addPage(); await fs.writeFile("/input", original.save());
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
   const before = await fs.readdir("/scratch"), controller = new AbortController(), reason = new Error("attachment input failed");
   async function* chunks() {
     yield new Uint8Array(mode === "long" ? 5 : 1);
@@ -112,10 +114,10 @@ for (const field of ["attachments", "attachmentCopies"] as const) it.each(["shor
 });
 
 it("indexes editable pages without keeping page dictionaries and rejects invalid indexes", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs, directory: "/scratch" };
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" };
   const input = PdfDocument.create(); for (let index = 0; index < 4; index++) input.addPage([100 + index, 200]);
   await fs.writeFile("/input", input.save());
-  const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
   const edited = await editRetainedDocument(document, storage, { rotations: [{ pageIndex: 2, degrees: 90 }] });
   try {
     expect(edited.pageCount).toBe(4);

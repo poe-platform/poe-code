@@ -58,7 +58,7 @@ test('runtime devices stay disjoint from application identities and retain devic
   let mask = 0o22;
   const FS: Record<string, any> = {root:{}, cwd:()=>'/work', createNode:()=>({}), mount:()=>{}, isFile:()=>true, isDir:()=>false, createStream:(stream:any)=>stream};
   for (const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method] = () => {};
-  const request = vi.fn((op:string) => op === 'open' ? 1 : op === 'realpath' ? '/work' : op === 'descriptorCapabilities' ? {positionedWrite:true} : {type:'file',mode:0o600});
+  const request = vi.fn((op:string) => op === 'open' ? 1 : op === 'realpath' ? '/work' : op === 'fileInfo' ? {seekable:true} : {type:'file',mode:0o600});
   mountPythonFileSystem(FS, {request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,errno:{},synchronizationFlags:0,runtimeModule:{SYSCALLS:{writeStat:()=>{}}}, getUmask:()=>mask});
   FS.open('file', 577);
   FS.mkdir('directory');
@@ -68,11 +68,11 @@ test('runtime devices stay disjoint from application identities and retain devic
   FS.mknod('node',0o100666,0);
   FS.chmod('private',0o666);
   assert.deepEqual(request.mock.calls.filter(([op])=>op==='open'||op==='mkdir'||op==='chmod'), [
-   ['open','/work/file',{access:'write',creation:'ifMissing',truncate:true,append:false,mode:0o644,exactMode:true}],
+   ['open','/work/file',577,0o644],
    ['mkdir','/work/directory',{mode:0o755,exactMode:true}],
-   ['open','/work/private',{access:'write',creation:'exclusive',truncate:false,append:false,mode:0o600,exactMode:true}],
+   ['open','/work/private',193,0o600],
    ['mkdir','/work/private-dir',{mode:0o700,exactMode:true}],
-   ['open','/work/node',{access:'write',creation:'exclusive',mode:0o600,exactMode:true}],
+   ['open','/work/node',193,0o600],
    ['chmod','/work/private',0o666],
   ]);
  });
@@ -114,7 +114,7 @@ for (const scenario of ['fragmented','short','nonseekable'] as const) test(`Pyth
  const request=(op:string,...args:any[])=>{
   if(op==='open')return 1;
   if(op==='realpath')return '/work';
-  if(op==='descriptorCapabilities')return {positionedRead:seekable};
+  if(op==='fileInfo')return {seekable};
   if(op==='read'){
    reads.push(args);
    const [,length,position]=args;

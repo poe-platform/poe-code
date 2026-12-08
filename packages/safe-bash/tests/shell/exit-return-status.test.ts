@@ -6,7 +6,7 @@ import { setup } from "./helpers.js";
 test("exit with a nonnumeric operand stops the script", async context => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('exit abc; echo "still running $?"');
   assert.equal(result.stdout, "");

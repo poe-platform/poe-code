@@ -28,7 +28,7 @@ const cases = [
 for (const [condition, expected] of cases) {
   for (const substitution of [false, true]) {
     test(`total conditional (${substitution ? 'substitution' : 'loop'}): ${condition}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem() });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
       for (const command of [...basicCommands(), ...predicateCommands()]) shell.commands.register(command);
       const body = `if ${condition}; then echo yes; else echo no; fi`;
       try {

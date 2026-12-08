@@ -1,3 +1,5 @@
+import { executeWithFiles, observeFiles } from "./test-filesystem.test.js";
+import type { FuseFileSystem, MemoryFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -462,7 +464,7 @@ describe("negate available components", () => {
         assert.ok(result.stderr.includes("Requested components not available"), result.stderr);
         assert.deepEqual(vfs.store.get("/out.png"), png);
       }
-      assert.deepEqual(vfs.store.get(path), input);
+      assert.deepEqual(vfs.store.get(path), new Uint8Array(input));
     });
   }
 });
@@ -3060,50 +3062,7 @@ function createTestVfs(initialFiles: Record<string, Uint8Array | string> = {}) {
     store.set(key, typeof v === "string" ? new TextEncoder().encode(v) : v);
   }
 
-  return {
-    store,
-    fs: {
-      async mkdir() {},
-      async readdir(path: string) {
-        const prefix = path.endsWith("/") ? path : `${path}/`;
-        const entries = new Map<string, { name: string; type: "file" | "directory" }>();
-        for (const key of store.keys()) {
-          if (!key.startsWith(prefix)) continue;
-          const suffix = key.slice(prefix.length);
-          const name = suffix.split("/")[0]!;
-          entries.set(name, { name, type: suffix.includes("/") ? "directory" : "file" });
-        }
-        return [...entries.values()];
-      },
-      async readFile(path: string) {
-        const key = path.startsWith("/") ? path : `/${path}`;
-        const val = store.get(key);
-        if (!val) {
-          const err = new Error(`ENOENT: no such file or directory, open '${path}'`) as Error & { code?: string };
-          err.code = "ENOENT";
-          throw err;
-        }
-        return val;
-      },
-      async writeFile(path: string, data: Uint8Array) {
-        const key = path.startsWith("/") ? path : `/${path}`;
-        store.set(key, data);
-      },
-      async rm(path: string) {
-        store.delete(path);
-      },
-      async stat(path: string) {
-        const key = path.startsWith("/") ? path : `/${path}`;
-        const val = store.get(key);
-        if (!val) {
-          const err = new Error(`ENOENT: ${path}`) as Error & { code?: string };
-          err.code = "ENOENT";
-          throw err;
-        }
-        return { type: "file" as const, size: val.byteLength, mode: 0o644, mtimeMs: 0 };
-      }
-    }
-  };
+  return { store, configure: undefined as ((memory: MemoryFileSystem) => FuseFileSystem) | undefined };
 }
 
 async function runCmd(
@@ -3116,11 +3075,10 @@ async function runCmd(
   const outChunks: Uint8Array[] = [];
   const errChunks: Uint8Array[] = [];
 
-  const res = await cmdDef.execute({
+  const res = await executeWithFiles(cmdDef, {
     args,
     cwd: "/",
     env: {},
-    fs: vfs.fs as never,
     signal,
     stdin: (async function* () {
       if (stdinBytes.byteLength > 0) yield stdinBytes;
@@ -3135,7 +3093,7 @@ async function runCmd(
         errChunks.push(chunk);
       }
     } as never
-  } as never);
+  } as never, vfs.store, vfs.configure);
 
   const concat = (arr: Uint8Array[]) => {
     const total = arr.reduce((a, b) => a + b.byteLength, 0);
@@ -3699,8 +3657,10 @@ describe("rotate option validation", () => {
       const vfs = createTestVfs({ "/in.png": input });
       const result = await runCmd(createFfmpegCommand(), ["-i", "/in.png", "-vf", filter, "/out.png"], vfs);
       assert.equal(result.exitCode, 0, result.stderr);
+      const original = decodeImage(input);
       assert.deepEqual(decodeImage(vfs.store.get("/out.png")!), {
-        ...decodeImage(input), density: 1, resolution: { unit: "unknown", x: 1, y: 1 }
+        ...original, density: 1, resolution: { unit: "unknown", x: 1, y: 1 },
+        properties: Object.assign(original.properties!, { "png:pHYs": "x_res=1, y_res=1, units=0" })
       });
     });
   }
@@ -4737,34 +4697,26 @@ describe("HLS temp_file", () => {
         const input = createSyntheticMp4({ width: 32, height: 32, fps: 1, frameCount: 3, includeAudio: false });
         const vfs = createTestVfs({ "/in.mp4": input });
         const operations: string[] = [];
-        const write = vfs.fs.writeFile;
-        const fs = {
-          ...vfs.fs,
-          async writeFile(path: string, bytes: Uint8Array) {
-            operations.push(`write ${path}`);
-            await write(path, bytes);
-          },
-          async rename(from: string, to: string) {
-            operations.push(`rename ${from} ${to}`);
-            assert.ok(vfs.store.has(from));
-            vfs.store.set(to, vfs.store.get(from)!);
-            vfs.store.delete(from);
-          }
-        };
+        const configure = (memory: MemoryFileSystem) => observeFiles(memory, {
+          write(path) { operations.push(`write ${path}`); },
+          rename(from, to) { operations.push(`rename ${from} ${to}`); }
+        });
         const args = ["-i", "/in.mp4", "-c", "copy", "-hls_time", "1", "-hls_segment_type", type,
           "-master_pl_name", "master.m3u8", "/out/main.m3u8"];
         const result = await runCmd(createFfmpegCommand(), [
           ...flags.flatMap(flag => ["-hls_flags", flag]), ...args
-        ], { ...vfs, fs });
+        ], { ...vfs, configure });
         assert.equal(result.exitCode, 0, result.stderr);
         const ordinary = createTestVfs({ "/in.mp4": input });
+        const ordinaryWrites: string[] = [];
+        ordinary.configure = memory => observeFiles(memory, { write(path) { ordinaryWrites.push(path); } });
         const baseline = await runCmd(createFfmpegCommand(), [
           ...flags.flatMap(flag => flag.includes("round_durations") ? ["-hls_flags", "round_durations"]
             : flag.includes("single_file") ? ["-hls_flags", "single_file"] : []), ...args
         ], ordinary);
         assert.equal(baseline.exitCode, 0, baseline.stderr);
         assert.deepEqual(vfs.store, ordinary.store);
-        const expected = [...ordinary.store.keys()].filter(path => path !== "/in.mp4").flatMap(path =>
+        const expected = ordinaryWrites.flatMap(path =>
           temporary && path !== "/out/init.mp4" &&
           !(flags.some(flag => flag.includes("single_file")) && !path.endsWith(".m3u8"))
             ? [`write ${path}.tmp`, `rename ${path}.tmp ${path}`] : [`write ${path}`]);
@@ -6249,7 +6201,7 @@ describe("native ffmpeg parity", () => {
         ], vfs);
         assert.equal(result.exitCode, 1);
         assert.ok(result.stderr.includes(`Invalid color: ${color}`), result.stderr);
-        assert.equal(vfs.store.get("/out.png"), original);
+        assert.deepEqual(vfs.store.get("/out.png"), original);
       }
     });
   }
@@ -6508,7 +6460,7 @@ describe("DASH program title", () => {
       const title = root.children.find(child => child.localName === "ProgramInformation")
         ?.children.find(child => child.localName === "Title");
       assert.equal(title?.text, expected);
-      assert.deepEqual(vfs.store.get("/in.mp4"), input);
+      assert.deepEqual(vfs.store.get("/in.mp4"), new Uint8Array(input));
     });
   }
 });
@@ -8103,7 +8055,7 @@ describe("image sequence output synchronization", () => {
       "-vf", "setpts=2*PTS", "-frames:v", "5", "-start_number", "7", "/out_%d.png"
     ], vfs);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual([...vfs.store.keys()], [7, 8, 9, 10, 11].map(i => `/out_${i}.png`));
+    assert.deepEqual([...vfs.store.keys()].sort(), [7, 8, 9, 10, 11].map(i => `/out_${i}.png`).sort());
   });
 });
 
@@ -8951,7 +8903,7 @@ for (const flags of [[], ["-single_file", "1"], ["-init_seg_name", "custom-$Repr
         ...(remove === undefined ? [] : ["-remove_at_exit", remove]), "/out/play.mpd"
       ], vfs);
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(vfs.store.get("/in.mp4"), input);
+      assert.deepEqual(vfs.store.get("/in.mp4"), new Uint8Array(input));
       assert.equal(new TextDecoder().decode(vfs.store.get("/out/keep.m4s")), "unrelated");
       if (remove === "1") {
         assert.deepEqual([...vfs.store.keys()].sort(), ["/in.mp4", "/out/keep.m4s"]);

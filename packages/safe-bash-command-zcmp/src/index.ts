@@ -18,7 +18,9 @@ export function createZcmpCommand(options: ZcmpCommandsOptions = {}): CommandDef
       const args = carrier.concat(carrier.withValues([files[0]!.slice(0, -3)]));
       context = { ...context, args: args.args, argumentValues: args };
     }
-    return utility.execute(decodedContext(context, options));
+    const decoded = decodedContext(context, options);
+    try { return await utility.execute(decoded); }
+    finally { await decoded.fs.destroy(); }
   }, 2);
   return { ...command, runtimeIdentity: commandRuntimeIdentity, execute: withInputByteBudget(async context => command.execute(context)) };
 }

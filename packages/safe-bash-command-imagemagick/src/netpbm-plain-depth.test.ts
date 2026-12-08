@@ -11,7 +11,7 @@ for (const depth of [4, 8, 10, 16, 17, 24, 32]) for (const format of ["pgm", "pp
     await filesystem.writeFile("/in.pnm", input);
     const args = ["in.pnm", "-depth", String(depth), "-compress", "None", `out.${format}`];
     const result = execution === "sync" ? runMagickCliSync(args, files)
-      : await runConvertCli(args, execution === "retained" ? {filesystem, cwd: "/"} : files);
+      : await runConvertCli(args, execution === "retained" ? {filesystem:filesystem.fuse!, cwd: "/"} : files);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     const output = execution === "retained" ? await filesystem.readFile(`/out.${format}`) : files.get(`out.${format}`)!;

@@ -35,7 +35,7 @@ for (const spec of ["1foo", "1.5", "r1foo", "1-3junk", "1-3:odd:even", "1-3-4"])
       if (existing) await fs.writeFile("/out.pdf", input);
       const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
       const result = await createQpdfCommand().execute({
-        command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+        command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() { assert.fail("Unexpected stdout"); } },
         stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } },
@@ -89,7 +89,7 @@ for (const [spec, expected] of [
     const carrier = createCommandArguments(["--empty", "--pages", "in.pdf", spec, "--", "out.pdf"]);
     const errors: Uint8Array[] = [];
     const result = await createQpdfCommand().execute({
-      command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() { assert.fail("Unexpected stdout"); } },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } },
@@ -128,7 +128,7 @@ for (const [spec, expected] of [
   const carrier = createCommandArguments(args);
   const errors: Uint8Array[] = [];
   const result = await createQpdfCommand().execute({
-    command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() { assert.fail("Unexpected stdout"); } },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } },

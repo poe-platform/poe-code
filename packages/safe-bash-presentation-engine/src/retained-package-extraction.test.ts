@@ -1,3 +1,4 @@
+import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { openRetainedPackageExtraction } from './retained-package-extraction.js';
@@ -10,7 +11,7 @@ async function collect(source: AsyncIterable<Uint8Array>) { const chunks: Uint8A
 for (const parts of [undefined, ['/slide.xml', '/[Content_Types].xml'], ['/absent.xml'], ['/slide.xml', '/SLIDE.xml'], []]) it(`retained package extraction matches buffered selection: ${parts}`, async () => {
   const volume = fixture({ 'slide.xml': xml('sld', tree('2')) });
   const bytes = storedArchive(Object.entries(volume.toJSON()).map(([path, text]) => ({ name: path.slice(6), bytes: encode(text!) })));
-  const fs = createMemoryFileSystem(), settings = { ...resourceContext(), workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, options = parts === undefined ? {} : { parts };
+  const fs = createMemoryFileSystem(), settings = { ...resourceContext(), workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, options = parts === undefined ? {} : { parts };
   const expected = await extractPackage(bytes, settings, options).catch(error => error);
   const source = { size: bytes.length, async read(p: number, n: number) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } };
   const run = openRetainedPackageExtraction(source, settings, options);
@@ -30,27 +31,24 @@ for (const mode of ['success', 'storage', 'source', 'cancel', 'sink'] as const) 
   volume.writeFileSync('/deck/large.xml', '<root>' + '港 &amp; 😀'.repeat(20000) + '</root>');
   const bytes = storedArchive(Object.entries(volume.toJSON()).map(([path, text]) => ({ name: path.slice(6), bytes: encode(text!) })));
   const owner = createMemoryFileSystem(), controller = new AbortController(); let outstanding = 0, peak = 0, written = 0, handles = 0;
-  const fs = new Proxy(owner, { get(target, key) {
-    if (key === 'readFile') return async () => { throw new Error('whole-file read forbidden'); };
-    if (key === 'open') return async (...args: Parameters<NonNullable<typeof owner.open>>) => {
-      const handle = await owner.open!(...args); handles++;
+  const fs = owner;
+  observeAnonymousFiles(fs.fuse!, handle => {
+       handles++;
       return new Proxy(handle, { get(target, key) {
         if (key === 'write') return async (...args: Parameters<typeof handle.write>) => {
           if (mode === 'storage') throw new Error('storage failed');
-          outstanding += args[0].length; peak = Math.max(peak, outstanding);
-          try { await Promise.resolve(); written += args[0].length; return await handle.write(...args); } finally { outstanding -= args[0].length; }
+          outstanding += args[3].length; peak = Math.max(peak, outstanding);
+          try { await Promise.resolve(); written += args[3].length; return await handle.write(...args); } finally { outstanding -= args[3].length; }
         };
-        if (key === 'close') return async () => { handles--; await handle.close(); };
+        if (key === "release") return async (...parameters: Parameters<typeof handle.release>) => { handles--; await handle.release(...parameters); };
         const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
       } });
-    };
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } });
+    });
   const reused = new Uint8Array(4096), source = { size: bytes.length,
     async read(p: number, n: number) { const length = Math.min(n, reused.length, bytes.length - p); reused.set(bytes.subarray(p, p + length)); return reused.subarray(0, length); },
     async *stream() { for (let p = 0; p < bytes.length; p += reused.length) { if (mode === 'source') throw new Error('source failed'); const length = Math.min(reused.length, bytes.length - p); reused.set(bytes.subarray(p, p + length)); yield reused.subarray(0, length); reused.fill(255); } }
   };
-  const run = openRetainedPackageExtraction(source, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const run = openRetainedPackageExtraction(source, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   if (mode === 'source' || mode === 'storage') await expect(run).rejects.toMatchObject({ code: 'io-failure' });
   else {
     const extracted = await run;
@@ -66,7 +64,7 @@ it('admits every requested part before exposing output and keeps case-sensitive 
   const volume = fixture({ 'slide.xml': xml('sld', tree('2')) });
   volume.writeFileSync('/deck/Z.xml', '<root/>'); volume.writeFileSync('/deck/a.xml', '<root/>');
   const bytes = storedArchive(Object.entries(volume.toJSON()).reverse().map(([path, text]) => ({ name: path.slice(6), bytes: encode(text!) })));
-  const fs = createMemoryFileSystem(), context = { ...resourceContext(), workingStorage: { fs, directory: '/', cacheBytes: 16384 } };
+  const fs = createMemoryFileSystem(), context = { ...resourceContext(), workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } };
   const source = { size: bytes.length, async read(p: number, n: number) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } };
   await expect(openRetainedPackageExtraction(source, context, { parts: ['/slide.xml', '/absent.xml'] })).rejects.toMatchObject({ code: 'missing-binding' });
   const extraction = await openRetainedPackageExtraction(source, context), expected = await extractPackage(bytes, context), names = [];
@@ -88,7 +86,7 @@ for (const mode of ['invalid-chunk', 'reads', 'too-long', 'short', 'ENOENT', 'EF
       return mode === 'short' ? { done: true, value: undefined } : { done: false, value: mode === 'invalid-chunk' ? 'invalid' as unknown as Uint8Array : mode === 'too-long' ? new Uint8Array(bytes.length + 1) : new Uint8Array() };
     }, async return(): Promise<IteratorResult<Uint8Array>> { returned++; throw new Error('return failure must not mask admission'); }
   }; } }; } };
-  await expect(openRetainedPackageExtraction(source, { signal: controller.signal, limits: { maxReads: 2 }, workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: mode === 'invalid-chunk' ? 'invalid-type' : mode === 'short' ? 'io-failure' : mode === 'ENOENT' ? 'io-failure' : mode === 'cancel' ? 'cancelled' : 'resource-limit' });
+  await expect(openRetainedPackageExtraction(source, { signal: controller.signal, limits: { maxReads: 2 }, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: mode === 'invalid-chunk' ? 'invalid-type' : mode === 'short' ? 'io-failure' : mode === 'ENOENT' ? 'io-failure' : mode === 'cancel' ? 'cancelled' : 'resource-limit' });
   expect(returned).toBe(mode === 'short' ? 0 : 1); expect(await fs.readdir('/')).toEqual([]);
 });
 
@@ -100,7 +98,7 @@ it('streams long content types and stores increasing member descriptors', async 
   volume.writeFileSync('/deck/[Content_Types].xml', types.replace('</Types>', '<Override PartName="/extra.xml" ContentType="' + type + '"/></Types>'));
   volume.writeFileSync('/deck/extra.xml', '<root/>');
   const bytes = storedArchive(Object.entries(volume.toJSON()).map(([path, text]) => ({ name: path.slice(6), bytes: encode(text!) })));
-  const fs = createMemoryFileSystem(), settings = { ...resourceContext(), workingStorage: { fs, directory: '/', cacheBytes: 16384 } };
+  const fs = createMemoryFileSystem(), settings = { ...resourceContext(), workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } };
   const source = { size: bytes.length, async read(p: number, n: number) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } };
   const extracted = await openRetainedPackageExtraction(source, settings), expected = await extractPackage(bytes, settings), actual = [];
   try { for await (const member of extracted.members()) actual.push({ part: member.part, name: member.name, contentType: (await collect(member.contentType())).toString(), sha256: member.sha256, bytes: new Uint8Array(await collect(member.bytes())) }); }
@@ -113,7 +111,7 @@ for (const mode of ['unsafe', 'sparse', 'accessor', 'limit', 'invalid-deck'] as 
   const bytes = storedArchive(Object.entries(volume.toJSON()).map(([path, text]) => ({ name: path.slice(6), bytes: encode(text!) })));
   const parts = mode === 'sparse' ? new Array<string>(2) : mode === 'unsafe' ? ['/../slide.xml'] : ['/slide.xml', '/pres.xml'];
   if (mode === 'accessor') Object.defineProperty(parts, '0', { get() { throw new Error('accessor must not run'); } });
-  const fs = createMemoryFileSystem(), settings = { ...resourceContext(mode === 'limit' ? { archiveLimits: { maxMembers: 1 } } : {}), workingStorage: { fs, directory: '/', cacheBytes: 16384 } };
+  const fs = createMemoryFileSystem(), settings = { ...resourceContext(mode === 'limit' ? { archiveLimits: { maxMembers: 1 } } : {}), workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } };
   const source = { size: bytes.length, async read(p: number, n: number) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } };
   await expect(openRetainedPackageExtraction(source, settings, mode === 'invalid-deck' ? {} : { parts })).rejects.toMatchObject({ code: mode === 'unsafe' ? 'unsafe-path' : mode === 'limit' ? 'resource-limit' : mode === 'invalid-deck' ? 'invalid-opc' : 'invalid-value' });
   expect(await fs.readdir('/')).toEqual([]);

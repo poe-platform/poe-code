@@ -2,10 +2,10 @@ import { strict as assert } from 'node:assert';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { test } from 'node:test';
 import {
-  DeviceFileSystem, FsError, MemoryFileSystem, MountFileSystem, PythonFileSystem, ReadOnlyFileSystem,
-  scopeFileSystem, withFileSystemQuota,
+  createDeviceFuseFileSystem, createMountFuseFileSystem, FsError, MemoryFileSystem, MountFileSystem, PythonFileSystem,
+  scopeFuseFileSystem, withFileSystemQuota,
 } from '@poe-code/safe-fs/core';
-import type { ConditionalRemoveEntryOptions, FsOptions } from '@poe-code/safe-fs/core';
+import type { FuseFileSystem } from '@poe-code/safe-fs/core';
 
 function deferred<Value = void>() {
   let resolve!: (value: Value) => void;
@@ -22,7 +22,8 @@ async function assertPending(work: Promise<unknown>) {
 
 test('tree cleanup preserves symlink targets and external hardlinks', async context => {
   const fs = new MemoryFileSystem();
-  const service = new PythonFileSystem(fs, { cwd: '/' });
+  const core = fs.fuse!;
+  const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
   await fs.mkdir('/temporary/nested', { recursive: true });
   await fs.mkdir('/outside');
@@ -41,14 +42,16 @@ test('tree cleanup preserves symlink targets and external hardlinks', async cont
 for (const replacement of ['directory', 'symlink', 'missing'] as const) {
   test(`tree identity race refuses a ${replacement} substituted after lstat`, async context => {
     const fs = new MemoryFileSystem();
+    const core = fs.fuse!;
     await fs.mkdir('/temporary');
     await fs.writeFile('/temporary/owned', new Uint8Array([1]));
     await fs.mkdir('/outside');
     await fs.writeFile('/outside/keep', new Uint8Array([2]));
     const lstat = fs.lstat.bind(fs);
-    context.mock.method(fs, 'lstat', async (path: string, options?: FsOptions) => {
-      const observed = await lstat(path, options);
-      if (path === '/temporary') {
+    const lookup = core.lookup;
+    context.mock.method(core, 'lookup', async (...args: Parameters<typeof lookup>) => {
+      const observed = await lookup(...args);
+      if (args[0] === core.root && new TextDecoder().decode(args[1]) === 'temporary') {
         await fs.rename('/temporary', '/retained');
         if (replacement === 'directory') {
           await fs.mkdir('/temporary');
@@ -57,7 +60,7 @@ for (const replacement of ['directory', 'symlink', 'missing'] as const) {
       }
       return observed;
     });
-    const service = new PythonFileSystem(fs, { cwd: '/' });
+    const service = new PythonFileSystem(core, { cwd: '/' });
     context.after(() => service.close());
     await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/temporary'] }), { code: 'EAGAIN' });
     assert.deepEqual(await fs.readFile('/retained/owned'), new Uint8Array([1]));
@@ -70,16 +73,17 @@ for (const replacement of ['directory', 'symlink', 'missing'] as const) {
 
 test('parent replacement refuses deletion even when the selected tree inode is moved back', async context => {
   const fs = new MemoryFileSystem();
+  const core = fs.fuse!;
   await fs.mkdir('/parent/tree', { recursive: true });
   await fs.writeFile('/parent/tree/keep', new Uint8Array([4]));
-  const removeTree = fs.removeTreeConditional.bind(fs);
-  context.mock.method(fs, 'removeTreeConditional', async (path: string, options: ConditionalRemoveEntryOptions) => {
+  const removeTree = core.removeTree!;
+  context.mock.method(core, 'removeTree', async (...args: Parameters<typeof removeTree>) => {
     await fs.rename('/parent', '/old-parent');
     await fs.mkdir('/parent');
     await fs.rename('/old-parent/tree', '/parent/tree');
-    return removeTree(path, options);
+    return removeTree(...args);
   });
-  const service = new PythonFileSystem(fs, { cwd: '/' });
+  const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
   await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/parent/tree'] }), { code: 'EAGAIN' });
   assert.deepEqual(await fs.readFile('/parent/tree/keep'), new Uint8Array([4]));
@@ -87,18 +91,19 @@ test('parent replacement refuses deletion even when the selected tree inode is m
 
 test('an ancestor symlink retargeted at the mutation boundary cannot redirect cleanup', async context => {
   const fs = new MemoryFileSystem();
+  const core = fs.fuse!;
   await fs.mkdir('/owned/tree', { recursive: true });
   await fs.mkdir('/outside/tree', { recursive: true });
   await fs.writeFile('/owned/tree/file', new Uint8Array([1]));
   await fs.writeFile('/outside/tree/file', new Uint8Array([2]));
   await fs.symlink('/owned', '/alias');
-  const removeTree = fs.removeTreeConditional.bind(fs);
-  context.mock.method(fs, 'removeTreeConditional', async (path: string, options: ConditionalRemoveEntryOptions) => {
+  const removeTree = core.removeTree!;
+  context.mock.method(core, 'removeTree', async (...args: Parameters<typeof removeTree>) => {
     await fs.unlink('/alias');
     await fs.symlink('/outside', '/alias');
-    return removeTree(path, options);
+    return removeTree(...args);
   });
-  const service = new PythonFileSystem(fs, { cwd: '/' });
+  const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
   await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/alias/tree'] }), { code: 'EAGAIN' });
   assert.deepEqual(await fs.readFile('/owned/tree/file'), new Uint8Array([1]));
@@ -107,34 +112,36 @@ test('an ancestor symlink retargeted at the mutation boundary cannot redirect cl
 
 test('a child replaced by an outside symlink before atomic deletion is not traversed', async context => {
   const fs = new MemoryFileSystem();
+  const core = fs.fuse!;
   await fs.mkdir('/temporary/child', { recursive: true });
   await fs.mkdir('/outside');
   await fs.writeFile('/temporary/child/keep', new Uint8Array([1]));
   await fs.writeFile('/outside/keep', new Uint8Array([2]));
-  const removeTree = fs.removeTreeConditional.bind(fs);
-  context.mock.method(fs, 'removeTreeConditional', async (path: string, options: ConditionalRemoveEntryOptions) => {
+  const removeTree = core.removeTree!;
+  context.mock.method(core, 'removeTree', async (...args: Parameters<typeof removeTree>) => {
     await fs.rename('/temporary/child', '/retained');
     await fs.symlink('/outside', '/temporary/child');
-    return removeTree(path, options);
+    return removeTree(...args);
   });
-  const service = new PythonFileSystem(fs, { cwd: '/' });
+  const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
-  await service.dispatch({ op: 'rmtree', args: ['/temporary'] });
-  await assert.rejects(fs.lstat('/temporary'), { code: 'ENOENT' });
+  await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/temporary'] }), { code: 'EAGAIN' });
+  assert.equal(await fs.readlink('/temporary/child'), '/outside');
   assert.deepEqual(await fs.readFile('/retained/keep'), new Uint8Array([1]));
   assert.deepEqual(await fs.readFile('/outside/keep'), new Uint8Array([2]));
 });
 
 for (const [path, code] of [
-  ['/alias', 'ENOTDIR'], ['/alias/', 'ENOTDIR'], ['/temporary/.', 'EAGAIN'],
-  ['/temporary/..', 'EAGAIN'], ['/', 'EBUSY'],
+  ['/alias', 'ENOTDIR'], ['/alias/', 'ENOTDIR'], ['/temporary/.', 'EINVAL'],
+  ['/temporary/..', 'EINVAL'], ['/', 'EBUSY'],
 ] as const) {
   test(`cleanup rejects dangerous final spelling ${path} without deleting data`, async context => {
     const fs = new MemoryFileSystem();
+    const core = fs.fuse!;
     await fs.mkdir('/temporary');
     await fs.writeFile('/temporary/keep', new Uint8Array([5]));
     await fs.symlink('/temporary', '/alias');
-    const service = new PythonFileSystem(fs, { cwd: '/' });
+    const service = new PythonFileSystem(core, { cwd: '/' });
     context.after(() => service.close());
     await assert.rejects(service.dispatch({ op: 'rmtree', args: [path] }), { code });
     assert.deepEqual(await fs.readFile('/temporary/keep'), new Uint8Array([5]));
@@ -142,34 +149,39 @@ for (const [path, code] of [
   });
 }
 
-for (const phase of ['lstat', 'stat', 'removeTreeConditional'] as const) {
+for (const phase of ['lookup', 'getattr', 'removeTree'] as const) {
   for (const reason of [new FsError('ENOENT'), null, false] as const) {
     test(`cancellation at ${phase} preserves reason ${String(reason)} and the entire tree`, async context => {
       const fs = new MemoryFileSystem();
+      const core = fs.fuse!;
       await fs.mkdir('/temporary');
       await fs.writeFile('/temporary/keep', new Uint8Array([6]));
       const controller = new AbortController();
       const entered = deferred<AbortSignal>();
       const release = deferred();
-      if (phase === 'removeTreeConditional') {
-        const original = fs.removeTreeConditional.bind(fs);
-        context.mock.method(fs, phase, async (path: string, options: ConditionalRemoveEntryOptions) => {
-          assert.ok(options.signal);
-          entered.resolve(options.signal);
+      if (phase === 'removeTree') {
+        const original = core.removeTree!;
+        context.mock.method(core, phase, async (...args: Parameters<typeof original>) => {
+          const signal = args[2]!.signal!; entered.resolve(signal);
           await release.promise;
-          return original(path, options);
+          return original(...args);
+        });
+      } else if (phase === 'lookup') {
+        const original = core.lookup;
+        context.mock.method(core, phase, async (...args: Parameters<typeof original>) => {
+          const observed = await original(...args);
+          entered.resolve(args[2]!.signal!); await release.promise;
+          return observed;
         });
       } else {
-        const original = fs[phase].bind(fs);
-        context.mock.method(fs, phase, async (path: string, options?: FsOptions) => {
-          assert.ok(options?.signal);
-          const observed = await original(path, options);
-          entered.resolve(options.signal);
-          await release.promise;
+        const original = core.getattr;
+        context.mock.method(core, phase, async (...args: Parameters<typeof original>) => {
+          const observed = await original(...args);
+          entered.resolve(args[2]!.signal!); await release.promise;
           return observed;
         });
       }
-      const service = new PythonFileSystem(fs, { cwd: '/', signal: controller.signal });
+      const service = new PythonFileSystem(core, { cwd: '/', signal: controller.signal });
       const operation = assert.rejects(service.dispatch({ op: 'rmtree', args: ['/temporary'] }), error => error === reason);
       try {
         const signal = await entered.promise;
@@ -189,22 +201,22 @@ for (const phase of ['lstat', 'stat', 'removeTreeConditional'] as const) {
 
 test('close drains admitted tree removal, rejects new work, and retires descriptors once', async context => {
   const fs = new MemoryFileSystem();
+  const core = fs.fuse!;
   await fs.mkdir('/temporary');
   await fs.writeFile('/temporary/keep', new Uint8Array([7]));
-  const descriptor = await fs.open('/temporary/keep', { access: 'read' });
-  const closeDescriptor = descriptor.close.bind(descriptor);
-  const closed = context.mock.method(descriptor, 'close', closeDescriptor);
+  const closed = context.mock.method(core, 'release', core.release);
   const entered = deferred<AbortSignal>();
   const release = deferred();
-  const removeTree = fs.removeTreeConditional.bind(fs);
-  context.mock.method(fs, 'removeTreeConditional', async (path: string, options: ConditionalRemoveEntryOptions) => {
+  const removeTree = core.removeTree!;
+  context.mock.method(core, 'removeTree', async (...args: Parameters<typeof removeTree>) => {
+    const options = args[2]!;
     assert.ok(options.signal);
     entered.resolve(options.signal);
     await release.promise;
-    return removeTree(path, options);
+    return removeTree(...args);
   });
-  const service = new PythonFileSystem(fs, { cwd: '/', open: async () => descriptor });
-  await service.dispatch({ op: 'open', args: ['/temporary/keep', { access: 'read' }] });
+  const service = new PythonFileSystem(core, { cwd: '/' });
+  const descriptor = await service.dispatch({ op: 'open', args: ['/temporary/keep', 0] });
   const operation = assert.rejects(service.dispatch({ op: 'rmtree', args: ['/temporary'] }), { code: 'ECANCELED' });
   try {
     const signal = await entered.promise;
@@ -217,29 +229,31 @@ test('close drains admitted tree removal, rejects new work, and retires descript
     release.resolve();
     await Promise.all([operation, closing]);
     assert.equal(closed.mock.callCount(), 1);
-    await assert.rejects(descriptor.stat(), { code: 'EBADF' });
+    await assert.rejects(service.dispatch({ op: 'fstat', args: [descriptor] }), { code: 'EBADF' });
     assert.deepEqual(await fs.readFile('/temporary/keep'), new Uint8Array([7]));
   } finally {
     release.resolve();
-    await Promise.allSettled([operation, service.close(), descriptor.close()]);
+    await Promise.allSettled([operation, service.close()]);
   }
 });
 
 test('cancellation after deletion commits does not resurrect the tree or bypass close draining', async context => {
   const fs = new MemoryFileSystem();
+  const core = fs.fuse!;
   await fs.mkdir('/temporary');
   await fs.writeFile('/temporary/file', new Uint8Array([1]));
   await fs.writeFile('/outside', new Uint8Array([2]));
   const committed = deferred();
   const release = deferred();
-  const removeTree = fs.removeTreeConditional.bind(fs);
-  context.mock.method(fs, 'removeTreeConditional', async (path: string, options: ConditionalRemoveEntryOptions) => {
-    await removeTree(path, options);
+  const removeTree = core.removeTree!;
+  context.mock.method(core, 'removeTree', async (...args: Parameters<typeof removeTree>) => {
+    const options = args[2]!;
+    await removeTree(...args);
     committed.resolve();
     await release.promise;
     options.signal?.throwIfAborted();
   });
-  const service = new PythonFileSystem(fs, { cwd: '/' });
+  const service = new PythonFileSystem(core, { cwd: '/' });
   const operation = assert.rejects(service.dispatch({ op: 'rmtree', args: ['/temporary'] }), { code: 'ECANCELED' });
   try {
     await committed.promise;
@@ -256,44 +270,34 @@ test('cancellation after deletion commits does not resurrect the tree or bypass 
   }
 });
 
-for (const op of ['rmtreeSupported', 'rmtree'] as const) {
-  test(`${op} observes cancellation after an uncooperative capability probe resolves`, async context => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir('/temporary');
-    await fs.writeFile('/temporary/keep', new Uint8Array([3]));
-    const entered = deferred();
-    const release = deferred();
-    Object.defineProperty(fs, 'capabilitiesFor', { value: async () => {
-      entered.resolve();
-      await release.promise;
-      return fs.capabilities;
-    } });
-    const removed = context.mock.method(fs, 'removeTreeConditional', async () => { assert.fail('aborted capability probe must not authorize deletion'); });
-    const controller = new AbortController();
-    const reason = new FsError('ENOENT');
-    const service = new PythonFileSystem(fs, { cwd: '/', signal: controller.signal });
-    const operation = assert.rejects(service.dispatch({ op, args: ['/temporary'] }), error => error === reason);
-    try {
-      await entered.promise;
-      controller.abort(reason);
-      release.resolve();
-      await operation;
-      assert.equal(removed.mock.callCount(), 0);
-      assert.deepEqual(await fs.readFile('/temporary/keep'), new Uint8Array([3]));
-    } finally {
-      release.resolve();
-      await Promise.allSettled([operation, service.close()]);
-    }
+test('rmtree observes cancellation after an uncooperative retained lookup resolves', async context => {
+  const fs = new MemoryFileSystem();
+  await fs.mkdir('/temporary');
+  await fs.writeFile('/temporary/keep', new Uint8Array([3]));
+  const core = fs.fuse!, entered = deferred(), release = deferred();
+  const lookup = core.lookup;
+  context.mock.method(core, 'lookup', async (...args: Parameters<typeof lookup>) => {
+    const entry = await lookup(...args); entered.resolve(); await release.promise; return entry;
   });
-}
+  const removed = context.mock.method(core, 'removeTree', async () => { assert.fail('aborted lookup must not authorize deletion'); });
+  const controller = new AbortController(), reason = new FsError('ENOENT');
+  const service = new PythonFileSystem(core, { cwd: '/', signal: controller.signal });
+  const operation = assert.rejects(service.dispatch({ op: 'rmtree', args: ['/temporary'] }), error => error === reason);
+  try {
+    await entered.promise; controller.abort(reason); release.resolve(); await operation;
+    assert.equal(removed.mock.callCount(), 0);
+    assert.deepEqual(await fs.readFile('/temporary/keep'), new Uint8Array([3]));
+  } finally { release.resolve(); await Promise.allSettled([operation, service.close()]); }
+});
 
 test('successful deletion retains open file bytes until service retirement releases quota', async context => {
   const fs = new MemoryFileSystem({ maxBytes: 4 });
+  const core = fs.fuse!;
   await fs.mkdir('/temporary');
   await fs.writeFile('/temporary/file', new Uint8Array([1, 2, 3, 4]));
-  const service = new PythonFileSystem(fs, { cwd: '/' });
+  const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
-  const descriptor = await service.dispatch({ op: 'open', args: ['/temporary/file', { access: 'readwrite' }] });
+  const descriptor = await service.dispatch({ op: 'open', args: ['/temporary/file', 2] });
   assert.equal(typeof descriptor, 'number');
   await service.dispatch({ op: 'rmtree', args: ['/temporary'] });
   await assert.rejects(fs.lstat('/temporary'), { code: 'ENOENT' });
@@ -308,7 +312,8 @@ test('successful deletion retains open file bytes until service retirement relea
 
 test('repeated wide and deep tree retirement reclaims metadata and retained allocations', async context => {
   const fs = new MemoryFileSystem({ maxRetainedBytes: 2048, maxMetadataUnits: 100, maxBytes: 128 });
-  const service = new PythonFileSystem(fs, { cwd: '/' });
+  const core = fs.fuse!;
+  const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
   for (let iteration = 0; iteration < 40; iteration++) {
     const deepest = `/tree/${Array<string>(12).fill('child').join('/')}`;
@@ -329,12 +334,12 @@ test('readonly path capability selection survives device forwarding over a writa
   await backing.mkdir('/tree');
   await backing.writeFile('/tree/keep', new Uint8Array([8]));
   await root.symlink('/readonly/tree', '/alias');
-  const mount = new MountFileSystem({ root, mounts: { '/readonly': new ReadOnlyFileSystem(backing) } });
-  const service = new PythonFileSystem(new DeviceFileSystem(mount), { cwd: '/' });
+  const mount = createMountFuseFileSystem([{ path: '/', core: root.fuse!, readOnly: false }, { path: '/readonly', core: backing.fuse!, readOnly: true }]);
+  const service = new PythonFileSystem(createDeviceFuseFileSystem(mount), { cwd: '/' });
   context.after(() => service.close());
-  assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: ['/readonly/tree'] }), true);
+  assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: ['/readonly/tree'] }), false);
   await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/readonly/tree'] }), { code: 'EROFS' });
-  await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/alias/'] }), { code: 'EACCES' });
+  await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/alias/'] }), { code: 'ENOTDIR' });
   assert.deepEqual(await backing.readFile('/tree/keep'), new Uint8Array([8]));
 });
 
@@ -344,17 +349,20 @@ test('device forwarding permits owned tree cleanup without admitting reserved de
   await backing.writeFile('/temporary/nested/file', new Uint8Array([1]));
   await backing.mkdir('/dev');
   await backing.writeFile('/dev/keep', new Uint8Array([2]));
-  const fs = new DeviceFileSystem(backing);
-  const service = new PythonFileSystem(fs, { cwd: '/' });
+  const core = createDeviceFuseFileSystem(backing.fuse!);
+  const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
   assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: ['/temporary'] }), true);
   await service.dispatch({ op: 'rmtree', args: ['/temporary'] });
   await assert.rejects(backing.lstat('/temporary'), { code: 'ENOENT' });
-  for (const path of ['/dev', '/dev/null']) {
+  for (const [path, code] of [['/dev', 'ENOTSUP'], ['/dev/null', 'ENOTDIR']]) {
     assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: [path] }), false);
-    await assert.rejects(service.dispatch({ op: 'rmtree', args: [path] }), { code: 'ENOTSUP' });
+    await assert.rejects(service.dispatch({ op: 'rmtree', args: [path] }), { code });
   }
-  assert.equal((await fs.stat('/dev/null')).type, 'character');
+  const device = await core.lookup(core.root, new TextEncoder().encode('dev'));
+  const empty = await core.lookup(device.ino, new TextEncoder().encode('null'));
+  assert.equal(empty.attr.type, 'character');
+  await core.forget(empty.ino, 1); await core.forget(device.ino, 1);
   assert.deepEqual(await backing.readFile('/dev/keep'), new Uint8Array([2]));
 });
 
@@ -366,7 +374,7 @@ for (const path of ['/temporary', '/temporary/nested', '/alias/temporary'] as co
     await root.writeFile('/temporary/keep', new Uint8Array([1]));
     await root.symlink('/', '/alias');
     await mounted.writeFile('/keep', new Uint8Array([2]));
-    const service = new PythonFileSystem(new MountFileSystem({ root, mounts: { '/temporary/nested': mounted } }), { cwd: '/' });
+    const service = new PythonFileSystem(createMountFuseFileSystem([{ path: '/', core: root.fuse!, readOnly: false }, { path: '/temporary/nested', core: mounted.fuse!, readOnly: false }]), { cwd: '/' });
     context.after(() => service.close());
     await assert.rejects(service.dispatch({ op: 'rmtree', args: [path] }), { code: 'EBUSY' });
     assert.deepEqual(await root.readFile('/temporary/keep'), new Uint8Array([1]));
@@ -384,7 +392,7 @@ test('scoped quota mount cleanup releases quota and leaves sibling prefixes unto
   const quota = withFileSystemQuota(new MountFileSystem({ root, mounts: { '/mount': mounted } }), { maxBytes: 2 });
   const controller = new AbortController();
   let charged = 0;
-  const scoped = scopeFileSystem(quota, () => { charged++; }, controller.signal);
+  const scoped = scopeFuseFileSystem(quota.fuse!, () => { charged++; }, controller.signal);
   const service = new PythonFileSystem(scoped, { cwd: '/mount' });
   context.after(() => service.close());
   assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: ['tree'] }), true);
@@ -397,31 +405,30 @@ test('scoped quota mount cleanup releases quota and leaves sibling prefixes unto
   assert.equal(controller.signal.aborted, false);
 });
 
-for (const missing of ['capability', 'method'] as const) {
-  test(`cleanup refuses missing atomic ${missing} without falling back to recursive rm`, async context => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir('/temporary');
-    await fs.writeFile('/temporary/keep', new Uint8Array([9]));
-    if (missing === 'capability') Object.defineProperty(fs, 'capabilities', { value: { ...fs.capabilities, atomicTreeRemoval: false } });
-    else Object.defineProperty(fs, 'removeTreeConditional', { value: undefined });
-    const removed = context.mock.method(fs, 'rm', async () => { assert.fail('unchecked rm must not be called'); });
-    const service = new PythonFileSystem(fs, { cwd: '/' });
-    context.after(() => service.close());
-    assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: ['/temporary'] }), false);
-    await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/temporary'] }), { code: 'ENOTSUP' });
-    assert.equal(removed.mock.callCount(), 0);
-    assert.deepEqual(await fs.readFile('/temporary/keep'), new Uint8Array([9]));
-  });
-}
+test('cleanup refuses a missing atomic method without a recursive unlink fallback', async context => {
+  const fs = new MemoryFileSystem();
+  await fs.mkdir('/temporary');
+  await fs.writeFile('/temporary/keep', new Uint8Array([9]));
+  const core: FuseFileSystem = { ...fs.fuse! };
+  delete core.removeTree;
+  const removed = context.mock.method(core, 'unlink', async () => { assert.fail('unchecked unlink must not be called'); });
+  const service = new PythonFileSystem(core, { cwd: '/' });
+  context.after(() => service.close());
+  assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: ['/temporary'] }), false);
+  await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/temporary'] }), { code: 'ENOTSUP' });
+  assert.equal(removed.mock.callCount(), 0);
+  assert.deepEqual(await fs.readFile('/temporary/keep'), new Uint8Array([9]));
+});
 
 test('permission failure below the selected tree is atomic rather than partially deleting siblings', async context => {
   const fs = new MemoryFileSystem();
+  const core = fs.fuse!;
   await fs.mkdir('/temporary/allowed', { recursive: true });
   await fs.mkdir('/temporary/denied');
   await fs.writeFile('/temporary/allowed/file', new Uint8Array([1]));
   await fs.writeFile('/temporary/denied/file', new Uint8Array([2]));
   await fs.chmod('/temporary/denied', 0o555);
-  const service = new PythonFileSystem(fs, { cwd: '/' });
+  const service = new PythonFileSystem(core, { cwd: '/' });
   context.after(() => service.close());
   await assert.rejects(service.dispatch({ op: 'rmtree', args: ['/temporary'] }), { code: 'EACCES' });
   assert.deepEqual(await fs.readFile('/temporary/allowed/file'), new Uint8Array([1]));

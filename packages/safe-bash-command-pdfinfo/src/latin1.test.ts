@@ -15,7 +15,7 @@ for (const custom of [false, true]) {
       const chunks: Uint8Array[] = [];
       const result = await createPdfinfoCommand().execute({
         command: "pdfinfo", args: ["-enc", encoding, ...(custom ? ["-custom"] : []), "in.pdf"],
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },

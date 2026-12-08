@@ -12,7 +12,7 @@ for (const fixture of fixtures) {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input.webp", input);
       const result = await runConvertCli(["/input.webp", "/output.png"],
-        mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0 });
       const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
       const decoded = decodeImage(output);

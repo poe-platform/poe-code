@@ -32,11 +32,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!;
         return { result, stderr: "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr, input, output };
     }
@@ -76,7 +76,7 @@ it("passes intensity settings through mogrify", async () => {
         format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true
     }, { format: "png" }).data;
     await fs.writeFile("/in.png", input);
-    const result = await runMogrifyCli(["-intensity", "Average", "-background", "#123456", "-alpha", "shape", "in.png"], { filesystem: fs, cwd: "/" });
+    const result = await runMogrifyCli(["-intensity", "Average", "-background", "#123456", "-alpha", "shape", "in.png"], { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect([...decodeImage(await fs.readFile("/in.png")).data]).toEqual([43, 110, 107].flatMap(value => [18, 52, 86, value]));
 });

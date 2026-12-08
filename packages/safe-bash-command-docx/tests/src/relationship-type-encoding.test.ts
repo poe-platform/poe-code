@@ -31,7 +31,7 @@ it(`${route} retains exact relationship type encoding or rejects a relative IRI;
     if (valid) await pending; else await expect(pending).rejects.toMatchObject({ code: "invalid-package" });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", encode("sentinel"));
-    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx create --template /input --output /output --force --json");
+    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx create --template /input --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(valid ? 0 : 1);
     if (valid) volume.writeFileSync("/output", await fs.readFile("/output"));
     else { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] }); expect(await fs.readFile("/output")).toEqual(encode("sentinel")); }

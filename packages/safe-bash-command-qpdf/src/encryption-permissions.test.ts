@@ -23,7 +23,7 @@ for (const { flags, report } of [...fixtures.cases, ...["n", "y"].map(value => (
       const fs = createMemoryFileSystem();
       await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
       const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } } });
       assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
       assert.equal(Buffer.concat(errors).toString(), expectedStderr);

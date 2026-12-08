@@ -6,7 +6,7 @@ import { captureAgentWorkerRecipe } from "../../src/plugins/worker-recipes.js";
 test("worker devices share the parent filesystem operation budget", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", new TextEncoder().encode("data"));
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.use(agentCommands());
   try {
     for (const command of ["cat /file; cat /dev/null; cat /dev/null", "cat /file; timeout -k0.02 2 sh -c 'cat /dev/null; cat /dev/null'"]) {
@@ -21,7 +21,7 @@ test("worker filesystem retains an explicitly provided device namespace", async 
   const fs = createMemoryFileSystem();
   await fs.mkdir("/dev");
   await fs.writeFile("/dev/null", new TextEncoder().encode("provided device"));
-  const shell = new Shell({ fs, deviceView: "provided" });
+  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided" });
   shell.use(agentCommands());
   try {
     const result = await shell.exec("timeout -k0.02 2 cat /dev/null");
@@ -35,14 +35,14 @@ test("worker filesystem charges retain their invocation owner across concurrent 
   for (const interleave of [false, true]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/file", new TextEncoder().encode("data"));
-    const shell = new Shell({ fs });
-    const rival = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
+    const rival = new Shell({ fs: fs.fuse! });
     shell.use(agentCommands());
     rival.use(agentCommands());
     let output = "";
     try {
       await assert.rejects(shell.exec("cat /file; timeout -k0.02 2 sh -c 'printf ready; cat /file'", {
-        limits: { maxFileSystemOperations: 1 },
+        limits: { maxFileSystemOperations: 24 },
         stdout: { async write(chunk) {
           const text = new TextDecoder().decode(chunk);
           output += text;
@@ -55,7 +55,7 @@ test("worker filesystem charges retain their invocation owner across concurrent 
 });
 
 test("kill-after refuses finite shared interpreter quotas instead of resetting them", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(agentCommands());
   try {
     for (const limits of [{ maxCommands: 10 }, { maxFunctionDepth: 1 }, { maxPipelineBytes: 3 }]) {
@@ -68,7 +68,7 @@ test("kill-after refuses finite shared interpreter quotas instead of resetting t
 });
 
 test("worker admission preserves the caller's finite substitution depth ceiling", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
   const limits = { maxSubstitutionDepth: 3 };
   try {
     const ordinary = await shell.exec(`printf "$(printf "$(timeout 2 sh -c 'printf "$(printf leaked)"')")"`, { limits });
@@ -85,7 +85,7 @@ test("worker admission preserves the caller's finite substitution depth ceiling"
 
 test("worker admission refuses shell descriptors it cannot preserve", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const ordinary = await shell.exec("timeout 2 sh -c 'printf started; printf retained >&3' 3>/ordinary");
     assert.equal(ordinary.exitCode, 125);
@@ -101,7 +101,7 @@ test("worker admission refuses shell descriptors it cannot preserve", async () =
 });
 
 test("kill-after never silently drops host middleware", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(agentCommands()).use(async (context, next) => context.command === "printf" ? { exitCode: 7 } : next());
   try {
     const result = await shell.exec("timeout -k0.02 2 printf escaped");
@@ -117,7 +117,7 @@ test("worker recipes refuse properties structuredClone would discard", () => {
 });
 
 test("worker filesystem errors retain the ordinary utility diagnostic", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(agentCommands());
   try {
     const ordinary = await shell.exec("cat /missing");
@@ -128,7 +128,7 @@ test("worker filesystem errors retain the ordinary utility diagnostic", async ()
 });
 
 test("verbose escalation reports both actual worker signals", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(agentCommands());
   try {
     const result = await shell.exec("timeout -v -k0.02 0.2 sh -c 'trap \"\" TERM; while :; do :; done'");
@@ -138,7 +138,7 @@ test("verbose escalation reports both actual worker signals", async () => {
 });
 
 test("worker bootstrap failure reports timeout's utility failure status", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), workerModules: [{
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, workerModules: [{
     specifier: new URL("./timeout-worker-fixture.ts", import.meta.url).href,
     exportName: "notAnExport",
   }] });

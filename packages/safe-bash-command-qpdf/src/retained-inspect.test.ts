@@ -18,7 +18,7 @@ for (const mode of ["plain", "encrypted", "empty", "linearized", "repaired"]) fo
       const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
     } });
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], carrier = createCommandArguments(args);
-    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded.fuse!, signal: new AbortController().signal,
       stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); await Promise.resolve(); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } } });
     assert.equal(result.exitCode, expected.exitCode); assert.equal(Buffer.concat(stdout).toString(), expected.stdout); assert.equal(Buffer.concat(stderr).toString(), expected.stderr); assert.deepEqual(await fs.readdir("/scratch"), []);
   });
@@ -27,7 +27,7 @@ for (const mode of ["plain", "encrypted", "empty", "linearized", "repaired"]) fo
 it("rejects inspection output budgets before writing stdout and releases backing", async () => {
   const doc = PdfDocument.create(); doc.addPage(); const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", doc.save());
   const carrier = createCommandArguments(["--check", "in.pdf"]); let written = 0;
-  await assert.rejects(async () => createQpdfCommand({ limits: { maxOutputBytes: 1 } }).execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+  await assert.rejects(async () => createQpdfCommand({ limits: { maxOutputBytes: 1 } }).execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { written += bytes.length; } }, stderr: { async write() {} } }), /limit/i);
   assert.equal(written, 0); assert.deepEqual(await fs.readdir("/scratch"), []);
 });

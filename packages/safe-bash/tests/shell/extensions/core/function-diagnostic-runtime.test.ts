@@ -30,7 +30,7 @@ async function setup(file?: string, extensions: readonly ShellExtension[] = [cal
     await fs.mkdir("/dev/fd", { recursive: true });
     await fs.writeFile("/dev/fd/3", Buffer.from(file));
   }
-  const shell = new Shell({ fs, extensions, env: { LC_ALL: "C" } });
+  const shell = new Shell({ fs: fs.fuse!, extensions, env: { LC_ALL: "C" } });
   for (const command of basicCommands()) shell.register(command);
   return shell;
 }

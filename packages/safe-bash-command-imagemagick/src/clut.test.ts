@@ -23,7 +23,7 @@ it.each(samples)(`${mode}: interpolates CLUT endpoints and midpoint, vertical=${
   const args = ["/base.png", "/lut.png", "-clut", "/out.png"];
   let stderr = "";
   const result = mode === "map" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-    command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+    command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
   });
@@ -47,7 +47,7 @@ it(`${mode}: preserves color added by CLUT to a grayscale PNG (${lookup})`, asyn
   const args = ["/base.png", "/lut.png", "-clut", "/out.png"];
   let stderr = "";
   const result = mode === "map" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-    command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+    command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
   });
@@ -82,7 +82,7 @@ it.each([
   const args = ["/base.png", "/lut.png", ...channels, "-clut", "/out.png"];
   let stderr = "";
   const result = mode === "map" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-    command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+    command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
   });
@@ -108,7 +108,7 @@ it.each([
   ]);
   const fs = new MemoryFileSystem();
   for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-  expect(await runConvertCli(["/base.png", "/lut.png", ...selection, "-clut", "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+  expect(await runConvertCli(["/base.png", "/lut.png", ...selection, "-clut", "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
     .toEqual({ exitCode: 0, stdout: "", stderr: "" });
   expect(decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!).data).toEqual(Uint8Array.from(expected));
 });
@@ -125,7 +125,7 @@ it(`samples both CLUT dimensions, retained=${retained}, highDepth=${highDepth}`,
     data: Uint8Array.of(0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255) }, { format: "png" }).data;
   const files = new Map([["/base.png", base], ["/lut.png", lut]]), fs = new MemoryFileSystem();
   for (const [path, data] of files) await fs.writeFile(path, data);
-  expect(await runConvertCli(["/base.png", "/lut.png", "-clut", "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files))
+  expect(await runConvertCli(["/base.png", "/lut.png", "-clut", "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
     .toEqual({ exitCode: 0, stdout: "", stderr: "" });
   const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!);
   // Native ImageMagick: black, neutral midpoint (404040), blue.

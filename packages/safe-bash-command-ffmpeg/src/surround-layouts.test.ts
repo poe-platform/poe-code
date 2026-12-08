@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -15,17 +16,16 @@ async function run(layout: string, graph: boolean, format = "s16le", suffix = ""
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const filter = `surround=win_size=1024${layout ? `:chl_out=${layout}` : ""}${suffix}`;
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "2", "-i", "/in.raw",
       ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
       "-f", format, "pipe:1"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: { async readFile(path: string) { return fs.readFileSync(path); },
-      async stat(path: string) { return fs.statSync(path); } },
+
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, fs);
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(stderr, "");
   return Buffer.concat(chunks);

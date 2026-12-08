@@ -1,31 +1,63 @@
 import { FsError } from "../contracts/errors.js";
-import type { FileStat } from "../contracts/filesystem.js";
+import type { FuseEntry, FuseInode } from "../contracts/fuse.js";
 
-export type PythonWireStat = Omit<FileStat, "identityScope">;
+export interface PythonWireStat {
+  readonly type: FuseEntry["attr"]["type"];
+  readonly size: number;
+  readonly allocatedBytes?: number;
+  readonly nlink?: number;
+  readonly mode?: number;
+  readonly uid?: number;
+  readonly gid?: number;
+  readonly atimeMs?: number;
+  readonly mtimeMs?: number;
+  readonly ctimeMs?: number;
+  readonly dev: number;
+  readonly ino: number;
+}
 
-/** Invocation-local device numbers qualify canonical scope/dev without serializing opaque authority. */
+/** Guest ABI numbers are invocation-local; retained FUSE tokens never cross RPC. */
 export class PythonStatTranslator {
-  readonly #devices = new Map<object | symbol, Map<number, number>>();
-  readonly #maxDevices: number;
-  #next = 1;
-  constructor(maxDevices = Infinity) {
-    if (maxDevices !== Infinity && (!Number.isSafeInteger(maxDevices) || maxDevices < 1)) throw new FsError("EINVAL");
-    this.#maxDevices = maxDevices;
+  readonly #inodes = new Map<FuseInode, number>();
+  readonly #domains = new Map<object, Map<bigint, Map<bigint, number>>>();
+  #next = 0;
+  readonly #limit: number;
+  constructor(maxInodes = Infinity) {
+    if (maxInodes !== Infinity && (!Number.isSafeInteger(maxInodes) || maxInodes < 1)) throw new FsError("EINVAL");
+    this.#limit = maxInodes;
   }
-  translate(stat: FileStat): PythonWireStat {
-    const { identityScope, dev, ino, ...rest } = stat;
-    if (!(typeof identityScope === "symbol" || typeof identityScope === "object" && identityScope !== null)
-      || !Number.isSafeInteger(dev) || dev! < 0 || !Number.isSafeInteger(ino) || ino! < 0) return rest;
-    let devices = this.#devices.get(identityScope);
-    let guestDevice = devices?.get(dev!);
-    if (guestDevice === undefined) {
-      if (this.#next > this.#maxDevices) throw new FsError("EFBIG", { syscall: "stat", message: "Python device identity limit exceeded" });
-      // The upper half of the uint32 guest ABI is reserved for runtime devices.
-      if (this.#next >= 0x80000000) throw new FsError("EFBIG", { syscall: "stat", message: "Python device identity exceeds guest ABI range" });
-      if (!devices) { devices = new Map(); this.#devices.set(identityScope, devices); }
-      guestDevice = this.#next++;
-      devices.set(dev!, guestDevice);
+  translate({ ino: inode, attr }: Pick<FuseEntry, "ino" | "attr">): PythonWireStat {
+    let identities: Map<FuseInode,number> | Map<bigint,number> = this.#inodes;
+    let key: FuseInode | bigint = inode;
+    if(attr.identityDomain && attr.ino !== undefined){
+      let devices=this.#domains.get(attr.identityDomain);
+      if(!devices){devices=new Map();this.#domains.set(attr.identityDomain,devices);}
+      const dev=attr.dev??0n;
+      let numbers=devices.get(dev);
+      if(!numbers){numbers=new Map();devices.set(dev,numbers);}
+      identities=numbers;key=attr.ino;
     }
-    return { ...rest, dev: guestDevice, ino: ino! };
+    const map=identities as Map<FuseInode|bigint,number>;
+    let ino=map.get(key);
+    if(ino===undefined){
+      ino=this.#next+1;
+      if(ino>this.#limit||!Number.isSafeInteger(ino))throw new FsError("EFBIG",{syscall:"stat"});
+      this.#next=ino;map.set(key,ino);
+    }
+    const exact = (value: bigint): number => {
+      if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) throw new FsError("EFBIG", { syscall: "stat" });
+      return Number(value);
+    };
+    return {
+      type: attr.type, size: exact(attr.size), dev: 1, ino,
+      ...(attr.mode === undefined ? {} : { mode: attr.mode }),
+      ...(attr.uid === undefined ? {} : { uid: attr.uid }),
+      ...(attr.gid === undefined ? {} : { gid: attr.gid }),
+      ...(attr.allocatedBytes === undefined ? {} : { allocatedBytes: exact(attr.allocatedBytes) }),
+      ...(attr.nlink === undefined ? {} : { nlink: exact(attr.nlink) }),
+      ...(attr.atimeNs === undefined ? {} : { atimeMs: exact(attr.atimeNs / 1000000n) + Number(attr.atimeNs % 1000000n) / 1e6 }),
+      ...(attr.mtimeNs === undefined ? {} : { mtimeMs: exact(attr.mtimeNs / 1000000n) + Number(attr.mtimeNs % 1000000n) / 1e6 }),
+      ...(attr.ctimeNs === undefined ? {} : { ctimeMs: exact(attr.ctimeNs / 1000000n) + Number(attr.ctimeNs % 1000000n) / 1e6 }),
+    };
   }
 }

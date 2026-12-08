@@ -6,14 +6,16 @@ import {fileURLToPath} from "node:url";
 
 it("parses growing CMap sources in Workerd without a full source copy",async()=>{
  const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../../../../",import.meta.url)),contents:`
+ import {anonymousFileSystem,rangeFileSystem} from './packages/pdf-ast/testing/fuse.ts';
  import {resolveRetainedFont} from './packages/pdf-ast/src/fonts/retained.ts';
  import {cosDict,cosArray,cosName,cosRef} from './packages/pdf-ast/src/ast.ts';
- export default {async fetch(request,env){const {size,mode}=await request.json();let id=0,opened=0,closed=0,removed=0,maxAllocation=0,reads=0;const scope={},files=new Map();
-const stat=(file,type='file')=>({type,size:file.size,mode:420,mtimeMs:1,ctimeMs:1,atimeMs:1,identityScope:scope,opaqueIdentity:file.id,opaqueVersion:'1'}),parent=stat({id:'root',size:0},'directory');
- const fs={capabilities:{retainedRead:true,retainedStagingWrite:true,retainedStagingCleanup:true},async stat(){return parent;},async capabilitiesFor(){return this.capabilities;},
- async openReadFile(path){const file=files.get(path);if(!file)throw new Error('missing retained source');opened++;return {async stat(){return stat(file);},async read(position,length){if(length>65536)throw new Error('large request');reads++;const response=await env.BACKING.fetch('https://backing/'+file.id+'?position='+position+'&length='+length);return new Uint8Array(await response.arrayBuffer());},async close(){closed++;}};},
- async createStagedFile(path,name){const file={id:String(++id),size:0},filePath=path+'/'+name;files.set(filePath,file);return {parent:{path:'/',stat:parent},directory:{path,stat:parent},file:{path:filePath,stat:stat(file)},writer:{async write(chunk){if(chunk.length>65536)throw new Error('large write');await env.BACKING.fetch('https://backing/'+file.id+'?position='+file.size,{method:'PUT',body:chunk});file.size+=chunk.length;},async finish(){return stat(file);}},cleanup:{async remove(){files.delete(filePath);removed++;await env.BACKING.fetch('https://backing/'+file.id,{method:'DELETE'});},async close(){}}};},
- readFile(){throw new Error('whole input');},writeFile(){throw new Error('whole output');}};
+ export default {async fetch(request,env){const {size,mode}=await request.json();let id=0,opened=0,closed=0,removed=0,maxAllocation=0,reads=0;const files=new Map();
+const fs=anonymousFileSystem({
+ create(){const file={id:String(++id),size:0};files.set(file.id,file);opened++;return file;},size:file=>file.size,
+ async write(file,position,chunk){if(chunk.length>65536)throw Error('large write');await env.BACKING.fetch('https://backing/'+file.id+'?position='+position,{method:'PUT',body:chunk});file.size=Math.max(file.size,position+chunk.length);},
+ async read(file,position,length){if(length>65536)throw Error('large request');reads++;return new Uint8Array(await(await env.BACKING.fetch('https://backing/'+file.id+'?position='+position+'&length='+length)).arrayBuffer());},
+ async release(file){closed++;removed++;files.delete(file.id);await env.BACKING.fetch('https://backing/'+file.id,{method:'DELETE'});}
+ });
  let produced=0;
  const doc={crossReference:{rootRef:cosRef(1)},async lookup(node){if(!node)return undefined;if(node.kind==='ref')return node.objectNumber===1?{value:cosDict()}:{value:cosDict(),stream:true,reference:node};return {value:node};},objects:{async *decodeStream(){const chunk=new Uint8Array(4096).fill(120);chunk[0]=37;chunk[4095]=10;for(let at=0;at<size;at+=chunk.length){produced+=chunk.length;yield chunk;}yield new TextEncoder().encode(mode==='unicode'?'1 beginbfchar <41> <03A9> endbfchar':'1 begincidchar <41> 123 endcidchar');}}};
  const fontDict=mode==='unicode'?cosDict({Subtype:cosName('Type3'),ToUnicode:cosRef(2)}):cosDict({Subtype:cosName('Type0'),BaseFont:cosName('Courier'),Encoding:cosRef(2)});

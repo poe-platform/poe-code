@@ -1,5 +1,5 @@
 import {PagedStorage} from "@poe-code/safe-fs/storage";
-import type {FileSystem} from "@poe-code/safe-fs/contracts";
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import type {ImageByteSource} from "../codecs/png-storage.js";
 
 /** Encoded stream snapshot shared by explicitly disposed Sharp clones. */
@@ -10,7 +10,7 @@ export class RetainedStreamInput implements ImageByteSource {
  private length=0;
  private closing?:Promise<void>;
  private readonly aborted=()=>{void this.close().catch(()=>{});};
- constructor(fs:FileSystem,directory:string,private readonly signal:AbortSignal){
+ constructor(fs:FuseFileSystem,directory:string,private readonly signal:AbortSignal){
   signal.throwIfAborted();this.storage=new PagedStorage({fs,cwd:directory,env:{},signal});
   this.start=this.storage.allocate(0);signal.addEventListener("abort",this.aborted,{once:true});
  }

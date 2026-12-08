@@ -25,11 +25,11 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
                 const argumentValues = createCommandArguments(argv);
                 const result = mode === "sync" ? runConvertCliSync(argv, files)
                     : mode === "command" ? await createMagickCommand().execute({
-                        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                         signal: new AbortController().signal, stdin: (async function* () {})(),
                         stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
                         stderr: { async write(chunk) { errors.push(chunk.slice()); } }
-                    }) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                    }) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
                 expect(result.exitCode).toBe(0);
                 expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toBe("");
                 const stdout = "stdout" in result && typeof result.stdout === "string" ? result.stdout : Buffer.concat(chunks).toString();
@@ -44,7 +44,7 @@ it.each([false, true])("preserves frequency ordering in histogram files, comment
     const source = Buffer.from("123456ff12345600123456ff", "hex");
     const files = new Map<string, Uint8Array>([["/in.bin", source]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.bin", source);
-    const input = retained ? { filesystem, cwd: "/" } : files;
+    const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     const args = ["-size", "3x1", "-depth", "8", "rgba:/in.bin", "-format", "%c"];
     const expected = "             2: (18,52,86,255) #123456FF srgba(18,52,86,1)\n             1: (18,52,86,0) #12345600 srgba(18,52,86,0)\n";
     expect(await runConvertCli([...args, "-write", "histogram:info:/rows.txt", "histogram:/plot.miff"], input))
@@ -61,7 +61,7 @@ it.each([false, true])("orders many 16-bit alpha bins across storage batches (ev
     await filesystem.writeFile("/in.bin", source);
     const args = ["-size", "900x1", "-depth", "16", "-endian", "MSB", "rgba:/in.bin",
         ...(evaluated ? ["-channel", "RGB", "-evaluate", "multiply", "1", "+channel"] : []), "-format", "%c", "histogram:info:"];
-    const result = await runConvertCli(args, { filesystem, cwd: "/" });
+    const result = await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const rows = result.stdout.trim().split("\n").map(row => [Number(row.slice(0, row.indexOf(":"))), row.slice(row.indexOf("#") + 1).split(" ")[0]]);
     expect(rows).toEqual([...pixels.keys()].map(index => (index + 300) % 600).map(alpha => [alpha >= 300 ? 2 : 1, `121234345656${alpha.toString(16).toUpperCase().padStart(4, "0")}`]));

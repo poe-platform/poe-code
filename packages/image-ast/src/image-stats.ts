@@ -1,5 +1,5 @@
 import {UnsupportedImageFormat} from "./codecs/unsupported-storage.js";
-import {dirname,type FileSystem} from "@poe-code/safe-fs/contracts";
+import {dirname,type FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import type {ImageAstNode,ImageStats,SharpInputOptions} from "./ast.js";
 import {readImageResource,UnsupportedStoredResource,type ImageResourceInput} from "./image-resources.js";
@@ -12,8 +12,8 @@ export async function tryImageStats(input:ImageResourceInput,options:SharpInputO
  const signal=options.signal??new AbortController().signal;
  signal.throwIfAborted();
  const supplied=options.filesystem;
- if(!supplied?.capabilities || !supplied.open || !supplied.removeFileConditional || !supplied.stat) return undefined;
- const fs=supplied as FileSystem;
+ if(!supplied) return undefined;
+ const fs=supplied as FuseFileSystem;
  const storage=new PagedStorage({fs,cwd:options.workingDirectory??(typeof input==="string"?dirname(input):"."),env:{},signal});
  let failure:{error:unknown}|undefined,result:ImageStats|undefined;
  try {

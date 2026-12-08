@@ -30,7 +30,7 @@ for (const [samples, declaredSamples] of [[0, 0], [4, 4], [4, 0]] as const) for 
     const fs = new MemoryFileSystem(); await fs.writeFile("/in.wav", bytes);
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

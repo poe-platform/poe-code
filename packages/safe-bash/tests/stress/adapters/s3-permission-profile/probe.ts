@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { FsError } from "../../../../src/contracts/errors.js";
-import type { FileSystem } from "../../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MockS3Client, S3FileSystem, S3ServiceError } from "../../../../src/fs/s3/index.js";
 import type { MockS3Operation } from "../../../../src/fs/s3/index.js";
 

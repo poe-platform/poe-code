@@ -25,7 +25,7 @@ const cases = [
 ];
 for (const [input, program, expected] of cases) {
   test(`sync awk parity: ${program} on ${input}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     await shell.use(textProgramCommands());
     try {
       const args = program!.startsWith("-v") ? program : `'${program}'`;

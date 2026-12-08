@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { FileSystem } from 'safe-bash-contracts';
+import type { FuseFileSystem } from 'safe-bash-contracts';
 import { MemoryFileSystem } from '@poe-code/safe-fs/core';
 import { transactSqlite } from './sqlite-transaction.js';
 import { sqliteRecord } from './sqlite-record.js';
@@ -14,7 +14,7 @@ test('cancellation interrupts a stalled batch producer and rolls back publicatio
  const fs=new MemoryFileSystem(),controller=new AbortController(),reason=new Error('cancelled');
  let admitted!:()=>void,closed=false;
  const ready=new Promise<void>(resolve=>{admitted=resolve;});
- await assert.rejects(transactSqlite({fs,path:'/data.db',signal:controller.signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:16,async finalize(editor){
+ await assert.rejects(transactSqlite({fs:fs.fuse!,path:'/data.db',signal:controller.signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:16,async finalize(editor){
   const writing=editor.rewriteRecords({[Symbol.asyncIterator](){return {
    next(){admitted();return new Promise<IteratorResult<never>>(()=>{});},
    async return(){closed=true;return {done:true as const,value:undefined};},
@@ -27,15 +27,7 @@ test('cancellation interrupts a stalled batch producer and rolls back publicatio
 
 test('batch rewrites copy the private database once instead of once per row',async()=>{
  const memory=new MemoryFileSystem();let written=0,root=0;
- const fs=new Proxy(memory,{get(target,key){
-  if(key==='open')return async(...args:Parameters<NonNullable<FileSystem['open']>>)=>{
-   const file=await target.open(...args);return new Proxy(file,{get(descriptor,member){
-    if(member==='write')return async(bytes:Uint8Array,position:number,controls?:{signal?:AbortSignal})=>{written+=bytes.length;return descriptor.write(bytes,position,controls);};
-    const value=Reflect.get(descriptor,member,descriptor);return typeof value==='function'?value.bind(descriptor):value;
-   }});
-  };
-  const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
- }}) as FileSystem;
+ const core=memory.fuse!,fs={...core,async write(...args:Parameters<NonNullable<FuseFileSystem['write']>>){written+=args[3].length;return core.write!(...args);}};
  await transactSqlite({fs,path:'/data.db',signal,maxFileBytes:2097152,maxIndexBytes:1048576,maxOpenFiles:16,async finalize(editor){
   written=0;
   await editor.rewriteRecords({async *[Symbol.asyncIterator](){
@@ -56,18 +48,10 @@ test('batch rewrites copy the private database once instead of once per row',asy
 
 test('private record rewrites persist native TEXT without allocating complete field values',async()=>{
  const memory=new MemoryFileSystem();await memory.mkdir('/out');let transfers=0;
- const fs=new Proxy(memory,{get(target,key){
-  if(key==='open')return async(...args:Parameters<NonNullable<FileSystem['open']>>)=>{
-   const file=await target.open(...args);
-   return new Proxy(file,{get(descriptor,member){
-    if(member==='read'||member==='write')return async(bytes:Uint8Array,position:number,controls?:{signal?:AbortSignal})=>{
-     assert.ok(bytes.length<=16384);transfers++;return descriptor[member](bytes,position,controls);
-    };
-    const value=Reflect.get(descriptor,member,descriptor);return typeof value==='function'?value.bind(descriptor):value;
-   }});
-  };
-  const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
- }}) as FileSystem;
+ const core=memory.fuse!,fs={...core,
+  async read(...args:Parameters<FuseFileSystem['read']>){assert.ok(args[3]<=16384);transfers++;return core.read(...args);},
+  async write(...args:Parameters<NonNullable<FuseFileSystem['write']>>){assert.ok(args[3].length<=16384);transfers++;return core.write!(...args);},
+ };
  // Cross the four-byte serial boundary without making the unit suite a stress run.
  const size=1024*1024;
  const record=sqliteRecord([{type:'text',size,bytes:repeat(size,65)},{type:'text',size,bytes:repeat(size,66)}]);
@@ -109,14 +93,14 @@ test('private record rewrites persist native TEXT without allocating complete fi
  });
  assert.ok(transfers>0);
  assert.equal(result.value,'written');assert.deepEqual(result.cleanupErrors,[]);
- assert.deepEqual((await fs.readdir('/out')).map(entry=>entry.name),['embeddings.db']);
+ assert.deepEqual((await memory.readdir('/out')).map(entry=>entry.name),['embeddings.db']);
 });
 
 test('failed record rewrites and final validation never publish partial native commits',async()=>{
  for(const failure of ['length','source','cancel','validation']){
   const fs=new MemoryFileSystem();await fs.mkdir('/out');
   const abort=new AbortController();
-  const options={fs,path:'/out/embeddings.db',signal:abort.signal,maxFileBytes:1048576,maxIndexBytes:1024,maxOpenFiles:16};
+  const options={fs:fs.fuse!,path:'/out/embeddings.db',signal:abort.signal,maxFileBytes:1048576,maxIndexBytes:1024,maxOpenFiles:16};
   await transactSqlite(options,async session=>{await session.execute('CREATE TABLE original(value); INSERT INTO original VALUES(42);');});
   const before=await fs.readFile('/out/embeddings.db');let root=0;
   const source={async *[Symbol.asyncIterator](){yield new Uint8Array(100).fill(65);if(failure==='cancel')abort.abort(new Error('cancel rewrite'));if(failure==='source')throw new Error('source failed');yield new Uint8Array(100).fill(65);}};
@@ -137,7 +121,7 @@ test('failed record rewrites and final validation never publish partial native c
 
 test('caught finalization failures still prevent canonical publication',async()=>{
  const fs=new MemoryFileSystem();await fs.mkdir('/out');
- await assert.rejects(transactSqlite({fs,path:'/out/embeddings.db',signal,maxFileBytes:1048576,maxIndexBytes:1024,maxOpenFiles:16,async finalize(editor){
+ await assert.rejects(transactSqlite({fs:fs.fuse!,path:'/out/embeddings.db',signal,maxFileBytes:1048576,maxIndexBytes:1024,maxOpenFiles:16,async finalize(editor){
   await assert.rejects(editor.rewriteRecord({rootPage:2,rowid:1n,record:sqliteRecord([null])}));
  }},async session=>{await session.execute('CREATE TABLE sample(value);');}));
  await assert.rejects(fs.stat('/out/embeddings.db'),{code:'ENOENT'});
@@ -150,7 +134,7 @@ test('overlapping finalization is rejected and pending work retires before rollb
  const gate=new Promise<void>(resolve=>{release=resolve;});
  const entered=new Promise<void>(resolve=>{started=resolve;});
  let finished=false;
- await assert.rejects(transactSqlite({fs,path:'/out/embeddings.db',signal,maxFileBytes:1048576,maxIndexBytes:1024,maxOpenFiles:16,async finalize(editor){
+ await assert.rejects(transactSqlite({fs:fs.fuse!,path:'/out/embeddings.db',signal,maxFileBytes:1048576,maxIndexBytes:1024,maxOpenFiles:16,async finalize(editor){
   const pending=editor.withSession(async session=>{started();await gate;await session.execute('INSERT INTO sample VALUES(1)');finished=true;});
   await entered;
   await assert.rejects(editor.withSession(async()=>{}),{code:'EBUSY'});
@@ -164,7 +148,7 @@ test('successful unawaited finalization is drained and escaped editors cannot re
  const fs=new MemoryFileSystem();await fs.mkdir('/out');
  let editor: import('./sqlite-finalization.js').SqliteFinalizer|undefined;
  let finished=false;
- await transactSqlite({fs,path:'/out/embeddings.db',signal,maxFileBytes:1048576,maxIndexBytes:1024,maxOpenFiles:16,async finalize(value){
+ await transactSqlite({fs:fs.fuse!,path:'/out/embeddings.db',signal,maxFileBytes:1048576,maxIndexBytes:1024,maxOpenFiles:16,async finalize(value){
   editor=value;
   void value.withSession(async session=>{await session.execute('INSERT INTO sample VALUES(1)');finished=true;});
  }},async session=>{await session.execute('CREATE TABLE sample(value);');});

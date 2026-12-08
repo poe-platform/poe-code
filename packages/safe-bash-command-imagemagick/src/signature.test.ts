@@ -20,7 +20,7 @@ it.each(fixtures)(`${mode} ${output}: expands native pixel signatures for $name`
         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const decoder = new TextDecoder();
-        const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+        const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes: Uint8Array) { stdout += decoder.decode(bytes); } },
             stderr: { async write(bytes: Uint8Array) { stderr += decoder.decode(bytes); } }
@@ -29,7 +29,7 @@ it.each(fixtures)(`${mode} ${output}: expands native pixel signatures for $name`
         return;
     }
     const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stderr: "", stdout: `${signature}|${signature}|${signature}|%#|%[signature]` });
 });
 
@@ -45,5 +45,5 @@ it("hashes retained 16-bit images across storage pages", async () => {
     const expected = runMagickCliSync(args, new Map([["/input.png", bytes]]));
     expect(expected).toMatchObject({ exitCode: 0, stderr: "" });
     expect(expected.stdout).toHaveLength(64);
-    expect(await runMagickCli(args, { filesystem, cwd: "/" })).toEqual(expected);
+    expect(await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(expected);
 });

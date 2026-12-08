@@ -19,11 +19,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         "-layers", operation, "-write", "out.gif", "-format", "%wx%h %g %T %D;", "info:"];
       let stdout = "";
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} },
       }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result.exitCode).toBe(0);
       expect("stdout" in result ? result.stdout : stdout).toBe(color === "red"
         ? "3x2 3x2+0+0 5 None;3x2 3x2+0+0 6 Previous;1x1 3x2-1-1 7 Previous;"

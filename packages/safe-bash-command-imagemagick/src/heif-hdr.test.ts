@@ -12,7 +12,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       const args = [...(command === "magick" ? ["identify"] : []), "-ping", "-format", "%[heic:cicp]|%[heic:clli]\\n", "/input.avif"];
       const runSync = command === "magick" ? runMagickCliSync : runIdentifyCliSync;
       const run = command === "magick" ? runMagickCli : runIdentifyCli;
-      const result = mode === "sync" ? runSync(args, files) : await run(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+      const result = mode === "sync" ? runSync(args, files) : await run(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       expect(result).toEqual({ exitCode: 0, stdout: "9/16/0/1|769,75\n", stderr: "" });
     });
   }

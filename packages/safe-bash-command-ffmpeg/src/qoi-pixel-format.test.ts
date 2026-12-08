@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -18,18 +19,14 @@ for (const format of ["gray", "gray8", "gray16be", "rgb48be", "yuv420p"]) {
       const volume = Volume.fromJSON({ "/in.qoi": input });
       const chunks: Buffer[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", "error", "-i", "/in.qoi", "-pix_fmt", format, ...outputArgs],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { chunks.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const bytes = output === "pipe:1" ? Buffer.concat(chunks) : volume.readFileSync(output) as Buffer;
       assert.equal(bytes[12], 3);
@@ -56,17 +53,13 @@ for (const [name, options, output, expected] of [
   it(`preserves ${name}`, async () => {
     const volume = Volume.fromJSON({ "/in.qoi": input });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-v", "error", "-i", "/in.qoi", ...options, output],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(Buffer.from(decodeImage(volume.readFileSync(output) as Buffer).data).toString("hex"), expected);
   });
@@ -79,20 +72,16 @@ for (const target of ["/out.qoi", "/out%d.qoi", "pipe:1", "/out.bin"]) {
       const volume = Volume.fromJSON({ "/in.raw": pixels });
       const chunks: Buffer[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "rgba", "-video_size", "4x2",
           "-i", "/in.raw", "-frames:v", "1", ...(explicitFilter ? ["-vf", "format=ya8"] : ["-pix_fmt", "ya8"]),
           "-c:v", "qoi", "-f", target === "pipe:1" ? "image2pipe" : "image2", target],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { chunks.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const encoded = target === "pipe:1" ? Buffer.concat(chunks) : volume.readFileSync(target.replace("%d", "1")) as Buffer;
       assert.equal(encoded[12], 4, "QOI RGBA channel header");
@@ -112,19 +101,15 @@ for (const format of ["gray16be", "rgb48be", "yuv420p", "gray", "rgb24", "rgba"]
     const volume = Volume.fromJSON({ "/in.raw": pixels });
     const chunks: Buffer[] = [];
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "rgba", "-video_size", "4x2",
         "-i", "/in.raw", "-frames:v", "1", "-c:v", "qoi", "-pix_fmt", format, "-f", "image2pipe", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { chunks.push(Buffer.from(bytes)); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const bytes = Buffer.concat(chunks);
     assert.equal(bytes[12], format === "rgba" ? 4 : 3);

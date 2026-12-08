@@ -25,7 +25,7 @@ for (const samples of [8, 528]) for (const target of ["/input.wav", "-"]) {
         await fs.writeFile("/input.wav", bytes);
         let stdout = "", stderr = "";
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
@@ -48,7 +48,7 @@ it("retains decoder delay and flush order in combined FLAT output", async () => 
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-v", "error", "-select_streams", "v:0", "-of", "flat",
       "-show_entries", "packet=pts:frame=pts", "/input.mp4"]),
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { throw new Error(new TextDecoder().decode(chunk)); } }

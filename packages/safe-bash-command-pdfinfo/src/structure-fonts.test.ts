@@ -50,7 +50,7 @@ for (const route of ["command", "buffered", "sync"] as const) {
         const fs = createMemoryFileSystem();
         await fs.writeFile("/in.pdf", bytes);
         const result = await createPdfinfoCommand().execute({
-          command: "pdfinfo", args, cwd: "/", env: {}, fs,
+          command: "pdfinfo", args, cwd: "/", env: {}, fs: fs.fuse!,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() {} },
           stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

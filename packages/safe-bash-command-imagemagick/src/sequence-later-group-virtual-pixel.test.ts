@@ -21,11 +21,11 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
     const args = createCommandArguments(argv);
     const result = mode === "command"
       ? await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(chunk) { chunks.push(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } })
       : mode === "sync" ? runMagickCliSync(argv, files)
-      : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+      : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = mode === "command" ? Buffer.concat(chunks)

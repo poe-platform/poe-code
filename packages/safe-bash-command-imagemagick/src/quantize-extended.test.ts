@@ -12,7 +12,7 @@ for (const mode of ["sync", "public"] as const) {
         if (input) await fs.writeFile("/in.ppm", input);
         let stderr = "";
         const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         });

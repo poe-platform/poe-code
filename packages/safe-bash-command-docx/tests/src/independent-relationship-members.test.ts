@@ -80,7 +80,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     else await editDocumentLinks(input, { operation: "links.add", options: { paragraph: 1, target: "https://example.invalid/added", text: "Added link", output: "-" } }, context);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/image.png", png); await fs.writeFile("/ops.json", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const inspection = await shell.exec("docx inspect /input --json"); expect(inspection.exitCode, inspection.stderr).toBe(0); assertInspection(JSON.parse(inspection.stdout).data);
     const command = operation === "relationship" ? "batch --ops-file /ops.json" : operation === "image" ? "images add --paragraph 1 --file /image.png --width 1in --height 0.5in" : operation === "settings" ? "sections set --all --even-and-odd-headers true" : operation === "copy" ? "headers set --section 2 --link-to-previous false" : "links add --paragraph 1 --target https://example.invalid/added --text 'Added link'";
     const result = await shell.exec("docx " + command + " /input --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
@@ -142,7 +142,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     else await editDocumentNotes(input, { operation: "notes.add", options: { paragraph: 2, kind: operation, text: "Created note", output: "-" } }, context);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops.json", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const before = await shell.exec("docx inspect /input --json"); expect(before.exitCode, before.stderr).toBe(0); expect(JSON.parse(before.stdout).data.relationships).toEqual(inspection.relationships);
     const command = operation === "styles" || operation === "fresh-header" ? "batch --ops-file /ops.json" : operation === "comment" ? "comments add --select '" + select + "' --author Original --timestamp 2026-01-02T03:04:05Z --text 'Created comment'" : operation === "numbering" ? "lists add --paragraph 2 --kind decimal --text 'Created list'" : "notes add --paragraph 2 --kind " + operation + " --text 'Created note'";
     const result = await shell.exec("docx " + command + " /input --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");

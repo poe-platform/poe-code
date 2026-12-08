@@ -19,13 +19,13 @@ for (const mode of ["map", "retained", "sync", "command"] as const) {
     let stderr = "";
     const result = mode === "command" ? {
       ...await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout.push(...bytes); } },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
       }), stderr, stdoutBytes: Uint8Array.from(stdout)
     } : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(expected === undefined ? 1 : 0);
     expect(Buffer.from(result.stdoutBytes ?? []).toString("hex")).toBe(expected ?? "");
     if (expected === undefined) {

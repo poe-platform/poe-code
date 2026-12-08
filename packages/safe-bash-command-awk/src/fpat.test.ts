@@ -12,12 +12,11 @@ async function run(args: string[], input: string, limits: AwkLimits = {}, memory
   }
   let stdout = "", stderr = "";
   const result = await createAwkCommand(limits).execute({
-    command: "awk", args, argumentValues: createCommandArguments(args), cwd: "/", env: {}, fs,
+    command: "awk", args, argumentValues: createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse,
     stdin: toByteSource(memory ? "" : input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
-    ...(memory ? { _fastMemoryBackingFs: fs } : {}),
   });
   return { ...result, stdout, stderr };
 }

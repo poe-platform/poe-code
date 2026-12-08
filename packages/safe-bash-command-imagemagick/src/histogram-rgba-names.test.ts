@@ -24,12 +24,12 @@ for (const mode of ["public", "buffered", "sync", "retained", "streamed"] as con
         const args = ["-size", `${bytes.length / 4}x1`, "-depth", "8", "rgba:/in.raw", "-format", "%c", "histogram:info:-"];
         const argumentValues = createCommandArguments(args);
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(), stdout: sink,
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
             : await runConvertCli(args, mode === "buffered" ? files : {
-                filesystem, cwd: "/", ...(mode === "streamed" ? { stdout: sink } : {})
+                filesystem:filesystem.fuse!, cwd: "/", ...(mode === "streamed" ? { stdout: sink } : {})
             });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
@@ -48,7 +48,7 @@ for (const retained of [false, true]) {
         const bytes = new Uint8Array(Buffer.from(pixel, "hex"));
         const filesystem = new MemoryFileSystem(), files = new Map([["/in.raw", bytes]]);
         await filesystem.writeFile("/in.raw", bytes);
-        expect(await runConvertCli(["-size", "1x1", "-depth", "16", "-endian", "MSB", "rgba:/in.raw", "-format", "%c", "histogram:info:-"], retained ? { filesystem, cwd: "/" } : files))
+        expect(await runConvertCli(["-size", "1x1", "-depth", "16", "-endian", "MSB", "rgba:/in.raw", "-format", "%c", "histogram:info:-"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: `             1: ${row}\n`, stderr: "" });
     });
 }

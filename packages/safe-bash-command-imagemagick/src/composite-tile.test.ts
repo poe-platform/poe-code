@@ -14,8 +14,8 @@ it(`composite repeats the overlay across the base: ${entry}, tile=${tiled}`, asy
     for (const [path, bytes] of files) await fs.writeFile("/" + path, bytes);
     const args = [...(tiled ? ["-tile"] : []), "overlay.png", "base.png", "out.png"];
     const result = entry === "sync" ? runCompositeCliSync(args, files)
-        : entry === "magick" ? await runMagickCli(["composite", ...args], { filesystem: fs, cwd: "/" })
-        : await runCompositeCli(args, entry === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
+        : entry === "magick" ? await runMagickCli(["composite", ...args], { filesystem: fs.fuse!, cwd: "/" })
+        : await runCompositeCli(args, entry === "filesystem" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const image = decodeImage(entry === "filesystem" || entry === "magick" ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect([image.width, image.height]).toEqual([5, 4]);
@@ -35,7 +35,7 @@ it.skipIf(native.error !== undefined)("matches native tiled composite with trans
         for (const retained of [false, true]) {
             const files = new Map([["overlay.png", overlay], ["base.png", base]]), fs = new MemoryFileSystem();
             for (const [path, bytes] of files) await fs.writeFile("/" + path, bytes);
-            expect((await runCompositeCli(["-tile", ...settings, "overlay.png", "base.png", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+            expect((await runCompositeCli(["-tile", ...settings, "overlay.png", "base.png", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
             const actual = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
             const expected = decodeImage(result.stdout);
             expect([actual.width, actual.height]).toEqual([expected.width, expected.height]);

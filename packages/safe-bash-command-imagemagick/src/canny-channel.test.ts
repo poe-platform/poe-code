@@ -154,7 +154,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const args = ["input.png", "-channel", channel === "reset" ? "R" : channel,
             ...(channel === "reset" ? ["+channel"] : []), "-canny", "0x1+10%+30%", "+channel", "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!).data;
         const rows = nativeRows[channel === "reset" ? "RGB" : channel as keyof typeof nativeRows];

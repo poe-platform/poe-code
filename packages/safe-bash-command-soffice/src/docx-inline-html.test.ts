@@ -21,7 +21,7 @@ it("exports DOCX inline bold and italic through the public command without losin
   }).map(([name, text]) => [name, new TextEncoder().encode(text)]))));
   let stderr = "";
   const result = await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs,
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
     ...createCommandArguments(["--headless", "--convert-to", "html", "/input.docx"]),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

@@ -12,7 +12,7 @@ it("prints no sections for a plain ffprobe invocation", async () => {
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["/tone.wav"]),
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }

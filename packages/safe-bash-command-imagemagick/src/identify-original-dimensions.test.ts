@@ -19,14 +19,14 @@ it.each(["png", "ppm"])("reports original %s dimensions independently of the vir
   const args = ["-format", "%G|%g|%P|%%G", path];
   const expected = { exitCode: 0, stdout: format === "png" ? "3x2|12x10+3+4|12x10|%G" : "3x2|3x2+0+0|3x2|%G", stderr: "" };
   expect(runIdentifyCliSync(args, files)).toEqual(expected);
-  for (const input of [files, { filesystem: fs, cwd: "/" }]) {
+  for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
     expect(await runIdentifyCli(args, input)).toEqual(expected);
   }
   for (const command of [createIdentifyCommand(), createMagickCommand()]) {
     const argumentValues = createCommandArguments(command.name === "magick" ? ["identify", ...args] : args);
     let stdout = "", stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -43,7 +43,7 @@ it("keeps original dimensions after resizing in shared property formatting", asy
   const args = ["/image.ppm", "-resize", "6x4!", "-format", "%G|%wx%h|%g|%P", "info:"];
   const expected = { exitCode: 0, stdout: "3x2|6x4|6x4+0+0|6x4", stderr: "" };
   expect(runMagickCliSync(args, files)).toEqual(expected);
-  for (const input of [files, { filesystem: fs, cwd: "/" }]) {
+  for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
     expect(await runMagickCli(args, input)).toEqual(expected);
   }
 });
@@ -62,13 +62,13 @@ it.each(["srgb", "b-w"] as const)(`keeps original %s geometry through inline rea
     const args = [...options, "-format", "%w %h %G\n", `/image.png${modifier}`];
     let result;
     if (mode === "sync") result = runIdentifyCliSync(args, files);
-    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     else {
       const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
       const argumentValues = createCommandArguments(mode === "magick" ? ["identify", ...args] : args);
       let stdout = "", stderr = "";
       const status = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

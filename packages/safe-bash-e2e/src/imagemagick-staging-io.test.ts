@@ -3,7 +3,7 @@ import { it } from "node:test";
 import sharp, { readImageMetadata } from "@poe-code/image-ast";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { PagedStorageCache } from "@poe-code/safe-fs/storage";
-import { withObjectFileDescriptors, type ObjectFilePublicationStore } from "@poe-code/safe-fs/core";
+import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/runtime-core";
 import { runConvertCli, runMontageCli } from "@poe-platform/safe-bash/commands/imagemagick";
 
 // Synthetic object backend: each write creates a revision and deletes its predecessor.
@@ -12,39 +12,44 @@ function fixture(controller = new AbortController(), cancelAfter = Infinity) {
     const backing = new MemoryFileSystem(), objects = new Map<string, Uint8Array>();
     const counts = { get: 0, put: 0, delete: 0, readBytes: 0, writeBytes: 0 };
     let serial = 0;
-    const store: ObjectFilePublicationStore = {
-        async acquire(path) {
-            try { await backing.stat(path); } catch (error) { if ((error as { code: string }).code === "ENOENT") return undefined; throw error; }
-            const stat = await backing.stat(path), bytes = await backing.readFile(path);
-            return { revision: String(stat.revision), stat, async read(position, length) { return bytes.slice(position, position + length); }, async close() {} };
+    const core = backing.fuse!;
+    const revisions = new Map<FuseInode, Map<number, string>>();
+    const fs: FuseFileSystem = {
+        ...core,
+        async createAnonymous(...args) {
+            const created = await core.createAnonymous!(...args);
+            revisions.set(created.ino, new Map());
+            return created;
         },
-        async publish(path, _revision, source, options) {
-            await backing.writeStream(path, source, options);
-            return (await store.acquire(path, { access: "read" }))!;
+        async read(ino, fh, offset, size, options) {
+            const bytes = await core.read(ino, fh, offset, size, options);
+            if (revisions.has(ino)) { counts.get++; counts.readBytes += bytes.length; }
+            return bytes;
         },
-        async createStaging(_path, { chunkBytes }) {
-            const pages = new Map<number, string>();
-            const remove = (index: number) => { const key = pages.get(index); if (key !== undefined) { counts.delete++; objects.delete(key); pages.delete(index); } };
-            return {
-                async readPage(index, options) {
-                    options?.signal?.throwIfAborted();
-                    const key = pages.get(index);
-                    if (key === undefined) return undefined;
-                    counts.get++; const bytes = objects.get(key)!; counts.readBytes += bytes.length;
-                    return bytes.slice();
-                },
-                async writePage(index, bytes, options) {
-                    options?.signal?.throwIfAborted();
-                    const key = String(++serial); objects.set(key, bytes.slice()); counts.put++; counts.writeBytes += bytes.length;
-                    remove(index); pages.set(index, key);
+        async write(ino, fh, offset, bytes, options) {
+            const count = await core.write!(ino, fh, offset, bytes, options);
+            const pages = revisions.get(ino);
+            if (pages) {
+                for (let start = 0; start < count; start += 65536) {
+                    const index = Number((offset + BigInt(start)) / 65536n);
+                    const previous = pages.get(index);
+                    if (previous !== undefined) { objects.delete(previous); counts.delete++; }
+                    const key = String(++serial), page = bytes.slice(start, Math.min(start + 65536, count));
+                    pages.set(index, key); objects.set(key, page);
+                    counts.put++; counts.writeBytes += page.length;
                     if (counts.put === cancelAfter) controller.abort(new Error("cancel scratch I/O"));
-                },
-                async truncate(size) { for (const index of pages.keys()) if (index * chunkBytes >= size) remove(index); },
-                async close() { for (const index of pages.keys()) remove(index); }
-            };
-        }
+                }
+            }
+            return count;
+        },
+        async release(ino, fh) {
+            try { await core.release(ino, fh); }
+            finally {
+                const pages = revisions.get(ino);
+                if (pages) { for (const key of pages.values()) { objects.delete(key); counts.delete++; } revisions.delete(ino); }
+            }
+        },
     };
-    const fs = withObjectFileDescriptors(backing, store, { chunkBytes: 65536, maxStagedBytes: 65536, maxStagedPages: 1, maxOpenFiles: 32, maxFileBytes: 100 * 1024 * 1024 });
     return { backing, fs, objects, counts, controller };
 }
 

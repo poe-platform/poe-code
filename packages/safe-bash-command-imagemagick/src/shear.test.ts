@@ -32,7 +32,7 @@ it.each(cases.flatMap(test => [false, true].map(retained => ({ ...test, retained
         const input = await sharp(data, { raw: { width: 9, height: 7, channels: 4 } }).png().toBuffer();
         const files = new Map([["input", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/input", input);
-        expect((await runConvertCli(["input", "-background", "white", "-shear", geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+        expect((await runConvertCli(["input", "-background", "white", "-shear", geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
         const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual([width, height]);
         for (const [x, y, value] of pixels) {
@@ -51,7 +51,7 @@ it.each(alphaFixtures.flatMap(test => [false, true].map(retained => ({ ...test, 
         const input = await sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
         const files = new Map([["input", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/input", input);
-        expect((await runConvertCli(["input", "-background", background, "-shear", geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+        expect((await runConvertCli(["input", "-background", background, "-shear", geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
         const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
         expect(Array.from(output.data)).toEqual(Array.from(Buffer.from(rgba, "base64")));
     }

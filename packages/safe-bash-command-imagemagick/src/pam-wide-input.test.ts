@@ -15,7 +15,7 @@ for (const sync of [false, true]) for (const [maxval, raster] of [
     const args = ["/in.pnm", "-depth", "16", "-endian", "MSB", "gray:-"];
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = sync ? runMagickCliSync(args, new Map([["/in.pnm", input]])) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } }

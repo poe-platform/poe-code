@@ -39,7 +39,7 @@ it(`${route} ${foreign ? "rejects foreign" : "accepts owned"} runs for ${receive
     else await (await pending).save({ async write(bytes) { memory.appendFileSync("/output", bytes); } });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("Retained destination")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json --timestamp 2026-03-04T05:06:07Z");
       expect(result.exitCode, result.stdout + result.stderr).toBe(foreign ? 1 : 0);

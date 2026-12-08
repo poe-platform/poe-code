@@ -14,7 +14,7 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
         let stdout = "", stderr = "";
         if (mode === "command") {
           const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async chunk => { stdout += new TextDecoder().decode(chunk); } },
             stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
@@ -22,7 +22,7 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
           return { ...result, stdout, stderr };
         }
         return mode === "sync" ? runConvertCliSync(args, files)
-          : runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+          : runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       };
       expect(await run(["-format", "%wx%h %g %T %D;", "info:"])).toMatchObject({
         exitCode: 0, stderr: "", stdout: `${opaque ? "3x2 3x2+0+0" : "1x1 3x2-1-1"} 5 None;3x2 3x2+0+0 6 None;`,

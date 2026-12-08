@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
@@ -8,7 +9,7 @@ for (const existing of [false, true]) {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
     await fs.writeFile("/work/a", Buffer.from("hi\n"));
-    const context = { fs, cwd: "/work" };
+    const context = { fs: fs.fuse!, cwd: "/work" };
     const encoded = await run("xz", ["a"], chunks(), context);
     assert.equal(encoded.exitCode, 0, encoded.stderr);
     await fs.rename("/work/a.xz", "/work/a.txz");
@@ -35,9 +36,9 @@ test("unxz preserves an explicit suffix override for .txz inputs", async () => {
   const encoded = await run("xz", ["-c"], chunks(Buffer.from("hi\n")));
   assert.equal(encoded.exitCode, 0, encoded.stderr);
   const fs = encoded.fs;
-  await fs.writeFile("/a.txz", encoded.stdout);
-  const decoded = await run("unxz", ["-S", ".txz", "/a.txz"], chunks(), { fs });
+  await writeFuseFile(fs, "/a.txz", encoded.stdout);
+  const decoded = await run("unxz", ["-S", ".txz", "/a.txz"], chunks(), { fs: fs });
   assert.equal(decoded.exitCode, 0, decoded.stderr);
-  assert.equal(Buffer.from(await fs.readFile("/a")).toString(), "hi\n");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["a"]);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/a")).toString(), "hi\n");
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["a"]);
 });

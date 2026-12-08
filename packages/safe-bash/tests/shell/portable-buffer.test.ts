@@ -10,7 +10,7 @@ test("standalone shell runs without installing a global Buffer", async () => {
     export { createStandardCommands } from "./packages/safe-bash/src/commands/index.ts";
   `);
   assert.equal(buffer, undefined);
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
   try {
     const result = await shell.exec('printf -v x "%04d" 7', { limits: { maxExpansionBytes: 4096 } });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -61,7 +61,7 @@ test("discarded synchronous loop output needs no ambient Buffer", async () => {
     export { CommandRegistry } from "./packages/safe-bash/src/contracts/command.ts";
     export { createStandardCommands } from "./packages/safe-bash/src/commands/index.ts";
   `);
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
   try {
     const result = await shell.exec('for ((i=0;i<100;i++)); do echo "héllo"; done > /dev/null');
     assert.equal(result.exitCode, 0, result.stderr);

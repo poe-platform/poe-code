@@ -28,7 +28,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
                 const stdout: Uint8Array[] = [];
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                    command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, files);
@@ -65,7 +65,7 @@ it.each([false, true])("preserves 16-bit source precision and resets floating-po
     const high = Buffer.concat([Buffer.from("P7\nWIDTH 2\nHEIGHT 1\nDEPTH 3\nMAXVAL 65535\nTUPLTYPE RGB\nENDHDR\n"), Buffer.from("00000001000200037fffffff", "hex")]);
     const files = new Map<string, Uint8Array>([["/in.pam", high]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.pam", high);
-    const result = await runMagickCli(["/in.pam", "-define", "quantum:format=floating-point", "-depth", "16", "-endian", "LSB", "-write", "rgb:/float", "+define", "quantum:format", "rgb:/unsigned"], retained ? { filesystem, cwd: "/" } : files);
+    const result = await runMagickCli(["/in.pam", "-define", "quantum:format=floating-point", "-depth", "16", "-endian", "LSB", "-write", "rgb:/float", "+define", "quantum:format", "rgb:/unsigned"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const read = async (path: string) => Buffer.from(retained ? await filesystem.readFile(path) : files.get(path)!).toString("hex");
     // Native Q16-HDRI output includes binary16 subnormal samples.

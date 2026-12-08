@@ -1,18 +1,27 @@
+import type { FuseInode } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { FileSystem } from "safe-bash-contracts";
+import { FsError, type FuseFileSystem } from "@poe-code/safe-fs";
 import { filesystem, run } from "./helpers.test-support.js";
 
 for (const type of ["character", "fifo"] as const) test(`diff reads a top-level ${type} input without relying on stat size`, async () => {
   const fs = await filesystem({ stream: "a\nb\n", file: "a\nb\n" });
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "stat" || key === "lstat") return async (...args: Parameters<FileSystem["stat"]>) => {
-      const stat = await target[key](...args);
-      return args[0] === "/work/stream" ? { ...stat, type, size: 0 } : stat;
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  const streams = new Set<FuseInode>();
+  const view: FuseFileSystem = {
+    ...core,
+    async lookup(...args) {
+      const entry = await core.lookup(...args);
+      if (new TextDecoder().decode(args[1]) !== "stream") return entry;
+      streams.add(entry.ino);
+      return { ...entry, attr: { ...entry.attr, type, size: 0n } };
+    },
+    async getattr(...args) {
+      const attr = await core.getattr(...args);
+      return streams.has(args[0]) ? { ...attr, type, size: 0n } : attr;
+    },
+    open: (ino, options) => core.open(ino, { access: options?.access ?? "read", ...(options?.signal ? { signal: options.signal } : {}) }),
+  };
   for (const args of [["stream", "file"], ["file", "stream"]]) {
     const result = await run("diff", ["-u", ...args], { fs: view });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -27,15 +36,17 @@ for (const type of ["character", "fifo"] as const) test(`diff reads a top-level 
 
 test("recursive diff reports character special files without reading them", async () => {
   const fs = await filesystem({ "left/file": "", "right/file": "content\n" });
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "stat" || key === "lstat") return async (...args: Parameters<FileSystem["stat"]>) => {
-      const stat = await target[key](...args);
-      return args[0] === "/work/left/file" ? { ...stat, type: "character" as const } : stat;
-    };
-    if (key === "readStream") return () => { throw new Error("Must not read a nested device"); };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  const left = await core.lookup(core.root, new TextEncoder().encode("work"));
+  const directory = await core.lookup(left.ino, new TextEncoder().encode("left"));
+  const view: FuseFileSystem = {
+    ...core,
+    async lookup(...args) {
+      const entry = await core.lookup(...args);
+      return args[0] === directory.ino ? { ...entry, attr: { ...entry.attr, type: "character" } } : entry;
+    },
+    read: async () => { throw new Error("Must not read a nested device"); },
+  };
   const result = await run("diff", ["-r", "left", "right"], { fs: view });
   assert.equal(result.exitCode, 1, result.stderr);
   assert.equal(result.stdout, "File left/file is a character special file while file right/file is a regular file\n");
@@ -47,96 +58,50 @@ test("diff no-dereference preserves symbolic-link comparison for stdin aliases",
   await fs.mkdir("/dev/fd", { recursive: true });
   for (const path of ["/dev/stdin", "/dev/fd/0"]) {
     await fs.symlink("/work/file", path);
-    const result = await run("diff", ["--no-dereference", path, "file"], { fs, input: "same\n" });
+    const result = await run("diff", ["--no-dereference", path, "file"], { fs: fs.fuse!, input: "same\n" });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, `File ${path} is a symbolic link while file file is a regular file\n`);
     assert.equal(result.stderr, "");
   }
 });
 
-for (const acquisition of [false, true]) test(`diff pins input across ancestor swap during ${acquisition ? "acquisition" : "pathname read"}`, async () => {
+for (const acquisition of [false, true]) test(`diff pins input across ancestor swap during ${acquisition ? "acquisition" : "handle read"}`, async () => {
   const fs = await filesystem({ "left/sub/a": "same\n", "right/sub/a": "same\n", "private/a": "SECRET_ORIGIN_KEY\n" });
+  const core = fs.fuse!;
+  let swapped = false;
   const swap = async () => {
+    if (swapped) return;
+    swapped = true;
     await fs.rename("/work/left/sub", "/work/left/retired");
     await fs.symlink("/work/private", "/work/left/sub");
   };
-  const wrapped = new Proxy(fs, { get(target, key) {
-    const value = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } }) as FileSystem;
-  const overrides = Object.create(wrapped) as FileSystem;
-  if (acquisition) {
-    const open = fs.openReadFile.bind(fs);
-    overrides.openReadFile = async (path, options) => {
-      if (path === "/work/left/sub/a") await swap();
-      return open(path, options);
-    };
-  } else {
-    const stream = fs.readStream.bind(fs);
-    overrides.readStream = async function* (path, options) {
-      if (path === "/work/left/sub/a") await swap();
-      yield* stream(path, options);
-    };
-  }
-  const result = await run("diff", ["-u", "left/sub/a", "right/sub/a"], { fs: overrides });
+  const view: FuseFileSystem = {
+    ...core,
+    async open(...args) { if (acquisition) await swap(); return core.open(...args); },
+    async read(...args) { if (!acquisition) await swap(); return core.read(...args); },
+  };
+  const result = await run("diff", ["-u", "left/sub/a", "right/sub/a"], { fs: view });
+  assert.equal(swapped, true);
   assert.equal(result.stdout.includes("SECRET_ORIGIN_KEY"), false);
   assert.equal(result.exitCode, acquisition ? 2 : 0, result.stderr);
 });
 
-test("diff retained content survives an ancestor swap during handle reading", async () => {
-  const fs = await filesystem({ "left/sub/a": "same\n", "right/sub/a": "same\n", "private/a": "SECRET_ORIGIN_KEY\n" });
-  const open = fs.openReadFile.bind(fs);
-  const wrapped = new Proxy(fs, { get(target, key) {
-    const value = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } }) as FileSystem;
-  const overrides = Object.create(wrapped) as FileSystem;
-  overrides.openReadFile = async (path, options) => {
-    const handle = await open(path, options);
-    if (path !== "/work/left/sub/a") return handle;
-    const read = handle.read.bind(handle);
-    return { ...handle, async read(position, size, options) {
-      await fs.rename("/work/left/sub", "/work/left/retired");
-      await fs.symlink("/work/private", "/work/left/sub");
-      return read(position, size, options);
-    } };
-  };
-  const result = await run("diff", ["-u", "left/sub/a", "right/sub/a"], { fs: overrides });
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout, "");
-});
-
-test("diff fails closed without retained read capability", async () => {
+test("diff fails closed when the core refuses retained file opens", async () => {
   const fs = await filesystem({ left: "same\n", right: "same\n" });
-  const wrapped = new Proxy(fs, { get(target, key) {
-    if (key === "capabilities") return { ...target.capabilities, retainedRead: false };
-    const value = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const result = await run("diff", ["left", "right"], { fs: wrapped });
+  const view: FuseFileSystem = { ...fs.fuse!, async open() { throw new FsError("ENOTSUP"); } };
+  const result = await run("diff", ["left", "right"], { fs: view });
   assert.equal(result.exitCode, 2);
   assert.equal(result.stdout, "");
-  assert.match(result.stderr, /requires identity-checked retained reads/u);
+  assert.match(result.stderr, /ENOTSUP/u);
 });
 
-test("directory loop detection also works without provider inode identities", async () => {
+test("directory loop detection follows retained canonical paths", async () => {
   const fs = await filesystem();
   await fs.mkdir("/work/left");
   await fs.mkdir("/work/right");
   await fs.symlink(".", "/work/left/loop");
   await fs.symlink(".", "/work/right/loop");
-  const wrapped = new Proxy(fs, { get(target, key) {
-    if (key === "stat" || key === "lstat") return async (...args: Parameters<FileSystem["stat"]>) => {
-      const stat = { ...await target[key](...args) };
-      delete stat.identityScope;
-      delete stat.dev;
-      delete stat.ino;
-      return stat;
-    };
-    const value = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const result = await run("diff", ["-r", "left", "right"], { fs: wrapped, options: { maxFiles: 8 } });
+  const result = await run("diff", ["-r", "left", "right"], { fs: fs.fuse!, options: { maxFiles: 8 } });
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /left\/loop: recursive directory loop/u);
 });

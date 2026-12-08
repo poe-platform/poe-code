@@ -1,3 +1,4 @@
+import { mkdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { encodeBase64Chunks } from "safe-bash-byte-codec-engine";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { htmlImageGeometry } from "./html-image-geometry.js";
@@ -24,7 +25,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
   let source: PdfFileSource | undefined, document: PdfRetainedDocument | undefined, outputs: PdfStagedOutputs | undefined, failed = false;
   const error = async (message: string, exitCode: number) => { await writeBytes(context.stderr, encoder.encode(message), signal); return { exitCode }; };
   try {
-    await context.fs.mkdir(directory, { recursive: true, signal });
+    await mkdirFusePath(context.fs, directory, { recursive: true, signal });
     try {
       if (plan.inputPath === "-") {
         async function* input() {
@@ -34,9 +35,9 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         if (!source.size) return await error("I/O Error: Couldn't open file '-'\n", 1);
       } else {
         const path = resolvePath(context.cwd, plan.inputPath);
-        const size = (await context.fs.stat(path, { signal })).size; budget.charge(size);
-        source = await PdfFileSource.open(context.fs, path, { signal, maxInputBytes: maximum });
-        if (source.size > size) budget.charge(source.size - size);
+
+        source = await PdfFileSource.open(context.fs, path, { signal });
+        budget.charge(source.size);
       }
     } catch (failure) {
       signal.throwIfAborted(); budget.assertOpen();

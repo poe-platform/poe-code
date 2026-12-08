@@ -8,13 +8,18 @@ async function run(bytes: Uint8Array, args: string[], mode = "success") {
   const base = new MemoryFileSystem(); await base.writeFile("/audio.wav", bytes);
   let reads = 0, closed = 0, output = "", diagnostic = "";
   const controller = new AbortController();
-  const fs = new Proxy(base, { get(target, key) {
-    if (key === "readFile") return () => { throw new Error("whole input forbidden"); };
-    if (key === "openReadFile") return async () => ({
-      stat: async () => ({ ...await base.stat("/audio.wav"), size: bytes.length }),
-      async read(offset: number, length: number) { reads++; expect(length).toBeLessThanOrEqual(16384); if (mode === "short" && reads > 5) return new Uint8Array(0); if (mode === "read") throw new Error("retained failure"); if (mode === "cancel") controller.abort(new Error("cancelled input")); return bytes.slice(offset, offset + length); },
-      async close() { closed++; if (mode === "close") throw new Error("close failure"); }
-    });
+  const core = base.fuse!;
+  const fs = new Proxy(core, { get(target, key) {
+    if (key === "read") return async (...args: Parameters<typeof core.read>) => {
+      reads++; expect(args[3]).toBeLessThanOrEqual(16384);
+      if (mode === "short" && reads > 5) return new Uint8Array(0);
+      if (mode === "read") throw new Error("retained failure");
+      if (mode === "cancel") controller.abort(new Error("cancelled input"));
+      return target.read(...args);
+    };
+    if (key === "release") return async (...args: Parameters<typeof core.release>) => {
+      closed++; await target.release(...args); if (mode === "close") throw new Error("close failure");
+    };
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
   } });
   let error: unknown;

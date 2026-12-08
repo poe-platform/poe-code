@@ -9,7 +9,7 @@ import { agentCommands } from "../../../src/plugins/index.js";
 test("date prints unknown conversions and trailing percent literally through the shell", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   for (const [script, expected] of [
     ["date -u -d @0 '+100%'", "100%\n"],
     ["date -u -d @0 '+%Q|%+|%E'", "%Q|%+|%E\n"],
@@ -103,7 +103,7 @@ for (const [text, expected] of [["now", "2024-03-10 12:00:00"], ["today", "2024-
 test("date resolves DST folds to the first occurrence and rejects gaps", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   const folded = await shell.exec("TZ=America/New_York date -d '2024-11-03 01:30' +'%s %Z'");
   assert.equal(folded.stderr, "");
   assert.equal(folded.stdout, "1730611800 EDT\n");

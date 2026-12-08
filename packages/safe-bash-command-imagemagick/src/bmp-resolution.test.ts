@@ -15,7 +15,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/in.png", input);
             const args = ["/in.png", "/out.bmp"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const bytes = mode === "retained" ? await filesystem.readFile("/out.bmp") : files.get("/out.bmp")!;
             const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

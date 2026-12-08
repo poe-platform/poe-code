@@ -1,5 +1,5 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
-import { commandRuntimeIdentity, CommandArgumentIdentityError, FsError, getCommandArguments, isFsError, readBytes, writeBytes, shellValueByteLength, type ByteSource, type CommandContext, type CommandDefinition, type FileSystemCapabilities } from 'safe-bash-contracts';
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
+import { commandRuntimeIdentity, CommandArgumentIdentityError, FsError, getCommandArguments, isFsError, readBytes, writeBytes, shellValueByteLength, type ByteSource, type CommandContext, type CommandDefinition } from 'safe-bash-contracts';
 import { isAbsolutePath, validatePath } from '@poe-code/safe-fs/core';
 import { assertCommandRequirements } from 'safe-bash-contracts/command-requirements';
 import { createOutputOperation, type OutputOperation } from 'safe-bash-contracts/output';
@@ -17,8 +17,8 @@ export interface FmtRunOptions extends FmtCommandOptions, FmtFormattingOptions {
 export interface FmtResult { readonly exitCode: number }
 export interface FmtPluginOptions extends FmtCommandOptions { readonly replace?: boolean }
 const inputRequirements = [
-  { id: 'stdin', description: 'Read standard input', capabilities: [] },
-  { id: 'file', description: 'Read file operands', capabilities: [], anyOf: [['streamingRead'], ['retainedRead'], ['read']] },
+  { id: 'stdin', description: 'Read standard input', operations: [] },
+  { id: 'file', description: 'Read file operands', operations: ["open","read","release"] },
 ] as const;
 async function output(context: CommandContext, bytes: string | Uint8Array): Promise<void> {
   await writeBytes(context.stdout, typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes, context.signal);
@@ -79,21 +79,17 @@ class InputScope {
     // resource admission before any iterator can be acquired.
     this.acquisition = Promise.resolve().then(async () => {
       context.signal.throwIfAborted();
-      let file: { path: string; capabilities: FileSystemCapabilities } | undefined;
+      let path: string | undefined;
       if (name !== "-") {
         const encoded = new TextEncoder().encode(name);
         if (encoded.length !== bytes.length || encoded.some((byte, index) => byte !== bytes[index])) throw new FsError("ENOENT", { path: name });
-        const path = pathOf(context, name);
-        const capabilities = await context.fs.capabilitiesFor?.(path, { signal: context.signal }) ?? context.fs.capabilities;
-        context.signal.throwIfAborted();
-        file = { path, capabilities };
+        path = pathOf(context, name);
       }
       context.signal.throwIfAborted();
       let source: ByteSource = context.stdin;
-      if (file) {
-        const { path, capabilities } = file;
-        assertCommandRequirements(context, inputRequirements, ["file"], capabilities);
-        source = readFileStream(context.fs, path, { signal: context.signal, chunkSize: Math.max(1, Math.min(4096, this.budget.maxReadBytes)) });
+      if (path !== undefined) {
+        assertCommandRequirements(context, inputRequirements, ["file"]);
+        source = readFuseFileStream(context.fs, path, { signal: context.signal, chunkSize: Math.max(1, Math.min(4096, this.budget.maxReadBytes)) });
       }
       context.signal.throwIfAborted();
       this.iterator = source[Symbol.asyncIterator]();

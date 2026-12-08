@@ -19,7 +19,7 @@ it.each([
   await fs.writeFile("/in.pnm", input);
   const args = createCommandArguments(argv);
   let stderr = "";
-  const result = await createMagickCommand().execute({command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+  const result = await createMagickCommand().execute({command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
   expect(stderr).toBe("");
   expect(result.exitCode).toBe(0);
   expect(Buffer.from(await fs.readFile(`/out.${format}`)).toString()).toBe(expected);

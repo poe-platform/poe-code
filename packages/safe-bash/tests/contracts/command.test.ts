@@ -2,11 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as commandContract from "../../src/contracts/command.js";
 import { shellValueBytes, shellValueFromBytes, type ShellValue, type ValueAllocation } from "../../src/contracts/value.js";
-import {
-  ACCESS_MODES, CommandRegistry, composeMiddleware, FsError, toByteSource, validateExitCode,
-  type CommandContext, type CommandDefinition, type FileSystem, type Middleware,
-  type PluginHost, type VirtualShellPlugin,
-} from "../../src/contracts/index.js";
+import { ACCESS_MODES, CommandRegistry, composeMiddleware, FsError, toByteSource, validateExitCode, type CommandContext, type CommandDefinition, type Middleware, type PluginHost, type VirtualShellPlugin } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 
 function makeContext(): CommandContext {
   const unsupported = async (): Promise<never> => { throw new FsError("ENOTSUP"); };

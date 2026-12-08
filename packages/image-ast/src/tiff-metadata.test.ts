@@ -53,5 +53,5 @@ it("skips corrupt pixel payloads only for metadata, retaining full decode valida
   expect(() => sharp(input).raw().toBufferSync()).toThrow("Truncated TIFF");
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/bad.tiff", input);
-  await expect(sharp("/bad.tiff", { filesystem }).raw().toBuffer()).rejects.toThrow("Truncated TIFF");
+  await expect(sharp("/bad.tiff", { filesystem: filesystem.fuse! }).raw().toBuffer()).rejects.toThrow("Truncated TIFF");
 });

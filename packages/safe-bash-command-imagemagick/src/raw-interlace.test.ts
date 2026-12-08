@@ -80,7 +80,7 @@ async function convert(mode: "file" | "stream" | "sync", input: Uint8Array, opti
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: (async function* () { for (let offset = 0; offset < input.length; offset += 7) yield input.subarray(offset, offset + 7); })(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

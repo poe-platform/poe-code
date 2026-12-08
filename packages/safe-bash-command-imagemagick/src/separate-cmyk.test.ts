@@ -26,11 +26,11 @@ for (const { channel, cmyk } of [
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
         if ("stderr" in result) expect(result.stderr).toBe("");
@@ -53,6 +53,6 @@ it(`${mode}: compares a separated CMYK ${channel} plane`, async () => {
     for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
     const argv = ["-metric", "RMSE", "(", "in.pam", "-channel", channel, "-separate", "+channel", ")", "plane.pgm", "null:"];
     const result = mode === "sync" ? runCompareCliSync(argv, files)
-        : await runCompareCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runCompareCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "0 (0)" });
 });

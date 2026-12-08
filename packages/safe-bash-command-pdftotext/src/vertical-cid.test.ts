@@ -12,7 +12,7 @@ for (const flags of [[], ["-layout"], ["-raw"], ["-xml", "-hidden", "-i", "-stdo
     const fs = createMemoryFileSystem(); await fs.writeFile("/vertical.pdf", input);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], argumentValues = createCommandArguments(args);
     const result = await (html ? createPdftohtmlCommand() : createPdftotextCommand()).execute({
-      command: html ? "pdftohtml" : "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      command: html ? "pdftohtml" : "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
     });

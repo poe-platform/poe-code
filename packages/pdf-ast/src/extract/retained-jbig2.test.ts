@@ -15,7 +15,7 @@ import { PdfFileSource } from "../source.js";
 import { PdfRetainedJbig2 } from "./retained-jbig2.js";
 import { decodeJbig2ToRgba } from "./images.js";
 import { vi } from "vitest";
-async function source(bytes: Uint8Array) { const fs = createMemoryFileSystem(); await fs.writeFile("/jbig", bytes); return PdfFileSource.open(fs, "/jbig", { chunkBytes: 31, cacheBytes: 62 }); }
+async function source(bytes: Uint8Array) { const fs = createMemoryFileSystem(); await fs.writeFile("/jbig", bytes); return PdfFileSource.open(fs.fuse!, "/jbig", { chunkBytes: 31, cacheBytes: 62 }); }
 it.each(["jbig2-generic.jb2", "jbig2-generic-stream.bin", "jbig2-mmr-stream.bin", "jbig2-symbols.0000"])("emits owned rows matching buffered %s", async name => {
   const bytes = fixture(name); const globals = name.includes("symbols") ? fixture("jbig2-symbols.sym") : undefined;
   const input = await source(bytes); const globalSource = globals ? await source(globals) : undefined;

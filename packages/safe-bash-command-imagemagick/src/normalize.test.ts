@@ -20,7 +20,7 @@ for (const { name, pixels, options, expected } of cases) {
         expect([...decodeImage(files.get("out.png")!).data]).toEqual(expected);
         const fs = new MemoryFileSystem();
         await fs.writeFile("/input", bytes);
-        const filesystem = new Proxy(fs, { get(target, key) {
+        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file analysis forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;

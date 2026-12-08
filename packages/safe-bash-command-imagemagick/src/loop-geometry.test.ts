@@ -19,11 +19,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
       command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-      signal: new AbortController().signal, fs: filesystem,
+      signal: new AbortController().signal, fs: filesystem.fuse!,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/saved.gif") : files.get("saved.gif")!;
     expect(result.exitCode).toBe(repeats === undefined ? 1 : 0);
     if (repeats === undefined) {
@@ -48,11 +48,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     let bytesWritten = 0;
     const result = mode === "command" ? await createMagickCommand().execute({
       command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-      signal: new AbortController().signal, fs: filesystem,
+      signal: new AbortController().signal, fs: filesystem.fuse!,
       stdin: (async function* () {})(), stderr: { async write() {} },
       stdout: { async write(bytes: Uint8Array) { bytesWritten += bytes.length; } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect("stdout" in result && typeof result.stdout === "string" ? result.stdout.length : bytesWritten).toBe(0);
     if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) expect(result.stdoutBytes.length).toBe(0);
@@ -66,7 +66,7 @@ it.each(["3/2", "3x2", "3"])("streams GIF loop geometry %s through the public co
   let stderr = "";
   const result = await createMagickCommand().execute({
     command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-    signal: new AbortController().signal, fs: new MemoryFileSystem(),
+    signal: new AbortController().signal, fs: (new MemoryFileSystem()).fuse!,
     stdin: (async function* () {})(),
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

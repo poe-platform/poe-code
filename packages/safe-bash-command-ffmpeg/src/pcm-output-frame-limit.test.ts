@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -12,20 +13,16 @@ for (const sampleRate of [8000, 44100]) for (const format of ["wav", "aiff", "au
       const samples = Float64Array.from({ length }, (_, i) => resample ? 12000 / 32768 : i / 32768);
       const volume = Volume.fromJSON({ "/in.wav": Buffer.from(encodeWav({ sampleRate, channels: [samples] })) });
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-i", "/in.wav", ...(resample ? ["-ar", String(sampleRate * 2)] : []),
           ...(grouped ? ["-af", "asetnsamples=n=8:p=0"] : []),
           ...(limit === undefined ? [] : ["-frames:a", String(limit)]),
           "-c:a", format === "aiff" || format === "au" ? "pcm_s16be" : "pcm_s16le", `/out.${format}`],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const ast = { wav: wavAst, aiff: aiffAst, au: auAst, caf: cafAst }[format]!();
       const audio = ast.parse(volume.readFileSync(`/out.${format}`) as Buffer).tracks[0]!.decodedAudio!.channelData[0]!;
@@ -45,18 +42,14 @@ for (const codec of ["copy", "pcm_s16le"]) for (const limit of [2, undefined]) {
     const samples = Float64Array.from({ length: 24000 }, (_, i) => i / 32768);
     const volume = Volume.fromJSON({ "/in.wav": Buffer.from(encodeWav({ sampleRate: 8000, channels: [samples] })) });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-i", "/in.wav", "-c:a", codec, ...(limit === undefined ? [] : ["-frames:a", String(limit)]),
         "-f", "segment", "-segment_time", "1", "-segment_list", "/list.csv", "/part%02d.wav"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const parts = volume.readdirSync("/").filter(name => String(name).startsWith("part")).sort();
     const pcm = parts.map(name => wavAst().parse(volume.readFileSync(`/${name}`) as Buffer).tracks[0]!.decodedAudio!.channelData[0]!);

@@ -1,4 +1,4 @@
-import {resolvePath} from "@poe-code/safe-fs/core";
+import {resolvePath, readFuseFile, readFuseFileStream, writeFuseFile, statFusePath, mkdirFusePath, type FuseFileSystem} from "@poe-code/safe-fs/core";
 import { inspectFormats, inspectCommand } from "./inspection.js";
 import { PandocError } from "./errors.js";
 import { convert, convertToOutput } from "./engine.js";
@@ -25,7 +25,7 @@ export interface FormatInspectionContext {
 }
 
 export interface PandocCommandContext extends FormatInspectionContext, CommandInputs {
-  readonly fs?: ResourceFileSystem & {readFile(path: string, options?: {signal?: AbortSignal}): Promise<Uint8Array>};
+  readonly fs?: FuseFileSystem;
   readonly stdin: AsyncIterable<Uint8Array> | Iterable<Uint8Array>;
 }
 
@@ -50,22 +50,21 @@ export function createStandalonePandocCommand(capabilities: Omit<ConversionConte
           const files: CommandInputs = context.fs ? {
             ...(context.cwd === undefined ? {} : {cwd: context.cwd}), stdin: context.stdin,
             ...(context.createOutput ? {createOutput: context.createOutput.bind(context)} : {}),
-            ...(context.fs.readStream ? {readStream: async function* (path: string, signal: AbortSignal, remainingBytes?: number) {
-              try {
-                yield* context.fs!.readStream!(resolvePath(context.cwd ?? "/", path), {signal});
-                return;
-              } catch (error) {
-                if (typeof error !== "object" || error === null || !("code" in error) || (error.code !== "ENOTSUP" && error.code !== "EOPNOTSUPP")) throw error;
-              }
-              yield await files.readFile!(path, signal, remainingBytes);
-            }} : {}),
-            readFile: (path, signal, maxBytes) => context.fs!.readFile(resolvePath(context.cwd ?? "/", path), {signal, ...(maxBytes === undefined || maxBytes === Infinity ? {} : {maxBytes})}),
-            writeFile: (path, bytes, signal) => context.fs!.writeFile(resolvePath(context.cwd ?? "/", path), bytes, {signal})
+            readStream: (path, signal) => readFuseFileStream(context.fs!, resolvePath(context.cwd ?? "/", path), {signal}),
+            readFile: (path, signal, maxBytes) => readFuseFile(context.fs!, resolvePath(context.cwd ?? "/", path), {signal, ...(maxBytes === undefined || maxBytes === Infinity ? {} : {maxBytes})}),
+            writeFile: (path, bytes, signal) => writeFuseFile(context.fs!, resolvePath(context.cwd ?? "/", path), bytes, {signal})
           } : context;
           const {options, operands, destination, limits} = await resolveConversionArgs(context.args, files, context.signal, configured);
           const inputs = (operands ?? [{chunks: context.stdin}]).map(input => ({...input, ...(input.base === undefined && context.cwd !== undefined ? {base: context.cwd} : {})}));
+          const resourceFiles: ResourceFileSystem | undefined = context.fs === undefined ? undefined : {
+            lstat: path => statFusePath(context.fs!, path, {signal: context.signal, followFinal: false}),
+            readFile: (path, options) => readFuseFile(context.fs!, path, {signal: context.signal, ...options}),
+            readStream: (path, options) => readFuseFileStream(context.fs!, path, {signal: context.signal, ...options}),
+            mkdir: (path, options) => mkdirFusePath(context.fs!, path, {signal: context.signal, ...options}),
+            writeFile: (path, bytes, options) => writeFuseFile(context.fs!, path, bytes, {signal: context.signal, ...options})
+          };
           const conversion = {...configured, limits, signal: context.signal,
-            ...(context.fs === undefined ? {} : {resourceFiles: context.fs, resources: {resolve: async (id: string, base: string | undefined, signal: AbortSignal | undefined) => context.fs!.readFile(`${base ?? context.cwd ?? "/"}/${id}`, {...(signal === undefined ? {} : {signal})})}}),
+            ...(resourceFiles === undefined ? {} : {resourceFiles, resources: {resolve: (id: string, base: string | undefined, signal: AbortSignal | undefined) => readFuseFile(context.fs!, `${base ?? context.cwd ?? "/"}/${id}`, {...(signal === undefined ? {} : {signal})})}}),
             ...(context.cwd === undefined ? {} : {resourceCwd: context.cwd})};
           let destinationOutput: StreamingOutputCapability | undefined;
           const output: StreamingOutputCapability = destination !== undefined && files.createOutput ? {

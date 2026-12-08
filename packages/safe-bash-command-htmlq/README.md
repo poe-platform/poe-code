@@ -20,7 +20,7 @@ import { htmlqCommands } from "@poe-platform/safe-bash/commands/htmlq";
 
 const fs = createMemoryFileSystem();
 await fs.writeFile("/input.html", new TextEncoder().encode("<p>Hello <b>world</b></p>"));
-const shell = new Shell({ fs });
+const shell = new Shell({ fs: fs.fuse! });
 shell.use(htmlqCommands());
 const result = await shell.exec("htmlq p -t -f /input.html"); // Hello world + LF
 await shell.dispose();

@@ -1,60 +1,65 @@
 import { expect, it } from 'vitest';
+import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { createDescriptorMaterialization } from './descriptors.js';
 import { createJobBinding, type JobFileRequest } from './job-binding.js';
 import { admitCanonicalMetadata } from './canonical-metadata.js';
 
 const bytes = (value: string) => Array.from(new TextEncoder().encode(value));
 const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'grant', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [] };
-const invalid = [{ size: -1 }, { size: Number.MAX_SAFE_INTEGER + 1 }, { size: 0.5 }, { atimeMs: NaN }, { mtimeMs: Infinity }, { mode: -1 }, { allocatedBytes: -1 }, { uid: 4294967296 }, { revision: 0.5 }, { type: 'unknown' },
- { mode: undefined }, { atimeMs: undefined }, { mtimeMs: undefined }, { ctimeMs: undefined }];
+const invalid = [{ size: -1n }, { size: 1 }, { size: 9223372036854775808n }, { atimeNs: NaN }, { mtimeNs: Infinity }, { mode: -1 }, { allocatedBytes: -1n }, { uid: 4294967296 }, { nlink: 0.5 }, { type: 'unknown' }, { size: undefined }];
 
-it.each(['stat', 'lstat'] as const)('captures contract metadata from prototype accessors at %s', syscall => {
+it.each(['stat', 'lstat'] as const)('captures exact contract metadata from prototype accessors at %s', syscall => {
  let observations = 0;
- const stat = Object.create({ type: 'directory', size: 0, mode: 0o40755,
-  get atimeMs() { observations++; return 1.5; }, mtimeMs: 2, ctimeMs: 3,
-  allocatedBytes: 0, nlink: 2 });
- expect(admitCanonicalMetadata(stat, syscall)).toEqual({ type: 'directory', size: 0, mode: 0o40755,
-  atimeMs: 1.5, mtimeMs: 2, ctimeMs: 3, allocatedBytes: 0, nlink: 2 });
+ const stat = Object.create({ type: 'directory', size: 0n, mode: 0o40755,
+  get atimeNs() { observations++; return 1500000n; }, mtimeNs: 2n, ctimeNs: 3n,
+  allocatedBytes: 0n, nlink: 2n });
+ expect(admitCanonicalMetadata(stat, syscall)).toEqual({ type: 'directory', size: 0n, mode: 0o40755,
+  atimeNs: 1500000n, mtimeNs: 2n, ctimeNs: 3n, allocatedBytes: 0n, nlink: 2n });
  expect(observations).toBe(1);
 });
 
 it('never observes private identity or extension payloads when admitting remote metadata', () => {
- const stat = { type: 'file' as const, size: 1, mode: 0o644, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 };
- for (const key of ['identityScope', 'dev', 'ino', 'extension']) {
+ const stat = { type: 'file' as const, size: 1n, mode: 0o644, atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n };
+ for (const key of ['revision', 'identityDomain', 'dev', 'ino', 'extension']) {
   Object.defineProperty(stat, key, { enumerable: true, get() { throw new Error('private backend payload'); } });
  }
- expect(admitCanonicalMetadata(stat, 'stat')).toEqual({ type: 'file', size: 1, mode: 0o644,
-  atimeMs: 0, mtimeMs: 0, ctimeMs: 0 });
+ expect(admitCanonicalMetadata(stat, 'stat')).toEqual({ type: 'file', size: 1n, mode: 0o644,
+  atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n });
 });
 
-it('preserves sparse allocation and fractional signed timestamps from one live observation', () => {
- let atime = -0.5; let observations = 0;
- const stat = { type: 'file' as const, size: Number.MAX_SAFE_INTEGER, allocatedBytes: 4096,
-  preferredIoBlockSize: 4096, mode: 0o100644, uid: 4294967295, gid: 0, nlink: 0, revision: 1,
-  get atimeMs() { observations++; return atime; }, mtimeMs: -1.25, ctimeMs: 0, birthtimeMs: -2.5,
-  identityScope: Symbol('private'), dev: 1, ino: 2 };
+it('preserves large sparse sizes and signed nanoseconds without numeric conversion', () => {
+ let atime = -500000n; let observations = 0;
+ const stat = { type: 'file' as const, size: 9007199254740993n, allocatedBytes: 4096n,
+  mode: 0o100644, uid: 4294967295, gid: 0, nlink: 0n,
+  get atimeNs() { observations++; return atime; }, mtimeNs: -1250000n, ctimeNs: 0n };
  const first = admitCanonicalMetadata(stat, 'stat');
  expect(observations).toBe(1);
- expect(first).toEqual({ type: 'file', size: Number.MAX_SAFE_INTEGER, allocatedBytes: 4096,
-  preferredIoBlockSize: 4096, mode: 0o100644, uid: 4294967295, gid: 0, nlink: 0, revision: 1,
-  atimeMs: -0.5, mtimeMs: -1.25, ctimeMs: 0, birthtimeMs: -2.5 });
- atime = 10.5;
- expect(admitCanonicalMetadata(stat, 'lstat').atimeMs).toBe(10.5);
- expect(first.atimeMs).toBe(-0.5);
+ expect(first).toEqual({ type: 'file', size: 9007199254740993n, allocatedBytes: 4096n,
+  mode: 0o100644, uid: 4294967295, gid: 0, nlink: 0n,
+  atimeNs: -500000n, mtimeNs: -1250000n, ctimeNs: 0n });
+ atime = 10500000n;
+ expect(admitCanonicalMetadata(stat, 'lstat').atimeNs).toBe(10500000n);
+ expect(first.atimeNs).toBe(-500000n);
  expect(observations).toBe(2);
 });
 
-it.each(invalid)('refuses invalid canonical metadata %j at pathname and descriptor stat stages', async change => {
- const stat = { type: 'file' as const, size: 1, mode: 0o644, atimeMs: 0, mtimeMs: 0, ctimeMs: 0, ...change };
+it.each(invalid)('refuses invalid native metadata %o at pathname and descriptor stat stages', async change => {
+ const stat = { type: 'file' as const, size: 1n, mode: 0o644, atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n, ...change };
  const signal = new AbortController().signal;
  const descriptors = createDescriptorMaterialization({ handles: { acquire: async () => ({ identity: {}, stat: async () => stat as never, close: async () => {} }) }, maxHandles: 1, maxIoBytes: 1 });
  try {
   const opened = await descriptors.acquire(3, ['stat'], signal);
   await expect(descriptors.stat(opened.handle, signal)).rejects.toMatchObject({ code: 'EIO', syscall: 'stat' });
  } finally { await descriptors.dispose(); }
+ const memory = createMemoryFileSystem();
+ await memory.mkdir('/work'); await memory.writeFile('/work/input', Uint8Array.of(1));
+ const core = memory.fuse!;
+ const work = await core.lookup(core.root, new TextEncoder().encode('work'));
+ const file = await core.lookup(work.ino, new TextEncoder().encode('input'));
+ const getattr = core.getattr;
+ core.getattr = async (...args) => args[0] === file.ino ? stat as never : getattr(...args);
  const credential = {};
- const runtime = createJobBinding({ ...invocation, credential,
-  fs: { objects: { open: async () => { throw new Error('stat must not acquire content'); } }, stat: async () => stat as never, lstat: async () => stat as never },
+ const runtime = createJobBinding({ ...invocation, credential, fs: core,
   maxHandles: 1, maxCallbacks: 2,
   prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
@@ -65,5 +70,6 @@ it.each(invalid)('refuses invalid canonical metadata %j at pathname and descript
    return { exitCode: 1 };
   },
  });
- await runtime.execute(invocation, signal);
+ try { await runtime.execute(invocation, signal); }
+ finally { await core.destroy(); }
 });

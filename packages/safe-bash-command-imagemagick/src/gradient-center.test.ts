@@ -14,7 +14,7 @@ for (const retained of [false, true]) {
     ])(`places radial center=$center $options (retained=${retained})`, async ({ center, options, expected, minimum }) => {
         const files = new Map<string, Uint8Array>();
         const filesystem = new MemoryFileSystem();
-        expect(await runConvertCli(["-size", "5x3", "-define", `gradient:center=${center}`, ...options, "radial-gradient:black-white", "PNG64:out.png"], retained ? { filesystem, cwd: "/" } : files))
+        expect(await runConvertCli(["-size", "5x3", "-define", `gradient:center=${center}`, ...options, "radial-gradient:black-white", "PNG64:out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
         const red = Array.from(image.data).filter((_, i) => i % 4 === 0);
@@ -30,7 +30,7 @@ it("honors the radial center through the public command", async () => {
     const result = await createMagickCommand().execute({
         command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write() {} }, stderr: { async write() {} }, fs: filesystem
+        stdout: { async write() {} }, stderr: { async write() {} }, fs: filesystem.fuse!
     });
     expect(result.exitCode).toBe(0);
     const red = Array.from(decodeImage(await filesystem.readFile("/out.png")).data).filter((_, i) => i % 4 === 0);

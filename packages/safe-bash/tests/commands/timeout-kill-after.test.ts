@@ -7,7 +7,7 @@ import { captureContext, ManualScheduler } from "./timeout-author-20260828/fixtu
 test("kill-after accepts the reported file command through the Node Shell", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/Changed input.txt", new TextEncoder().encode("Changed12\r\n"));
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   await shell.use(agentCommands());
   try {
     for (const option of ["-k 0.03", "-k0.03", "--kill-after 0.03", "--kill-after=0.03"]) {

@@ -8,7 +8,7 @@ it("supports explicit MNG output and infers MNG file destinations", async () => 
   const explicit = sharp(input, { animated: true }).toFormat("mng").toBufferSync();
   expect([...explicit.slice(0, 8)]).toEqual([138, 77, 78, 71, 13, 10, 26, 10]);
   await fs.writeFile("/input.gif", input);
-  const info = await sharp("/input.gif", { filesystem: fs, animated: true }).toFile("/out.mng");
+  const info = await sharp("/input.gif", { filesystem:fs.fuse!, animated: true }).toFile("/out.mng");
   const bytes = await fs.readFile("/out.mng");
   expect(info.format).toBe("mng");
   expect([...bytes.slice(0, 8)]).toEqual([...explicit.slice(0, 8)]);

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -13,18 +14,14 @@ for (const fixture of ["wav-multiple-data.wav", "wav-multiple-data-gap.wav"]) {
         const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
         const volume = Volume.fromJSON({ "/input.wav": bytes });
         let diagnostic = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", "-v", "error", "-i", target, "-c:a", codec, "-f", "s16le", "/out.raw"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async stat(path: string) { return volume.statSync(path); },
-            async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); }
-          },
+
           stdin: (async function* () { for (let i = 0; i < bytes.length; i += 3) yield bytes.subarray(i, i + 3); })(),
           stdout: { async write() { assert.fail("Expected file output"); } },
           stderr: { async write(chunk: Uint8Array) { diagnostic += new TextDecoder().decode(chunk); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, diagnostic);
         const output = volume.readFileSync("/out.raw") as Buffer;
         assert.deepEqual(Array.from({ length: output.length / 2 }, (_, i) => output.readInt16LE(i * 2)),

@@ -23,9 +23,9 @@ for (const [option, geometries, height, hash] of [
             : ["/input.png", option, geometry, "PNG32:/out.png"];
         const result = mode === "sync" ? runConvertCliSync(argv, files)
             : mode === "buffered" ? await runConvertCli(argv, files)
-            : mode === "retained" ? await runConvertCli(argv, { filesystem, cwd: "/" })
+            : mode === "retained" ? await runConvertCli(argv, { filesystem:filesystem.fuse!, cwd: "/" })
             : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write() {} }
             });

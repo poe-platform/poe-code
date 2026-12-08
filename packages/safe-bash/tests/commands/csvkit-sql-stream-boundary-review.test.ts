@@ -27,7 +27,7 @@ for (const command of ["sql2csv", "csvsql"]) test(`${command} retains streamed r
       } }, async close() { effects.push("result-close"); } }; }
     };
   } };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   try {
     const result = await shell.exec(`${command} ${command === "csvsql" ? "-y 0" : ""} --db review://owned --query 'SELECT value'`);
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -54,7 +54,7 @@ for (const commitFails of [false, true]) test(`csvsql cancellation drains a late
         async close() { effects.push("result-close"); } }; }
     };
   } };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   let settled = false;
   const rejected = assert.rejects(shell.exec("csvsql -y 0 --db review://owned --query 'UPDATE owned SET value=1'", { signal: caller.signal }), caught => caught === reason)
     .then(() => { settled = true; });
@@ -88,7 +88,7 @@ test("actual Shell MSSQL throwing interruption preserves caller cancellation and
       }
     }
   });
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   let settled = false;
   const rejected = assert.rejects(shell.exec("sql2csv --db mssql://allowed/db --execution-option stream_results False --query 'SELECT value'", { signal: caller.signal }), caught => caught === reason)
     .then(() => { settled = true; });

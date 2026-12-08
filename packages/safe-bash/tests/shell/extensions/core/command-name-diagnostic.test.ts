@@ -30,7 +30,7 @@ for (const fixture of cases) test(`command name primary 5.3: ${fixture.name}`, a
   assert.equal(native.source, fixture.source);
   assert.equal(native.nativeSource, fixture.source);
   const shell = new Shell({
-    fs: createMemoryFileSystem(), env: { LC_ALL: "C" },
+    fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" },
     extensions: [{ name: "origin-callback", create: () => ({ builtins: [{
       name: "origin_eval", execute: invocation => invocation.evaluate(invocation.argumentValues[0]!),
     }] }) }],

@@ -5,7 +5,7 @@ import { setup } from "./helpers.js";
 import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
 
 test("unquoted alternate operands retain quoted arguments in commands, loops and functions", async t => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec('set -- "a b" c; printf \'<%s>\' ${1+"$@"}; echo; for x in ${1+"$@"}; do echo "[$x]"; done; f(){ echo $#; }; f ${1+"$@"}; v=1; f ${v:+"x y" z}');
   assert.equal(result.exitCode, 0, result.stderr);

@@ -10,7 +10,7 @@ test("Shell attached and long inline part headers agree with native curl", async
   const host = await server();
   try {
     const fs = await fixture();
-    const shell = new Shell({ fs, cwd: "/work" }).use(networkCommands({
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands({
       authorize: request => new URL(request.url).origin === host.origin,
     }));
     for (const option of ["-F", "--form"]) {

@@ -30,7 +30,7 @@ it.each([
   const carrier = createCommandArguments(args);
   const output: Uint8Array[] = []; let errors = "";
   const result = await createPdftkCommand().execute({
-    command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+    command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { output.push(bytes); } },
     stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },

@@ -14,7 +14,7 @@ for (const route of ["buffer", "VFS"] as const) for (const args of cases) {
     const input = "ab: cd\nTAIL\n";
     const expected = primaryReference("nonterminal.test.ts", `[[ -t 0 ]] && exit 97; ${program}`, input);
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs, extensions: [readExtension({ nonTerminalInput: true })] });
+    const shell = new Shell({ fs: fs.fuse!, extensions: [readExtension({ nonTerminalInput: true })] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     if (route === "VFS") await fs.writeFile("/input", Buffer.from(input));
@@ -28,7 +28,7 @@ for (const route of ["buffer", "VFS"] as const) for (const args of cases) {
 }
 
 for (const declaration of [undefined, false] as const) test(`undeclared terminal mode refuses -E without consuming: ${declaration}`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [declaration === undefined ? readExtension() : readExtension({ nonTerminalInput: declaration })] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [declaration === undefined ? readExtension() : readExtension({ nonTerminalInput: declaration })] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec("value=OLD; read -E value; printf '%s:<%s>;' \"$?\" \"$value\"; read -r tail; printf '<%s>' \"$tail\"", {
@@ -40,7 +40,7 @@ for (const declaration of [undefined, false] as const) test(`undeclared terminal
 
 test("nonterminal declaration does not invent deadline provenance", async context => {
   const failures: unknown[] = [];
-  const shell = new Shell({ fs: createMemoryFileSystem(), onInternalError: reason => { failures.push(reason); }, extensions: [readExtension({ nonTerminalInput: true })] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, onInternalError: reason => { failures.push(reason); }, extensions: [readExtension({ nonTerminalInput: true })] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec("read -Et.01 value; printf '%s;' \"$?\"; read -r tail; printf '<%s>' \"$tail\"", {

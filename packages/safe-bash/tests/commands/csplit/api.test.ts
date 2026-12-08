@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { MemoryFileSystem } from "@poe-code/safe-fs";
 import * as entry from "../../../src/commands/csplit/index.js";
 import { createCsplitCommandWithExecutor, evalSyncCsplit } from "safe-bash-command-csplit/command";
 import { RegexExecutor } from "../../../src/commands/regex-execution/portable.js";
@@ -29,9 +30,10 @@ test("internal executor factory remains available for preset composition", async
   finally { await executor.dispose(); }
 });
 
-test("csplit declares atomic output support and refuses readonly capability metadata", () => {
+test("csplit declares owned creation and rejects an absent operation", () => {
   const command = entry.createCsplitCommand();
-  assert.equal(evaluateCommandSupport(command, { atomicFileMutation: true }).status, "supported");
-  assert.equal(evaluateCommandSupport(command, { atomicFileMutation: false }).status, "unsupported");
-  assert.equal(evaluateCommandSupport(command, { atomicFileMutation: true, readOnly: true }).status, "unsupported");
+  const fs = new MemoryFileSystem().fuse!;
+  assert.equal(evaluateCommandSupport(command, fs).status, "partial");
+  const restricted = new Proxy(fs, { get(target, key) { return key === "create" ? undefined : Reflect.get(target, key); } });
+  assert.equal(evaluateCommandSupport(command, restricted).status, "unsupported");
 });

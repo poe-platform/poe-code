@@ -16,7 +16,7 @@ async function run(filter: string, graph: boolean, keep = false, options: string
     args: ["-y", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
       ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
       ...options, "-c:a", "pcm_s16le", "-f", "s16le", "/out.raw"],
-    command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });

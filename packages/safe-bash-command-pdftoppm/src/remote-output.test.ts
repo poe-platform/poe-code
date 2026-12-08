@@ -4,21 +4,12 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { publish } from "./retained.js";
 
-for (const atomicStagingAncestry of [false, true])
-  test(`image output supports atomic receipt publication without synchronous guards (ancestry=${atomicStagingAncestry})`, async () => {
+  test("image output uses native atomic publication", async () => {
     const backing = createMemoryFileSystem();
     await backing.mkdir("/out");
-    const fs = new Proxy(backing, { get(target, key) {
-      if (key === "capabilities") return { ...target.capabilities, atomicStagingAncestry, guardedStagingPublication: false, synchronousStagingResolution: false };
-      if (key === "prepareStagingResolution") return async () => { throw Error("synchronous staging resolution unavailable"); };
-      if (key === "publishStagedFile") return (...args: Parameters<NonNullable<typeof target.publishStagedFile>>) => {
-        assert.equal(args[2].commitGuard, undefined);
-        return target.publishStagedFile!(...args);
-      };
-      const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const fs=backing;
     const signal = new AbortController().signal;
-    const context: CommandContext = { fs, signal, command: "pdf", args: [], cwd: "/", env: {},
+    const context: CommandContext = { fs:fs.fuse!, signal, command: "pdf", args: [], cwd: "/", env: {},
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } };
     async function* chunks() { yield Uint8Array.of(0, 255); yield Uint8Array.of(3, 4); }
     await publish(context, "/out/result", chunks(), signal);

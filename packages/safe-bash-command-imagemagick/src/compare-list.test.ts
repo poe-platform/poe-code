@@ -10,7 +10,7 @@ for (const mode of ["buffered", "retained", "sync", "magick", "magick-sync"] as 
         for (const operands of [[], ["missing-a.png", "missing-b.png", "out.png"]]) {
             const args = ["-list", list, ...operands];
             const result = mode === "buffered" ? await runCompareCli(args, files)
-                : mode === "retained" ? await runCompareCli(args, { filesystem, cwd: "/" })
+                : mode === "retained" ? await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })
                 : mode === "sync" ? runCompareCliSync(args, files)
                 : mode === "magick" ? await runMagickCli(["compare", ...args], files)
                 : runMagickCliSync(["compare", ...args], files);

@@ -10,7 +10,7 @@ import {resolveRetainedYamlEnd, yamlCstSourceLength} from "./retained-yaml-props
 import {resolveRetainedYamlCollection} from "./retained-yaml-collection.js";
 
 async function validate(text: string): Promise<number> {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1);
   const source = new RetainedSourceText(input, async () => {}), tree = new RetainedYamlCst(storage, async () => {});
   await source.append([text]);

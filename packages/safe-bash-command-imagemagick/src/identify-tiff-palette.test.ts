@@ -12,7 +12,7 @@ for (const route of ["sync", "map", "retained"] as const) {
             const files = new Map([[path, bytes]]), filesystem = new MemoryFileSystem();
             await filesystem.writeFile(path, bytes);
             const run = (args: string[]) => route === "sync" ? runIdentifyCliSync(args, files)
-                : runIdentifyCli(args, route === "map" ? files : { filesystem, cwd: "/" });
+                : runIdentifyCli(args, route === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(await run([path])).toEqual({ exitCode: 0, stderr: "",
                 stdout: `${path} TIFF 17x1 17x1+0+0 ${bits}-bit sRGB ${2 ** bits}c ${bytes.length}B 0.000u 0:00.000\n` });
             expect(await run(["-format", "%z|%[type]|%k|%[channels]", path])).toEqual({

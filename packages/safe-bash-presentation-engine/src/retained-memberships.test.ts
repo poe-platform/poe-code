@@ -8,7 +8,7 @@ import { streamJson } from './retained-output.js';
 import { membershipFixture } from '../tests/fixtures/memberships.js';
 async function collect(source: AsyncIterable<Uint8Array>) { const chunks = []; for await (const bytes of source) chunks.push(Buffer.from(bytes)); return Buffer.concat(chunks).toString(); }
 for (const kind of ['sections', 'shows'] as const) for (const mode of ['plain', 'strict', 'empty', 'absent', 'duplicate', 'bad-id', 'missing-name', 'missing-slide', 'repeated-slide', 'foreign', 'multiple', 'max-id', 'overflow-id', 'zero-id', 'missing-members', 'extension-identity', 'extension-content', 'member-attributes']) it(`preserves ${kind} SDK parity: ${mode}`, async () => {
-  const { bytes } = membershipFixture(kind, mode), context = resourceContext({}), fs = createMemoryFileSystem(), settings = { workingStorage: { fs, directory: '/', cacheBytes: 16384 } };
+  const { bytes } = membershipFixture(kind, mode), context = resourceContext({}), fs = createMemoryFileSystem(), settings = { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } };
   const archive = await openPackageArchive({ size: bytes.length, async read(p, n) { return bytes.subarray(p, p + n); } }, settings);
   try {
     const expected = await readMemberships(bytes, kind, context).then(value => ({ value }), error => ({ error })), pending = openRetainedMemberships(archive, kind, settings);

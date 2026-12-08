@@ -1,5 +1,6 @@
+import { openFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, readFuseDirectory, readFuseFile, readFuseFileStream, writeFuseFile } from "safe-bash-contracts/filesystem";
 import { createReplayFile } from "./table/storage.js";
-import { readFileStream } from "safe-bash-contracts/filesystem";
 import {createCsvpyInterpreter} from "./csvpy-interpreter.js";
 import { utf8Codec } from "./codecs/utf8.js";
 import { pythonCodecs } from "./codecs/python.js";
@@ -17,7 +18,7 @@ import { CsvkitBlocked, CsvkitCleanupError } from "./errors.js";
 import type { CsvkitContext } from "./contracts.js";
 import { createOutputOperation, getCommandArguments, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { writeFileOutput, openFileOutput } from "safe-bash-contracts/filesystem-output";
-import { FsError, isFsError } from "safe-bash-contracts/errors";
+import { isFsError } from "safe-bash-contracts/errors";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 
 /** Portable defaults; hosts may inject codecs, locale, clock and terminal. */
@@ -96,24 +97,24 @@ export function createCsvkitCommands(options: CsvkitCommandsOptions = {}): reado
         const fsAdapter: CsvkitContext["fs"] = {
             createReplayFile: settings => createReplayFile(context.fs, virtualPath(context.cwd, options.storageDirectory ?? context.cwd), settings.signal),
             exists: async (path, settings) => {
-              try { await context.fs.stat(path, settings); settings.signal.throwIfAborted(); return true; }
+              try { await statFusePath(context.fs, path, settings); settings.signal.throwIfAborted(); return true; }
               catch (failure) { settings.signal.throwIfAborted(); if (isFsError(failure)) return false; throw failure; }
             },
-            listDirectory: async (path, settings) => (await context.fs.readdir(path, settings)).map(entry => entry.name),
+            listDirectory: async (path, settings) => (await readFuseDirectory(context.fs, path, settings)).map(entry => new TextDecoder("utf-8", { fatal: true }).decode(entry.name)),
             readFile: async (path, settings) => {
               const maxBytes = Math.min(settings.maxBytes ?? limits.maxInputBytes, limits.maxInputBytes);
-              return account(await context.fs.readFile(path, Number.isFinite(maxBytes) ? { ...settings, maxBytes } : { signal: settings.signal }));
+              return account(await readFuseFile(context.fs, path, Number.isFinite(maxBytes) ? { ...settings, maxBytes } : { signal: settings.signal }));
             },
             ...{
               readStream(path: string, settings: { readonly signal: AbortSignal }) {
                 return { [Symbol.asyncIterator]() {
                   settings.signal.throwIfAborted();
-                  const iterator = (context.fs.readStream ? context.fs.readStream(path, settings) : readFileStream(context.fs, path, settings))[Symbol.asyncIterator]();
+                  const iterator = readFuseFileStream(context.fs, path, settings)[Symbol.asyncIterator]();
                   let closing: Promise<void> | undefined;
                   // Runtime enrolls this iterator in its registered cleanup. A
                   // direct return can release a pending cooperative next(); an
                   // async-generator return would queue behind that same next().
-                  const close = (): Promise<void> => closing ??= Promise.resolve().then(async () => { await iterator.return?.(); });
+                  const close = (): Promise<void> => closing ??= Promise.resolve().then(async () => { await iterator.return?.(undefined); });
                   return {
                     async next() {
                       try {
@@ -133,12 +134,11 @@ export function createCsvkitCommands(options: CsvkitCommandsOptions = {}): reado
                 } };
               }
             },
-            writeFile: async (path, bytes, settings) => writeFileOutput(context, bytes, data => context.fs.writeFile(path, data, settings)),
+            writeFile: async (path, bytes, settings) => writeFileOutput(context, bytes, data => writeFuseFile(context.fs, path, data, settings)),
             ...(context.fs.open === undefined ? {} : { async openWriteFile(path: string, settings: { readonly signal: AbortSignal }) {
               settings.signal.throwIfAborted();
-              const capabilities = await context.fs.capabilitiesFor?.(path, { signal: settings.signal, create: true }) ?? context.fs.capabilities;
               settings.signal.throwIfAborted();
-              const file = await openFileOutput({ ...context, signal: settings.signal }, path, { flag: "w", descriptor: capabilities.open !== false });
+              const file = await openFileOutput({ ...context, signal: settings.signal }, path, { flag: "w" });
               return { write: file.sink.write.bind(file.sink), close: file.finish.bind(file) };
             } })
           };
@@ -170,9 +170,9 @@ export function createCsvkitCommands(options: CsvkitCommandsOptions = {}): reado
           interpreter: interpreter ?? createCsvpyInterpreter({stdin: context.stdin, admitInput: account}),
           openMatchFile: openMatchFile ?? (async (path, settings) => {
             const resolved = virtualPath(settings.cwd, path);
-            await context.fs.stat(resolved, { signal: settings.signal });
+            await statFusePath(context.fs, resolved, { signal: settings.signal });
             settings.signal.throwIfAborted();
-            const source = readFileStream(context.fs, resolved, { signal: settings.signal });
+            const source = readFuseFileStream(context.fs, resolved, { signal: settings.signal });
             let retained = 0, work = 0, codepoints = 0;
             const file = new LazyInput(path, () => (async function* () {
               for await (const bytes of source) {
@@ -194,15 +194,11 @@ export function createCsvkitCommands(options: CsvkitCommandsOptions = {}): reado
             async probeInputOpen(path, settings) {
               settings.signal.throwIfAborted();
               const inputPath = virtualPath(settings.cwd, path);
-              const capabilities = await context.fs.capabilitiesFor?.(inputPath, { signal: settings.signal }) ?? context.fs.capabilities;
-              settings.signal.throwIfAborted();
-              const descriptor = context.fs.open !== undefined && capabilities.open !== false;
-              let iterator: AsyncIterator<Uint8Array> | undefined;
               let closing: Promise<void> | undefined;
               const close = () => closing ??= Promise.resolve().then(async () => {
                 let descriptor;
                 try { descriptor = await pending; } catch { return; }
-                await descriptor?.close();
+                await descriptor?.release();
               });
               // Enroll before acquiring; late descriptors and bounded readers
               // are both drained before public settlement.
@@ -216,23 +212,11 @@ export function createCsvkitCommands(options: CsvkitCommandsOptions = {}): reado
               settings.signal.throwIfAborted();
               const pending = Promise.resolve().then(async () => {
                 settings.signal.throwIfAborted();
-                if (descriptor) return context.fs.open!(inputPath, { access: "read", creation: "never", signal: settings.signal });
-                const stat = await context.fs.stat(inputPath, { signal: settings.signal });
-                settings.signal.throwIfAborted();
-                if (stat.type === "directory") throw new FsError("EISDIR", { path: inputPath });
-                if (capabilities.read === false) throw new FsError("ENOTSUP", { path: inputPath });
-                if (context.fs.readStream && capabilities.streamingRead !== false) {
-                  iterator = context.fs.readStream(inputPath, { signal: settings.signal, endExclusive: 1, chunkSize: 1 })[Symbol.asyncIterator]();
-                  return { async close() { await iterator!.return?.(); } };
-                }
-                if (capabilities.access === false) throw new FsError("ENOTSUP", { path: inputPath });
-                await context.fs.access(inputPath, 4, { signal: settings.signal });
-                return undefined;
+                return openFuseFile(context.fs, inputPath, { flag: "r", access: "read", signal: settings.signal });
               });
               try {
                 await pending;
                 settings.signal.throwIfAborted();
-                if (iterator && !closing) await iterator.next();
                 settings.signal.throwIfAborted();
               }
               finally { await close(); }

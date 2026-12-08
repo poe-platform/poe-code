@@ -18,7 +18,7 @@ it.each([false, true])("formats quantum extrema separately from normalized FX ex
   ]) {
     const fs = new MemoryFileSystem();
     await fs.writeFile(path, bytes);
-    const input = retained ? { filesystem: fs, cwd: "/" } : new Map([[path, bytes]]);
+    const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([[path, bytes]]);
     for (const format of ["%[minima]|%[maxima]|%[fx:minima]|%[fx:maxima]", "%[MINIMA]|%[MAXIMA]|%[fx:minima]|%[fx:maxima]"]) {
       expect(await runMagickCli(["identify", "-format", format, path], input))
         .toEqual({ exitCode: 0, stdout: expected, stderr: "" });

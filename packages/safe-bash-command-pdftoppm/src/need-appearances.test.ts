@@ -46,7 +46,7 @@ for (const route of ["command", "async", "sync"] as const)
             const command = format === "raster" ? createPdftoppmCommand() : format === "text" ? createPdftotextCommand() : createPdftohtmlCommand();
             const carrier = createCommandArguments(args); let stderr = "";
             const result = await command.execute({ command: command.name, args: carrier.args, argumentValues: carrier,
-              cwd: "/", env: { TMPDIR: "/scratch" }, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+              cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
               stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
               stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
             expect(result.exitCode, stderr).toBe(0); expect(stderr).toBe("");

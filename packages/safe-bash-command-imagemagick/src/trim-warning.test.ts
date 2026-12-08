@@ -19,12 +19,12 @@ for (const mode of ["map", "sync", "retained", "stream", "command"] as const) {
         let stderr = "";
         const sink = { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } };
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: sink,
         }) : mode === "sync" ? runMagickCliSync(args, files)
             : await runMagickCli(args, mode === "map" ? files : {
-                filesystem, cwd: "/", ...(mode === "stream" ? { stderr: sink } : {}),
+                filesystem:filesystem.fuse!, cwd: "/", ...(mode === "stream" ? { stderr: sink } : {}),
             });
         expect(result.exitCode).toBe(0);
         if ("stderr" in result) stderr += result.stderr;
@@ -45,7 +45,7 @@ for (const mode of ["map", "retained", "stream"] as const) {
             const files = new Map([["/white.png", input]]), filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/white.png", input);
             let stderr = "";
-            const backend = mode === "map" ? files : { filesystem, cwd: "/", ...(mode === "stream" ? {
+            const backend = mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/", ...(mode === "stream" ? {
                 stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
             } : {}) };
             const result = await runMagickCli(["/white.png", "-trim", "/out.png"], backend);
@@ -75,12 +75,12 @@ for (const mode of ["map", "sync", "retained", "stream", "command"] as const) {
         let stdout = "", stderr = "";
         const sink = { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } };
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } }, stderr: sink,
         }) : mode === "sync" ? runMagickCliSync(args, files)
             : await runMagickCli(args, mode === "map" ? files : {
-                filesystem, cwd: "/", ...(mode === "stream" ? { stderr: sink } : {}),
+                filesystem:filesystem.fuse!, cwd: "/", ...(mode === "stream" ? { stderr: sink } : {}),
             });
         expect(result.exitCode).toBe(0);
         if ("stderr" in result) stderr += result.stderr;

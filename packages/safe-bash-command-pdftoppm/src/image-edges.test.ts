@@ -18,7 +18,7 @@ test.each([
   const argumentValues = createCommandArguments(["-f", "1", "-l", "1", "-singlefile", "-png", ...flags, "/in.pdf", "/out"]);
   const stderr: Uint8Array[] = [];
   const result = await createPdftoppmCommand().execute({
-    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
   });

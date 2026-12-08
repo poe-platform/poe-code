@@ -15,7 +15,7 @@ for (const retained of [false, true]) {
         const input = await sharp(pixels, { raw: { width: 3, height: 1, channels: 4 } }).png().toBuffer();
         const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/input.png", input);
-        expect((await runConvertCli(["input.png", "-sharpen", geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+        expect((await runConvertCli(["input.png", "-sharpen", geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
         const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
         expect(output.data).toEqual(Uint8Array.from(values.flatMap(value => [value, value, value, 255])));
     });
@@ -30,7 +30,7 @@ for (const retained of [false, true]) {
         const input = await sharp(pixels, { raw: { width: 3, height: 3, channels: 4 } }).png().toBuffer();
         const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/input.png", input);
-        const filesystem = new Proxy(fs, { get(target, key) {
+        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file sharpen I/O forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;

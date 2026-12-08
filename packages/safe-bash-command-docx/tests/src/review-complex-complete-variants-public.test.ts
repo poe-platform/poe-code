@@ -47,7 +47,7 @@ it("refuses an inline revision decision affected by table-grid history without p
   const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination");
   await fs.writeFile("/input", input);
   await fs.writeFile("/output", destination);
-  const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try {
     const result = await shell.exec(`docx revisions accept /input --revision ${revision} --output /output --force --json`);
     expect(result.exitCode, result.stdout + result.stderr).toBe(1);
@@ -94,7 +94,7 @@ it(`complete complex review preserve/refuse boundary; strict=${strict}; kind=${k
   } else {
     const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained forced destination");
     await fs.writeFile("/input", input); await fs.writeFile("/output", destination); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const listed = await shell.exec("docx revisions list /input --view all --json");
       expect(listed.exitCode, listed.stdout + listed.stderr).toBe(0);

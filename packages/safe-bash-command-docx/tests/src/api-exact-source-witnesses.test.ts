@@ -15,12 +15,12 @@ it(`${route} independently executes exact API witness R${row}; ${kind}; strict=$
   if (row === 771) f.parts.set("[Content_Types].xml", new TextEncoder().encode(
     new TextDecoder().decode(f.parts.get("[Content_Types].xml"))
       .replace(`wordprocessingml.${kind}.main+xml`, "spreadsheetml.sheet.main+xml")));
-  const volume = Volume.fromJSON({ "/input": "", "/out": "" }), env = saveFixture();
+  const volume = Volume.fromJSON({ "/input": "", "/out": "" }), env = (await saveFixture());
   await api.writeArchive({ comment: new Uint8Array(), members: [...f.parts].map(([name, bytes]) =>
     ({ name, bytes, directory: false, modified: new Date("2026-01-02T03:04:06Z") })) },
   { async write(bytes) { volume.appendFileSync("/input", bytes); } }, { order: "input", compression: "store" }, textContext);
   const input = new Uint8Array(volume.readFileSync("/input") as Buffer), path = row === 769 ? "/work/foobar.docx" : "/work/foobar.xlsx";
-  env.volume.writeFileSync(path, input);
+  await env.volume.writeFile(path, input);
   const context = { ...textContext, binaryResolver: { ...env.vfs, capability: "source" } };
   const observe = (data: api.InspectionData) => {
     expect(data.kind).toBe(kind === "document" ? "docx" : "dotx");
@@ -40,14 +40,14 @@ it(`${route} independently executes exact API witness R${row}; ${kind}; strict=$
       for (const [name, bytes] of f.parts) expect(saved.get(name), name).toEqual(bytes);
     }
   } else if (route === "sdk") {
-    const pending = api.inspectDocument(new Uint8Array(env.volume.readFileSync(path) as Buffer), context);
+    const pending = api.inspectDocument(new Uint8Array(Buffer.from(await env.volume.readFile(path)) as Buffer), context);
     expect(pending).toBeInstanceOf(Promise);
     if (row === 771) await expect(pending).rejects.toMatchObject({ code: "unsupported-profile" });
     else observe(await pending);
   } else {
     const fs = new MemoryFileSystem(); await fs.mkdir("/work"); await fs.writeFile(path, input);
     await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const r = await shell.exec(`docx inspect ${path} --json`), envelope = JSON.parse(r.stdout);
       expect(r.exitCode, r.stdout + r.stderr).toBe(row === 771 ? 1 : 0);
@@ -58,7 +58,7 @@ it(`${route} independently executes exact API witness R${row}; ${kind}; strict=$
       expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination");
     } finally { await shell.dispose(); }
   }
-  expect(env.volume.readFileSync(path)).toEqual(Buffer.from(input));
+  expect(Buffer.from(await env.volume.readFile(path))).toEqual(Buffer.from(input));
   expect(volume.readFileSync("/input")).toEqual(Buffer.from(input));
   if (row === 771 || route !== "model") expect(volume.readFileSync("/out")).toHaveLength(0);
 });
@@ -78,7 +78,7 @@ for (const route of ["model", "sdk", "shell"] as const) {
     else {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/default-document.docx", new TextEncoder().encode("Original source witness must never be acquired"));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const r = await shell.exec(`docx create --kind ${kind} --dialect ${dialect} --output /out --json`);
         expect(r.exitCode, r.stdout + r.stderr).toBe(0); expect(JSON.parse(r.stdout).ok).toBe(true);

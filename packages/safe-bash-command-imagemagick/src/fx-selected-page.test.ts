@@ -24,11 +24,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     const argumentValues = createCommandArguments(args);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect("stderr" in result ? result : { ...result, stderr }).toMatchObject({ exitCode: 0, stderr: "" });
     const output = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
     expect(new TextDecoder().decode(output)).toBe(expected);
@@ -45,11 +45,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     const argumentValues = createCommandArguments(args);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect("stderr" in result ? result : { ...result, stderr }).toMatchObject({ exitCode: 0, stderr: "" });
     const output = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
     expect([...output]).toEqual(Array(6).fill(value));

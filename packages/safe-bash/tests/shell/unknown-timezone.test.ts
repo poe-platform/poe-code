@@ -9,7 +9,7 @@ for (const script of [
   `value=$(TZ=Nope/Zone date -d @0 '+%z %T'); rc=$?; echo "$value"; echo "rc=$rc"`,
 ]) {
   test(`unknown TZ falls back to UTC through the shell: ${script}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(script);
     assert.equal(result.stdout, "+0000 00:00:00\nrc=0\n");

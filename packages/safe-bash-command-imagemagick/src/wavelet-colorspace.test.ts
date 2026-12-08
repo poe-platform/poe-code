@@ -21,9 +21,9 @@ for (const mode of ["buffered", "retained", "command"] as const) {
         await fs.writeFile("/in.ppm", input);
         const args = ["/in.ppm", "-colorspace", space, "-wavelet-denoise", threshold, "-depth", "8", `${format}:/out`];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
-        }) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        }) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "buffered" ? files.get("/out")! : await fs.readFile("/out");
         // Native ImageMagick 7.1.2 (31/35) Q16-HDRI, depth-8 raw output.

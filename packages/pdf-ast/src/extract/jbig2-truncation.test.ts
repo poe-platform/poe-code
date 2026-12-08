@@ -21,7 +21,7 @@ it.each([1, 5, 6, 10, 20, 29])("rejects a segment cut at byte %i in buffered and
   }
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", fixture.subarray(0, end));
-  const source = await PdfFileSource.open(fs, "/input");
+  const source = await PdfFileSource.open(fs.fuse!, "/input");
   try {
     await expect(PdfRetainedJbig2.open(source, 64, 32)).rejects.toThrow(end < 11 ? "Invalid JBIG2 stream" : "truncated segment");
   } finally { await source.close(); }
@@ -48,7 +48,7 @@ it.each([false, true])("validates random-access payload ranges (truncated=%s)", 
   if (truncated) expect(() => new Jbig2Image().parse(bytes)).toThrow("truncated segment payload");
   else expect(new Jbig2Image().parse(bytes)).toHaveLength(64 * 32);
   const fs = createMemoryFileSystem(); await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs, "/input");
+  const source = await PdfFileSource.open(fs.fuse!, "/input");
   try {
     if (truncated) await expect(PdfRetainedJbig2.open(source, 64, 32)).rejects.toThrow("truncated segment payload");
     else { const image = await PdfRetainedJbig2.open(source, 64, 32); image.close(); }

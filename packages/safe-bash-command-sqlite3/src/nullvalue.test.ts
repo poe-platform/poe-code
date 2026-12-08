@@ -18,7 +18,7 @@ for (const [argument, expected] of [
   let stderr = "";
   const result = await createSqlite3Command().execute({
     command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(script), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(script), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout.push(bytes.slice());}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -33,7 +33,7 @@ for (const argument of ["", "one two"]) for (const bail of [false, true]) {
     let stdout = "", stderr = "";
     const result = await createSqlite3Command().execute({
       command: "sqlite3", ...createCommandArguments(args), cwd: "/", env: {},
-      fs: createMemoryFileSystem(), stdin: toByteSource(script), signal: new AbortController().signal,
+      fs: createMemoryFileSystem().fuse!, stdin: toByteSource(script), signal: new AbortController().signal,
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
     });

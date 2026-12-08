@@ -1025,7 +1025,7 @@ const reference = {
 for (const [index, item] of reference.cases.entries()) {
   test(`csvstat final edge differential ${index}: ${item.argv.join(" ")}`, async () => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(csvkitCommands({
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({
       codecs: [utf8Codec],
       locale: { profile: "C", timezone: "UTC", formatNumber(value, profile, format, grouping) {
         assert.equal(profile, "C");

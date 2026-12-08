@@ -14,7 +14,7 @@ const options: CsvkitCommandsOptions = {
 };
 
 test("csvclean stress reproduces frozen released executable outputs through safe-bash", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     for (const item of reference.cases.filter(item => item.command === "csvclean")) {
       const result = await shell.exec([item.command, ...item.argv].join(" "), { stdin: item.stdin });
@@ -50,7 +50,7 @@ const cases = [
 
 for (const item of cases) test(`csvclean stress ${item.name}`, async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec(`csvclean ${item.argv}`, { stdin: item.stdin });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -64,7 +64,7 @@ test("csvclean stress filename label and stderr redirection preserve source byte
   const fs = new MemoryFileSystem();
   const input = new TextEncoder().encode("a,b\nx\n");
   await fs.writeFile("/source.csv", input);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvclean --length-mismatch --label - source.csv 2> errors.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -89,7 +89,7 @@ test("csvclean stress cancellation drains cooperative pending stdin exactly once
     next: () => { admitted(); return pending; },
     return: async () => { returned++; release(); return { done: true as const, value: undefined }; }
   }) };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   const execution = shell.exec("csvclean --length-mismatch", { stdin, signal: controller.signal });
   const rejected = assert.rejects(execution, reason => reason === false);
   try {
@@ -104,7 +104,7 @@ test("csvclean stress cancellation drains cooperative pending stdin exactly once
 });
 
 test("csvclean stress awaits each delayed sink before admitting later row output", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
   let release!: () => void;

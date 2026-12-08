@@ -13,11 +13,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const density = explicit ? ["-density", "72x72"] : [];
         const args = ["/in.ppm", ...density, "/out.miff"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.miff") : files.get("/out.miff")!;
         const header = new TextDecoder().decode(bytes.subarray(0, bytes.indexOf(26)));

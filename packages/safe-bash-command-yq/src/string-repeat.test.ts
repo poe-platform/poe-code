@@ -10,7 +10,7 @@ for (const item of cases) test(`yq string repetition: ${item.args.at(-1)}`, asyn
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -25,7 +25,7 @@ for (const [expression, limits, expected] of [
   let stdout = "", stderr = "";
   const result = await createYqCommand({limits}).execute({
     command: "yq", ...createCommandArguments(["-n", "--", expression]),
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -41,7 +41,7 @@ test("yq string repetition yields before allocating the result", async () => {
   const reason = new Error("cancel repetition");
   const work = new NativeWork({
     command: "yq", ...createCommandArguments([]), cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(""), signal: controller.signal,
+    fs: createMemoryFileSystem().fuse, stdin: toByteSource(""), signal: controller.signal,
     stdout: {async write() {assert.fail("unexpected output");}},
     stderr: {async write() {assert.fail("unexpected error output");}},
   }, limitsFor());

@@ -131,7 +131,7 @@ it("extracts repeated occurrences with exact bytes and a self-consistent manifes
   const result = await extractDocumentImages(
     input,
     { outputDir: "/media", allowPartialOutput: true },
-    { ...layoutContext, filesystem }
+    { ...layoutContext, filesystem:filesystem.fuse! }
   );
   expect(result.complete).toBe(true);
   expect(result.entries).toHaveLength(2);

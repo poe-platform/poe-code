@@ -91,7 +91,7 @@ const backend = createObjectBackend({
   defaultVault: "demo",
   vaults: [{ id: "demo", name: "Demo" }],
 });
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(standardCommands());
 shell.use(opCommands({ backend, authorize: () => "allow" }));
 try {

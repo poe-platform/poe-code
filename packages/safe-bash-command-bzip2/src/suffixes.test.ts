@@ -17,7 +17,7 @@ for (const [source, destination] of [
       for (const keep of [true, false]) {
         const fs = createMemoryFileSystem();
         await fs.writeFile(source, encoded.stdout);
-        const result = await run(command, [keep ? '-dk' : '-d', source], chunks(), { fs });
+        const result = await run(command, [keep ? '-dk' : '-d', source], chunks(), { fs: fs.fuse! });
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stderr, '');
         assert.equal(result.stdout.length, 0);
@@ -35,7 +35,7 @@ for (const [source, destination] of [
     await fs.writeFile(source, encoded.stdout);
     const existing = Buffer.from('existing output');
     await fs.writeFile(destination, existing);
-    const result = await run('bzip2', ['-d', source], chunks(), { fs });
+    const result = await run('bzip2', ['-d', source], chunks(), { fs: fs.fuse! });
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /EEXIST/);
     assert.deepEqual(Buffer.from(await fs.readFile(destination)), existing);

@@ -19,12 +19,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const args = createCommandArguments(argv), stdout: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             const pixels = mode === "command" ? Buffer.concat(stdout)
@@ -49,7 +49,7 @@ for (const mode of ["retained", "sync"] as const) {
         await fs.writeFile("/in.ppm", input);
         const argv = ["/in.ppm", "-seed", seed, "-virtual-pixel", "random", "-edge", radius, "-depth", "8", "rgb:/out"];
         const result = mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, { filesystem: fs, cwd: "/" });
+            : await runConvertCli(argv, { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
         const pixels = mode === "sync" ? files.get("/out")! : await fs.readFile("/out");

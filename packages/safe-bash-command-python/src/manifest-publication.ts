@@ -1,3 +1,4 @@
+import {statFusePath} from '@poe-code/safe-fs/runtime-core';
 import {openPythonPackageFile} from './package-file.js';
 import {readBackedPythonManifest} from './manifest-backed.js';
 import type {PythonPackageContext} from './provisioning.js';
@@ -5,9 +6,9 @@ import type {PythonPackageContext} from './provisioning.js';
 export const pythonPublicationFile='publication.json';
 /** Validate and retain the installer's private output through atomic publication. */
 export async function withPythonManifestPublication(context:PythonPackageContext,maxBytes:number,publish:(source:AsyncIterable<Uint8Array>)=>Promise<boolean>):Promise<boolean>{
- const {fs,signal,cwd}=context,path=cwd+'/'+pythonPublicationFile,stat=await fs.lstat(path,{signal});
+ const {fs,signal,cwd}=context,path=cwd+'/'+pythonPublicationFile,stat=await statFusePath(fs,path,{signal,followFinal:false});
  if(stat.type!=='file')throw new Error('Invalid Python manifest publication file');
- if(stat.size>maxBytes)throw new Error('Python package manifest exceeds maxManifestBytes');
+ if(maxBytes!==Infinity&&stat.size>BigInt(maxBytes))throw new Error('Python package manifest exceeds maxManifestBytes');
  const file=await openPythonPackageFile(context,path,maxBytes,stat);
  if(!file)throw new Error('Python manifest publication requires retained caller reads');
  let consumed=false;

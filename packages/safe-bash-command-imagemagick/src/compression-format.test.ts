@@ -25,14 +25,14 @@ it.each(cases)(`reports active compression (${mode}) for %j`, async (input, comp
         const args = createCommandArguments(argv);
         const stdout: string[] = [], stderr: string[] = [];
         const status = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout.push(new TextDecoder().decode(chunk)); } },
             stderr: { async write(chunk) { stderr.push(new TextDecoder().decode(chunk)); } },
         });
         result = { ...status, stdout: stdout.join(""), stderr: stderr.join("") };
     } else {
-        result = await runMagickCli(argv, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
+        result = await runMagickCli(argv, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
     }
     expect(result).toMatchObject({ exitCode: 0, stdout: `${compression}|${compression}`, stderr: "" });
 });

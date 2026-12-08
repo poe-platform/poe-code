@@ -11,7 +11,7 @@ for (const [args, expected] of [
 ] as const) test(`hexdump file regression: ${args.join(" ")}`, async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/f", new TextEncoder().encode("abcdefgh"));
-  const result = await run([...args, "/f"], undefined, {}, { fs });
+  const result = await run([...args, "/f"], undefined, {}, { fs: fs.fuse! });
   assert.equal(result.exitCode, 0, Buffer.from(result.stderr, "hex").toString());
   assert.equal(result.stderr, "");
   assert.equal(Buffer.from(result.stdout, "hex").toString(), expected);
@@ -40,5 +40,5 @@ for (const args of [["--length"], ["--skip"], ["--format"], ["--unknown"], ["--c
 test("option terminator preserves long-looking filenames", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/--canonical", new TextEncoder().encode("a"));
-  assert.deepEqual(await run(["--", "--canonical"], undefined, {}, { fs }), await run(["/--canonical"], undefined, {}, { fs }));
+  assert.deepEqual(await run(["--", "--canonical"], undefined, {}, { fs: fs.fuse! }), await run(["/--canonical"], undefined, {}, { fs: fs.fuse! }));
 });

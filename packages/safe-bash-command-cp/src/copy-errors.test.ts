@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { toByteSource, type FileSystem } from "safe-bash-contracts";
+import { toByteSource } from "safe-bash-contracts";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createCpCommand } from "./index.js";
 
 async function execute(fs: FileSystem, args: string[], signal = new AbortController().signal) {
   let stderr = "";
   const result = await createCpCommand().execute({
-    command: "cp", args, fs, cwd: "/", env: {}, signal,
+    command: "cp", args, fs: fs.fuse!, cwd: "/", env: {}, signal,
     stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
   });
@@ -57,12 +58,12 @@ test("cp stops recursive copying on cancellation without reporting a file error"
   await fs.writeFile("/s/b", new Uint8Array([1]));
   await fs.writeFile("/s/c", new Uint8Array([2]));
   const controller = new AbortController();
-  const lstat = fs.lstat.bind(fs);
-  let roots = 0;
-  fs.lstat = async (path, options) => {
-    if (path === "/s") roots++;
-    if (roots === 2 && path === "/s/b") controller.abort(false);
-    return lstat(path, options);
+  const core = fs.fuse!;
+  const lookup = core.lookup.bind(core);
+  let reads = 0;
+  core.lookup = async (parent, name, options) => {
+    if (new TextDecoder().decode(name) === "b" && ++reads === 2) controller.abort(false);
+    return lookup(parent, name, options);
   };
   await assert.rejects(execute(fs, ["-r", "/s", "/t"], controller.signal), reason => reason === false);
   await assert.rejects(fs.lstat("/t/c"), { code: "ENOENT" });

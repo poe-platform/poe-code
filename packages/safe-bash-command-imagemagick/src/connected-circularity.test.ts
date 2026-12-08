@@ -13,14 +13,14 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
    let stdout = "", stderr = "";
    const result = await createMagickCommand().execute({
     command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
-    stdin: (async function* () {})(), fs,
+    stdin: (async function* () {})(), fs:fs.fuse!,
     stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
     registerCleanup() {},
    } as unknown as CommandContext);
    return { result: { ...result, stdout, stderr }, files, fs };
   }
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   return { result, files, fs };
  }
  for (const connectivity of [4, 8]) it(`filters circularity in pixels and reports (${connectivity}, ${mode})`, async () => {

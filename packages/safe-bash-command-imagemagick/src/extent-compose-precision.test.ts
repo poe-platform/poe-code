@@ -22,11 +22,11 @@ for (const route of ["command", "retained", "buffered", "sync"] as const) {
             const argumentValues = createCommandArguments(args);
             let stderr = "";
             const result = route === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : route === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, route === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(args, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr })
                 .toEqual({ exitCode: 0, stderr: "" });
             const precise = route === "command" || route === "retained" ? await filesystem.readFile("/precise") : files.get("/precise")!;

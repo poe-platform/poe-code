@@ -16,13 +16,13 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       const arguments_ = createCommandArguments(args);
       let stderr = "";
       const result = await createMagickCommand().execute({
-        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       expect({ ...result, stderr }).toMatchObject({ exitCode: 0, stderr: "" });
     } else {
-      expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files))
+      expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
     const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
@@ -36,7 +36,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.pcx", input);
     const args = ["/in.pcx", "-format", "%x %y %U", "info:"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files))
+    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "36 72 PixelsPerInch", stderr: "" });
   });
 }

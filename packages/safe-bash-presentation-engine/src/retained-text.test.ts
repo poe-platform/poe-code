@@ -1,3 +1,4 @@
+import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { openRetainedText } from './retained-text.js';
@@ -23,7 +24,7 @@ for (const mode of ['plain', 'groups', 'table', 'compatibility', 'strict'] as co
   const options: ReadPresentationTextOptions[] = [{}, { scope: 'layouts' }, { scope: 'masters' }, { select: { kind: 'slide', position: { coordinateSystem: 'one-based', value: 1 } } }, { select: { token: index.objects.find(value => value.id === '3')!.token } }];
   for (const option of options) {
     const fs = createMemoryFileSystem(), expected = await readPresentationText(bytes, option, context);
-    const result = await openRetainedText(archiveOf(reader), index.fingerprint, option, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+    const result = await openRetainedText(archiveOf(reader), index.fingerprint, option, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
     expect(JSON.parse(await collected(streamJson({ text: result.text, order: 'structural', segments: result.segments() })))).toEqual(expected);
     await result.close(); expect(await fs.readdir('/')).toEqual([]);
   }
@@ -43,7 +44,7 @@ it('preserves selection admission and candidate diagnostics across text scopes',
   for (const option of options) {
     const fs = createMemoryFileSystem(); let expected, failure;
     try { expected = await readPresentationText(bytes, option, context); } catch (error) { failure = error; }
-    const admission = openRetainedText(archiveOf(reader), index.fingerprint, option, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+    const admission = openRetainedText(archiveOf(reader), index.fingerprint, option, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
     if (failure) {
       const error = failure as { code: string; phase: string; message: string; candidates?: unknown };
       await expect(admission).rejects.toMatchObject({ code: error.code, phase: error.phase, message: error.message, ...(error.candidates ? { candidates: error.candidates } : {}) });
@@ -58,26 +59,23 @@ for (const mode of ['success', 'read', 'write', 'cancel'] as const) it(`uses bou
   const content = `Text 😀 &amp; ${'x'.repeat(40000)}`;
   const volume = fixture({ 'slide.xml': xml('sld', tree('2', shape(3, `<a:p><a:fld id="${content}" type="${content}"><a:t><![CDATA[First]]><a:span>${content}</a:span>Last</a:t></a:fld><a:br/>${run(content)}</a:p><a:p/>`))) });
   const owner = createMemoryFileSystem(), controller = new AbortController(); let writes = 0, peak = 0, outstanding = 0, handles = 0;
-  const fs = new Proxy(owner, { get(target, key) {
-    if (key === 'readFile') return async () => { throw new Error('whole-file read forbidden'); };
-    if (key === 'open') return async (...args: Parameters<NonNullable<typeof owner.open>>) => {
-      expect(args[0].startsWith('/.storage-')).toBe(true); const handle = await owner.open!(...args); handles++;
+  const fs = owner;
+  observeAnonymousFiles(fs.fuse!, handle => {
+      handles++;
       return new Proxy(handle, { get(descriptor, property) {
         if (property === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
           if (mode === 'write') throw new Error('injected write'); if (mode === 'cancel') controller.abort();
-          writes += parameters[0].length; outstanding += parameters[0].length; peak = Math.max(peak, outstanding);
-          try { await Promise.resolve(); return await handle.write(...parameters); } finally { outstanding -= parameters[0].length; }
+          writes += parameters[3].length; outstanding += parameters[3].length; peak = Math.max(peak, outstanding);
+          try { await Promise.resolve(); return await handle.write(...parameters); } finally { outstanding -= parameters[3].length; }
         };
         if (property === 'read') return async (...parameters: Parameters<typeof handle.read>) => { if (mode === 'read') throw new Error('injected read'); return handle.read(...parameters); };
-        if (property === 'close') return async (...parameters: Parameters<typeof handle.close>) => { handles--; return handle.close(...parameters); };
+        if (property === "release") return async (...parameters: Parameters<typeof handle.release>) => { handles--; return handle.release(...parameters); };
         const value = Reflect.get(descriptor, property, descriptor); return typeof value === 'function' ? value.bind(descriptor) : value;
       } });
-    };
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } });
+    });
   const reader = read(volume), archive = archiveOf(reader);
   archive.read = async function* (part: string) { const bytes = reader.get(part), reused = new Uint8Array(8192); for (let offset = 0; offset < bytes.length; offset += reused.length) { const count = Math.min(reused.length, bytes.length - offset); reused.set(bytes.subarray(offset, offset + count)); yield reused.subarray(0, count); reused.fill(255); } };
-  const admission = openRetainedText(archive, 'a'.repeat(64), {}, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  const admission = openRetainedText(archive, 'a'.repeat(64), {}, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
   if (mode === 'success') {
     const result = await admission;
     expect(await collected(result.text())).toBe(`First${content.replaceAll('&amp;', '&')}Last\v${content.replaceAll('&amp;', '&')}\n`);
@@ -90,6 +88,6 @@ for (const mode of ['success', 'read', 'write', 'cancel'] as const) it(`uses bou
 
 for (const mode of ['text', 'frames'] as const) for (const options of [null, undefined]) it(`rejects absent ${mode} options before archive admission: ${options}`, async () => {
   const fs = createMemoryFileSystem(), archive = archiveOf(read(fixture()));
-  await expect(openRetainedText(archive, 'a'.repeat(64), options as unknown as ReadPresentationTextOptions, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, mode)).rejects.toMatchObject({ code: 'invalid-value', phase: 'usage', message: 'Invalid text reading options.' });
+  await expect(openRetainedText(archive, 'a'.repeat(64), options as unknown as ReadPresentationTextOptions, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, mode)).rejects.toMatchObject({ code: 'invalid-value', phase: 'usage', message: 'Invalid text reading options.' });
   expect(await fs.readdir('/')).toEqual([]);
 });

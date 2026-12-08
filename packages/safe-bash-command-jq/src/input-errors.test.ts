@@ -31,7 +31,7 @@ for (const operands of [["a", "absent", "b"], ["absent", "a", "b"], ["a", "b", "
       const fs = new MemoryFileSystem();
       await fs.writeFile("/a", new TextEncoder().encode('{"name":"a"}\n'));
       await fs.writeFile("/b", new TextEncoder().encode('{"name":"b"}\n'));
-      const result = await run([flags, filter, ...operands], "", {}, { fs });
+      const result = await run([flags, filter, ...operands], "", {}, { fs: fs.fuse! });
       assert.equal(result.stdout, expected);
       assert.equal(result.exitCode, 2);
       assert.equal(result.stderr, "jq: error: Could not open file absent: No such file or directory\n");
@@ -39,28 +39,22 @@ for (const operands of [["a", "absent", "b"], ["absent", "a", "b"], ["a", "b", "
   }
 }
 
-for (const streamingRead of [true, false]) {
-  test(`missing-only slurp still produces an empty array (streaming=${streamingRead})`, async () => {
-    const fs = new MemoryFileSystem();
-    Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, streamingRead } });
-    const result = await run(["-cs", ".", "./absent"], "", {}, { fs });
-    assert.equal(result.stdout, "[]\n");
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stderr, "jq: error: Could not open file ./absent: No such file or directory\n");
-  });
-}
+test("missing-only slurp still produces an empty array", async () => {
+  const fs = new MemoryFileSystem().fuse!;
+  const result = await run(["-cs", ".", "./absent"], "", {}, { fs });
+  assert.equal(result.stdout, "[]\n");
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.stderr, "jq: error: Could not open file ./absent: No such file or directory\n");
+});
 
 test("one-byte file chunks continue after a missing operand", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/a", new TextEncoder().encode('{"name":"a"}\n'));
   await fs.writeFile("/b", new TextEncoder().encode('{"name":"b"}\n'));
-  const readStream = fs.readStream.bind(fs);
-  fs.readStream = async function* (path, options) {
-    for await (const chunk of readStream(path, options)) {
-      for (const byte of chunk) yield Uint8Array.of(byte);
-    }
-  };
-  const result = await run(["-nc", "[inputs | .name]", "a", "absent", "b"], "", {}, { fs });
+  const core = { ...fs.fuse!, read(ino, fh, offset, size, options) {
+    return fs.fuse!.read(ino, fh, offset, Math.min(size, 1), options);
+  } } satisfies import("@poe-code/safe-fs").FuseFileSystem;
+  const result = await run(["-nc", "[inputs | .name]", "a", "absent", "b"], "", {}, { fs: core });
   assert.equal(result.stdout, '["a","b"]\n');
   assert.equal(result.exitCode, 2);
 });

@@ -46,7 +46,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         await filesystem.writeFile("/in.webp", partial);
         const argv = [...args, ...(coalesce ? ["-coalesce"] : []), "-define", "webp:lossless=true", ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-          : await runConvertCli(argv, mode === "buffered" ? files : { filesystem, cwd: "/" });
+          : await runConvertCli(argv, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0 });
         const bytes = mode === "retained" ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!;
         expect(readImageMetadata(bytes)).toMatchObject({ width: 8, height: 6, pages: 2, delay, loop: 3 });
@@ -69,7 +69,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         "(", "-size", "2x2", "-page", "8x6+0+0", "xc:lime", ")", "-define", "webp:lossless=true",
         ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])];
       const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0 });
       const bytes = mode === "retained" ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!;
       const frames = displayedFrames(bytes);

@@ -19,14 +19,15 @@ function fixture(args: readonly string[]) {
   const stderr: Uint8Array[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
   const controller = new AbortController();
+  const fs = new MemoryFileSystem();
   const context = {
-    command: "wkhtmltopdf", args, fs: new MemoryFileSystem(), cwd: "/", env: {},
+    command: "wkhtmltopdf", args, fs: fs.fuse!, cwd: "/", env: {},
     signal: controller.signal, stdin: toByteSource(""),
     stdout: { async write(bytes: Uint8Array) { stdout.push(new Uint8Array(bytes)); } } as ByteSink,
     stderr: { async write(bytes: Uint8Array) { stderr.push(new Uint8Array(bytes)); } },
     registerCleanup(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); },
   };
-  return { context, stdout, stderr, controller, cleanups };
+  return { fs, context, stdout, stderr, controller, cleanups };
 }
 function renderer(open: StaticRenderer["open"]): StaticRenderer {
   return { profile: { id: "test-static", features: [] }, open };
@@ -49,7 +50,7 @@ for (const action of ["dump-default-toc-xsl", "manpage", "htmldoc", "readme", "l
   test(`${action} exports information without input or renderer acquisition`, async () => {
     const f = fixture([`--${action}`]);
     f.context.stdin = { [Symbol.asyncIterator]() { throw new Error("stdin forbidden"); } };
-    f.context.fs.openReadFile = async () => { throw new Error("input forbidden"); };
+    f.context.fs.open = async () => { throw new Error("input forbidden"); };
     const result = await runWkhtmltopdf(f.context, { limits, renderer: renderer(async () => {
       throw new Error("renderer forbidden");
     }) });
@@ -83,8 +84,8 @@ test("same-file and symlink output aliases preserve the input before renderer ac
   for (const destination of ["input.html", "alias.pdf"]) {
     const f = fixture(["input.html", destination]);
     const original = encoder.encode("<p>preserve</p>");
-    await f.context.fs.writeFile("/input.html", original);
-    await f.context.fs.symlink("/input.html", "/alias.pdf");
+    await f.fs.writeFile("/input.html", original);
+    await f.fs.symlink("/input.html", "/alias.pdf");
     let opened = false;
     const result = await runWkhtmltopdf(f.context, { limits, renderer: renderer(async () => {
       opened = true;
@@ -92,55 +93,56 @@ test("same-file and symlink output aliases preserve the input before renderer ac
     }) });
     assert.equal(result.exitCode, 1);
     assert.equal(opened, false);
-    assert.deepEqual(await f.context.fs.readFile("/input.html"), original);
+    assert.deepEqual(await f.fs.readFile("/input.html"), original);
   }
 });
 
 test("conditional publication refuses destination replacement during rendering", async () => {
   for (const exists of [false, true]) {
     const f = fixture(["input.html", "output.pdf"]);
-    await f.context.fs.writeFile("/input.html", encoder.encode("html"));
-    if (exists) await f.context.fs.writeFile("/output.pdf", encoder.encode("old"));
+    await f.fs.writeFile("/input.html", encoder.encode("html"));
+    if (exists) await f.fs.writeFile("/output.pdf", encoder.encode("old"));
     let closed = 0;
     const result = await runWkhtmltopdf(f.context, { limits, renderer: renderer(async () => {
-      await f.context.fs.writeFile("/output.pdf", encoder.encode("concurrent"));
+      await f.fs.writeFile("/output.pdf", encoder.encode("concurrent"));
       return { ...output(), async close() { closed++; } };
     }) });
     assert.equal(result.exitCode, 1);
     assert.equal(closed, 1);
-    assert.equal(new TextDecoder().decode(await f.context.fs.readFile("/output.pdf")), "concurrent");
+    assert.equal(new TextDecoder().decode(await f.fs.readFile("/output.pdf")), "concurrent");
   }
 });
 
 test("input symlink and directory aliases cannot hide a same-file destination", async () => {
   const f = fixture(["/alias/input.html", "/docs/input.html"]);
-  await f.context.fs.mkdir("/docs");
-  await f.context.fs.writeFile("/docs/input.html", encoder.encode("original"));
-  await f.context.fs.symlink("/docs", "/alias");
+  await f.fs.mkdir("/docs");
+  await f.fs.writeFile("/docs/input.html", encoder.encode("original"));
+  await f.fs.symlink("/docs", "/alias");
   const result = await runWkhtmltopdf(f.context, { limits, renderer: renderer(async () => {
     throw new Error("same-file input must not reach renderer");
   }) });
   assert.equal(result.exitCode, 1);
-  assert.equal(new TextDecoder().decode(await f.context.fs.readFile("/docs/input.html")), "original");
+  assert.equal(new TextDecoder().decode(await f.fs.readFile("/docs/input.html")), "original");
 });
 
 test("different VFS paths with hardlink identity are refused before rendering", async () => {
   const f = fixture(["input.html", "alias.pdf"]);
-  await f.context.fs.writeFile("/input.html", encoder.encode("original"));
-  await f.context.fs.link("/input.html", "/alias.pdf");
+  await f.fs.writeFile("/input.html", encoder.encode("original"));
+  await f.fs.link("/input.html", "/alias.pdf");
   const result = await runWkhtmltopdf(f.context, { limits, renderer: renderer(async () => {
     throw new Error("hardlink must not reach renderer");
   }) });
   assert.equal(result.exitCode, 1);
-  assert.equal(new TextDecoder().decode(await f.context.fs.readFile("/input.html")), "original");
+  assert.equal(new TextDecoder().decode(await f.fs.readFile("/input.html")), "original");
 });
 
 test("VFS publication quota failures preserve old content and close the renderer", async () => {
   for (const exists of [false, true]) {
     const f = fixture(["input.html", "output.pdf"]);
-    f.context.fs = new MemoryFileSystem({ maxBytes: 8 });
-    await f.context.fs.writeFile("/input.html", encoder.encode("html"));
-    if (exists) await f.context.fs.writeFile("/output.pdf", encoder.encode("old"));
+    f.fs = new MemoryFileSystem({ maxBytes: 8 });
+    f.context.fs = f.fs.fuse!;
+    await f.fs.writeFile("/input.html", encoder.encode("html"));
+    if (exists) await f.fs.writeFile("/output.pdf", encoder.encode("old"));
     let closed = 0;
     const result = await runWkhtmltopdf(f.context, { limits, renderer: renderer(async () => ({
       ...output(), async close() { closed++; },
@@ -148,16 +150,16 @@ test("VFS publication quota failures preserve old content and close the renderer
     assert.equal(result.exitCode, 1);
     assert.equal(closed, 1);
     assert.match(new TextDecoder().decode(f.stderr[0]), /ENOSPC/);
-    if (exists) assert.equal(new TextDecoder().decode(await f.context.fs.readFile("/output.pdf")), "old");
-    else await assert.rejects(f.context.fs.stat("/output.pdf"), { code: "ENOENT" });
+    if (exists) assert.equal(new TextDecoder().decode(await f.fs.readFile("/output.pdf")), "old");
+    else await assert.rejects(f.fs.stat("/output.pdf"), { code: "ENOENT" });
   }
 });
 
 test("absent conditional authority refuses conversion without ordinary write fallback", async () => {
   const f = fixture(["input.html", "output.pdf"]);
-  Object.defineProperty(f.context.fs, "writeFileConditional", { value: undefined });
-  f.context.fs.writeFile = async () => { throw new Error("ordinary write forbidden"); };
-  f.context.fs.openReadFile = async () => { throw new Error("input acquisition forbidden"); };
+  Object.defineProperty(f.context.fs, "publish", { value: undefined });
+  f.fs.writeFile = async () => { throw new Error("ordinary write forbidden"); };
+  f.context.fs.open = async () => { throw new Error("input acquisition forbidden"); };
   const result = await runWkhtmltopdf(f.context, { limits, renderer: renderer(async () => {
     throw new Error("renderer acquisition forbidden");
   }) });
@@ -166,8 +168,8 @@ test("absent conditional authority refuses conversion without ordinary write fal
 
 test("cancellation while PDF output is stalled closes the renderer once and preserves destination", async () => {
   const f = fixture(["input.html", "output.pdf"]);
-  await f.context.fs.writeFile("/input.html", encoder.encode("html"));
-  await f.context.fs.writeFile("/output.pdf", encoder.encode("old"));
+  await f.fs.writeFile("/input.html", encoder.encode("html"));
+  await f.fs.writeFile("/output.pdf", encoder.encode("old"));
   let closed = 0;
   const invocation = runWkhtmltopdf(f.context, { limits, renderer: renderer(async () => ({
     success: true, errorCode: 0,
@@ -180,12 +182,12 @@ test("cancellation while PDF output is stalled closes the renderer once and pres
   await assert.rejects(invocation, reason => reason === 0);
   await Promise.all(f.cleanups.map(cleanup => cleanup()));
   assert.equal(closed, 1);
-  assert.equal(new TextDecoder().decode(await f.context.fs.readFile("/output.pdf")), "old");
+  assert.equal(new TextDecoder().decode(await f.fs.readFile("/output.pdf")), "old");
 });
 
 test("CLI and SDK share parsing, literal VFS paths, result and output", async () => {
   const sdk = fixture(["--disable-javascript", "--", "-input#literal.html", "-"]);
-  await sdk.context.fs.writeFile("/-input#literal.html", encoder.encode("<p>hello</p>"));
+  await sdk.fs.writeFile("/-input#literal.html", encoder.encode("<p>hello</p>"));
   let closed = 0;
   const options: WkhtmltopdfCommandOptions = { limits, renderer: renderer(async (request) => {
     assert.ok(sdk.cleanups.length);
@@ -221,7 +223,7 @@ test("missing renderer and unknown flags fail deterministically before input I/O
 test("renderer receives document bytes and bounds without ambient credentials or host capabilities", async () => {
   const f = fixture(["input.html", "-"]);
   f.context.env = { AWS_SECRET_ACCESS_KEY: "negative-control-only", PATH: "/forbidden-bin" };
-  await f.context.fs.writeFile("/input.html", encoder.encode("<script>fetch('https://denied.invalid')</script>"));
+  await f.fs.writeFile("/input.html", encoder.encode("<script>fetch('https://denied.invalid')</script>"));
   const result = await runWkhtmltopdf(f.context, { limits, renderer: renderer(async request => {
     assert.deepEqual(Object.keys(request).sort(), ["inputs", "job", "limits", "signal"]);
     assert.equal(new TextDecoder().decode(request.inputs[0]), "<script>fetch('https://denied.invalid')</script>");
@@ -238,7 +240,7 @@ test("CLI options cannot grant host, network, script or stylesheet authority", a
     ["--user-style-sheet", "/host.css"],
   ]) {
     const f = fixture([...options, "input.html", "output.pdf"]);
-    f.context.fs.openReadFile = async () => { throw new Error("input must not open"); };
+    f.context.fs.open = async () => { throw new Error("input must not open"); };
     const result = await runWkhtmltopdf(f.context, {
       limits, renderer: renderer(async () => { throw new Error("renderer must not open"); }),
     });
@@ -304,14 +306,12 @@ test("cross-realm renderer byte views retain only owned view bytes", async () =>
 
 test("VFS read requests respect small caller byte budgets", async () => {
   const f = fixture(["a.html", "-"]);
-  f.context.fs.openReadFile = async () => ({
-    async stat() { throw new Error("unused"); },
-    async close() {},
-    async read(position, size) {
-      assert.ok(size <= 128, "read request must fit the configured input-byte bound");
-      return position === 0 ? encoder.encode("a") : new Uint8Array();
-    },
-  });
+  await f.fs.writeFile("/a.html", encoder.encode("a"));
+  const read = f.context.fs.read.bind(f.context.fs);
+  f.context.fs.read = async (...args) => {
+    assert.ok(args[3] <= 128, "read request must fit the configured input-byte bound");
+    return read(...args);
+  };
   const result = await runWkhtmltopdf(f.context, {
     limits: { ...limits, resources: { ...limits.resources, maxInputBytes: 128 } },
     renderer: renderer(async () => output()),
@@ -342,7 +342,7 @@ test("single-job source statuses retain 404=2 and 401=3; no failed output public
     })) });
     assert.equal(result.exitCode, exitCode);
     assert.equal(closed, true);
-    await assert.rejects(f.context.fs.stat("/out.pdf"), error => (error as { code?: string }).code === "ENOENT");
+    await assert.rejects(f.fs.stat("/out.pdf"), error => (error as { code?: string }).code === "ENOENT");
   }
 });
 
@@ -395,7 +395,7 @@ test("cancellation preserves falsey reason and awaits cleanup", async () => {
 test("batch stops at first failed conversion and flattens its status to one", async () => {
   const f = fixture(["--read-args-from-stdin"]);
   f.context.stdin = toByteSource("a.html a.pdf\nb.html b.pdf\n");
-  await f.context.fs.writeFile("/a.html", encoder.encode("a"));
+  await f.fs.writeFile("/a.html", encoder.encode("a"));
   let jobs = 0;
   const result = await runWkhtmltopdf(f.context, { limits, renderer: renderer(async () => {
     jobs++;
@@ -408,7 +408,7 @@ test("batch stops at first failed conversion and flattens its status to one", as
 test("batch preserves operands equal to the batch option token", async () => {
   const f = fixture(["--title", "--read-args-from-stdin", "--read-args-from-stdin"]);
   f.context.stdin = toByteSource("a.html -\n");
-  await f.context.fs.writeFile("/a.html", encoder.encode("a"));
+  await f.fs.writeFile("/a.html", encoder.encode("a"));
   let jobs = 0;
   const result = await runWkhtmltopdf(f.context, { limits, renderer: renderer(async request => {
     jobs++;
@@ -428,17 +428,16 @@ test("registered cleanup drains admitted VFS close work", async () => {
   let closeStarted!: () => void;
   const closing = new Promise<void>(resolve => { closeStarted = resolve; });
   let closed = 0;
-  f.context.fs.openReadFile = async (_path, options) => ({
-    async stat() { throw new Error("unused"); },
-    read(_position, _size, readOptions) {
-      assert.equal(options!.signal, readOptions!.signal);
-      readStarted();
-      return new Promise((_resolve, reject) => {
-        readOptions!.signal!.addEventListener("abort", () => reject(readOptions!.signal!.reason), { once: true });
-      });
-    },
-    async close() { closeStarted(); await closeGate; closed++; },
-  });
+  await f.fs.writeFile("/a.html", encoder.encode("a"));
+  const release = f.context.fs.release.bind(f.context.fs);
+  f.context.fs.read = async (_ino, _handle, _offset, _length, options) => {
+    assert.ok(options?.signal);
+    readStarted();
+    return new Promise((_resolve, reject) => {
+      options.signal!.addEventListener("abort", () => reject(options.signal!.reason), { once: true });
+    });
+  };
+  f.context.fs.release = async (...args) => { closeStarted(); await closeGate; await release(...args); closed++; };
   const execution = runWkhtmltopdf(f.context, { limits, renderer: renderer(async () => output()) });
   const observed = execution.then(() => {}, () => {});
   await reading;
@@ -510,9 +509,9 @@ test("renderer cleanup failure still drains an admitted owned stderr write", asy
 test("default command and SDK render PDF without an explicit binding", async () => {
   for (const sdk of [false, true]) {
     const f = fixture(["/page.html", "/invoice.pdf"]);
-    await f.context.fs.writeFile("/page.html", encoder.encode("<h1>Invoice</h1><p>Total: 42</p>"));
+    await f.fs.writeFile("/page.html", encoder.encode("<h1>Invoice</h1><p>Total: 42</p>"));
     const result = sdk ? await runWkhtmltopdf(f.context) : await createWkhtmltopdfCommand().execute({ ...f.context, env: {}, command: "wkhtmltopdf" });
     assert.equal(result.exitCode, 0, new TextDecoder().decode(Buffer.concat(f.stderr)));
-    assert.ok(new TextDecoder().decode(await f.context.fs.readFile("/invoice.pdf")).startsWith("%PDF-"));
+    assert.ok(new TextDecoder().decode(await f.fs.readFile("/invoice.pdf")).startsWith("%PDF-"));
   }
 });

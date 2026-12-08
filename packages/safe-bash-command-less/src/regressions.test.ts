@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createLessCommand, createMoreCommand, evalSyncLess } from "./index.js";
@@ -9,7 +10,7 @@ import { type CommandContext, createCommandArguments } from "safe-bash-contracts
 function fixture(args: string[] = [], input = "abcdef") {
   let diagnostic = "";
   const context: CommandContext = {
-    command: "less", args, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "less", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode(input); } },
     stdout: { async write() {} },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } },
@@ -31,7 +32,7 @@ test("less propagates cancellation from filesystem calls", async () => {
   const controller = new AbortController();
   const reason = new Error("cancelled");
   const context = { ...run.context, signal: controller.signal };
-  context.fs.readFile = async () => { controller.abort(reason); throw reason; };
+  context.fs.lookup = async () => { controller.abort(reason); throw reason; };
   await assert.rejects(async () => createLessCommand().execute(context), (error: unknown) => error === reason);
 });
 
@@ -85,7 +86,7 @@ for (const args of [['-p', '^foo'], ['+/f.*o']]) test(`less searches regular exp
 test('less preserves file bytes without formatting', async () => {
   const run = fixture(['binary']);
   const bytes = new Uint8Array([0xff, 0, 0xfe, 10]);
-  await run.context.fs.writeFile('/binary', bytes);
+  await writeFuseFile(run.context.fs, '/binary', bytes);
   const output: number[] = [];
   run.context.stdout.write = async chunk => { output.push(...chunk); };
   assert.equal((await createLessCommand().execute(run.context)).exitCode, 0);
@@ -100,8 +101,8 @@ for (const flag of ['-x', '-z']) test(`less rejects a nonnumeric ${flag} argumen
 
 test('less concatenates adjacent files exactly like native redirected output', async () => {
   const run = fixture(['one', 'two']);
-  await run.context.fs.writeFile('/one', new TextEncoder().encode('one'));
-  await run.context.fs.writeFile('/two', new TextEncoder().encode('two\n'));
+  await writeFuseFile(run.context.fs, '/one', new TextEncoder().encode('one'));
+  await writeFuseFile(run.context.fs, '/two', new TextEncoder().encode('two\n'));
   let output = '';
   run.context.stdout.write = async bytes => { output += new TextDecoder().decode(bytes); };
   assert.equal((await createLessCommand().execute(run.context)).exitCode, 0);
@@ -124,18 +125,20 @@ for (const factory of [createLessCommand, createMoreCommand]) {
     for (const operands of [['one', 'two'], ['one', '-'], ['-', 'one']]) {
       test(`${factory.name} bounds cumulative input: ${[...flags, ...operands].join(' ')}`, async () => {
         const run = fixture([...flags, ...operands], 'abc');
-        await run.context.fs.writeFile('/one', new TextEncoder().encode('abc'));
-        await run.context.fs.writeFile('/two', new TextEncoder().encode('def'));
+        await writeFuseFile(run.context.fs, '/one', new TextEncoder().encode('abc'));
+        await writeFuseFile(run.context.fs, '/two', new TextEncoder().encode('def'));
         assert.equal((await factory({ maxInputBytes: 5 }).execute(run.context)).exitCode, 1);
         assert.notEqual(run.diagnostic(), '');
       });
     }
     test(`${factory.name} passes remaining bytes and signal to file reads ${flags}`, async () => {
       const run = fixture([...flags, '-', 'file'], 'abc');
-      run.context.fs.readFile = async (_path, options) => {
+      await writeFuseFile(run.context.fs, "/file", new TextEncoder().encode("de"));
+      const core = run.context.fs, read = core.read;
+      core.read = async (ino, handle, offset, maximum, options) => {
         assert.equal(options?.signal, run.context.signal);
-        assert.equal(options?.maxBytes, 2);
-        return new TextEncoder().encode('de');
+        assert.ok(maximum <= 3, "read at most the remaining budget plus one EOF probe byte");
+        return read(ino, handle, offset, maximum, options);
       };
       assert.equal((await factory({ maxInputBytes: 5 }).execute(run.context)).exitCode, 0);
     });
@@ -147,7 +150,7 @@ for (const factory of [createLessCommand, createMoreCommand]) {
     test(`${factory.name} preserves binary bytes from ${operands.join(' ') || 'stdin'}`, async () => {
       const run = fixture(operands);
       const bytes = new Uint8Array([0x80, 0xff, 0x41, 0x0a]);
-      await run.context.fs.writeFile('/binary', bytes);
+      await writeFuseFile(run.context.fs, '/binary', bytes);
       const output: number[] = [];
       const context = { ...run.context, stdin: (async function* () { yield bytes; })() };
       context.stdout.write = async chunk => { output.push(...chunk); };

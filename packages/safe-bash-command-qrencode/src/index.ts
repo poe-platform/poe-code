@@ -1,3 +1,4 @@
+import {statFusePath,readFuseFileStream,writeFuseFile} from "@poe-code/safe-fs/runtime-core";
 import {
   collectBytes,
   getCommandArguments,
@@ -323,16 +324,12 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
           if (!parsed.input) return fail("Cannot read input file .");
           const path = resolvePath(context.cwd, parsed.input);
           try {
-            const stat = await context.fs.stat(path, { signal: context.signal });
+            const stat = await statFusePath(context.fs, path, { signal: context.signal });
             if (stat.type === "directory") return fail("No input data.");
-            if (stat.size > inputLimit) throw new Error("Input exceeds byte limit");
-            data = context.fs.readStream
-              ? await collectBytes(context.fs.readStream(path, { signal: context.signal }), {
-                  maxBytes: inputLimit,
-                  maxMemoryBytes: limits.maxMemoryBytes,
-                  signal: context.signal
-                })
-              : await context.fs.readFile(path, { signal: context.signal, maxBytes: inputLimit });
+            if (inputLimit !== Infinity && stat.size > BigInt(inputLimit)) throw new Error("Input exceeds byte limit");
+            data = await collectBytes(readFuseFileStream(context.fs, path, { signal: context.signal }), {
+              maxBytes: inputLimit, maxMemoryBytes: limits.maxMemoryBytes, signal: context.signal
+            });
           } catch (error) {
             context.signal.throwIfAborted();
             if (isFsError(error, "ENOENT") || isFsError(error, "ENOTDIR") || isFsError(error, "EACCES"))
@@ -393,7 +390,7 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
             }
             if (!name) return fail("Failed to create file: \nNo such file or directory");
             await writeFileOutput(context, output, (bytes) =>
-              context.fs.writeFile(resolvePath(context.cwd, name), bytes, {
+              writeFuseFile(context.fs, resolvePath(context.cwd, name), bytes, {
                 signal: context.signal
               })
             );

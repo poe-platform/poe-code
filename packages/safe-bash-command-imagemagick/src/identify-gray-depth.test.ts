@@ -24,12 +24,12 @@ it.each(inputs)(`${mode} ping=${ping}: preserves %i-bit grayscale precision`, as
     let stdout = "", stderr = "";
     const argumentValues = createCommandArguments(args);
     const result = mode === "command" ? await createIdentifyCommand().execute({
-        command: "identify", args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+        command: "identify", args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
     }) : mode === "sync" ? runIdentifyCliSync(args, files)
-        : await runIdentifyCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runIdentifyCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
         .toEqual({ exitCode: 0, stdout: `${depth === 16 ? 1 : depth}|${depth}|${depth}|0${ping ? "" : `|${depth}|0|0|0|True`}`, stderr: "" });
     expect(files.get(path)).toEqual(original);
@@ -48,6 +48,6 @@ it.each([
     await filesystem.writeFile(path, bytes);
     const args = [path, ...operations, "-format", "%[bit-depth]", "info:"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
 });

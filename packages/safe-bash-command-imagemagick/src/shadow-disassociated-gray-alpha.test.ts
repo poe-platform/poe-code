@@ -21,11 +21,11 @@ for (const opacity of [100, 45]) {
             "-shadow", `${opacity}x0+0+0`, "-depth", "8", mode === "command" ? "rgba:-" : "rgba:/out"];
         const argumentValues = createCommandArguments(argv), chunks: Uint8Array[] = [];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write() {} },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "command" ? Buffer.concat(chunks)
             : mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;

@@ -42,7 +42,7 @@ it.each([72, 144])("paints all six reduced Czech glyphs at %i DPI across command
   await fs.writeFile("/input.pdf", reduced);
   const argumentValues = createCommandArguments(argv);
   const result = await createPdftoppmCommand().execute({
-    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} },
   });

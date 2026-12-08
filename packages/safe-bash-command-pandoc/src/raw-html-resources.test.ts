@@ -265,12 +265,12 @@ it.each(detailCases)("exports details open=$open splitSummary=$splitSummary rese
   if (retained) {
     // The retained reader feeds the public JSON seam: binary writers currently
     // buffer their input and are not themselves retained-output adapters.
-    const fs = new MemoryFileSystem();
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
     const chunks: Uint8Array[] = [];
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole-document retained fallback"));
     try {
       await publicConvertToOutput([input(markdown)], {from: "gfm", to: "json"}, {
-        ...context, workingFiles: {fs, directory: "/", cacheBytes: 16384},
+        ...context, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
         output: {async write(bytes) {chunks.push(bytes.slice());}, async close() {}, async abort() {}},
       });
       expect(acquire).not.toHaveBeenCalled();

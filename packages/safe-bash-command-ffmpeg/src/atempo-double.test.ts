@@ -25,7 +25,7 @@ for (const [filter, length, hash] of [
           args: ["-v", "error", "-f", "f64le", "-ar", "1000", "-ac", "2", "-i", "/in.pcm",
             ...(graph ? ["-filter_complex", `[0:a]${filters}[out]`, "-map", "[out]"] : ["-af", filters]),
             "-f", "f64le", "pipe:1"],
-          command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(bytes) { output.push(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

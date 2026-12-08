@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -10,18 +11,14 @@ for (const channels of [1, 2]) {
       const fs = Volume.fromJSON({});
       fs.writeFileSync("/in.raw", input);
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "info", "-f", "s16le", "-ar", "8000", "-ac", String(channels), "-i", "/in.raw",
           "-af", `aformat=sample_fmts=${format},volumedetect,ashowinfo`, "-f", "s16le", "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return fs.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-          async stat(path: string) { return fs.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       assert.deepEqual(fs.readFileSync("/out.raw"), input);
       // Native FFmpeg preserves s16p, but negotiates fltp to packed s16.

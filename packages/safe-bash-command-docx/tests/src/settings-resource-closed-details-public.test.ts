@@ -17,7 +17,7 @@ it(`settings ResourceRecord omits unlisted details and retains readonly native s
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer), batch = { version: 1 as const, operations: [{ operation: "settings.list", arguments: {} }] };
   let data: unknown;
   if (route === "sdk-batch") data = (await api.executeDocumentBatch(input, batch, { dryRun: true }, context)).results[0]!.data;
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec((route === "cli" ? "docx settings list /input" : `docx batch /input --ops-json '${JSON.stringify(batch)}' --dry-run`) + " --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); data = route === "cli" ? envelope.data : envelope.data.results[0].data; expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
   }
   const item = (data as { items: { location: api.Location; details?: unknown; properties: PropertyValue[]; references: { owner: string; id: string }[] }[] }).items[0]!;

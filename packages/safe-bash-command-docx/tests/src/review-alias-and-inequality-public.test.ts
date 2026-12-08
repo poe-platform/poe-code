@@ -38,7 +38,7 @@ it(`review forbids aliases and maps inequality; strict=${strict}; kind=${kind}; 
     else await expect(pending).rejects.toMatchObject({ code: "usage" });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = new TextEncoder().encode("Retained destination"); await fs.writeFile("/destination", retained); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /operations --dry-run --output /destination --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(inequality ? 0 : 2);

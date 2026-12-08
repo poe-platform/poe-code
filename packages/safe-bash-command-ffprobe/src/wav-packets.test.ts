@@ -18,7 +18,7 @@ for (const declaredSize of [0, 8, 16, 0xffffffff]) {
           const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
           let output = "";
           const result = await createFfprobeCommand().execute({
-            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal,
             stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
             stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -42,7 +42,7 @@ it.each(["file", "stdin", "count-only"])("reports native WAV packets and counted
     ...createCommandArguments(["-v", "error", ...(route === "count-only" ? [] : ["-show_packets"]), "-count_packets", "-count_frames",
       "-show_entries", `${route === "count-only" ? "" : "packet=pts,duration,size:"}stream=nb_frames,nb_read_packets,nb_read_frames`,
       "-of", "json", route === "stdin" ? "-" : "/tone.wav"]),
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { throw new Error(new TextDecoder().decode(chunk)); } }
@@ -69,7 +69,7 @@ for (const section of ["packet", "frame"]) {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
     let output = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -94,7 +94,7 @@ for (const maxSize of [1024, 2049, 0]) {
         const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
         let output = "", diagnostic = "";
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -112,7 +112,7 @@ it.each(["-1", "1.5", "2147483648", "invalid"])("rejects invalid WAV max_size %s
   let diagnostic = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-max_size", value, "/input.wav"]),
-    cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:new MemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() { throw new Error("Unexpected output"); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

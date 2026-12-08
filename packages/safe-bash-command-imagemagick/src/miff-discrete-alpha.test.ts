@@ -16,11 +16,11 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
             await fs.writeFile("/in.pam", input);
             const argv = ["in.pam", ...operations, ...(unique ? ["-unique-colors"] : []), "-write", "mid.miff", "out.miff"];
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argv, cwd: "/", env: {}, fs,
+                command: "magick", args: argv, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode, JSON.stringify(result)).toBe(0);
             const expected = operations.includes("deactivate") ? pixels.map((value, index) => index % 4 === 3 ? 255 : value) : pixels;
             for (const name of ["mid.miff", "out.miff"]) {

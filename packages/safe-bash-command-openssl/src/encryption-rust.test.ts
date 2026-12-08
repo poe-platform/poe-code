@@ -27,7 +27,7 @@ for (const mode of ["aes-128-cbc", "aes-256-cbc", "aes-256-ctr", "cancel", "inva
     const fs = createMemoryFileSystem(), controller = new AbortController(), reason = new Error("cancel OpenSSL KDF");
     const input = Uint8Array.from({ length: 257 }, (_, i) => i * 197 + 11);
     await fs.writeFile("/input", input);
-    const context: CommandContext = { command: "openssl", args: [], cwd: "/", env: {}, fs, signal: controller.signal,
+    const context: CommandContext = { command: "openssl", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
       stdin: (async function* () {})(), stdout: { async write() { assert.fail("unexpected stdout"); } },
       stderr: { async write() { assert.fail("unexpected stderr"); } } };
     const original = RustHash.pbkdf2Async, passwords: Uint8Array[] = [], derived: Uint8Array[] = [];
@@ -61,7 +61,7 @@ for (const mode of ["aes-128-cbc", "aes-256-cbc", "aes-256-ctr", "cancel", "inva
 for (const cipher of ["aes-128-cbc", "aes-256-cbc", "aes-256-ctr"]) {
   test(`OpenSSL shares bounded Rust ${cipher} encryption and decryption`, async () => {
     const fs = createMemoryFileSystem(), key = Buffer.alloc(cipher === "aes-128-cbc" ? 16 : 32, 173), iv = Buffer.alloc(16, 255);
-    const context: CommandContext = { command: "openssl", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    const context: CommandContext = { command: "openssl", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() { assert.fail("unexpected stdout"); } }, stderr: { async write() {} } };
     const destroy = mock.method(RustAes.prototype, "destroy");
     const methods = ["encryptCbc", "decryptCbc", "xorCtr"] as const;
@@ -95,7 +95,7 @@ for (const mode of ["cancel", "padding", "truncated"]) {
       : new Uint8Array(Buffer.concat([native.update(new Uint8Array(16)), native.final()]));
     if (mode === "padding") input[15] = input[15]! ^ 16;
     await fs.writeFile("/input", input);
-    const context: CommandContext = { command: "openssl", args: [], cwd: "/", env: {}, fs, signal: controller.signal,
+    const context: CommandContext = { command: "openssl", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
       stdin: (async function* () {})(), stdout: { async write() { assert.fail("unexpected stdout"); } }, stderr: { async write() {} } };
     const destroy = mock.method(RustAes.prototype, "destroy"), original = RustAes.prototype.encryptCbc;
     const encryptCbc = mock.method(RustAes.prototype, "encryptCbc", function(this: RustAes, ...args: Parameters<typeof original>) {

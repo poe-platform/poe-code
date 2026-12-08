@@ -30,7 +30,7 @@ async function edit(input: Uint8Array, route: "sdk" | "shell", action: "restart"
     else expect((await result).changes).toHaveLength(1);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const result = await shell.exec(`docx lists ${action === "restart" ? 'set /input --paragraph 1 --restart true --start 5' : 'add /input --paragraph 1 --kind decimal --text Continued'} --output - > /out`);
     expect(result.exitCode, result.stderr).toBe(rejection ? 1 : 0);
     if (rejection) expect(result.stderr).toContain("unsupported-edit");

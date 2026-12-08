@@ -17,11 +17,11 @@ for (const mode of ["command", "filesystem", "map", "sync"] as const) {
             "-format", "%wx%h %g %[channels];", "info:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
         const output = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");

@@ -42,7 +42,7 @@ for (const route of ["command", "async", "sync", "copy"]) for (const type of ["S
       output = target.save();
     } else if (route === "command") {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { assert.fail(Buffer.from(bytes).toString()); } } });
       assert.equal(result.exitCode, 0); output = await fs.readFile("/out.pdf");

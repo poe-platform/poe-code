@@ -11,7 +11,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       const filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/input.tiff", input);
       const args = ["-ping", "-format", "%s:%n:%wx%h:%C:%[orientation]:%x:%y:%U\\n", `/input.tiff${selected ? "[1]" : ""}`];
-      const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+      const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       expect(result).toEqual({ exitCode: 0, stderr: "", stdout: (selected ? [1] : [0, 1, 2]).map(page => `${page}:${selected ? 1 : 3}:3307x4677:Group4:TopLeft:400:400:PixelsPerInch\n`).join("") });
     });
   }

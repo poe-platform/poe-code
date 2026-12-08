@@ -15,7 +15,7 @@ function fixture(context: TestContext, maxOutputBytes = 4) {
     await appendFile(path, data, options);
   };
   const commands = new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands({ maxBufferBytes: 16, maxSteps: 10_000 })]);
-  const shell = new Shell({ fs, commands, limits: { maxOutputBytes } });
+  const shell = new Shell({ fs: fs.fuse!, commands, limits: { maxOutputBytes } });
   context.after(() => shell.dispose());
   return { fs, shell, writes, commands };
 }

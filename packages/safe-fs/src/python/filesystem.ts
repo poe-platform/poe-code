@@ -1,15 +1,24 @@
 import { PythonDirectory } from "./directory.js";
 import { parsePythonFsRequest } from "./request.js";
 import { composeAbortSignals } from "../contracts/abort.js";
+import { finishCleanup } from "../contracts/cleanup.js";
 import { FsError } from "../contracts/errors.js";
-import type { FileDescriptor, FileSystem, OpenFileOptions, MkdirOptions } from "../contracts/filesystem.js";
-import { dirname, validatePath } from "../contracts/virtual-path.js";
+import type { MkdirOptions } from "../contracts/filesystem.js";
+import type { FuseFileSystem } from "../contracts/fuse.js";
+import { fileOffset } from "../contracts/object.js";
+import { openFuseFile, resolveFusePath, realpathFusePath, readlinkFusePath, readFuseDirectory, accessFusePath } from "../fs/fuse-runtime.js";
+import { resolveFuseParent, mkdirFusePath, rmdirFusePath, renameFusePath, linkFusePath, symlinkFusePath, setattrFusePath } from "../fs/fuse-path-mutations.js";
+import { translatePythonOpenFlags } from "./flags.js";
+
+type PythonOpenFile = Awaited<ReturnType<typeof openFuseFile>> & { position: bigint | undefined; append: boolean; tail: Promise<unknown> };
+
+import { validatePath } from "../contracts/virtual-path.js";
 
 export type PythonFsRequest =
-  | { readonly op: "open"; readonly args: readonly [string, OpenFileOptions] }
+  | { readonly op: "open"; readonly args: readonly [string, number, number?] }
   | { readonly op: "read"; readonly args: readonly [number, number, number | null] }
   | { readonly op: "write"; readonly args: readonly [number, Uint8Array, number | null] }
-  | { readonly op: "directoryNext" | "fstat" | "close" | "position" | "descriptorCapabilities"; readonly args: readonly [number] }
+  | { readonly op: "directoryNext" | "fstat" | "close" | "position" | "fileInfo"; readonly args: readonly [number] }
   | { readonly op: "ftruncate"; readonly args: readonly [number, number] }
   | { readonly op: "sync"; readonly args: readonly [number, boolean] }
   | { readonly op: "directoryOpen" | "stat" | "lstat" | "readdir" | "realpath" | "readlink" | "rm" | "rmdir" | "rmtree" | "rmtreeSupported"; readonly args: readonly [string] }
@@ -24,27 +33,27 @@ export interface PythonFileSystemOptions {
   readonly maxTransferBytes?: number;
   readonly maxOpenFiles?: number;
   readonly maxDirectoryEntries?: number;
-  /** Caller-owned acquisition wrapper, e.g. shell descriptor quota enrollment. */
-  readonly open?: (path: string, options: OpenFileOptions) => Promise<FileDescriptor>;
+  /** Host output accounting for each settled write or append. */
+  readonly write?: (bytes: Uint8Array, perform: () => Promise<number>) => Promise<number>;
 }
 
 /** Async half of a worker RPC filesystem. Never run this on an Atomics.wait-blocked interpreter thread. */
 export class PythonFileSystem {
-  readonly #fs: FileSystem;
+  readonly #fs: FuseFileSystem;
   readonly #cwd: string;
   readonly #transfer: number;
   readonly #limit: number;
   readonly #directoryLimit: number;
-  readonly #open: PythonFileSystemOptions["open"];
+  readonly #write: PythonFileSystemOptions["write"];
   readonly #abort = new AbortController();
   readonly #scope: ReturnType<typeof composeAbortSignals>;
-  readonly #handles = new Map<number, FileDescriptor | PythonDirectory>();
+  readonly #handles = new Map<number, PythonOpenFile | PythonDirectory>();
   readonly #pending = new Set<Promise<unknown>>();
   #acquiring = 0;
   #next = 1;
   #closing: Promise<void> | undefined;
 
-  constructor(fs: FileSystem, options: PythonFileSystemOptions) {
+  constructor(fs: FuseFileSystem, options: PythonFileSystemOptions) {
     this.#fs = fs;
     validatePath(options.cwd);
     if (!options.cwd.startsWith("/")) throw new FsError("EINVAL", { syscall: "python filesystem", path: options.cwd, message: "cwd must be absolute" });
@@ -53,7 +62,7 @@ export class PythonFileSystem {
     this.#limit = options.maxOpenFiles ?? Infinity;
     this.#directoryLimit = options.maxDirectoryEntries ?? Infinity;
     for (const limit of [this.#transfer, options.maxOpenFiles, options.maxDirectoryEntries]) if (limit !== undefined && limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 1)) throw new FsError("EINVAL", { syscall: "python filesystem" });
-    this.#open = options.open;
+    this.#write = options.write;
     this.#scope = composeAbortSignals([...(options.signal === undefined ? [] : [options.signal]), this.#abort.signal]);
   }
 
@@ -76,16 +85,16 @@ export class PythonFileSystem {
     return path.startsWith("/") ? path : `${this.#cwd === "/" ? "" : this.#cwd}/${path}`;
   }
 
-  #handle(id: number): FileDescriptor {
+  #handle(id: number): PythonOpenFile {
     const handle = this.#handles.get(id);
     if (!handle || handle instanceof PythonDirectory) throw new FsError("EBADF");
     return handle;
   }
 
-  async #acquire(open: () => FileDescriptor | PythonDirectory | Promise<FileDescriptor | PythonDirectory>): Promise<number> {
+  async #acquire(open: () => PythonOpenFile | PythonDirectory | Promise<PythonOpenFile | PythonDirectory>): Promise<number> {
     if (this.#handles.size + this.#acquiring >= this.#limit || !Number.isSafeInteger(this.#next)) throw new FsError("EMFILE", { syscall: "open" });
     this.#acquiring++;
-    let handle: FileDescriptor | PythonDirectory | undefined;
+    let handle: PythonOpenFile | PythonDirectory | undefined;
     try {
       handle = await open();
       if (handle instanceof PythonDirectory) await handle.prepare();
@@ -94,7 +103,7 @@ export class PythonFileSystem {
       this.#handles.set(id, handle);
       return id;
     } catch (error) {
-      if (handle) try { await handle.close(); } catch { /* Preserve acquisition failure. */ }
+      if (handle) try { await (handle instanceof PythonDirectory ? handle.close() : handle.release()); } catch { /* Preserve acquisition failure. */ }
       this.#scope.signal.throwIfAborted();
       throw error;
     } finally { this.#acquiring--; }
@@ -111,7 +120,15 @@ export class PythonFileSystem {
       const handle = this.#handles.get(id);
       if (!handle) throw new FsError("EBADF");
       this.#handles.delete(id);
-      await handle.close({ signal: this.#scope.signal });
+      if (handle instanceof PythonDirectory) await handle.close();
+      else {
+        await handle.tail;
+        let failed = false;
+        try {
+          if (!this.#scope.signal.aborted) await this.#fs.flush?.(handle.ino, handle.fh, { signal: this.#scope.signal });
+        } catch (error) { failed = true; throw error; }
+        finally { await finishCleanup(handle.release, failed); }
+      }
       return;
     }
     const signal = this.#scope.signal;
@@ -120,97 +137,153 @@ export class PythonFileSystem {
     const fs = this.#fs;
     switch (request.op) {
       case "open": {
-        const [path, supplied] = request.args;
+        const [path, flags, mode] = request.args;
+        const supplied = translatePythonOpenFlags(flags, mode);
         return this.#acquire(async () => {
-          if (!this.#open && !fs.open) throw new FsError("ENOTSUP", { syscall: "open", path });
-          // Exclusive creation must reach the canonical atomic operation directly.
-          const capabilities = supplied.creation !== "exclusive" && fs.capabilitiesFor ? await fs.capabilitiesFor(this.#path(path), { signal, ...(supplied.creation === "ifMissing" ? { create: true } : {}) }) : fs.capabilities;
-          if (capabilities.readOnly === true && (supplied.access === "write" || supplied.access === "readwrite" || supplied.creation === "ifMissing" || supplied.creation === "exclusive" || supplied.truncate === true || supplied.append === true)) throw new FsError("EROFS", { syscall: "open", path });
-          if (capabilities.open === false) throw new FsError("ENOTSUP", { syscall: "open", path });
-          signal.throwIfAborted();
-          return (this.#open ?? fs.open!.bind(fs))(this.#path(path), { ...supplied, signal });
+          const handle = await openFuseFile(fs, this.#path(path), { ...supplied, signal });
+          try {
+            if ((flags & 512) && supplied.flag === "r") {
+              if (!fs.setattr) throw new FsError("ENOTSUP", { syscall: "open", path });
+              await fs.setattr(handle.ino, { size: 0n }, handle.fh, options);
+            }
+            return { ...handle, position: 0n, append: Boolean(flags & 1024), tail: Promise.resolve() };
+          } catch (error) { await handle.release().catch(() => {}); throw error; }
         });
       }
+
       case "directoryOpen": return this.#acquire(() => new PythonDirectory(fs, this.#path(request.args[0]), options, this.#directoryLimit));
       case "directoryNext": {
         const handle = this.#handles.get(request.args[0]);
         if (!(handle instanceof PythonDirectory)) throw new FsError("EBADF");
         return handle.next();
       }
-      case "descriptorCapabilities": return { ...this.#handle(request.args[0]).capabilities };
-      case "fstat": return this.#handle(request.args[0]).stat(options);
+      case "fileInfo": {
+        const handle = this.#handle(request.args[0]);
+        if (!fs.fileInfo) throw new FsError("ENOTSUP");
+        return fs.fileInfo(handle.ino, handle.fh, options);
+      }
+      case "fstat": {
+        const handle = this.#handle(request.args[0]);
+        return { ino: handle.ino, attr: await fs.getattr(handle.ino, handle.fh, options) };
+      }
       case "position": {
         const handle = this.#handle(request.args[0]);
-        if (handle.capabilities.position !== true || !handle.getPosition) throw new FsError("ENOTSUP");
-        return handle.getPosition(options);
+        await handle.tail;
+        if (handle.position === undefined) throw new FsError("ENOTSUP");
+        if (handle.position > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("EFBIG");
+        return Number(handle.position);
       }
       case "read": {
         const [id, length, position] = request.args;
         this.#size(length);
-        const buffer = new Uint8Array(length);
-        const count = await this.#handle(id).read(buffer, position, options);
-        if (!Number.isSafeInteger(count) || count < 0 || count > length) throw new FsError("EIO");
-        return buffer.slice(0, count);
+        const handle = this.#handle(id);
+        const operation = handle.tail.then(async () => {
+          const offset = position === null ? handle.position : fileOffset(position);
+          if (offset === undefined) throw new FsError("ENOTSUP");
+          const bytes = await fs.read(handle.ino, handle.fh, offset, length, options);
+          if (!(bytes instanceof Uint8Array) || bytes.length > length) throw new FsError("EIO");
+          if (position === null) handle.position = offset + BigInt(bytes.length);
+          return new Uint8Array(bytes);
+        });
+        handle.tail = operation.catch(() => {});
+        return operation;
       }
       case "write": {
         const [id, data, position] = request.args;
         if (!(data instanceof Uint8Array)) throw new FsError("EINVAL");
         this.#size(data.byteLength);
-        // The request may outlive its transport's shared reply/request slot.
         const owned = data.slice();
-        const count = await this.#handle(id).write(owned, position, options);
-        if (!Number.isSafeInteger(count) || count < 0 || count > owned.byteLength) throw new FsError("EIO");
-        return count;
+        const handle = this.#handle(id);
+        const operation = handle.tail.then(async () => {
+          const perform = async () => {
+            let count: number;
+            if (handle.append) {
+              if (position !== null) throw new FsError("EINVAL");
+              if (!fs.append) throw new FsError("ENOTSUP");
+              const receipt = await fs.append(handle.ino, handle.fh, owned, options);
+              count = receipt.count;
+              handle.position = receipt.position;
+            } else {
+              if (!fs.write) throw new FsError("ENOTSUP");
+              const offset = position === null ? handle.position : fileOffset(position);
+              if (offset === undefined) throw new FsError("ENOTSUP");
+              count = await fs.write(handle.ino, handle.fh, offset, owned, options);
+              if (position === null) handle.position = offset + BigInt(count);
+            }
+            if (!Number.isSafeInteger(count) || count < 0 || count > owned.length) throw new FsError("EIO");
+            return count;
+          };
+          return this.#write ? this.#write(owned, perform) : perform();
+        });
+        handle.tail = operation.catch(() => {});
+        return operation;
       }
-      case "ftruncate": return this.#handle(request.args[0]).truncate(request.args[1], options);
-      case "sync": return this.#handle(request.args[0]).sync(request.args[1], options);
-      case "stat": return fs.stat(this.#path(request.args[0]), options);
-      case "lstat": return fs.lstat(this.#path(request.args[0]), options);
-      case "realpath": return fs.realpath(this.#path(request.args[0]), options);
+      case "ftruncate": {
+        const handle = this.#handle(request.args[0]);
+        await handle.tail;
+        if (!fs.setattr) throw new FsError("ENOTSUP");
+        await fs.setattr(handle.ino, { size: fileOffset(request.args[1]) }, handle.fh, options);
+        return;
+      }
+      case "sync": {
+        const handle = this.#handle(request.args[0]);
+        await handle.tail;
+        if (!fs.fsync) throw new FsError("ENOTSUP");
+        return fs.fsync(handle.ino, handle.fh, request.args[1], options);
+      }
+      case "stat":
+      case "lstat": {
+        const entry = await resolveFusePath(fs, this.#path(request.args[0]), { ...options, followFinal: request.op === "stat" });
+        try { return { ino: entry.ino, attr: entry.attr }; }
+        finally { await entry.forget(); }
+      }
+      case "realpath": return realpathFusePath(fs, this.#path(request.args[0]), options);
       case "readdir": {
-        const path = this.#path(request.args[0]);
-        const entries = await fs.readdir(path, { ...options, ...(this.#directoryLimit === Infinity ? {} : { maxEntries: this.#directoryLimit }) });
-        signal.throwIfAborted();
-        if (entries.length > this.#directoryLimit) throw new FsError("EFBIG", { syscall: "readdir", path, message: "Python directory listing exceeds configured limit" });
-        return entries;
+        const entries = await readFuseDirectory(fs, this.#path(request.args[0]), { ...options, maxEntries: this.#directoryLimit });
+        return entries.map(entry => ({ name: new TextDecoder("utf-8", { fatal: true }).decode(entry.name), type: entry.type }));
       }
-      case "access": return fs.access(this.#path(request.args[0]), request.args[1], options);
-      case "mkdir": return fs.mkdir(this.#path(request.args[0]), { ...request.args[1], ...options });
+      case "access": return accessFusePath(fs, this.#path(request.args[0]), request.args[1], options);
+      case "mkdir": return mkdirFusePath(fs, this.#path(request.args[0]), { ...request.args[1], ...options });
       case "rm": {
-        const path = this.#path(request.args[0]);
-        if (!fs.unlink) throw new FsError("ENOTSUP", { syscall: "unlink", path });
-        return fs.unlink(path, options);
+        if(!fs.unlink)throw new FsError("ENOTSUP");
+        const parent=await resolveFuseParent(fs,this.#path(request.args[0]),options);
+        try{return await fs.unlink(parent.ino,parent.name,options);}finally{await parent.forget();}
       }
-      case "rmdir": {
-        const path = this.#path(request.args[0]);
-        const capabilities = fs.capabilitiesFor ? await fs.capabilitiesFor(path, options) : fs.capabilities;
-        signal.throwIfAborted();
-        if (capabilities.readOnly === true) throw new FsError("EROFS", { syscall: "rmdir", path });
-        if (!fs.rmdir || capabilities.removeDirectory === false || capabilities.snapshotRmdir === true) throw new FsError("ENOTSUP", { syscall: "rmdir", path });
-        return fs.rmdir(path, options);
+      case "rmdir": return rmdirFusePath(fs, this.#path(request.args[0]), options);
+      case "rmtreeSupported": {
+        if (!fs.removeTree) return false;
+        const entry=await resolveFusePath(fs,this.#path(request.args[0]),options);
+        try{return entry.attr.treeRemoval === true;}finally{await entry.forget();}
       }
-      case "rmtreeSupported":
       case "rmtree": {
         const path = this.#path(request.args[0]);
-        const capabilities = fs.capabilitiesFor ? await fs.capabilitiesFor(path, options) : fs.capabilities;
-        signal.throwIfAborted();
-        if (request.op === "rmtreeSupported") return capabilities.readOnly === true || capabilities.atomicTreeRemoval === true && typeof fs.removeTreeConditional === "function";
-        if (capabilities.readOnly === true) throw new FsError("EROFS", { syscall: "rmtree", path });
-        if (capabilities.atomicTreeRemoval !== true || !fs.removeTreeConditional) throw new FsError("ENOTSUP", { syscall: "rmtree", path });
-        const expected = await fs.lstat(path, options);
-        signal.throwIfAborted();
-        if (expected.type !== "directory") throw new FsError("ENOTDIR", { syscall: "rmtree", path });
-        const parent = await fs.stat(dirname(path), options);
-        signal.throwIfAborted();
-        return fs.removeTreeConditional(path, { ...options, parent, expected });
+        // Conditional atomic removal is an owning core operation, never a walk/unlink loop.
+        if (!fs.removeTree) throw new FsError("ENOTSUP", { syscall: "rmtree", path });
+        const parent = await resolveFuseParent(fs, path, options);
+        let entry;
+        try {
+          entry = await fs.lookup(parent.ino, parent.name, options);
+          options.signal?.throwIfAborted();
+          if (entry.attr.type !== "directory") throw new FsError("ENOTDIR", { syscall: "rmtree", path });
+          if (entry.attr.revision === undefined) throw new FsError("ENOTSUP", { syscall: "rmtree", path });
+          return await fs.removeTree(parent.ino, parent.name, { ...options, ancestors:parent.ancestors, expected: entry.attr.revision });
+        } finally {
+          try { if (entry) await fs.forget(entry.ino, 1); }
+          finally { await parent.forget(); }
+        }
       }
-      case "rename": return fs.rename(this.#path(request.args[0]), this.#path(request.args[1]), options);
-      case "readlink": if (fs.readlink) return fs.readlink(this.#path(request.args[0]), options); break;
-      case "symlink": if (fs.symlink) return fs.symlink(request.args[0], this.#path(request.args[1]), options); break;
-      case "link": if (fs.link) return fs.link(this.#path(request.args[0]), this.#path(request.args[1]), options); break;
-      case "chmod": if (fs.chmod) return fs.chmod(this.#path(request.args[0]), request.args[1], options); break;
-      case "truncate": if (fs.truncate) return fs.truncate(this.#path(request.args[0]), request.args[1], options); break;
-      case "utimes": if (fs.utimes) return fs.utimes(this.#path(request.args[0]), request.args[1], request.args[2], options); break;
+      case "rename": return renameFusePath(fs, this.#path(request.args[0]), this.#path(request.args[1]), options);
+      case "readlink": return readlinkFusePath(fs, this.#path(request.args[0]), options);
+      case "symlink": return symlinkFusePath(fs, request.args[0], this.#path(request.args[1]), options);
+      case "link": return linkFusePath(fs, this.#path(request.args[0]), this.#path(request.args[1]), options);
+      case "chmod": return setattrFusePath(fs, this.#path(request.args[0]), { mode: request.args[1] }, options);
+      case "truncate": return setattrFusePath(fs, this.#path(request.args[0]), { size: fileOffset(request.args[1]) }, options);
+      case "utimes": {
+        const atimeNs = BigInt(Math.trunc(request.args[1] * 1e6));
+        const mtimeNs = BigInt(Math.trunc(request.args[2] * 1e6));
+        return setattrFusePath(fs, this.#path(request.args[0]), { atimeNs, mtimeNs }, options);
+      }
+
     }
     throw new FsError("ENOTSUP", { syscall: request.op });
   }
@@ -221,7 +294,7 @@ export class PythonFileSystem {
         await Promise.allSettled([...this.#pending]);
         const handles = [...this.#handles.values()];
         this.#handles.clear();
-        const results = await Promise.allSettled(handles.map(handle => handle.close({ signal: this.#scope.signal })));
+        const results = await Promise.allSettled(handles.map(handle => handle instanceof PythonDirectory ? handle.close() : handle.tail.then(() => handle.release())));
         this.#scope.dispose();
         const failed = results.find(result => result.status === "rejected");
         if (failed?.status === "rejected") throw failed.reason;

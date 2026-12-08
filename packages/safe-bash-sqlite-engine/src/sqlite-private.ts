@@ -1,137 +1,166 @@
-import { compareIdentity, retainFileSystemCleanup } from '@poe-code/safe-fs/core';
-import { FsError, type FileStat, type FileStaging, type FileSystem, type FsOptions } from 'safe-bash-contracts';
-import type { FileDescriptor, OpenFileOptions } from '@poe-code/safe-fs/contracts';
-import type { SqliteFileSystem } from './safe-fs.js';
+import type { FuseDirectoryHandle, FuseMutationOptions } from '@poe-code/safe-fs/contracts';
+import { resolveFusePath, scopeFuseFileSystem } from '@poe-code/safe-fs/core';
+import { FsError, type FuseFileSystem, type FuseInode, type FuseFileHandle, type FuseStat } from 'safe-bash-contracts';
 
-/** Own mutable native scratch files separately from canonical database paths.
- * Creation records inode ownership atomically; deletion compares a fresh version
- * of that same owned inode. Retained cleanup outlives the command's signal. */
+/** SQLite's private filenames name anonymous backend files. No scratch pathname
+ * is exposed to other callers; data and quota remain in the caller's storage. */
 export async function createPrivateSqliteStorage(options: {
-  fs: FileSystem; directory: string; signal: AbortSignal; maxFiles: number;
-}): Promise<{ directory: string; fs: SqliteFileSystem; close(): Promise<void> }> {
-  const { fs, directory, signal, maxFiles } = options;
+  fs: FuseFileSystem; directory: string; signal: AbortSignal; maxFiles: number;
+}): Promise<{ directory: string; fs: FuseFileSystem; close(): Promise<void> }> {
+  const { fs, signal, maxFiles } = options;
   signal.throwIfAborted();
   if (!Number.isSafeInteger(maxFiles) || maxFiles < 1) throw new RangeError('Invalid SQLite private file count');
-  if (!directory.startsWith('/') || directory !== '/' && directory.slice(1).split('/').some(part => !part || part === '.' || part === '..')) throw new RangeError('Invalid SQLite storage directory');
-  const capabilities = await fs.capabilitiesFor?.(directory, { signal }) ?? fs.capabilities;
-  if (!capabilities.atomicFileMutation || !capabilities.retainedStagingCleanup || !fs.createStagedFile || !fs.writeFileConditional || !fs.removeFileConditional || !fs.open) {
-    throw new FsError('ENOTSUP', { path: directory, message: 'SQLite private storage requires conditional file ownership and retained cleanup' });
+  if (!fs.createAnonymous || !fs.write || !fs.setattr) throw new FsError('ENOTSUP', { message: 'SQLite private storage requires anonymous native files' });
+  const parent = await resolveFusePath(fs, options.directory, { signal });
+  if (parent.attr.type !== 'directory' || parent.attr.anonymousFiles === false) {
+    await parent.forget(); throw new FsError('ENOTSUP', { message: 'SQLite private storage requires anonymous native files' });
   }
-  const parent = await fs.lstat(directory, { signal });
-  const owners = new Map<string, FileStat>();
-  const opening = new Set<string>();
-  const pending = new Set<Promise<FileDescriptor>>();
-  const descriptors = new Set<() => Promise<void>>();
-  let staging: FileStaging | undefined;
-  let closing: Promise<void> | undefined;
+  const leaf = `.sqlite-${crypto.randomUUID()}`, directory = '/' + leaf;
+  const root = {} as FuseInode, dir = {} as FuseInode;
+  type Node = { ino: FuseInode; refs: number; handles: number; linked: boolean };
+  const nodes = new Map<FuseInode, Node>(), names = new Map<string, FuseInode>();
+  const handles = new Map<FuseFileHandle, { ino: FuseInode; backing: FuseFileHandle; access: string }>();
+  const directories = new Map<FuseDirectoryHandle, { ino: FuseInode; names: string[] }>();
   const lifetime = new AbortController();
-  const cleanupFiles = retainFileSystemCleanup(fs, async view => {
-    const errors: unknown[] = [];
-    for (const [path, expected] of owners) {
-      try {
-        const current = await view.lstat(path);
-        if (compareIdentity(current, expected) !== 'same') throw new FsError('EAGAIN', { path, message: 'SQLite private file was replaced' });
-        if (!view.removeFileConditional) throw new FsError('ENOTSUP', { path });
-        await view.removeFileConditional(path, { parent: staging!.directory.stat, expected: current });
-        owners.delete(path);
-      } catch (error) {
-        if (error instanceof FsError && error.code === 'ENOENT') owners.delete(path);
-        else errors.push(error);
-      }
+  let queue = Promise.resolve(), closing: Promise<void> | undefined;
+  const serial = <T>(operation: () => Promise<T>): Promise<T> => {
+    const result = queue.then(operation); queue = result.then(() => {}, () => {}); return result;
+  };
+  const name = (bytes: Uint8Array): string => {
+    if (!bytes.length || bytes.includes(0) || bytes.includes(47)) throw new FsError('EINVAL');
+    const value = bytes.join(',');
+    if (value === '46' || value === '46,46') throw new FsError('EINVAL');
+    return value;
+  };
+  const node = (ino: FuseInode): Node => { const value = nodes.get(ino); if (!value) throw new FsError('EBADF'); return value; };
+  const handle = (ino: FuseInode, fh: FuseFileHandle, access?: 'read' | 'write') => {
+    const value = handles.get(fh);
+    if (!value || value.ino !== ino || access === 'read' && value.access === 'write' || access === 'write' && value.access === 'read') throw new FsError('EBADF');
+    return value;
+  };
+  const retire = async (ino: FuseInode): Promise<void> => {
+    const value = node(ino);
+    if (!value.linked && !value.refs && !value.handles) { nodes.delete(ino); await fs.forget(value.ino, 1); }
+  };
+  const metadata = (): FuseStat => ({ ...parent.attr, size: 0n, mode: 0o700, nlink: 1n, treeRemoval: false, treeCleanup: false, anonymousFiles: false, atomicPublication: false, preserveIdentityPublication: false });
+  const guards = async (settings: FuseMutationOptions): Promise<void> => {
+    for (const binding of settings.ancestors ?? []) {
+      const key = name(binding.name);
+      if (binding.parent === root ? key !== new TextEncoder().encode(leaf).join(',') || binding.ino !== dir : binding.parent !== dir || names.get(key) !== binding.ino) throw new FsError('EAGAIN');
     }
-    if (errors.length) throw new AggregateError(errors, 'SQLite private file cleanup failed');
-  });
+    for (const binding of settings.entries ?? []) {
+      if (binding.parent !== dir) throw new FsError('EAGAIN');
+      const ino = names.get(name(binding.name));
+      if (binding.expected === null ? ino !== undefined : ino === undefined || (await fs.getattr(node(ino).ino)).revision !== binding.expected) throw new FsError('EAGAIN');
+    }
+  };
+  const core: FuseFileSystem = {
+    root,
+    async destroy() {},
+    async lookup(ino, bytes) {
+      const key = name(bytes);
+      if (ino === root && key === new TextEncoder().encode(leaf).join(',')) return { ino: dir, attr: metadata() };
+      if (ino !== root && ino !== dir) throw new FsError('ENOTDIR');
+      const child = ino === dir ? names.get(key) : undefined;
+      if (!child) throw new FsError('ENOENT');
+      const value = node(child), attr = await fs.getattr(value.ino); value.refs++;
+      return { ino: child, attr };
+    },
+    async forget(ino, count) {
+      if (ino === root || ino === dir) return;
+      const value = node(ino);
+      if (!Number.isSafeInteger(count) || count < 1 || count > value.refs) throw new FsError('EINVAL');
+      value.refs -= count; await retire(ino);
+    },
+    async access(ino, mask, settings) { if (ino !== root && ino !== dir) await fs.access(node(ino).ino, mask, settings); },
+    async getattr(ino, fh, settings) {
+      if (ino === root || ino === dir) return metadata();
+      return fs.getattr(node(ino).ino, fh === undefined ? undefined : handle(ino, fh).backing, settings);
+    },
+    async open(ino, settings) {
+      const value = node(ino), backing = await fs.open(value.ino, settings), fh = {} as FuseFileHandle;
+      handles.set(fh, { ino, backing, access: settings?.access ?? 'read' }); value.handles++; return fh;
+    },
+    async fileInfo(ino, fh, settings) {
+      if (!fs.fileInfo) throw new FsError('ENOTSUP');
+      return fs.fileInfo(node(ino).ino, handle(ino, fh).backing, settings);
+    },
+    async read(ino, fh, offset, size, settings) { return fs.read(node(ino).ino, handle(ino, fh, 'read').backing, offset, size, settings); },
+    async write(ino, fh, offset, bytes, settings) { return fs.write!(node(ino).ino, handle(ino, fh, 'write').backing, offset, bytes, settings); },
+    async setattr(ino, changes, fh, settings = {}) {
+      await guards(settings);
+      return fs.setattr!(node(ino).ino, changes, fh === undefined ? undefined : handle(ino, fh, 'write').backing,
+        { ...(settings.signal ? { signal: settings.signal } : {}), ...(settings.expected ? { expected: settings.expected } : {}) });
+    },
+    async flush(ino, fh, settings) { await fs.flush?.(node(ino).ino, handle(ino, fh).backing, settings); },
+    async fsync(ino, fh, dataOnly, settings) { if (!fs.fsync) throw new FsError('ENOTSUP'); await fs.fsync(node(ino).ino, handle(ino, fh).backing, dataOnly, settings); },
+    create(ino, bytes, settings) {
+      const key = name(bytes);
+      return serial(async () => {
+        settings.signal?.throwIfAborted(); await guards(settings);
+        if (settings.ownCleanup) throw new FsError('ENOTSUP');
+        if (ino !== dir) throw new FsError('EACCES');
+        let token = names.get(key), creation: 'created' | 'opened' | 'truncated' = 'created';
+        if (settings.expected !== undefined && (settings.expected === null ? token !== undefined : token === undefined || (await fs.getattr(node(token).ino)).revision !== settings.expected)) throw new FsError('EAGAIN');
+        let backing: FuseFileHandle;
+        if (token) {
+          if (settings.flag.endsWith('x')) throw new FsError('EEXIST');
+          creation = settings.flag === 'w' ? 'truncated' : 'opened';
+          backing = await fs.open(node(token).ino, { access: settings.access ?? 'readwrite', ...(settings.signal ? { signal: settings.signal } : {}) });
+          if (creation === 'truncated') try { await fs.setattr!(node(token).ino, { size: 0n }, backing, { ...(settings.signal ? { signal: settings.signal } : {}) }); }
+          catch (error) { await fs.release(node(token).ino, backing); throw error; }
+        } else {
+          if (names.size >= maxFiles) throw new FsError('EMFILE');
+          const created = await fs.createAnonymous!(parent.ino, settings.mode ?? 0o600, { ...(settings.signal ? { signal: settings.signal } : {}) });
+          token = {} as FuseInode; backing = created.fh;
+          nodes.set(token, { ino: created.ino, refs: 0, handles: 0, linked: true }); names.set(key, token);
+        }
+        const value = node(token), fh = {} as FuseFileHandle;
+        let attr: FuseStat;
+        try { attr = await fs.getattr(value.ino, backing); } catch (error) { await fs.release(value.ino, backing); throw error; }
+        handles.set(fh, { ino: token, backing, access: settings.access ?? 'readwrite' }); value.handles++; value.refs++;
+        return { ino: token, fh, creation, attr };
+      });
+    },
+    unlink(ino, bytes, settings = {}) {
+      const key = name(bytes);
+      return serial(async () => {
+        await guards(settings);
+        if (ino !== dir) throw new FsError('EACCES');
+        const token = names.get(key); if (!token) throw new FsError('ENOENT');
+        const value = node(token);
+        if (settings.expected && (await fs.getattr(value.ino)).revision !== settings.expected) throw new FsError('EAGAIN');
+        names.delete(key); value.linked = false; await retire(token);
+      });
+    },
+    async release(ino, fh) {
+      const value = handle(ino, fh); handles.delete(fh); node(ino).handles--;
+      try { await fs.release(node(ino).ino, value.backing); } finally { await retire(ino); }
+    },
+    async readlink() { throw new FsError('EINVAL'); },
+    async opendir(ino) {
+      if (ino !== root && ino !== dir) throw new FsError('ENOTDIR');
+      const dh = {} as FuseDirectoryHandle; directories.set(dh, { ino, names: ino === root ? [new TextEncoder().encode(leaf).join(',')] : [...names.keys()] }); return dh;
+    },
+    async readdir(ino, dh, offset, maxEntries) {
+      const value = directories.get(dh); if (!value || value.ino !== ino) throw new FsError('EBADF');
+      if (offset < 0n || offset > BigInt(value.names.length) || !Number.isSafeInteger(maxEntries) || maxEntries < 0) throw new FsError('EINVAL');
+      const start = Number(offset), selected = value.names.slice(start, start + maxEntries);
+      return { entries: selected.map((key, index) => ({ name: Uint8Array.from(key.split(','), Number), type: ino === root ? 'directory' as const : 'file' as const, nextOffset: BigInt(start + index + 1) })), eof: maxEntries > 0 && start + selected.length === value.names.length };
+    },
+    async releasedir(ino, dh) { if (directories.get(dh)?.ino !== ino) throw new FsError('EBADF'); directories.delete(dh); },
+  };
+  const scoped = scopeFuseFileSystem(core, () => {}, AbortSignal.any([signal, lifetime.signal]));
+  const destroy = scoped.destroy.bind(scoped);
   const close = (): Promise<void> => closing ??= (async () => {
-    lifetime.abort(new FsError('EBADF', { message: 'SQLite private storage is closing' }));
-    await Promise.allSettled(pending);
-    const results = await Promise.allSettled([...descriptors].map(dispose => dispose()));
-    const errors = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
-    try { await cleanupFiles(); } catch (error) { errors.push(error); }
-    try { await staging?.cleanup?.remove(); } catch (error) { errors.push(error); }
-    try { await staging?.cleanup?.close(); } catch (error) { errors.push(error); }
+    lifetime.abort(new FsError('EBADF'));
+    const errors: unknown[] = [];
+    try { await destroy(); } catch (error) { errors.push(error); }
+    names.clear();
+    for (const [ino, value] of nodes) { value.linked = false; try { await retire(ino); } catch (error) { errors.push(error); } }
+    try { await parent.forget(); } catch (error) { errors.push(error); }
     if (errors.length) throw new AggregateError(errors, 'SQLite private storage cleanup failed');
   })();
-  try {
-    staging = await fs.createStagedFile(`${directory === '/' ? '' : directory}/.sqlite-sqlite-${crypto.randomUUID()}`, '.owner',
-      { type: 'file', data: new Uint8Array() }, { parent, mode: 0o600, retainCleanup: true, signal });
-    if (!staging.cleanup) throw new FsError('EIO', { message: 'SQLite private storage omitted retained cleanup' });
-    signal.throwIfAborted();
-    const owner = staging;
-    const controls = (settings: FsOptions = {}): FsOptions => {
-      if (closing) throw new FsError('EBADF', { message: 'SQLite private storage is closed' });
-      signal.throwIfAborted(); lifetime.signal.throwIfAborted(); settings.signal?.throwIfAborted();
-      return { signal: AbortSignal.any([signal, lifetime.signal, ...(settings.signal ? [settings.signal] : [])]) };
-    };
-    const filename = (path: string): void => {
-      const prefix = owner.directory.path + '/', leaf = path.slice(prefix.length);
-      if (!path.startsWith(prefix) || !leaf || leaf === '.' || leaf === '..' || leaf === '.owner' || leaf.includes('/') || leaf.includes('\0')) {
-        throw new FsError('EACCES', { path, message: 'SQLite file is outside its owned private namespace' });
-      }
-    };
-    const inspect = async (path: string, settings: FsOptions): Promise<FileStat> => {
-      filename(path);
-      const actual = await fs.lstat(path, settings);
-      const expected = owners.get(path);
-      if (!expected || compareIdentity(actual, expected) !== 'same') throw new FsError('EAGAIN', { path, message: 'SQLite private file was replaced' });
-      return actual;
-    };
-    const open = (path: string, settings: OpenFileOptions): Promise<FileDescriptor> => {
-      const task = (async () => {
-        const operation = controls(settings); filename(path);
-        if (opening.has(path)) throw new FsError('EBUSY', { path });
-        if (!owners.has(path) && new Set([...owners.keys(), ...opening]).size >= maxFiles) throw new FsError('EMFILE', { path });
-        opening.add(path);
-        let descriptor: FileDescriptor | undefined;
-        try {
-          if (!owners.has(path) && settings.creation !== 'never') {
-            const created = await fs.writeFileConditional!(path, new Uint8Array(), { parent: owner.directory.stat, expected: null, mode: 0o600, ...operation });
-            owners.set(path, created);
-          } else {
-            await inspect(path, operation);
-            if (settings.creation === 'exclusive') throw new FsError('EEXIST', { path });
-          }
-          controls(operation);
-          descriptor = await fs.open!(path, { ...settings, creation: 'never', truncate: false, noFollow: true, ...operation });
-          const expected = owners.get(path)!;
-          if (compareIdentity(await descriptor.stat(operation), expected) !== 'same') throw new FsError('EAGAIN', { path });
-          controls(operation);
-          if (settings.truncate) await descriptor.truncate(0, operation);
-          const handle = descriptor;
-          let disposal: Promise<void> | undefined;
-          const dispose = (settings?: FsOptions): Promise<void> => disposal ??= Promise.resolve().then(() => handle.close(settings)).finally(() => { descriptors.delete(dispose); });
-          descriptors.add(dispose);
-          return {
-            capabilities: handle.capabilities,
-            ...(handle.getPosition ? { getPosition: handle.getPosition.bind(handle) } : {}),
-            ...(handle.probeRead ? { probeRead: handle.probeRead.bind(handle) } : {}),
-            stat: handle.stat.bind(handle), read: handle.read.bind(handle), write: handle.write.bind(handle),
-            truncate: handle.truncate.bind(handle), sync: handle.sync.bind(handle), close: dispose,
-          };
-        } catch (error) {
-          if (descriptor) try { await descriptor.close(); } catch (cleanup) { throw new AggregateError([error, cleanup], 'SQLite open and cleanup failed'); }
-          throw error;
-        } finally { opening.delete(path); }
-      })();
-      pending.add(task);
-      void task.then(() => pending.delete(task), () => pending.delete(task));
-      return task;
-    };
-    return {
-      directory: owner.directory.path,
-      fs: {
-        open,
-        stat: (path, settings) => inspect(path, controls(settings)),
-        async unlink(path, settings) {
-          const operation = controls(settings);
-          const expected = await inspect(path, operation);
-          await fs.removeFileConditional!(path, { parent: owner.directory.stat, expected, ...operation });
-          owners.delete(path);
-        },
-      },
-      close,
-    };
-  } catch (error) {
-    try { await close(); } catch (cleanup) { throw new AggregateError([error, cleanup], 'SQLite private storage admission and cleanup failed'); }
-    throw error;
-  }
+  scoped.destroy = close;
+  return { directory, fs: scoped, close };
 }

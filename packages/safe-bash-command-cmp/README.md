@@ -6,7 +6,7 @@ Run `cmp` against your Safe Bash virtual filesystem, with streaming I/O and conf
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { cmpCommands } from "@poe-platform/safe-bash/commands/cmp";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(cmpCommands());
 const result = await shell.exec("cmp --help");
 ```

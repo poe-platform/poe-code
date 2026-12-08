@@ -46,11 +46,11 @@ for (const date1904 of [false, true]) for (const target of ["csv", "pdf"]) {
     }
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/dates.xlsx", bytes);
-    const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+    const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
     assert.equal(result.exitCode, 0);
     outputs.push(await filesystem.readFile(path));
     const command = await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs: filesystem, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write() {} }
     });

@@ -19,7 +19,7 @@ for(const mode of ["sync","async","command"] as const){
    if(mode==="sync")return runMagickCliSync(args,files);
    if(mode==="async")return runMagickCli(args,files);
    let stdout="",stderr="";
-   const result=await createMagickCommand().execute({command:"magick",args,cwd:"/",env:{},fs,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
+   const result=await createMagickCommand().execute({command:"magick",args,cwd:"/",env:{},fs:fs.fuse!,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
    return {...result,stdout,stderr};
   };
   for(const ping of [false,true])expect(await run(["identify",...(ping?["-ping"]:[]),"-format","%m|%w|%h|%z|%x|%y|%[orientation]","/in.tif"]))

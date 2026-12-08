@@ -1,4 +1,5 @@
 import { shellValueByteLength } from "safe-bash-contracts/value";
+import { scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import {
   FsError,
   getCommandArguments,
@@ -6,7 +7,7 @@ import {
   type ByteSource,
   type CommandContext,
   type CommandDefinition,
-  type FileSystem,
+  type FuseFileSystem,
   type VirtualShellPlugin
 } from "safe-bash-contracts";
 import { validateExitCode } from "safe-bash-contracts/command";
@@ -15,7 +16,7 @@ import { validateExitCode } from "safe-bash-contracts/command";
 export interface DocxCommandRequest {
   readonly args: readonly Uint8Array[];
   readonly cwd: string;
-  readonly filesystem: FileSystem;
+  readonly filesystem: FuseFileSystem;
   readonly stdin: ByteSource;
   readonly stdinIsDefault?: boolean;
   readonly stdout: ByteSink;
@@ -61,11 +62,14 @@ export function createDocxCommand(options: DocxCommandOptions = {}): CommandDefi
         if (bytes > maxArgumentBytes - argumentBytes) throw new FsError("EFBIG", { message: "document argument limit exceeded" });
         argumentBytes += bytes;
       }
+      const filesystem=scopeFuseFileSystem(context.fs,()=>{},context.signal);
+      context.registerCleanup?.(()=>filesystem.destroy());
+      try {
       engine ??= (await import("./inspection-command.js")).createDocxInspectionCommandEngine();
       const result = await engine.execute({
         args: Object.freeze(arguments_.args.map((_, index) => arguments_.bytes(index)!)),
         cwd: context.cwd,
-        filesystem: context.fs,
+        filesystem,
         stdin: context.stdin,
         ...(context.stdinIsDefault === undefined ? {} : { stdinIsDefault: context.stdinIsDefault }),
         stdout: context.stdout,
@@ -75,6 +79,7 @@ export function createDocxCommand(options: DocxCommandOptions = {}): CommandDefi
       });
       context.signal.throwIfAborted();
       return { exitCode: validateExitCode(result.exitCode) };
+      } finally { await filesystem.destroy(); }
     }
   };
 }

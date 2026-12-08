@@ -21,7 +21,7 @@ it.each(["sync", "buffered", "retained"] as const)("writes one APNG with ordered
             expect(source.exitCode).toBe(0);
             await fs.writeFile("/input.gif", files.get("input.gif")!);
             const args = ["input.gif", ...(intermediate ? ["-write", destination, "null:"] : [destination])];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
             expect(result.stderr).toBe("");
             expect(result.exitCode).toBe(0);
             const path = destination === "out.apng" ? "out.apng" : "out.png";
@@ -67,7 +67,7 @@ it.each(["sync", "retained"] as const)("keeps explicit scene splitting for APNG 
     for (const output of [["+adjoin", "out.apng"], ["out-%d.apng"]]) {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         const args = ["-size", "1x1", "xc:red", "xc:blue", ...output];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         for (let frame = 0; frame < 2; frame++) {
             const bytes = mode === "sync" ? files.get(`out-${frame}.apng`)! : await fs.readFile(`/out-${frame}.apng`);

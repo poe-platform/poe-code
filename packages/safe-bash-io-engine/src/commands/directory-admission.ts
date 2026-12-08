@@ -1,13 +1,11 @@
-import { FsError,type CommandContext,type DirectoryEntry,type FileSystem,type ReadDirectoryOptions } from "safe-bash-contracts";
+import { FsError,type CommandContext,type DirectoryEntry,type FuseFileSystem,type ReadDirectoryOptions } from "safe-bash-contracts";
 import { iterateFuseDirectory } from "safe-bash-contracts/filesystem";
 import { yieldTurn } from "safe-bash-contracts/yield";
 
-export async function readDirectory(fs: FileSystem, path: string, options: ReadDirectoryOptions = {}): Promise<DirectoryEntry[]> {
-  const native = fs.fuse;
-  if (!native) return fs.readdir(path, options);
+export async function readDirectory(fs: FuseFileSystem, path: string, options: ReadDirectoryOptions = {}): Promise<DirectoryEntry[]> {
   const entries: DirectoryEntry[] = [];
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  for await (const entry of iterateFuseDirectory(native, path, options)) {
+  for await (const entry of iterateFuseDirectory(fs, path, options)) {
     let name: string;
     try { name = decoder.decode(entry.name); }
     catch (cause) { throw new FsError("ENOTSUP", { syscall: "readdir", path, cause, message: "directory name cannot be represented as UTF-8" }); }

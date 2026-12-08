@@ -91,7 +91,7 @@ for (const [source, expected] of [
 });
 
 test("minimal indirect expansion works in the default Shell", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   shell.register(printfCommand);
   try {
     const result = await shell.exec('x=value; name=x; printf "%s\\n" "${!name}"');
@@ -114,7 +114,7 @@ for (const source of ['args "${!missing}"', 'name=; args "${!name}"', 'name="x; 
 }
 
 test("indirect expansion preserves raw value bytes", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   shell.register(printfCommand);
   try {
     const result = await shell.exec("x=$'\\377'; name=x; printf '%s' \"${!name}\"");

@@ -38,8 +38,8 @@ it.each(["ordinary", "encrypted", "explicit-crypt", "object-stream"])("rewrites 
   }
   const parsed = parseCosDocument(input, { password: "reader" });
   const expected = serializeCosDocument({ objects: [...parsed.objects.values()], rootRef: parsed.rootRef, infoRef: parsed.infoRef, idArray: parsed.idArray, version: parsed.version });
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input); const storage = { fs, directory: "/scratch" };
-  const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage, { password: "reader" });
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input); const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage, { password: "reader" });
   try {
     const ref = document.crossReference, chunks = [];
     for await (const bytes of serializeRetainedCosDocumentChunks({ objects: retainedCosObjects(document, storage), rootRef: ref.rootRef, infoRef: ref.infoRef, idArray: ref.idArray, version: ref.version, chunkBytes: 4096 }, storage)) { expect(bytes.length).toBeLessThanOrEqual(4096); chunks.push(bytes); }
@@ -58,9 +58,9 @@ it("admits object and stream budgets before parsing or pulling payloads", async 
     async get() { parsed++; return { value: cosDict({}), stream: { start: 0, end: 100 } }; },
     async *decodeStream() { pulled++; yield new Uint8Array(100); },
   } } as unknown as PdfRetainedDocument;
-  const objects = retainedCosObjects(document, { fs, directory: "/scratch" }, { maxObjects: 0 });
+  const objects = retainedCosObjects(document, { fs: fs.fuse!, directory: "/scratch" }, { maxObjects: 0 });
   await expect(objects.next()).rejects.toThrow("count limit"); expect(parsed).toBe(0); expect(pulled).toBe(0);
-  await expect(retainedCosObjects(document, { fs, directory: "/scratch" }, { maxStreamBytes: 99 }).next()).rejects.toThrow("stream byte limit"); expect(parsed).toBe(1); expect(pulled).toBe(0);
+  await expect(retainedCosObjects(document, { fs: fs.fuse!, directory: "/scratch" }, { maxStreamBytes: 99 }).next()).rejects.toThrow("stream byte limit"); expect(parsed).toBe(1); expect(pulled).toBe(0);
   expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
@@ -70,7 +70,7 @@ it("cancels raw payload iteration cooperatively and closes the producer", async 
     async get() { return { value: cosDict({}), stream: { start: 0, end: 10000 } }; },
     async *decodeStream() { try { const bytes = Uint8Array.of(1); for (let i = 0; i < 10000; i++) { pulled++; yield bytes; } } finally { closed = true; } },
   } } as unknown as PdfRetainedDocument;
-  const objects = retainedCosObjects(document, { fs, directory: "/scratch" }, { signal: controller.signal }), timer = setTimeout(() => controller.abort(reason), 0);
+  const objects = retainedCosObjects(document, { fs: fs.fuse!, directory: "/scratch" }, { signal: controller.signal }), timer = setTimeout(() => controller.abort(reason), 0);
   try { await expect((async () => { for await (const object of objects) for await (const ignored of object.stream!.chunks) void ignored; })()).rejects.toBe(reason); }
   finally { clearTimeout(timer); await objects.return(); }
   expect(pulled).toBeLessThan(10000); expect(closed).toBe(true);
@@ -78,14 +78,11 @@ it("cancels raw payload iteration cooperatively and closes the producer", async 
 
 it.each([65536, 262144].flatMap(length => (["preserve", "compress", "uncompress"] as const).map(streamMode => ({ length, streamMode } as const))))("stages $length bytes in $streamMode mode with bounded writes and releases early-return backing", async ({ length, streamMode }) => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let outstanding = 0, peak = 0, writes = 0, closed = false, pulled = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole file operation forbidden"); };
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const staged = await fs.createStagedFile!(...args), writer = staged.writer!;
-      return { ...staged, writer: { ...writer, write: async (bytes: Uint8Array, options: Parameters<typeof writer.write>[1]) => {
-        expect(outstanding).toBe(0); outstanding += bytes.length; peak = Math.max(peak, outstanding); writes++; expect(bytes.buffer.byteLength).toBeLessThanOrEqual(65536);
-        try { await Promise.resolve(); return await writer.write(bytes, options); } finally { outstanding -= bytes.length; }
-      }, finish: writer.finish.bind(writer) } };
+    if (key === "write") return async (...args: Parameters<NonNullable<typeof owner.write>>) => {
+      const bytes=args[3];expect(outstanding).toBe(0);outstanding+=bytes.length;peak=Math.max(peak,outstanding);writes++;expect(bytes.buffer.byteLength).toBeLessThanOrEqual(65536);
+      try{await Promise.resolve();return await owner.write!(...args);}finally{outstanding-=bytes.length;}
     };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
@@ -93,7 +90,7 @@ it.each([65536, 262144].flatMap(length => (["preserve", "compress", "uncompress"
     async get() { return { value: cosDict({}), stream: { start: 0, end: length + 32 } }; },
     async *decodeStream() { try { const bytes = new Uint8Array(1024); for (let at = 0; at < length; at += bytes.length) { bytes.fill(at / bytes.length % 251); yield bytes; } } finally { closed = true; } },
   } } as unknown as PdfRetainedDocument;
-  const objects = retainedCosObjects(document, { fs: guarded, directory: "/scratch" }, { streamMode });
+  const objects = retainedCosObjects(document, { fs:guarded, directory: "/scratch" }, { streamMode });
   try {
     const first = await objects.next(); if (first.done) throw new Error("missing object"); if (streamMode !== "compress") expect(first.value.stream!.length).toBe(length);
     let read = 0; const payload = streamMode === "compress" ? inflateChunks(first.value.stream!.chunks) : first.value.stream!.chunks; for await (const bytes of payload) { for (const byte of bytes) if (byte !== Math.floor(read++ / 1024) % 251) throw new Error("Decrypted bytes changed"); await Promise.resolve(); }
@@ -104,17 +101,15 @@ it.each([65536, 262144].flatMap(length => (["preserve", "compress", "uncompress"
 
 it.each(["producer", "write", "cancel"].flatMap(mode => (["preserve", "compress", "uncompress"] as const).map(streamMode => ({ mode, streamMode } as const))))("cleans staged objects and preserves $mode failure in $streamMode mode", async ({ mode, streamMode }) => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const controller = new AbortController(), reason = new Error("rewrite failure"); let closed = false;
-  const guarded = new Proxy(fs, { get(owner, key) {
-    if (key === "createStagedFile" && mode === "write") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const staged = await fs.createStagedFile!(...args); return { ...staged, writer: { ...staged.writer!, write: async () => { throw reason; } } };
-    };
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+    if (key === "write" && mode === "write") return async()=>{throw reason;};
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const document = { encryption: {}, crossReference: { index: { async *entries() { yield { objectNumber: 1, type: "uncompressed" }; } } }, objects: {
     async get() { return { value: cosDict({}), stream: { start: 0, end: 1 } }; },
     async *decodeStream() { try { yield Uint8Array.of(1); if (mode === "producer") throw reason; if (mode === "cancel") controller.abort(reason); yield Uint8Array.of(2); } finally { closed = true; } },
   } } as unknown as PdfRetainedDocument;
-  const objects = retainedCosObjects(document, { fs: guarded, directory: "/scratch" }, { signal: controller.signal, streamMode });
+  const objects = retainedCosObjects(document, { fs:guarded, directory: "/scratch" }, { signal: controller.signal, streamMode });
   try { await expect(objects.next()).rejects.toBe(reason); } finally { await objects.return(); }
   expect(closed).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
 });

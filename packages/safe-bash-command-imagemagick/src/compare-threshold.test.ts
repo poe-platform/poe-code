@@ -15,7 +15,7 @@ for (const metric of metrics) {
         const filesystem = new MemoryFileSystem();
         for (const [name, bytes] of files)
             await filesystem.writeFile(`/${name}`, bytes);
-        for (const input of [files, { filesystem, cwd: "/" }]) {
+        for (const input of [files, { filesystem:filesystem.fuse!, cwd: "/" }]) {
             const baseline = await runCompareCli(["-metric", metric, "a.png", "b.png", "null:"], input);
             expect(baseline.exitCode).toBe(1);
             for (const threshold of thresholds) {
@@ -61,7 +61,7 @@ it("rejects invalid dissimilarity thresholds across compare entry points", async
         const expected = { exitCode: 2, stdout: "", stderr: `compare: invalid argument for option '-dissimilarity-threshold': ${threshold}\n` };
         expect(runCompareCliSync(args, files)).toEqual(expected);
         expect(await runCompareCli(args, files)).toEqual(expected);
-        expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(expected);
+        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(expected);
     }
     expect(await runCompareCli(["a.png", "b.png", "null:", "-dissimilarity-threshold"], files))
         .toMatchObject({ exitCode: 2, stdout: "", stderr: "compare: invalid argument for option '-dissimilarity-threshold': \n" });

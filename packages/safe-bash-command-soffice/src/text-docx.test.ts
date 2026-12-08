@@ -72,7 +72,7 @@ for (const extension of ["txt", "md"]) test(`${extension} exports readable DOCX 
   await filesystem.writeFile(input, new TextEncoder().encode("# Heading\nHello <world> & café\n"));
   let stderr = "";
   const result = await runSofficeFileCli(["--headless", "--convert-to", "docx", "--outdir", "/workspace", input], {
-    filesystem,
+    filesystem:filesystem.fuse!,
     stdout: { async write() {} },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });

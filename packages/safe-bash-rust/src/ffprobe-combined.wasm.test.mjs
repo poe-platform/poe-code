@@ -8,7 +8,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const writer of ["json", "jso
       const {Shell, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
       const {ffprobeCommands} = await import("safe-bash-command-ffprobe");
       const memory = createMemoryFileSystem();
-      const shell = runtime === "TypeScript" ? new Shell({fs: memory, cwd: "/"}).use(ffprobeCommands())
+      const shell = runtime === "TypeScript" ? new Shell({fs: memory.fuse, cwd: "/"}).use(ffprobeCommands())
         : new RustWasmBash({cwd: "/", forceNative: true});
       const bytes = Buffer.concat([Buffer.from("YUV4MPEG2 W4 H2 F25:1 Ip A1:1 C420jpeg\n"),
         ...Array.from({length: count}, () => Buffer.concat([Buffer.from("FRAME\n"), Buffer.alloc(12, 128)]))]);

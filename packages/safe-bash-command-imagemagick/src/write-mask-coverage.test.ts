@@ -28,14 +28,14 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             const argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             expect(await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             })).toMatchObject({ exitCode: 0 });
             expect({ stdout, stderr }).toEqual({ stdout: "", stderr: "" });
         } else {
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
         }
         const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("/out")!;
@@ -48,7 +48,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
 it("leaves uncovered pixel chunks and rows editable", async () => {
     const filesystem = new MemoryFileSystem();
     const args = ["-size", "4097x2", "xc:red", "-size", "1x1", "-write-mask", "xc:white", "-negate", "+write-mask", "-depth", "8", "rgba:/out"];
-    expect(await runConvertCli(args, { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
     const expected = Buffer.alloc(4097 * 2 * 4, Buffer.from([0, 255, 255, 255]));
     expected.set([255, 0, 0, 255]);
     expect(Buffer.from(await filesystem.readFile("/out"))).toEqual(expected);

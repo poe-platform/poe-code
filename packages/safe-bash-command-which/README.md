@@ -8,7 +8,7 @@ import { whichCommands } from "@poe-platform/safe-bash/commands/which";
 
 const fs = createMemoryFileSystem();
 await fs.writeFile("/demo", new Uint8Array(), { mode: 0o755 });
-const shell = new Shell({ fs }).use(whichCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(whichCommands());
 const result = await shell.exec("which /demo");
 await shell.dispose();
 ```

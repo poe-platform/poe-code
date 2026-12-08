@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -15,16 +16,12 @@ for (const sync of [false, true]) it(`exports FLAC Vorbis comments (${sync ? "sy
     (path, output) => { volume.writeFileSync(path, output); return true; }), "");
   else {
     let diagnostic = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args, cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, output: Uint8Array) { volume.writeFileSync(path, output); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(chunk: Uint8Array) { diagnostic += new TextDecoder().decode(chunk); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, diagnostic);
   }
   const lines = (volume.readFileSync("/out.txt", "utf8") as string).trim().split("\n");

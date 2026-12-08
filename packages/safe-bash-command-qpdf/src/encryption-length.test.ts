@@ -22,7 +22,7 @@ for (const named of [false, true]) for (const length of ["40", "128", "0", "inva
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/out.pdf", original);
     const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() { assert.fail("unexpected stdout"); } }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } } });
     assert.equal(result.exitCode, 2);
     assert.ok(Buffer.concat(errors).toString().includes("only 256-bit encryption is supported"));

@@ -27,7 +27,7 @@ it(`inert custom XML comments edge cannot become story owner; strict=${strict}; 
   if (route === "model") { const doc = await api.Document(input, context), run = doc.paragraphs[0]!.runs[0]!; run.mark_comment_range(run, 23); await doc.save(sink); }
   else if (route === "sdk") await api.executeDocumentBatch(input, { version: 1, operations }, { output: "-" }, { ...context, stdout: sink });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations }))); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations }))); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try { const result = await shell.exec("docx batch /input --ops-file /operations --output /destination --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/output", await fs.readFile("/destination")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), before = readPackage(input), after = readPackage(output);

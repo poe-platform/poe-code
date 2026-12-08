@@ -7,7 +7,7 @@ const media: RemoteMediaOptions = {
   provider: { module: 'file:///provider.mjs', options: { account: 'a' } },
   replace: false, fetch: globalThis.fetch, onProgress(event) { const ignoredCount: number = event.bytes; }
 };
-const options: BashOptions = { fs: new MemoryFileSystem(), command: 'ffprobe', args: [Uint8Array.of(255), ''], media };
+const options: BashOptions = { fs: new MemoryFileSystem().fuse!, command: 'ffprobe', args: [Uint8Array.of(255), ''], media };
 runBash(options);
 new Shell({ fs: options.fs }).use(createRemoteMediaCommands(media));
 createRemoteMediaCommands(media).dispose();

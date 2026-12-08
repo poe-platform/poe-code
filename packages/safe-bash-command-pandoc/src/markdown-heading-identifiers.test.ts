@@ -8,7 +8,7 @@ for (const retained of [false, true]) {
     const input = {bytes: new TextEncoder().encode(text)};
     let output = "";
     if (retained) await convertToOutput([input], {from, to: "json"}, {
-      workingFiles: {fs: new MemoryFileSystem(), directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
     });
     else {

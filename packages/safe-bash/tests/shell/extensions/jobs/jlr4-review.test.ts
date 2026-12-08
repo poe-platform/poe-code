@@ -30,7 +30,7 @@ for (const reference of [
         },
       });
       const shell = new Shell({
-        fs: createMemoryFileSystem(),
+        fs: (createMemoryFileSystem()).fuse!,
         extensions: [jobsExtension(), { name: "completion-review", create: () => observer(false) }],
       }).use(agentCommands());
       context.after(() => shell.dispose());

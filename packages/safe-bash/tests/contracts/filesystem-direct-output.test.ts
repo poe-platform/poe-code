@@ -14,7 +14,7 @@ const outputLimit = (error: unknown) => error instanceof ShellLimitError && erro
 test("direct file output preserves zero-byte truncation at a zero Shell output budget", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/out", Buffer.from("old"));
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   let calls = 0;
   shell.register({ name: "write", async execute(context) {
     await writeFileOutput(context, new Uint8Array(), async bytes => {
@@ -34,7 +34,7 @@ for (const maximum of [3, 4]) {
   test(`direct file output admits four bytes before the host call at Shell limit ${maximum}`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/out", Buffer.from("old"));
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     let calls = 0;
     shell.register({ name: "write", async execute(context) {
       await writeFileOutput(context, Uint8Array.of(0, 255, 128, 65), async bytes => {
@@ -55,7 +55,7 @@ for (const maximum of [3, 4]) {
 
 for (const maximum of [7, 8]) {
   test(`direct file output shares stdout and nested-invocation budget ${maximum}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
     const writes: string[] = [];
     shell.register({ name: "child", async execute(context) {
       await writeFileOutput(context, Buffer.from("def"), async bytes => { writes.push(Buffer.from(bytes).toString()); });
@@ -76,7 +76,7 @@ for (const maximum of [7, 8]) {
 }
 
 test("failed direct writes retain their charge but a new exec gets a fresh budget", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   let calls = 0;
   shell.register({ name: "tiny", async execute(context) {
     await writeFileOutput(context, Uint8Array.of(1), async () => { calls++; });
@@ -117,7 +117,7 @@ for (const reason of [false, null, 0, ""]) {
 
   for (const rejectHost of [false, true]) {
     test(`direct file output joins an admitted host write after ${JSON.stringify(reason)} cancellation and host ${rejectHost ? "rejection" : "success"}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem() });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
       const controller = new AbortController();
       const entered = deferred(), release = deferred();
       let writing!: Promise<void>;

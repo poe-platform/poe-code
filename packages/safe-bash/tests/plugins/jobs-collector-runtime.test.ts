@@ -41,7 +41,7 @@ describe("compiled optional collector ownership", { skip: selected === undefined
       const fs = createMemoryFileSystem();
       const extension = optional.jobsExtension();
       assert.equal(extension.runtimeIdentity, published.commandRuntimeIdentity);
-      const shell = new published.Shell({ fs, extensions: [extension], limits: { maxWallClockMs: 1000, maxOutputBytes: 65536 } }).use(published.agentCommands());
+      const shell = new published.Shell({ fs: fs.fuse!, extensions: [extension], limits: { maxWallClockMs: 1000, maxOutputBytes: 65536 } }).use(published.agentCommands());
       resources.shell = shell;
       shell.register({ name: "review_hold", runtimeIdentity: published.commandRuntimeIdentity, async execute(invocation) {
         let admitted = false;

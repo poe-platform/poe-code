@@ -21,7 +21,7 @@ it(`${route} ${action === "set" ? "preserves" : "rejects discarding"} inherited 
     const operation = api.editDocumentStyles(input, { operation: action === "set" ? "styles.set" : "styles.remove", name: "Original Selected", ...(action === "set" ? { bold: false } : {}), output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } } });
     if (action === "remove") await expect(operation).rejects.toMatchObject({ code: "unsupported-edit" }); else await operation;
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(`docx styles ${action} /input --name 'Original Selected' ${action === "set" ? "--bold false " : ""}--output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(action === "set" ? 0 : 1); if (action === "remove") expect(result.stderr).toContain("unsupported-edit"); expect(await fs.readFile("/input")).toEqual(input); volume.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
   }
   if (action === "remove") { expect(volume.readFileSync("/out")).toHaveLength(0); return; }

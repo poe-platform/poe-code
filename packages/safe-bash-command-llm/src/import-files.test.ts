@@ -7,7 +7,7 @@ test('file import uses the last successful decoding and Python universal newline
  const fs=new MemoryFileSystem();await fs.writeFile('/text',new TextEncoder().encode('café\r\nline\r'));
  for(const [encodings,expected]of [[undefined,'cafÃ©\nline\n'],[['utf-8'],'café\nline\n'],[['cp65001'],'café\nline\n'],[['ISO 8859-1'],'cafÃ©\nline\n'],[['latin-1','utf-8'],'café\nline\n'],[['utf-8','ascii'],'café\nline\n']] as const){
   const rows:unknown[]=[];
-  await withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,...(encodings?{encodings}:{})},{async *[Symbol.asyncIterator](){yield {path:'/text',id:'a.txt'};}},async entries=>{
+  await withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,...(encodings?{encodings}:{})},{async *[Symbol.asyncIterator](){yield {path:'/text',id:'a.txt'};}},async entries=>{
    for await(const entry of entries){let text='';for await(const bytes of entry.input.bytes)text+=new TextDecoder().decode(bytes);rows.push({id:entry.id,binary:entry.binary,text});await entry.input.dispose();}
   });
   assert.deepEqual(rows,[{id:'a.txt',binary:false,text:expected}]);
@@ -19,7 +19,7 @@ test('file import preserves empty text in binary mode and skips undecodable text
  const files={async *[Symbol.asyncIterator](){yield {path:'/empty',id:'empty'};yield {path:'/raw',id:'raw'};}};
  for(const binary of [true,false]){
   const rows:unknown[]=[],warnings:string[]=[];
-  await withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,binary,...(binary?{}:{encodings:['utf-8']}),prefix:'p:',prepend:'T:',undecodable:path=>{warnings.push(path);}},files,async entries=>{
+  await withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,binary,...(binary?{}:{encodings:['utf-8']}),prefix:'p:',prepend:'T:',undecodable:path=>{warnings.push(path);}},files,async entries=>{
    for await(const entry of entries){const bytes:number[]=[];for await(const chunk of entry.input.bytes)bytes.push(...chunk);rows.push([entry.id,entry.binary,bytes]);}
   });
   assert.deepEqual(rows,binary?[['p:empty',false,[84,58]],['p:raw',true,[255,0]]]:[['p:empty',false,[84,58]]]);
@@ -30,20 +30,19 @@ test('file import preserves empty text in binary mode and skips undecodable text
 
 test('file preparation uses bounded reads and output chunks and retires escaped leases before prepend',async()=>{
  const backing=new MemoryFileSystem();await backing.writeFile('/large',new Uint8Array(1024*1024).fill(233));let peak=0,open=0;
- const fs=new Proxy(backing,{get(target,key){
-  if(key==='readFile')return ()=>{throw Error('whole file read');};
-  if(key==='openReadFile')return async(...args:Parameters<typeof target.openReadFile>)=>{
-   const handle=await target.openReadFile(...args);open++;let closed=false;
-   return {...handle,async read(position:number,maxBytes:number,options:Parameters<typeof handle.read>[2]){peak=Math.max(peak,maxBytes);assert.ok(maxBytes<=16384);return handle.read(position,maxBytes,options);},async close(){if(!closed){closed=true;open--;}await handle.close();}};
-  };
-  const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
- }});
+ const core=backing.fuse!;
+ const fs={...core,
+  async open(...args:Parameters<typeof core.open>){const handle=await core.open(...args);open++;return handle;},
+  async createAnonymous(...args:Parameters<NonNullable<typeof core.createAnonymous>>){const entry=await core.createAnonymous!(...args);open++;return entry;},
+  async read(...args:Parameters<typeof core.read>){peak=Math.max(peak,args[3]);assert.ok(args[3]<=16384);return core.read(...args);},
+  async release(...args:Parameters<typeof core.release>){open--;await core.release(...args);},
+ };
  let saved:import('./collections-batch.js').LlmCollectionBatchEntry|undefined;
  await withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,encodings:['latin-1'],prepend:'before:'},{async *[Symbol.asyncIterator](){yield {path:'/large',id:'large'};}},async entries=>{
   for await(const entry of entries){saved=entry;let count=0;for await(const bytes of entry.input.bytes){assert.ok(bytes.length<=16384);count+=bytes.length;}assert.equal(count,2*1024*1024+7);}
  });
  assert.ok(peak>0);assert.equal(open,0);
- assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name),['large']);
+ assert.deepEqual((await backing.readdir('/')).map(entry=>entry.name),['large']);
  await assert.rejects(saved!.input.bytes[Symbol.asyncIterator]().next(),/closed/);
 });
 test('early return, unknown codec, quotas and cancellation leave only original files',async()=>{
@@ -51,7 +50,7 @@ test('early return, unknown codec, quotas and cancellation leave only original f
   const fs=new MemoryFileSystem();await fs.writeFile('/file',new TextEncoder().encode('hello'));
   const controller=new AbortController(),reason=new Error('cancel import');let retired=false;
   const files={async *[Symbol.asyncIterator](){try{yield {path:'/file',id:'file'};yield {path:'/file',id:'again'};}finally{retired=true;}}};
-  const run=()=>withFileEmbeddingEntries({fs,directory:'/',signal:controller.signal,encodings:scenario==='codec'?['utf-8','unknown']:['utf-8'],maxInputBytes:scenario==='quota'?1:Infinity,admit(){if(scenario==='cancel')controller.abort(reason);}},files,async entries=>{await entries[Symbol.asyncIterator]().next();});
+  const run=()=>withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:controller.signal,encodings:scenario==='codec'?['utf-8','unknown']:['utf-8'],maxInputBytes:scenario==='quota'?1:Infinity,admit(){if(scenario==='cancel')controller.abort(reason);}},files,async entries=>{await entries[Symbol.asyncIterator]().next();});
   if(scenario==='return')await run();else await assert.rejects(run(),scenario==='codec'?/unknown encoding/:scenario==='quota'?/byte limit/:error=>error===reason);
   assert.equal(retired,true);assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name),['file']);
  }
@@ -69,7 +68,7 @@ test('prepared file payloads match genuine LLM 0.27.1 capture values',async()=>{
   const encodings=fixture.args.flatMap((value,index)=>value==='--encoding'?[fixture.args[index+1]!]:[]);
   const prefix=fixture.args.includes('--prefix')?'p:':'',prepend=fixture.args.includes('--prepend')?'T:':'';
   const actual:(string|{hex:string})[]=[],rows:{id:string;content:string|null;blob:string}[]=[];
-  await withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,encodings,binary:fixture.args.includes('--binary'),prefix,prepend},{async *[Symbol.asyncIterator](){for(const path of paths)yield {path:'/'+path,id:path.slice(5)};}},async entries=>{
+  await withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,encodings,binary:fixture.args.includes('--binary'),prefix,prepend},{async *[Symbol.asyncIterator](){for(const path of paths)yield {path:'/'+path,id:path.slice(5)};}},async entries=>{
    for await(const entry of entries){const chunks=[];for await(const bytes of entry.input.bytes)chunks.push(bytes);const payload=Buffer.concat(chunks),text=payload.toString('utf8');actual.push(entry.binary?{hex:payload.toString('hex')}:text);rows.push({id:entry.id,content:entry.binary?null:text,blob:entry.binary?payload.toString('hex').toUpperCase():''});}
   });
   assert.deepEqual(actual,fixture.calls.flat());assert.deepEqual(rows.sort((a,b)=>a.id<b.id?-1:1),fixture.rows);
@@ -79,10 +78,7 @@ test('prepared file payloads match genuine LLM 0.27.1 capture values',async()=>{
 test('filesystem failures are never classified as undecodable text',async()=>{
  const backing=new MemoryFileSystem();await backing.writeFile('/file',new TextEncoder().encode('hello'));
  const reason=new Error('retained read failed');let warned=false;
- const fs=new Proxy(backing,{get(target,key){
-  if(key==='openReadFile')return async(...args:Parameters<typeof target.openReadFile>)=>{const reader=await target.openReadFile(...args);return {...reader,async read(){throw reason;}};};
-  const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
- }});
+ const fs={...backing.fuse!,async read(){throw reason;}};
  await assert.rejects(withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,undecodable(){warned=true;}},{async *[Symbol.asyncIterator](){yield {path:'/file',id:'file'};}},async entries=>{for await(const ignored of entries)assert.fail('unexpected entry');}),error=>error===reason);
  assert.equal(warned,false);assert.deepEqual((await backing.readdir('/')).map(entry=>entry.name),['file']);
 });
@@ -90,7 +86,7 @@ test('UTF8-sig incomplete signatures import as empty text instead of being skipp
  const fs=new MemoryFileSystem();
  for(const bytes of [Uint8Array.of(0xef),Uint8Array.of(0xef,0xbb)]){
   await fs.writeFile('/prefix',bytes);let count=0;
-  await withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,encodings:['utf-8-sig'],undecodable(){assert.fail('Python accepts an incomplete initial signature');}},{async *[Symbol.asyncIterator](){yield {path:'/prefix',id:'prefix'};}},async entries=>{
+  await withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,encodings:['utf-8-sig'],undecodable(){assert.fail('Python accepts an incomplete initial signature');}},{async *[Symbol.asyncIterator](){yield {path:'/prefix',id:'prefix'};}},async entries=>{
    for await(const entry of entries){count++;let text='';for await(const chunk of entry.input.bytes)text+=new TextDecoder().decode(chunk);assert.equal(text,'');}
   });
   assert.equal(count,1);assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name),['prefix']);
@@ -101,7 +97,7 @@ test('single-byte file codecs preserve Python characters, strict errors and stag
  const fs=new MemoryFileSystem();
  for(const [encoding,byte,expected]of [['windows-1252',0x80,'€'],['mac-roman',0x80,'Ä'],['cp437',0x80,'Ç'],['cp1251',0xc0,'А'],['cp1252',0x81,null]] as const){
   await fs.writeFile('/legacy',Uint8Array.of(byte));const values:string[]=[],warnings:string[]=[];
-  await withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,encodings:[encoding],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/legacy',id:'legacy'};}},async entries=>{
+  await withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,encodings:[encoding],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/legacy',id:'legacy'};}},async entries=>{
    for await(const entry of entries){let text='';for await(const bytes of entry.input.bytes)text+=new TextDecoder().decode(bytes);values.push(text);}
   });
   assert.deepEqual(values,expected===null?[]:[expected]);assert.deepEqual(warnings,expected===null?['/legacy']:[]);
@@ -115,7 +111,7 @@ test('UTF16 files preserve split surrogate pairs and distinguish missing BOM fro
  valid.set([0,216,0,220],4094);
  for(const [bytes,expected,warned]of [[valid,'A'.repeat(2046)+'𐀀',false],[Uint8Array.of(255),null,true],[Uint8Array.of(65,0),null,false]] as const){
   await fs.writeFile('/utf16',bytes);const values:string[]=[],warnings:string[]=[];
-  const run=()=>withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,encodings:['utf-16'],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/utf16',id:'utf16'};}},async entries=>{
+  const run=()=>withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,encodings:['utf-16'],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/utf16',id:'utf16'};}},async entries=>{
    for await(const entry of entries){let text='';for await(const chunk of entry.input.bytes)text+=new TextDecoder().decode(chunk);values.push(text);}
   });
   if(expected===null&&!warned)await assert.rejects(run(),/UTF-16 stream does not start with BOM/);else await run();
@@ -130,7 +126,7 @@ test('UTF32 file imports preserve universal newlines, strict errors and caller s
  view.setUint32(4092,13,true);view.setUint32(4096,10,true);view.setUint32(4100,0x10000,true);
  for(const [encoding,bytes,expected,warned]of [['utf32',valid,'A'.repeat(1022)+'\n𐀀',false],['utf-32',Uint8Array.of(255),null,true],['utf-32',Uint8Array.of(65,0,0,0),null,false],['utf-32-be',Uint8Array.of(0,0,254,255,0,0,0,65),'\ufeffA',false]] as const){
   await fs.writeFile('/utf32',bytes);const values:string[]=[],warnings:string[]=[];
-  const run=()=>withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,encodings:[encoding],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/utf32',id:'utf32'};}},async entries=>{
+  const run=()=>withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,encodings:[encoding],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/utf32',id:'utf32'};}},async entries=>{
    for await(const entry of entries){let text='';const decoder=new TextDecoder('utf-8',{ignoreBOM:true});for await(const chunk of entry.input.bytes)text+=decoder.decode(chunk,{stream:true});text+=decoder.decode();values.push(text);}
   });
   if(expected===null&&!warned)await assert.rejects(run(),/UTF-32 stream does not start with BOM/);else await run();
@@ -142,7 +138,7 @@ test('UTF32 file imports preserve universal newlines, strict errors and caller s
 test('EBCDIC file decoding translates low-byte controls before universal newline handling',async()=>{
  const fs=new MemoryFileSystem();await fs.writeFile('/ebcdic',Uint8Array.of(0xc1,0x0d,0x25,0xc2,0x15));
  const values:string[]=[];
- await withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,encodings:['ibm037']},{async *[Symbol.asyncIterator](){yield {path:'/ebcdic',id:'one'};}},async entries=>{
+ await withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,encodings:['ibm037']},{async *[Symbol.asyncIterator](){yield {path:'/ebcdic',id:'one'};}},async entries=>{
   for await(const entry of entries){let text='';for await(const bytes of entry.input.bytes)text+=new TextDecoder().decode(bytes);values.push(text);}
  });
  assert.deepEqual(values,['A\nB\u0085']);assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name),['ebcdic']);
@@ -153,7 +149,7 @@ test('multibyte file imports cross read boundaries and clean up rejected input',
  for(const suffix of [[0xa4,0xd4,0xa4,0xa1,0xa4,0xbf,0xa4,0xa1,13,10],[0xa4,0xd4,0]]){
   const bytes=new Uint8Array(4095+suffix.length);bytes.fill(65,0,4095);bytes.set(suffix,4095);
   await fs.writeFile('/korean',bytes);const values:string[]=[],warnings:string[]=[];
-  await withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,encodings:['euc_kr'],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/korean',id:'one'};}},async entries=>{
+  await withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,encodings:['euc_kr'],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/korean',id:'one'};}},async entries=>{
    for await(const entry of entries){let text='';const decoder=new TextDecoder();for await(const bytes of entry.input.bytes)text+=decoder.decode(bytes,{stream:true});values.push(text+decoder.decode());}
   });
   assert.deepEqual(values,suffix.length===10?['A'.repeat(4095)+'각\n']:[]);
@@ -167,7 +163,7 @@ test('GB18030 file imports preserve split supplementary characters and reject in
  for(const suffix of [[0x90,0x30,0x81,0x30,0xa8,0xbc,13,10],[0x90,0x30,0x81]]){
   const bytes=new Uint8Array(4095+suffix.length);bytes.fill(65,0,4095);bytes.set(suffix,4095);
   await fs.writeFile('/chinese',bytes);const values:string[]=[],warnings:string[]=[];
-  await withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,encodings:['gb18030'],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/chinese',id:'one'};}},async entries=>{
+  await withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,encodings:['gb18030'],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/chinese',id:'one'};}},async entries=>{
    for await(const entry of entries){let text='';const decoder=new TextDecoder();for await(const bytes of entry.input.bytes)text+=decoder.decode(bytes,{stream:true});values.push(text+decoder.decode());}
   });
   assert.deepEqual(values,suffix.length===8?['A'.repeat(4095)+'\u{10000}\ue7c7\n']:[]);
@@ -181,7 +177,7 @@ test('HZ file imports retain shift state across reads and clean rejected staging
  for(const encoding of ['hz','hz-gb','hz-gb-2312','hzgb'])for(const suffix of ['~{VP~}\r\n','~{VP~']){
   const input='A'.repeat(4095)+suffix;
   await fs.writeFile('/hz',new TextEncoder().encode(input));const values:string[]=[],warnings:string[]=[];
-  await withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,encodings:[encoding],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/hz',id:'one'};}},async entries=>{
+  await withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,encodings:[encoding],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/hz',id:'one'};}},async entries=>{
    for await(const entry of entries){let text='';const decoder=new TextDecoder();for await(const bytes of entry.input.bytes)text+=decoder.decode(bytes,{stream:true});values.push(text+decoder.decode());}
   });
   const valid=suffix.endsWith('\n');
@@ -198,7 +194,7 @@ test('ISO-2022 imports preserve native shift state across reads and retire inval
   const suffix=Uint8Array.from(Buffer.from(fixture.hex,'hex')),bytes=new Uint8Array(4095+suffix.length+Number(invalid));
   bytes.fill(65,0,4095);bytes.set(suffix,4095);if(invalid)bytes[bytes.length-1]=27;
   await fs.writeFile('/iso2022',bytes);const values:string[]=[],warnings:string[]=[];
-  await withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,encodings:[fixture.encoding],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/iso2022',id:'one'};}},async entries=>{
+  await withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,encodings:[fixture.encoding],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/iso2022',id:'one'};}},async entries=>{
    for await(const entry of entries){let text='';const decoder=new TextDecoder();for await(const bytes of entry.input.bytes)text+=decoder.decode(bytes,{stream:true});values.push(text+decoder.decode());}
   });
   assert.deepEqual(values,invalid?[]:['A'.repeat(4095)+fixture.text]);
@@ -211,8 +207,8 @@ test('ISO-2022 whole-file malformed escapes remain skippable at chunk boundaries
  const fs=new MemoryFileSystem();
  await fs.writeFile('/invalid',new TextEncoder().encode('A'.repeat(4087)+'\x1b$'+' '.repeat(7)+'B'));
  const warnings:string[]=[];
- await withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,encodings:['iso2022_jp'],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/invalid',id:'one'};}},async entries=>{
-  for await(const _entry of entries)assert.fail('Native whole-file decoding rejects the escape');
+ await withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,encodings:['iso2022_jp'],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/invalid',id:'one'};}},async entries=>{
+  for await(const ignoredEntry of entries)assert.fail('Native whole-file decoding rejects the escape');
  });
  assert.deepEqual(warnings,['/invalid']);
  assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name),['invalid']);
@@ -223,7 +219,7 @@ test('UTF-7 validates only the last successful encoding before UTF8 materializat
  await fs.writeFile('/utf7',new TextEncoder().encode('+2AA-'));
  for(const encodings of [['utf7'],['latin-1','utf7'],['utf7','latin-1']]){
   const values:string[]=[];
-  const run=()=>withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,encodings},{async *[Symbol.asyncIterator](){yield {path:'/utf7',id:'one'};}},async entries=>{
+  const run=()=>withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,encodings},{async *[Symbol.asyncIterator](){yield {path:'/utf7',id:'one'};}},async entries=>{
    for await(const entry of entries){let text='';const decoder=new TextDecoder();for await(const bytes of entry.input.bytes)text+=decoder.decode(bytes,{stream:true});values.push(text+decoder.decode());}
   });
   if(encodings.at(-1)==='utf7')await assert.rejects(run(),/surrogates not allowed/);else{await run();assert.deepEqual(values,['+2AA-']);}
@@ -236,7 +232,7 @@ test('UTF-7 long shifts and late failures use caller staging with native newline
  for(const suffix of ['-\r\n','-+2AA-+A-']){
   await fs.writeFile('/utf7',new TextEncoder().encode('A'.repeat(4095)+'+'+'AGEAYQBh'.repeat(4096)+suffix));
   const values:string[]=[],warnings:string[]=[];
-  await withFileEmbeddingEntries({fs,directory:'/',signal:new AbortController().signal,encodings:['utf-7'],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/utf7',id:'one'};}},async entries=>{
+  await withFileEmbeddingEntries({fs: fs.fuse!,directory:'/',signal:new AbortController().signal,encodings:['utf-7'],undecodable(path){warnings.push(path);}},{async *[Symbol.asyncIterator](){yield {path:'/utf7',id:'one'};}},async entries=>{
    for await(const entry of entries){let text='';const decoder=new TextDecoder();for await(const bytes of entry.input.bytes)text+=decoder.decode(bytes,{stream:true});values.push(text+decoder.decode());}
   });
   assert.deepEqual(values,suffix==='-\r\n'?['A'.repeat(4095)+'a'.repeat(12288)+'\n']:[]);

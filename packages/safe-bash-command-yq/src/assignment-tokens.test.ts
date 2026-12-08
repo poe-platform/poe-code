@@ -11,7 +11,7 @@ for (const item of cases) test(`yq assignment token: ${item.args.at(-1)}`, async
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -25,7 +25,7 @@ for (const operator of ["/", "//"]) for (const args of [["-i", `.a ${operator}= 
   await fs.writeFile("/0.yml", new TextEncoder().encode("old\n"));
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
-    command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+    command: "yq", ...createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
@@ -39,7 +39,7 @@ for (const operator of ["/", "//"]) for (const args of [["-i", `.a ${operator}= 
 for (const [expression, input, expected] of [[".a /= 2", "a: 4\n", '"a": 2\n'], [".a //= 2", "a: null\n", '"a": 2\n']] as const) test(`internal query profile retains ${expression}`, async () => {
   let stdout = "", stderr = "";
   const result = await createQueryYqCommand().execute({
-    command: "yq", ...createCommandArguments([expression]), cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "yq", ...createCommandArguments([expression]), cwd: "/", env: {}, fs: createMemoryFileSystem().fuse,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

@@ -21,7 +21,7 @@ for (const prefix of ["-t", "-et", "--separator", "--separator="]) {
     await fs.writeFile("/in", input);
     let stderr = "";
     const result = await createSplitCommand().execute({
-     command: "split", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: "C" }, fs,
+     command: "split", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!,
      stdin: toByteSource(""), stdout: { async write() {} },
      stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
      signal: new AbortController().signal,

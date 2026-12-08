@@ -1,6 +1,7 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { CommandRegistry, FsError, type FsOptions } from "../../src/contracts/index.js";
+import { CommandRegistry, FsError } from "../../src/contracts/index.js";
 import { createWhichCommand } from "../../src/commands/which/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
@@ -13,7 +14,7 @@ import { InvocationScope } from "../../src/shell/cleanup.js";
 function fixture(context: TestContext, path = "/first:/second") {
   const fs = new MemoryFileSystem();
   const commands = new CommandRegistry();
-  const shell = new Shell({ fs, commands, env: { PATH: path } });
+  const shell = new Shell({ fs: fs.fuse!, commands, env: { PATH: path } });
   context.after(() => shell.dispose());
   return { fs, commands, shell };
 }
@@ -29,8 +30,8 @@ function deferred() {
 
 test("explicit PATH quota consults at most 64 of 9000 nonexistent directories", async context => {
   const fs = new MemoryFileSystem();
-  const stat = context.mock.method(fs, "stat");
-  const shell = new Shell({ fs, commands: new CommandRegistry(), env: {
+  const stat = context.mock.method(fs.fuse!, "lookup");
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(), env: {
     PATH: Array.from({ length: 9000 }, (_, index) => `/missing${index}`).join(":"),
   } });
   context.after(() => shell.dispose());
@@ -43,8 +44,8 @@ test("explicit PATH quota consults at most 64 of 9000 nonexistent directories", 
 
 test("PATH lookup caches negative candidates within one exec", async context => {
   const fs = new MemoryFileSystem();
-  const stat = context.mock.method(fs, "stat");
-  const shell = new Shell({ fs, commands: new CommandRegistry(), env: { PATH: "/absent:/also-absent" } });
+  const stat = context.mock.method(fs.fuse!, "lookup");
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(), env: { PATH: "/absent:/also-absent" } });
   context.after(() => shell.dispose());
   assert.equal((await shell.exec("command -v missing; command -v missing")).exitCode, 1);
   assert.equal(stat.mock.callCount(), 2);
@@ -54,13 +55,13 @@ test("PATH lookup caches positive metadata but rechecks executable access", asyn
   const fs = new MemoryFileSystem();
   await fs.mkdir("/bin");
   await fs.writeFile("/bin/tool", new TextEncoder().encode(":"), { mode: 0o755 });
-  const stat = context.mock.method(fs, "stat");
-  const access = context.mock.method(fs, "access");
-  const shell = new Shell({ fs, commands: new CommandRegistry(), env: { PATH: "/bin" } });
+  const stat = context.mock.method(fs.fuse!, "lookup");
+  const access = context.mock.method(fs.fuse!, "access");
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(), env: { PATH: "/bin" } });
   context.after(() => shell.dispose());
   assert.equal((await shell.exec("command -v tool; command -v tool")).stdout, "/bin/tool\n/bin/tool\n");
-  assert.equal(stat.mock.callCount(), 1);
-  assert.equal(access.mock.callCount(), 2);
+  assert.equal(stat.mock.callCount(), 6, "one metadata walk and two access walks traverse both components");
+  assert.equal(access.mock.calls.filter(call => call.arguments[0] !== fs.fuse!.root).length, 2);
 });
 
 test("PATH component defaults, overrides and expansion admission stay independent", async context => {
@@ -70,7 +71,7 @@ test("PATH component defaults, overrides and expansion admission stay independen
   assert.equal(resolveLimits().maxFileSystemOperations, Infinity);
   for (const maximum of [-1, 0.5, NaN]) assert.throws(() => resolveLimits({ maxPathComponents: maximum }), RangeError);
   const { fs, shell } = fixture(context, "/first:/second:/third");
-  const stat = context.mock.method(fs, "stat");
+  const stat = context.mock.method(fs.fuse!, "lookup");
   await assert.rejects(shell.exec("missing", { limits: { maxExpansionFields: 2 } }), limitIs("maxExpansionFields"));
   assert.equal(stat.mock.callCount(), 0);
   await assert.rejects(shell.exec("missing", { limits: { maxPathComponents: 0 } }), limitIs("maxPathComponents"));
@@ -83,11 +84,11 @@ test("PATH cap counts consulted components, not unused trailing directories", as
   const { fs, shell } = fixture(context, Array.from({ length: 9000 }, (_, index) => `/dir${index}`).join(":"));
   await fs.mkdir("/dir0");
   await fs.writeFile("/dir0/tool", script, { mode: 0o755 });
-  const stat = context.mock.method(fs, "stat");
+  const stat = context.mock.method(fs.fuse!, "lookup");
   assert.equal((await shell.exec("command -v tool")).stdout, "/dir0/tool\n");
-  assert.equal(stat.mock.callCount(), 1);
+  assert.equal(stat.mock.callCount(), 4);
   await assert.rejects(shell.exec("type -ap tool", { limits: { maxPathComponents: 64 } }), limitIs("maxPathComponents"));
-  assert.equal(stat.mock.callCount(), 65);
+  assert.equal(stat.mock.callCount(), 71);
   assert.equal((await shell.exec("command -v /dir0/tool", { limits: { maxPathComponents: 0 } })).exitCode, 0);
 });
 
@@ -113,71 +114,72 @@ for (const [source, target, rejectedStatus] of [
   const { fs, commands, shell } = fixture(context);
   await fs.mkdir("/nested");
   await fs.writeFile("/nested/tool", script, { mode: 0o755 });
-  commands.register({ name: "probe", async execute({ fs }) { await fs.stat("/nested/tool"); return { exitCode: 0 }; } });
-  const stat = context.mock.method(fs, "stat");
-  const open = context.mock.method(fs, "open");
+  commands.register({ name: "probe", async execute({ fs }) { await statFusePath(fs, "/nested/tool"); return { exitCode: 0 }; } });
+  const stat = context.mock.method(fs.fuse!, "lookup");
+  const open = context.mock.method(fs.fuse!, "open");
   const rejected = await shell.exec(source, { limits: { maxPathComponents: 8, maxPathnameComponents: 1 } });
   assert.equal(rejected.exitCode, rejectedStatus);
   assert.match(rejected.stderr, /name too long/i);
-  assert.equal(stat.mock.calls.filter(call => call.arguments[0] === target).length, 0);
-  assert.equal(open.mock.calls.filter(call => call.arguments[0] === target).length, 0);
+  assert.equal(stat.mock.calls.filter(call => new TextDecoder().decode(call.arguments[1] as Uint8Array) === target.split("/").at(-1)).length, 0);
+  assert.equal(open.mock.calls.filter(call => new TextDecoder().decode(call.arguments[1] as Uint8Array) === target.split("/").at(-1)).length, 0);
   const admitted = await shell.exec(source, { limits: { maxPathComponents: 0, maxPathnameComponents: 2 } });
   assert.equal(admitted.exitCode, 0, admitted.stderr);
 });
 
 test("default and reused filesystem scopes admit more than 256 path components", async context => {
   const fs = new MemoryFileSystem();
-  const root = await fs.stat("/");
-  const stat = context.mock.method(fs, "stat", async () => root);
-  const shell = new Shell({ fs, deviceView: "provided" });
+  const core = fs.fuse!;
+  const root = await core.getattr(core.root);
+  const stat = context.mock.method(core, "lookup", async () => ({ ino: core.root, attr: root }));
+  context.mock.method(core, "forget", async () => {});
+  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided" });
   context.after(() => shell.dispose());
-  shell.register({ name: "probe", async execute({ fs, args }) { await fs.stat(args[0]!); return { exitCode: 0 }; } });
+  shell.register({ name: "probe", async execute({ fs, args }) { await statFusePath(fs, args[0]!); return { exitCode: 0 }; } });
   const pathname = "/" + Array(300).fill("d").join("/");
   for (let attempt = 0; attempt < 2; attempt++) {
     const result = await shell.exec(`probe ${pathname}`);
     assert.equal(result.exitCode, 0, result.stderr);
   }
-  assert.equal(stat.mock.callCount(), 2);
+  assert.equal(stat.mock.callCount(), 600);
 });
 
 test("Worker pathname quota enforces configured boundaries and permits explicit overrides", async context => {
   const fs = new MemoryFileSystem();
-  const root = await fs.stat("/");
-  const stat = context.mock.method(fs, "stat", async () => root);
-  const shell = new Shell({ fs, deviceView: "provided", limits: cloudflareWorkerLimits });
+  const core = fs.fuse!;
+  const root = await core.getattr(core.root);
+  const stat = context.mock.method(core, "lookup", async () => ({ ino: core.root, attr: root }));
+  context.mock.method(core, "forget", async () => {});
+  const shell = new Shell({ fs: fs.fuse!, deviceView: "provided", limits: cloudflareWorkerLimits });
   context.after(() => shell.dispose());
-  shell.register({ name: "probe", async execute({ fs, args }) { await fs.stat(args[0]!); return { exitCode: 0 }; } });
+  shell.register({ name: "probe", async execute({ fs, args }) { await statFusePath(fs, args[0]!); return { exitCode: 0 }; } });
   const path = (components: number) => `/${Array.from({ length: components }, () => "d").join("/")}`;
   const admitted = await shell.exec(`probe ${path(64)}`, { limits: { maxPathComponents: 0 } });
   assert.equal(admitted.exitCode, 0, admitted.stderr);
-  assert.equal(stat.mock.callCount(), 1);
+  assert.equal(stat.mock.callCount(), 64);
   for (const [components, maximum] of [[65, 64], [2049, 2048]] as const) {
     const rejected = await shell.exec(`probe ${path(components)}`, { limits: { maxPathnameComponents: maximum } });
     assert.equal(rejected.exitCode, 1);
     assert.match(rejected.stderr, /name too long/i);
-    assert.equal(stat.mock.callCount(), 1, "oversized paths must not reach the backend");
+    assert.equal(stat.mock.callCount(), 64, "oversized paths must not reach the backend");
   }
   const expanded = await shell.exec(`probe ${path(2049)}`, { limits: { maxPathnameComponents: 4096 } });
   assert.equal(expanded.exitCode, 0, expanded.stderr);
-  assert.equal(stat.mock.callCount(), 2);
+  assert.equal(stat.mock.callCount(), 2113);
 });
 
-test("PATH lookup consumes the existing shared filesystem ledger, including cache-hit access", async context => {
+test("PATH lookup and cached executable access share the filesystem operation budget", async context => {
   const { fs, commands, shell } = fixture(context);
-  const stat = context.mock.method(fs, "stat");
-  await assert.rejects(shell.exec("missing", { limits: { maxFileSystemOperations: 1 } }), limitIs("maxFileSystemOperations"));
-  assert.equal(stat.mock.callCount(), 1);
-  assert.equal((await shell.exec("command -v missing; command -v missing", { limits: { maxFileSystemOperations: 2 } })).exitCode, 1);
-  assert.equal(stat.mock.callCount(), 3);
-  commands.register({ name: "probe", async execute({ fs }) { await fs.stat("/"); return { exitCode: 0 }; } });
-  await assert.rejects(shell.exec("command -v missing; probe", { limits: { maxFileSystemOperations: 2 } }), limitIs("maxFileSystemOperations"));
+  commands.register({ name: "probe", async execute({ fs }) { await statFusePath(fs, "/"); return { exitCode: 0 }; } });
   await fs.mkdir("/first");
   await fs.writeFile("/first/tool", script, { mode: 0o755 });
-  const access = context.mock.method(fs, "access");
-  await assert.rejects(shell.exec("command -v tool; command -v tool", { limits: { maxFileSystemOperations: 2 } }), limitIs("maxFileSystemOperations"));
-  assert.equal(access.mock.callCount(), 0);
-  await assert.rejects(shell.exec("command -v tool; command -v tool", { limits: { maxFileSystemOperations: 3 } }), limitIs("maxFileSystemOperations"));
-  assert.equal(access.mock.callCount(), 1);
+  for (const source of ["missing", "command -v missing; probe", "command -v tool; command -v tool"]) {
+    for (const maximum of [0, 1, 2]) {
+      await assert.rejects(shell.exec(source, { limits: { maxFileSystemOperations: maximum } }), limitIs("maxFileSystemOperations"));
+    }
+  }
+  const admitted = await shell.exec("command -v tool; command -v tool", { limits: { maxFileSystemOperations: 64 } });
+  assert.equal(admitted.stdout, "/first/tool\n/first/tool\n");
+  assert.equal(admitted.exitCode, 0, admitted.stderr);
 });
 
 test("PATH cache is reset for every exec and filesystem override", async context => {
@@ -185,7 +187,7 @@ test("PATH cache is reset for every exec and filesystem override", async context
   assert.equal((await shell.exec("command -v tool")).exitCode, 1);
   await fs.writeFile("/tool", script, { mode: 0o755 });
   assert.equal((await shell.exec("command -v tool")).exitCode, 0);
-  assert.equal((await shell.exec("command -v tool", { fs: new MemoryFileSystem() })).exitCode, 1);
+  assert.equal((await shell.exec("command -v tool", { fs: (new MemoryFileSystem()).fuse! })).exitCode, 1);
   await fs.rm("/tool");
   assert.equal((await shell.exec("command -v tool")).exitCode, 1);
 });
@@ -215,7 +217,7 @@ for (const mutation of ["remove", "directory", "chmod", "replace-link"]) test(`P
   await fs.mkdir("/second");
   await fs.writeFile("/first/tool", script, { mode: 0o755 });
   await fs.writeFile("/second/tool", script, { mode: 0o755 });
-  commands.register({ name: "mutate", async execute({ fs }) {
+  commands.register({ name: "mutate", async execute() {
     if (mutation === "chmod") await fs.chmod!("/first/tool", 0o644);
     else {
       await fs.rm("/first/tool");
@@ -232,7 +234,7 @@ test("PATH invalidation restores earlier candidates and observes shell redirecti
   await fs.mkdir("/first");
   await fs.mkdir("/second");
   await fs.writeFile("/second/tool", script, { mode: 0o755 });
-  commands.register({ name: "create", async execute({ fs }) { await fs.writeFile("/first/tool", script, { mode: 0o755 }); return { exitCode: 0 }; } });
+  commands.register({ name: "create", async execute() { await fs.writeFile("/first/tool", script, { mode: 0o755 }); return { exitCode: 0 }; } });
   assert.equal((await shell.exec("command -v tool; create; command -v tool")).stdout, "/second/tool\n/first/tool\n");
   const result = await shell.exec("command -v fresh; : > /first/fresh; source fresh");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -241,10 +243,10 @@ test("PATH invalidation restores earlier candidates and observes shell redirecti
 for (const output of [": > /created", "true > /created", "echo ready > /created", "printf %s ready > /created", "target=/created; echo ready > \"$target\""]) test(`PATH caching resumes after shell output finalization: ${output}`, async context => {
   const { fs, commands, shell } = fixture(context, "/");
   for (const command of basicCommands()) commands.register(command);
-  const stat = context.mock.method(fs, "stat");
+  const stat = context.mock.method(fs.fuse!, "lookup");
   assert.equal((await shell.exec(`command -v missing; ${output}; command -v missing; command -v missing`)).exitCode, 1);
   assert.equal((await fs.stat("/created")).type, "file");
-  assert.equal(stat.mock.calls.filter(call => call.arguments[0] === "/missing").length, 2);
+  assert.equal(stat.mock.calls.filter(call => new TextDecoder().decode(call.arguments[1]) === "missing").length, 2);
 });
 
 test("PATH cache is disabled throughout middleware mutation", async context => {
@@ -261,11 +263,9 @@ test("PATH source search shares bounded metadata but always checks read access",
   const { fs, shell } = fixture(context);
   await fs.mkdir("/second");
   await fs.writeFile("/second/file", script);
-  const stat = context.mock.method(fs, "stat");
-  const access = context.mock.method(fs, "access");
+  const access = context.mock.method(fs.fuse!, "access");
   assert.equal((await shell.exec("source file; source file")).exitCode, 0);
-  assert.equal(stat.mock.callCount(), 4);
-  assert.equal(access.mock.callCount(), 4);
+  assert.equal(access.mock.calls.filter(call => call.arguments[1] === 4).length, 4);
   await assert.rejects(shell.exec("source missing", { limits: { maxPathComponents: 1 } }), limitIs("maxPathComponents"));
   await assert.rejects(shell.exec("source missing", { limits: { maxFileSystemOperations: 1 } }), limitIs("maxFileSystemOperations"));
 });
@@ -284,7 +284,8 @@ test("PATH access denial is never cached and cannot be bypassed by a positive hi
   const { fs, shell } = fixture(context, "/");
   await fs.writeFile("/tool", script, { mode: 0o755 });
   let calls = 0;
-  context.mock.method(fs, "access", async () => {
+  context.mock.method(fs.fuse!, "access", async (ino, mask) => {
+    if (mask !== 1 || ino === fs.fuse!.root) return;
     if (++calls === 2) throw new FsError("EACCES", { path: "/tool" });
   });
   const result = await shell.exec("type -ap tool; type -ap tool; type -ap tool");
@@ -296,9 +297,9 @@ test("PATH cancellation interrupts a pending probe and preserves errno-shaped re
   const { fs, shell } = fixture(context);
   const controller = new AbortController();
   const reason = new FsError("ENOENT", { path: "/cancel" });
-  const stat = context.mock.method(fs, "stat", async () => {
+  const stat = context.mock.method(fs.fuse!, "lookup", async () => {
     controller.abort(reason);
-    return new Promise<never>(() => {});
+    throw reason;
   });
   await assert.rejects(shell.exec("command -v missing", { signal: controller.signal }), error => error === reason);
   assert.equal(stat.mock.callCount(), 1);
@@ -306,28 +307,28 @@ test("PATH cancellation interrupts a pending probe and preserves errno-shaped re
 
 test("PATH cache bounds entries and bytes without resetting the filesystem ledger", async context => {
   const { fs, shell } = fixture(context, "/");
-  const stat = context.mock.method(fs, "stat");
+  const stat = context.mock.method(fs.fuse!, "lookup");
   const source = `${Array.from({ length: 257 }, (_, index) => `command -v missing${index}`).join("; ")}; command -v missing0`;
   assert.equal((await shell.exec(source)).exitCode, 1);
   assert.equal(stat.mock.callCount(), 258);
   const lookup = new PathLookup();
   const signal = new AbortController().signal;
   const paths = Array.from({ length: 20 }, (_, index) => `${`/${"a".repeat(199)}`.repeat(20)}/${index}`);
-  for (const path of paths) assert.equal(await lookup.isFile(fs, path, signal), false);
-  await lookup.isFile(fs, paths[0]!, signal);
+  for (const path of paths) assert.equal(await lookup.isFile(fs.fuse!, path, signal), false);
+  await lookup.isFile(fs.fuse!, paths[0]!, signal);
   assert.equal(stat.mock.callCount(), 279);
 });
 
 test("which retains its own component limit and shares the shell filesystem ledger", async context => {
   const { fs, commands, shell } = fixture(context);
   commands.register(createWhichCommand({ limits: { maxPathComponents: 4096 } }));
-  const stat = context.mock.method(fs, "stat");
+  const stat = context.mock.method(fs.fuse!, "lookup");
   await assert.rejects(shell.exec("which missing", { limits: { maxFileSystemOperations: 1 } }), limitIs("maxFileSystemOperations"));
-  assert.equal(stat.mock.callCount(), 1);
+  assert.equal(stat.mock.callCount(), 0);
   const result = await shell.exec("which missing", { env: { PATH: Array.from({ length: 9000 }, () => "/x").join(":") } });
   assert.notEqual(result.exitCode, 0);
   assert.match(result.stderr, /maxPathComponents/u);
-  assert.equal(stat.mock.callCount(), 1);
+  assert.equal(stat.mock.callCount(), 0);
 });
 
 test("PATH cache is suspended across concurrent opaque pipeline invocations", async context => {
@@ -357,22 +358,22 @@ test("PATH cache does not publish an older probe across a mutation generation", 
   const signal = new AbortController().signal;
   const probed = deferred();
   const finish = deferred();
-  const stat = fs.stat.bind(fs);
+  const stat = fs.fuse!.lookup;
   let first = true;
-  context.mock.method(fs, "stat", async (path: string, options?: FsOptions) => {
-    if (!first) return stat(path, options);
+  context.mock.method(fs.fuse!, "lookup", async (...args: Parameters<typeof stat>) => {
+    if (!first) return stat(...args);
     first = false;
-    try { return await stat(path, options); }
+    try { return await stat(...args); }
     catch (error) { probed.resolve(); await finish.promise; throw error; }
   });
-  const pending = lookup.isFile(fs, "/tool", signal);
+  const pending = lookup.isFile(fs.fuse!, "/tool", signal);
   await probed.promise;
   const resume = lookup.suspend();
   await fs.writeFile("/tool", script);
   resume();
   finish.resolve();
   assert.equal(await pending, false);
-  assert.equal(await lookup.isFile(fs, "/tool", signal), true);
+  assert.equal(await lookup.isFile(fs.fuse!, "/tool", signal), true);
 });
 
 test("PATH cache remains suspended until all opaque cleanup finishes", async () => {
@@ -390,10 +391,10 @@ test("PATH cache remains suspended until all opaque cleanup finishes", async () 
   });
   const closing = scope.close();
   await started.promise;
-  assert.equal(await lookup.isFile(fs, "/tool", signal), false);
+  assert.equal(await lookup.isFile(fs.fuse!, "/tool", signal), false);
   finish.resolve();
   await closing;
-  assert.equal(await lookup.isFile(fs, "/tool", signal), true);
+  assert.equal(await lookup.isFile(fs.fuse!, "/tool", signal), true);
 });
 
 for (const reason of [undefined, null, false, 0]) test(`PATH cleanup preserves ${String(reason)} failures without recursive close`, async context => {
@@ -402,14 +403,14 @@ for (const reason of [undefined, null, false, 0]) test(`PATH cleanup preserves $
   const failures: unknown[] = [];
   const scope = new InvocationScope(undefined, failures);
   const close = context.mock.method(scope, "close");
-  const stat = context.mock.method(fs, "stat");
+  const stat = context.mock.method(fs.fuse!, "lookup");
   const signal = new AbortController().signal;
   lookup.suspendUntilClosed(scope);
   scope.register(() => { throw reason; });
   await scope.close();
   assert.deepEqual(failures, [reason]);
   assert.equal(close.mock.callCount(), 1);
-  await lookup.isFile(fs, "/missing", signal);
-  await lookup.isFile(fs, "/missing", signal);
+  await lookup.isFile(fs.fuse!, "/missing", signal);
+  await lookup.isFile(fs.fuse!, "/missing", signal);
   assert.equal(stat.mock.callCount(), 1);
 });

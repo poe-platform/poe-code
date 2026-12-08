@@ -199,7 +199,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const middleware of [false, t
       await fs.writeFile("/dev/stdin",new TextEncoder().encode(entry.stdin));
     }
     const extensions=entry.name === "exit-trap" ? [trapExtension()] : [];
-    const shell=runtime === "TypeScript" ? new Shell({fs,extensions}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/",forceNative:true});
+    const shell=runtime === "TypeScript" ? new Shell({fs: fs.fuse,extensions}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/",forceNative:true});
     if (middleware) shell.use((_context,next)=>next());
     try {
       const r=await shell.exec(entry.source,{stdin:entry.stdin,env:{LC_ALL:"C"}});

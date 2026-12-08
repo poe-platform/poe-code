@@ -43,7 +43,7 @@ test("csvkit user review gzip cancellation reaches cooperative pending compresse
       return: async () => { returned++; release(); return { done: true, value: undefined }; }
     }) };
   } });
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options,
     compression: [createGzipCompressionProvider(createCompressionCodec())] }));
   const execution = shell.exec("csvcut pending.gz", { signal: controller.signal });
   const rejected = assert.rejects(execution, reason => reason === false);
@@ -74,7 +74,7 @@ test("csvkit user review malformed gzip members stay explicit blockers and never
     Uint8Array.from([...valid, 0x1f]), Uint8Array.from([...valid, 0x78])
   ];
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options,
     compression: [createGzipCompressionProvider(createCompressionCodec())] }));
   try {
     for (const [index, input] of inputs.entries()) {
@@ -97,7 +97,7 @@ test("csvkit user review gzip preserves upstream typed source failure rather tha
       return: async () => { returned++; return { done: true, value: undefined }; }
     }) };
   } });
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options,
     compression: [createGzipCompressionProvider(createCompressionCodec())] }));
   try {
     const result = await shell.exec("csvcut private.gz");
@@ -118,7 +118,7 @@ test("csvkit user review common text decoder owns reusable compressed producer c
       for (const byte of input) { reusable[0] = byte; yield reusable; reusable[0] = 0xff; }
     } finally { reusable[0] = 0xff; returned++; }
   } });
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options,
     compression: [createGzipCompressionProvider(createCompressionCodec())] }));
   try {
     const result = await shell.exec("csvcut -c b input.gz");

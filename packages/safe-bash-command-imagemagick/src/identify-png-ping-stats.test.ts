@@ -26,14 +26,14 @@ it.each(fixtures)(`${mode} PNG statistics ${options}: $depth-bit`, async ({ dept
         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
         result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stderr: "", stdout:
         `${ping ? "1|0|0|0" : `${2 ** depth}|32767.5|0|65535`}|Grayscale|0.65909` });
     expect(files.get(path)).toEqual(original);

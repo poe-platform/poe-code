@@ -17,7 +17,7 @@ for (const location of ["paragraph", "heading", "table"]) test(`DOCX PDF preserv
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.docx", input);
   const result = await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs,
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
     ...createCommandArguments(["--headless", "--convert-to", "pdf", "/input.docx"]),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }

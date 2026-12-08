@@ -1,5 +1,6 @@
+import { statFusePath, readFuseDirectory, readlinkFusePath } from "safe-bash-contracts/filesystem";
 import { compareBytes } from "safe-bash-byte-engine";
-import { FsError, resolvePath, type CommandDefinition, type FileStat } from "safe-bash-contracts";
+import { FsError, resolvePath, type CommandDefinition, type FuseStat } from "safe-bash-contracts";
 import { pathOf } from "safe-bash-io-engine/internal";
 import { compareObservedEntries } from "safe-bash-contracts/filesystem-identity";
 import { parse, help, type Arguments } from "./arguments.js";
@@ -12,8 +13,8 @@ interface Entry {
   readonly path: string;
   readonly display: string;
   readonly name: string;
-  stat?: FileStat;
-  followed?: FileStat;
+  stat?: FuseStat;
+  followed?: FuseStat;
   target?: string;
   error?: string;
   cycle?: boolean;
@@ -62,11 +63,11 @@ class Walker {
     this.budget.text(path);
     this.budget.text(display);
     try {
-      entry.stat = await this.budget.fs(() => context.fs.lstat(path, options));
+      entry.stat = await this.budget.fs(() => statFusePath(context.fs, path, {...(options), followFinal: false}));
       if (entry.stat.type === "symlink") {
         if (!context.fs.readlink) throw new FsError("ENOTSUP", { path, syscall: "readlink" });
-        entry.target = await this.budget.fs(() => context.fs.readlink!(path, options));
-        try { entry.followed = await this.budget.fs(() => context.fs.stat(path, options)); }
+        entry.target = await this.budget.fs(() => readlinkFusePath(context.fs, path, options));
+        try { entry.followed = await this.budget.fs(() => statFusePath(context.fs, path, options)); }
         catch (error) {
           context.signal.throwIfAborted();
           if (!(error instanceof FsError) || (error.code !== "ENOENT" && error.code !== "ENOTDIR")) throw error;
@@ -89,15 +90,14 @@ class Walker {
     try {
       const observed = entry.stat?.type === "symlink" ? this.observedDirectories : ancestors;
       for (const ancestor of observed) {
-        const same = await this.budget.fs(() => compareObservedEntries(context.fs, entry.path, (entry.followed ?? entry.stat)!,
-          context.fs, ancestor.path, (ancestor.followed ?? ancestor.stat)!, { signal: context.signal }));
+        const same = await this.budget.fs(() => compareObservedEntries(context.fs, entry.path, context.fs, ancestor.path, { signal: context.signal }));
         if (same === "same") { entry.cycle = true; return []; }
       }
       if (this.args.follow) this.observedDirectories.push(entry);
       if (depth === this.args.level) return [];
       this.budget.check(depth + 1, limits.maxDepth, "depth");
-      listing = await this.budget.fs(() => context.fs.readdir(entry.path, { signal: context.signal,
-        ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) }));
+      listing = await this.budget.fs(() => readFuseDirectory(context.fs, entry.path, { signal: context.signal,
+        ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) })).then(entries => entries.map(item => ({ ...item, name: new TextDecoder("utf-8", { fatal: true }).decode(item.name) })));
     } catch (error) {
       context.signal.throwIfAborted();
       if (error instanceof TreeLimitError) throw error;

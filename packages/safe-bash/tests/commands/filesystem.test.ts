@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { dirname, FsError, type FileSystem, type MkdirOptions } from "../../src/contracts/index.js";
+import { dirname, FsError, type MkdirOptions } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { fixture, run } from "./helpers.js";
 import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 
 test("ls supports escape, shell, C and literal quoting in shell scripts", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch 'a b' c; ls -b; ls --quoting-style=shell; ls --quoting-style=c; ls --quoting-style=literal; ls -N");
   assert.equal(result.stderr, "");
@@ -32,7 +33,7 @@ test("ls supports escape, shell, C and literal quoting in shell scripts", async 
 test("ls applies quoting to recursive headings, indicators and link targets", async context => {
   const fs = await fixture({ "a b/child name": "" });
   await fs.symlink("child name", "/work/a b/link name");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const recursive = await shell.exec("ls -RF --quoting-style=shell 'a b'");
   assert.equal(recursive.exitCode, 0);
@@ -48,7 +49,7 @@ test("ls applies quoting to recursive headings, indicators and link targets", as
 
 test("ls and find preserve literal filenames in captured output", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch é 'a\\b'; ls; find . -name 'é'");
   assert.equal(result.exitCode, 0);
@@ -69,7 +70,7 @@ test("ls and find preserve literal filenames in captured output", async context 
 
 test("ls groups directories before files", async context => {
   const fs = await fixture({});
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('touch a z; mkdir d; ls --group-directories-first; echo "st=$?"');
   assert.equal(result.stdout, "d\na\nz\nst=0\n");
@@ -96,7 +97,7 @@ test("ls groups directories before files", async context => {
 
 test("ls accepts color options in captured output", async context => {
   const fs = await fixture({});
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch a; ls --color=never; echo $?; ls --color=auto; ls --color");
   assert.equal(result.stdout, "a\n0\na\na\n");
@@ -122,7 +123,7 @@ test("ls accepts color options in captured output", async context => {
 
 test("ls long directory listings include totals before pipeline consumers", async context => {
   const fs = await fixture({});
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("mkdir d; echo hi > d/f; ls -l d | head -1; ls -la d | wc -l");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -133,7 +134,7 @@ test("ls long directory listings include totals before pipeline consumers", asyn
 test("ls totals cover empty, filtered, recursive and human-readable directory listings", async context => {
   const fs = await fixture({ "d/f": "hi\n", "d/.hidden": "hidden", "d/empty": "" });
   await fs.mkdir("/work/d/sub");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   for (const [script, expected] of [
     ["ls -l d/sub", "total 0\n"],
@@ -166,7 +167,7 @@ test("ls totals use reported allocation, including zero and partial KiB blocks",
 
 test("cp, mv and implicit ln accept the current directory as destination", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("mkdir d; touch d/a d/b d/c; cp d/a .; echo $?; mv d/b .; echo $?; ln -s d/c; echo $?; ls");
   assert.equal(result.exitCode, 0);
@@ -185,7 +186,7 @@ for (const command of ["cp", "mv", "ln", "ln -s", "install"]) {
     test(`${command} recognizes directory destination ${destination}`, async context => {
       const fs = await fixture({ "source/file": "contents" });
       await fs.mkdir("/work/target");
-      const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`${command} /work/source/file ${destination}`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -202,7 +203,7 @@ for (const command of ["cp", "mv", "ln", "ln -s", "install"]) {
 for (const script of ["cp -t . source/file", "cp -r source/. .", "ln source/file", "cd source; mv * .."]) {
   test(`directory destination works with ${script}`, async context => {
     const fs = await fixture({ "source/file": "contents" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(script);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -215,7 +216,7 @@ for (const command of ["cp", "mv", "ln", "install"]) {
   for (const destination of ["missing/.", "missing/..", "file/.", "file/.."]) {
     test(`${command} rejects invalid directory prefix in ${destination}`, async context => {
       const fs = await fixture({ "source/input": "contents", file: "keep" });
-      const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`${command} source/input ${destination}`);
       assert.equal(result.exitCode, 1);
@@ -243,7 +244,7 @@ for (const flags of ["-v", "--verbose", ""]) {
   for (const operand of ["empty", "./empty", "empty/", "/work/empty"]) {
     test(`rmdir ${flags} preserves operand spelling ${operand}`, async context => {
       const fs = await fixture({});
-      const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`mkdir empty; rmdir ${flags} ${operand}`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -257,7 +258,7 @@ for (const flags of ["-v", "--verbose", ""]) {
 for (const flags of ["-pv", "--parents --verbose"]) {
   test(`rmdir ${flags} preserves parent operand spelling`, async context => {
     const fs = await fixture({});
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`mkdir -p outer/inner; rmdir ${flags} outer/inner`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -271,7 +272,7 @@ for (const flags of ["-pv", "--parents --verbose"]) {
 for (const option of ["-l", "--link", "-s", "--symbolic-link"]) {
   test(`cp ${option} creates a filesystem link through Shell`, async () => {
     const fs = await fixture({ input: "original" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`cp ${option} ./input output`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
@@ -330,7 +331,7 @@ for (const option of ["-u", "--update"]) {
       const fs = await fixture({ input: "new", ...(targetTime === undefined ? {} : { output: "old" }) });
       await fs.utimes("/work/input", 2000, 2000);
       if (targetTime !== undefined) await fs.utimes("/work/output", targetTime, targetTime);
-      const shell = new Shell({ fs, cwd: "/work" });
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
       shell.use(agentCommands());
       const result = await shell.exec(`mv ${option} -bv input output`);
       const skipped = targetTime !== undefined && targetTime >= 2000;
@@ -571,7 +572,7 @@ for (const args of [["reports/drafts"], ["explicit"], ["collision"], ["-p", "col
 for (const flags of ["-pv", "--parents --verbose"]) {
   test(`mkdir ${flags} reports each new parent through Shell`, async () => {
     const fs = await fixture({});
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`mkdir ${flags} outer/inner outer/second`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
@@ -669,7 +670,7 @@ for (const [args, expected] of [
 }
 
 test("touch explicit timestamps work through Shell and stat", async () => {
-  const shell = new Shell({ fs: await fixture(), cwd: "/work", env: { TZ: "UTC" } }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work", env: { TZ: "UTC" } }).use(agentCommands());
   try {
     const result = await shell.exec("touch -d @0 output; stat -c %Y output");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -719,7 +720,7 @@ test("touch ignores historical -f through Shell, including combined options", as
   const fs = await fixture({ source: "keep", reference: "reference" });
   await fs.utimes("/work/source", 100, 200);
   await fs.utimes("/work/reference", 123, 456);
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     for (const command of ["touch -f source created", "touch -fc missing", "touch -famr reference source created"]) {
       const result = await shell.exec(command);
@@ -763,7 +764,7 @@ for (const [source, target] of [
 ]) {
   test(`cp -v preserves operand spelling for ${source} -> ${target}`, async () => {
     const fs = await fixture({ input: "a", "nested/keep": "kept" });
-    const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
     const result = await shell.exec(`cp -v ${source} ${target}`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
@@ -839,7 +840,7 @@ for (const [command, expected, target] of [
   test(`mv verbose preserves operand spelling: ${command}`, async () => {
     const fs = await fixture({ input: "a" });
     await fs.mkdir("/work/destination");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(command);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -854,7 +855,7 @@ for (const [command, expected, target] of [
 for (const option of ["-t target", "-ttarget", "--target-directory target", "--target-directory=target"]) {
   test(`mv accepts ${option} with multiple sources and verbose output`, async () => {
     const fs = await fixture({ input: "abc\n", second: "def\n" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`mkdir target; mv -v ${option} input second`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
@@ -869,7 +870,7 @@ for (const option of ["-t target", "-ttarget", "--target-directory target", "--t
 for (const option of ["-T", "--no-target-directory"]) {
   test(`mv ${option} treats the destination as an exact path`, async () => {
     const fs = await fixture({ input: "abc\n" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`mv ${option} input output`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "abc\n");
@@ -948,7 +949,7 @@ test("mv renames and honors no-clobber without host filesystem operations", asyn
 for (const option of ["--interactive=always", "--interactive", "-i"]) {
   for (const answer of ["y\n", "n\n", ""]) test(`rm ${option} respects answer ${JSON.stringify(answer)}`, async () => {
     const fs = await fixture({ input: "abc" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`rm ${option} input`, { stdin: answer });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "rm: remove regular file 'input'? ");
@@ -1037,7 +1038,7 @@ test("rmdir checks directory type and emptiness and supports parent removal", as
 
 test("rmdir --ignore-fail-on-non-empty preserves contents and removes other empty operands", async () => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
   await shell.use(agentCommands());
   const result = await shell.exec("mkdir sub empty; touch sub/input; rmdir --ignore-fail-on-non-empty sub empty");
   assert.equal(result.exitCode, 0);
@@ -1095,7 +1096,7 @@ for (const flags of ["-sr", "--symbolic --relative"]) {
     await fs.symlink("out", "/work/alias");
     await fs.symlink("source", "/work/source-alias");
     await fs.symlink("missing/child", "/work/missing-alias");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     for (const [source, destination, expected] of [
       ["source", "output", "source"],
       ["/work/source", "out/absolute", "../source"],
@@ -1127,7 +1128,7 @@ for (const option of ["-i", "--interactive", "-fi", "--force --interactive"]) {
   for (const answer of ["y\n", " Y es\n", "n\n", "", "\n"]) {
     test(`ln ${option} respects answer ${JSON.stringify(answer)} through Shell`, async () => {
       const fs = await fixture({ source: "SOURCE\n", dest: "DEST\n" });
-      const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
       const result = await shell.exec(`ln ${option} source dest`, { stdin: answer });
       const accepted = answer.trimStart().startsWith("y") || answer.trimStart().startsWith("Y");
       assert.equal(result.exitCode, accepted ? 0 : 1, result.stderr);
@@ -1155,7 +1156,7 @@ test("ln force after interactive and absent destinations do not read stdin", asy
 
 test("ln interactive directory links consume one answer per replacement and back up accepted entries", async () => {
   const fs = await fixture({ a: "new a", b: "new b", "out/a": "old a", "out/b": "old b" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   const result = await shell.exec("ln -sibv a b out", { stdin: "n\ny\n" });
   assert.equal(result.exitCode, 1, result.stderr);
   assert.equal(result.stderr, "ln: replace 'out/a'? ln: replace 'out/b'? ");
@@ -1177,7 +1178,7 @@ test("ln relative requires symbolic mode before replacing files", async () => {
 for (const option of ["-L", "--logical", "-P", "--physical"]) {
   test(`ln ${option} accepts regular sources through Shell`, async () => {
     const fs = await fixture({ source: "data" });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`ln ${option} source output`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
@@ -1195,7 +1196,7 @@ for (const [flags, logical] of [
   test(`ln ${flags} selects the source symlink mode`, async () => {
     const fs = await fixture({ source: "data" });
     await fs.symlink("source", "/work/link");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`ln ${flags} link output`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal((await fs.lstat("/work/output")).type, logical ? "file" : "symlink");
@@ -1207,7 +1208,7 @@ for (const [flags, logical] of [
 test("ln physical links dangling sources, logical replacement preserves destinations on failure", async () => {
   const fs = await fixture({ output: "old" });
   await fs.symlink("missing", "/work/link");
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   assert.equal((await shell.exec("ln -Pf link output")).exitCode, 0);
   assert.equal(await fs.readlink("/work/output"), "missing");
   assert.equal((await shell.exec("ln -Lf link output")).exitCode, 1);
@@ -1339,7 +1340,7 @@ test("ln restores a backup if hardlink creation fails after the rename", async (
 for (const flags of ["-v", "--verbose", "-fv", "-f --verbose"]) {
   test(`ln ${flags} reports successful hard links using operand paths`, async () => {
     const fs = await fixture({ input: "new\n", ...flags.includes("f") ? { output: "old\n" } : {} });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`ln ${flags} input output`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "'output' => 'input'\n");
@@ -1352,7 +1353,7 @@ for (const flags of ["-v", "--verbose", "-fv", "-f --verbose"]) {
 
 test("ln verbose reports each successful directory link and stays silent for failures", async () => {
   const fs = await fixture({ first: "one", second: "two", "out/first": "existing" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   const result = await shell.exec("ln -v first second missing out");
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "'out/second' => 'second'\n");
@@ -1363,7 +1364,7 @@ test("ln verbose reports each successful directory link and stays silent for fai
 
 test("ln verbose distinguishes symbolic links and displays the implicit target", async () => {
   const fs = await fixture({ "sub/input": "data" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   const symbolic = await shell.exec("ln -sv sub/input symbolic");
   assert.equal(symbolic.exitCode, 0, symbolic.stderr);
   assert.equal(symbolic.stdout, "'symbolic' -> 'sub/input'\n");
@@ -1393,7 +1394,7 @@ test("readlink canonicalize-missing resolves virtual paths and preserves output 
   await fs.symlink("deep/inside", "/work/link");
   await fs.symlink("absent/target", "/work/dangling");
   await fs.symlink("cycle", "/work/cycle");
-  const shell = new Shell({ fs, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
   await shell.use(agentCommands());
   const reproduced = await shell.exec("readlink -m missing");
   assert.equal(reproduced.exitCode, 0, reproduced.stderr);
@@ -1452,7 +1453,7 @@ test("realpath strips symlinks and dot components lexically", async () => {
   await fs.symlink("deep/inside", "/work/link");
   await fs.symlink("missing", "/work/dangling");
   await fs.symlink("cycle", "/work/cycle");
-  const shell = new Shell({ fs, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
   shell.use(agentCommands());
   const reproduced = await shell.exec("realpath -s --relative-to=. input");
   assert.equal(reproduced.exitCode, 0, reproduced.stderr);
@@ -1516,7 +1517,7 @@ test("ls returns status 2 for inaccessible command-line operands", async context
     assert.equal(result.stdout, args.includes("a") ? "a\n" : "");
     assert.match(result.stderr, /nope/u);
   }
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch a; ls a nope 2>/dev/null; echo $?; ls nope 2>/dev/null; echo $?");
   assert.equal(result.stdout, "a\n2\n2\n");
@@ -1525,7 +1526,7 @@ test("ls returns status 2 for inaccessible command-line operands", async context
 });
 
 test("ls groups directories first in shell scripts", async context => {
-  const shell = new Shell({ fs: await fixture(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('touch a z; mkdir d; ls --group-directories-first; echo "st=$?"');
   assert.equal(result.stdout, "d\na\nz\nst=0\n");
@@ -1560,7 +1561,7 @@ test("ls directory grouping preserves sorting, symlink and operand rules", async
 });
 
 test("ls accepts color options in shell scripts", async context => {
-  const shell = new Shell({ fs: await fixture(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch a; ls --color=never; echo $?; ls --color=auto; ls --color");
   assert.equal(result.stdout, "a\n0\na\na\n");
@@ -1612,7 +1613,7 @@ test("ls, readlink, and ln -sf handle symlinks pointing through regular files or
   await fs.writeFile("/d/real_file", new TextEncoder().encode("hello"));
   await fs.symlink("real_file/sub", "/d/broken_enotdir");
   await fs.symlink("loop", "/d/loop");
-  const sh = new Shell({ fs, cwd: "/" }).use(agentCommands());
+  const sh = new Shell({ fs: fs.fuse!, cwd: "/" }).use(agentCommands());
 
   const lsDir = await sh.exec("ls /d");
   assert.equal(lsDir.exitCode, 0, lsDir.stderr);
@@ -1666,7 +1667,7 @@ test("#630: chmod rejects parent symlink swap between inspection and mutation", 
     }
     return origChmod(path, mode, options);
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("chmod 777 sub/a");
     assert.notEqual(result.exitCode, 0);
@@ -1697,7 +1698,7 @@ test("#701: rm -r rejects parent symlink swap between inspection and deletion", 
     }
     return origRm(path, options);
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("rm -r sub/tree");
     assert.notEqual(result.exitCode, 0);
@@ -1718,7 +1719,7 @@ test("#709: ls reuses directory listing metadata on S3 and bounds backend transp
     }
     const s3 = new S3FileSystem({ transport, bucket: "bucket" });
     const mounted = new MountFileSystem({ root: s3 });
-    const sh = new Shell({ fs: mounted, cwd: "/", limits: { maxFileSystemOperations: 100 } }).use(agentCommands());
+    const sh = new Shell({ fs: mounted.fuse!, cwd: "/", limits: { maxFileSystemOperations: 100 } }).use(agentCommands());
     const start = transport.requests.length;
     const result = await sh.exec("ls /");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -1734,7 +1735,7 @@ test("#709: ls reuses directory listing metadata on S3 and bounds backend transp
   }
   const s3 = new S3FileSystem({ transport, bucket: "bucket" });
   const mounted = new MountFileSystem({ root: s3 });
-  const sh = new Shell({ fs: mounted, cwd: "/", limits: { maxFileSystemOperations: 20 } }).use(agentCommands());
+  const sh = new Shell({ fs: mounted.fuse!, cwd: "/", limits: { maxFileSystemOperations: 20 } }).use(agentCommands());
   const start = transport.requests.length;
   await assert.rejects(() => sh.exec("ls -l /"), /maxFileSystemOperations/u);
   assert.ok(transport.requests.length - start <= 20);

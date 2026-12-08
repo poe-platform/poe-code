@@ -27,7 +27,7 @@ it.each([
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
     const spec = operator[0] === "-convolve" ? kernel : `3x3:${kernel}`;
-    expect((await runConvertCli(["input.png", ...operator, spec, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect((await runConvertCli(["input.png", ...operator, spec, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     const expected = new Uint8Array(pixels.length);
     for (let i = 3; i < expected.length; i += 4) expected[i] = center === 255 || (operator[0] === "-morphology" && kernel.includes("-4")) ? 0 : 255;
@@ -61,7 +61,7 @@ for (const width of [13, 1031])
 it.each(operators)(`retains width=${width} %s %s`, async (...args) => {
     const bytes = await fixture(width), fs = new MemoryFileSystem(), files = new Map([["input", bytes]]);
     await fs.writeFile("/input", bytes);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file convolution I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;

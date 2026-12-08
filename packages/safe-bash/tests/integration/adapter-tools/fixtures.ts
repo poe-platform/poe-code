@@ -178,7 +178,7 @@ export async function withFixture(
     if (name !== "overlay") await seed(fs, controller.signal);
     if (name === "readonly") fs = new ReadOnlyFileSystem(fs);
     const dispatched: string[] = [];
-    const shell = new Shell({ fs, cwd: "/work", limits: {
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: {
       maxOutputBytes: 1024 * 1024, maxCommands: 150, maxLoopIterations: 100,
       maxSourceBytes: 32 * 1024, pipeHighWaterMark: 1024,
     } }).use(plugin).use(async (context, next) => {

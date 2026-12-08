@@ -33,7 +33,7 @@ for (const route of ["sdk", "cli", "batch"] as const)
     if (route === "sdk") items = resource === "settings" ? (await api.inspectDocumentSettings(bytes, {}, textContext)).items : resource === "signatures" ? (await api.inspectDocumentSignatures(bytes, {}, textContext)).items : (await api.inspectDocumentPackageResources(bytes, `${resource}.list`, {}, textContext)).items;
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", bytes);
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: `${resource}.list`, arguments: {} }] })));
         const result = await shell.exec(route === "cli" ? `docx ${resource} list /input --json` : "docx batch /input --ops-file /ops --json");

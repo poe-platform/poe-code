@@ -17,9 +17,9 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         let stdout = "", stderr = "";
         const result = mode === "sync" ? runConvertCliSync(argv, new Map())
             : mode === "buffered" ? await runConvertCli(argv, new Map())
-            : mode === "retained" ? await runConvertCli(argv, { filesystem: fs, cwd: "/" })
+            : mode === "retained" ? await runConvertCli(argv, { filesystem: fs.fuse!, cwd: "/" })
             : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                 stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
@@ -37,7 +37,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
         const args = ["-size", "1x4097", "xc:cmyka(255,0,255,255,0)", "-define", "ftxt:format=\\x/\\y=\\c\\n", target];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
         const path = target.startsWith("ftxt:") ? target.slice(5) : target;
         const bytes = mode === "retained" ? await fs.readFile(path) : files.get(path);

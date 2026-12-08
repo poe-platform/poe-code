@@ -1,5 +1,4 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
-import { tryReadMemoryFileViewSync } from "@poe-code/safe-fs/core";
+import { readFuseFileStream, writeFuseFile } from "safe-bash-contracts/filesystem";
 import type { AwkInspection } from "./awk-inspection.js";
 import { Reader } from "./awk-reader.js";
 import { AwkRetention } from "./awk-retention.js";
@@ -1130,7 +1129,7 @@ export class AwkRuntime {
         else {
           budget.step();
           await budget.checkpointSync();
-          yield* readFileStream(context.fs, name, { signal: context.signal });
+          yield* readFuseFileStream(context.fs, name, { signal: context.signal });
         }
       })();
       try {
@@ -1610,12 +1609,12 @@ export class AwkRuntime {
         if (destination === "/dev/stderr") { this.context.signal.throwIfAborted(); await writeBytes(this.context.stderr, bytes(output), this.context.signal); return; }
         const path = virtualPath(this.context, destination);
         const outputs = this.outputs ??= new Set<string>();
-        if (outputs.has(path)) await writeFileOutput(this.context, bytes(output), chunk => this.context.fs.appendFile(path, chunk, { signal: this.context.signal }));
+        if (outputs.has(path)) await writeFileOutput(this.context, bytes(output), chunk => writeFuseFile(this.context.fs, path, chunk, { flag: "a", signal: this.context.signal }));
         else {
           const name = this.retainName(path);
           try {
             const flag = statement.redirect.append ? "a" : "w";
-            await writeFileOutput(this.context, bytes(output), chunk => this.context.fs.writeFile(name, chunk, { flag, signal: this.context.signal }));
+            await writeFileOutput(this.context, bytes(output), chunk => writeFuseFile(this.context.fs, name, chunk, { flag, signal: this.context.signal }));
             this.context.signal.throwIfAborted();
             outputs.add(name);
           } catch (error) { this.retention.release(shellValueByteLength(name)); throw error; }
@@ -2191,34 +2190,6 @@ export class AwkRuntime {
         this.set("FNR", SCALAR_ZERO);
       }
       const utf8File = isAsciiText(next) ? next : decodeBytes(encodeBytes(next, "latin1"), "utf8");
-      if (utf8File !== "-") {
-        const fastMem = (this.context as {
-          _fastMemoryBackingFs?: Parameters<typeof tryReadMemoryFileViewSync>[0] & { capabilitiesFor?: unknown };
-          _chargeFastFsOp?: () => void;
-        })._fastMemoryBackingFs;
-        if (
-          fastMem &&
-          fastMem.capabilitiesFor === undefined &&
-          !Object.prototype.hasOwnProperty.call(fastMem, "readStream") &&
-          !Object.prototype.hasOwnProperty.call(fastMem, "readFile")
-        ) {
-          const resolvedPath = virtualPath(this.context, utf8File);
-          if (resolvedPath !== "/dev" && !resolvedPath.startsWith("/dev/")) {
-            let rawView: Uint8Array | undefined;
-            try {
-              rawView = tryReadMemoryFileViewSync(fastMem, resolvedPath, undefined, this.context.signal, true);
-            } catch {
-              rawView = undefined;
-            }
-            if (rawView !== undefined && rawView.byteLength <= this.budget.maxBufferBytes) {
-              this.context.inputBudget?.check(rawView.byteLength);
-              (this.context as { _chargeFastFsOp?: () => void })._chargeFastFsOp?.();
-              this.mainReader = Reader.fromMemoryView(rawView, this.budget, this.retention);
-              return true;
-            }
-          }
-        }
-      }
       this.mainReader = new Reader(input(this.context, utf8File), this.budget, this.retention, this.flushStdout);
       return true;
     }

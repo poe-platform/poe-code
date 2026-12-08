@@ -14,10 +14,10 @@ it(`honors morphology channel masks for ${method} (${mode})`, async () => {
         await fs.writeFile("/in.png", input);
         const args = ["/in.png", ...(channel ? ["-channel", channel] : []), "-morphology", method, "Rectangle:3x1", "+channel", "/out.png"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
-        }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const actual = [...decodeImage(mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png")).data];
         const expected = pixels.map((value, index) => {
@@ -39,7 +39,7 @@ it.each([false, true])("preserves unselected channels through compound morpholog
     for (const method of ["Open", "Close", "EdgeIn", "EdgeOut", "Edge", "TopHat", "BottomHat"]) {
         const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", input);
-        expect(await runConvertCli(["/in.png", "-channel", "R", "-morphology", method, "Rectangle:3x1", "+channel", "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+        expect(await runConvertCli(["/in.png", "-channel", "R", "-morphology", method, "Rectangle:3x1", "+channel", "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
         const actual = [...decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!).data];
         expect(actual.filter((_, i) => i % 4 !== 0), method).toEqual(pixels.filter((_, i) => i % 4 !== 0));
     }

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -23,17 +24,13 @@ async function render(filter: string, limits?: FfmpegCommandsOptions["limits"], 
   }
   volume.writeFileSync("/o1.png", "keep");
   const errors: Uint8Array[] = [];
-  const result = await createFfmpegCommand({ limits }).execute({
+  const result = await executeWithVolume(createFfmpegCommand({ limits }), {
     args: ["-y", "-framerate", "5", "-i", "/f%d.png", "-vf", filter, "/o%d.png"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-  } as never);
+  } as never, volume);
   return { volume, result, stderr: Buffer.concat(errors).toString() };
 }
 

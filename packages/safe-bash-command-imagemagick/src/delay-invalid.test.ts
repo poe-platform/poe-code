@@ -19,12 +19,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     const argumentValues = createCommandArguments(args);
     const result = mode === "command" ? await createMagickCommand().execute({
       command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-      signal: new AbortController().signal, fs: filesystem,
+      signal: new AbortController().signal, fs: filesystem.fuse!,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
       registerCleanup() {},
     } as unknown as CommandContext) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect("stderr" in result ? result.stderr : stderr).toContain("invalid argument for option '-delay'");
     expect(mode === "retained" || mode === "command" ? await filesystem.readFile("/out.gif") : files.get("out.gif")).toEqual(keep);
@@ -38,7 +38,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
     const args = ["first.gif", "second.gif", "-set", "delay", "bogus", "out.gif"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = mode === "retained" ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
     expect((await sharp(output, { animated: true }).metadata()).delay).toEqual([0, 0]);

@@ -1,11 +1,11 @@
 import {openLlmJsonDocument,type LlmJsonNode} from 'safe-bash-command-llm';
 import {IntegerTable,PagedStorage} from '@poe-code/safe-fs/storage';
-import type {FileSystem} from 'safe-bash-contracts';
+import type {FuseFileSystem} from '@poe-code/safe-fs/runtime-core';
 import type {PythonPackageRecordSnapshot} from './manifest.js';
 import {createPythonRecordReader} from './record-reader.js';
 
 /** Validate on caller storage before exposing any saved package state. */
-export async function readBackedPythonManifest(fs:FileSystem,directory:string,signal:AbortSignal,input:AsyncIterable<Uint8Array>,collectInstalled=true):Promise<Omit<PythonPackageRecordSnapshot,'revision'>>{
+export async function readBackedPythonManifest(fs:FuseFileSystem,directory:string,signal:AbortSignal,input:AsyncIterable<Uint8Array>,collectInstalled=true):Promise<Omit<PythonPackageRecordSnapshot,'revision'>>{
  const document=await openLlmJsonDocument({fs,directory,signal,maxFileBytes:Number.MAX_SAFE_INTEGER,maxOpenFiles:1,profile:'javascript',maxControlBytes:Number.MAX_SAFE_INTEGER},input);
  const storage=new PagedStorage({fs,cwd:directory,env:{},signal},4),index=new IntegerTable(storage,64);
  const invalid=():never=>{throw new Error('Invalid Python package environment manifest');};

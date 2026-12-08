@@ -23,11 +23,11 @@ it.each([0, 1, 2, 3, 4, 5, 6, 7])(`${mode}: ${operation} includes the Q16 alpha 
         operation, "#27104e207530ffff", "PNG64:/output.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
         : mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         })
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = mode === "retained" || mode === "command"
         ? await fs.readFile("/output.png") : files.get("/output.png")!;

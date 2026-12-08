@@ -23,7 +23,7 @@ it.each([
     ...(output ?? ["-colorspace", "sRGB", "-endian", "MSB", "-depth", "8", "rgb:/out"])];
   let stdout = "", stderr = "";
   const result = mode === "map" ? await runMagickCli(args, files) : await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
     stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
@@ -44,7 +44,7 @@ it(`${mode}: preserves unselected inks and alpha across Hald chunks (${channel})
   const fs = new MemoryFileSystem();
   for (const [path, bytes] of files) await fs.writeFile(path, bytes);
   expect(await runMagickCli(["/source.pam", "/cube.pam", "-channel", channel, "-hald-clut", "+channel", "-depth", "8", "cmyka:/out"],
-    mode === "map" ? files : { filesystem: fs, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   const expected = [20, 40, 60, 80, 100].map((value, i) => channel.includes("CMYKA"[i]!) ? value + 10 : value);
   const output = mode === "map" ? files.get("/out")! : await fs.readFile("/out");
   expect(output).toEqual(Uint8Array.from({ length: width * 5 }, (_, i) => expected[i % 5]!));

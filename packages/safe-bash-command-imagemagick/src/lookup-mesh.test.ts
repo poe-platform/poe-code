@@ -22,7 +22,7 @@ for (const [operation, interpolation, expected] of [
     const args = ["/a.ppm", operation === "-clut" ? "/lut.ppm" : "/h.ppm", "-interpolate", interpolation!, operation!, "-endian", "MSB", "-depth", "8", "rgb:/out"];
     let stderr = "";
     const result = mode === "map" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
     });

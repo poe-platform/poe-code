@@ -27,10 +27,10 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
             if (mode === "command") {
                 const argumentValues = createCommandArguments(["compare", ...args]);
                 let stdout = "", stderr = "";
-                const status = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal,
+                const status = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
                 result = { ...status, stdout, stderr };
-            } else result = mode === "sync" ? runCompareCliSync(args, files) : await runCompareCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            } else result = mode === "sync" ? runCompareCliSync(args, files) : await runCompareCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: scenario === "excluded" ? 0 : 1, stdout: "", stderr: scenario === "excluded" ? "0 (0)" : scenario === "removed" ? "14538.1 (0.221837)" : "41120 (0.627451)" });
             const diff = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/diff.ppm") : files.get("/diff.ppm")!);
             expect([diff.width, diff.height]).toEqual([4, 2]);
@@ -52,7 +52,7 @@ for (const retained of [false, true]) {
             const files = new Map([["a.pgm", pgm([0, 0])], ["b.pgm", pgm([32, 192])], ["mask.pgm", pgm([...mask])]]);
             const fs = new MemoryFileSystem();
             for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
-            const result = await runCompareCli(["-read-mask", "mask.pgm", "a.pgm", "b.pgm", "null:"], retained ? { filesystem: fs, cwd: "/" } : files);
+            const result = await runCompareCli(["-read-mask", "mask.pgm", "a.pgm", "b.pgm", "null:"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: expected === "0 (0)" ? 0 : 1, stdout: "", stderr: expected });
         });
     }
@@ -62,7 +62,7 @@ for (const retained of [false, true]) {
             ["mask.pgm", pgm(Array.from({ length: width }, (_, i) => i < 2048 ? 32767 : 32768), width, 65535)]]);
         const fs = new MemoryFileSystem();
         for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
-        const result = await runCompareCli(["a.pgm", "-read-mask", "mask.pgm", "b.pgm", "null:"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runCompareCli(["a.pgm", "-read-mask", "mask.pgm", "b.pgm", "null:"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: 1, stdout: "", stderr: "49344 (0.752941)" });
     });
 }
@@ -79,7 +79,7 @@ for (const retained of [false, true]) {
             DSSIM: "32767.5 (0.5)", NCC: "32767.5 (0.5)", DPC: "32767.5 (0.5)", PHASE: "32767.5 (0.5)", PDC: "1 (0.5)"
         };
         for (const [metric, stderr] of Object.entries(metrics)) {
-            const result = await runCompareCli(["-metric", metric, "a.pgm", "-read-mask", "mask.pgm", "b.pgm", "null:"], retained ? { filesystem: fs, cwd: "/" } : files);
+            const result = await runCompareCli(["-metric", metric, "a.pgm", "-read-mask", "mask.pgm", "b.pgm", "null:"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect({ ...result, stderr: result.stderr.trim() }, metric).toEqual({ exitCode: 1, stdout: "", stderr });
         }
     });
@@ -88,7 +88,7 @@ for (const retained of [false, true]) {
         const files = new Map([["a.pgm", pgm([0, 0])], ["b.pgm", pgm([32, 192])], ["out.png", original]]);
         const fs = new MemoryFileSystem();
         for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
-        const input = retained ? { filesystem: fs, cwd: "/" } : files;
+        const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
         for (const args of [["a.pgm", "b.pgm", "out.png", "-read-mask"], ["a.pgm", "-read-mask", "missing.pgm", "b.pgm", "out.png"]]) {
             expect((await runCompareCli(args, input)).exitCode).toBe(2);
             expect(retained ? await fs.readFile("/out.png") : files.get("out.png")).toEqual(original);
@@ -101,7 +101,7 @@ for (const retained of [false, true]) {
         const files = new Map([["a.pgm", pgm([0, 50, 100, 200])], ["b.pgm", pgm([100, 200])], ["mask.pgm", pgm([255, 0, 255, 255])]]);
         const fs = new MemoryFileSystem();
         for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
-        const result = await runCompareCli(["-metric", "RMSE", "-subimage-search", "a.pgm", "-read-mask", "mask.pgm", "b.pgm", "null:"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runCompareCli(["-metric", "RMSE", "-subimage-search", "a.pgm", "-read-mask", "mask.pgm", "b.pgm", "null:"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: 0, stdout: "", stderr: "0 (0) @ 1,0 [0]" });
     });
 }

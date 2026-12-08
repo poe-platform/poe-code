@@ -1,11 +1,11 @@
 import { Worker } from "node:worker_threads";
 import type { CommandRegistry } from "../contracts/index.js";
-import { FsError, readBytes, writeBytes } from "../contracts/index.js";
+import { readBytes, writeBytes } from "../contracts/index.js";
 import type { KillAfterPolicy } from "../commands/timeout/index.js";
 import type { ShellOptions } from "../shell/types.js";
 import { agentWorkerRecipes, hostDispatchCommands } from "../plugins/worker-recipes.js";
 import type { WorkerMessage, WorkerModule } from "./protocol.js";
-import { filesystemOptionsIndex } from "./protocol.js";
+import { createFilesystemHost, encodeWorkerFailure, decodeWorkerFailure } from "./filesystem.js";
 import { createDeadline, defaultSchedulerBinding, type Deadline } from "safe-bash-command-timeout/scheduler";
 import { workerRuntimeContexts, shellDescriptorAdmissions } from "./runtime-context.js";
 import { signalName } from "safe-bash-command-timeout/signal";
@@ -16,7 +16,6 @@ export interface WorkerShellOptions extends ShellOptions {
   readonly workerModules?: readonly WorkerModule[];
 }
 
-const filesystemMethods = Object.keys(filesystemOptionsIndex) as (keyof typeof filesystemOptionsIndex)[];
 
 export function createWorkerKillAfterPolicy(registry: () => CommandRegistry, configuration: WorkerShellOptions, requiresModules: () => boolean = () => false): KillAfterPolicy {
   return async (context, command, args, options, policy) => {
@@ -65,8 +64,8 @@ export function createWorkerKillAfterPolicy(registry: () => CommandRegistry, con
     const child = new AbortController();
     const signal = AbortSignal.any([context.signal, child.signal]);
     const admitted = new Set<Promise<void>>();
-    const scopes = new Map<object | symbol, number>();
-    const readers = new Map<number, AsyncGenerator<Uint8Array>>();
+    const filesystem = createFilesystemHost(fs, signal);
+    const sourceRequests = new Map<number, { resolve(value: IteratorResult<Uint8Array>): void; reject(error: unknown): void }>();
     const signalScopes = new Map<number, { controller: AbortController; signal: AbortSignal }>();
     function scopeFor(id: number) {
       let scope = signalScopes.get(id);
@@ -77,7 +76,7 @@ export function createWorkerKillAfterPolicy(registry: () => CommandRegistry, con
       }
       return scope;
     }
-    let readerSequence = 0;
+    let sourceSequence = 0;
     let dispositions = new Map<number, "ignore" | "trap">();
     let open = true;
     let worker: Worker | undefined;
@@ -102,9 +101,10 @@ export function createWorkerKillAfterPolicy(registry: () => CommandRegistry, con
         Promise.resolve().then(() => worker?.terminate()),
         diagnostics,
       ]);
+      for (const request of sourceRequests.values()) request.reject(signal.reason);
+      sourceRequests.clear();
       await Promise.allSettled([...admitted]);
-      const streamCleanup = await Promise.allSettled([...readers.values()].map(reader => reader.return(undefined)));
-      readers.clear();
+      const streamCleanup = await Promise.allSettled([filesystem.close()]);
       signalScopes.clear();
       // The borrowed stream belongs to the caller; do not consume its tail or
       // close sibling pipeline resources when the child has not read stdin.
@@ -135,13 +135,8 @@ export function createWorkerKillAfterPolicy(registry: () => CommandRegistry, con
         argumentBytes: options.argumentValues?.values.map((_value, index) => options.argumentValues!.bytes(index)),
         umask: runtimeContext?.umask,
         ignoredSignals: (runtimeContext?.ignoredSignals ?? []).filter(number => number !== 9 && number !== 19),
-        readStream: typeof fs.readStream === "function",
         shellCapabilities: { predicateIdentity: context.capabilities?.predicateIdentity },
-        // The RPC surface exposes pathname operations, not retained handles,
-        // callbacks, stream factories or transactional publication authority.
-        capabilities: Object.fromEntries(Object.entries(fs.capabilities).map(([name, value]) => [name,
-          ["readOnly", "read", "stat", "readdir", "realpath", "access", "write", "append", "exclusiveCreate", "explicitDirectories", "implicitDirectories", "mkdir", "recursiveMkdir", "remove", "removeDirectory", "recursiveRemove", "rename", "copy", "exclusiveCopy", "readlink", "truncate", "symlinks", "hardlinks", "permissions", "timestamps", "atomicRename", "snapshotRmdir", "streamingRead"].includes(name) ? value : false])),
-        methods: filesystemMethods.filter(method => typeof fs[method] === "function"),
+        filesystem: filesystem.data,
       };
       const execArgv: string[] = [];
       for (let index = 0; index < process.execArgv.length; index++) {
@@ -207,26 +202,22 @@ export function createWorkerKillAfterPolicy(registry: () => CommandRegistry, con
           const exitCode = killed ? 137 : expired && !policy.preserveStatus ? 124 : message.exitCode;
           void retire().then(() => finish!({ exitCode }), fail);
         } else if (message.kind === "failure") fail!(new Error(message.message));
-        else if (message.kind === "call") {
+        else if (message.kind === "source-reply") {
+          const request = sourceRequests.get(message.id);
+          if (request) {
+            sourceRequests.delete(message.id);
+            if (message.failed) request.reject(decodeWorkerFailure(message.error));
+            else request.resolve(message.value!);
+          }
+        } else if (message.kind === "call") {
           if (stopped) return;
           const operation = (async () => {
             try {
               const operationSignal = message.signalScope === undefined ? signal : scopeFor(message.signalScope).signal;
-              operationSignal.throwIfAborted();
+              if (!["forget", "release", "releasedir", "destroy", "cleanup.close"].includes(message.operation)) operationSignal.throwIfAborted();
               let value: unknown;
               if (message.operation === "dispositions") {
                 dispositions = new Map(message.args[0] as [number, "ignore" | "trap"][]);
-              } else if (message.operation === "readStream.open") {
-                if (!fs.readStream) throw new Error("Unsupported worker read stream");
-                const reader = readBytes(fs.readStream(message.args[0] as string, { ...(message.args[1] as object), signal: operationSignal }), operationSignal);
-                value = ++readerSequence;
-                readers.set(readerSequence, reader);
-              } else if (message.operation === "readStream.next" || message.operation === "readStream.close") {
-                const id = message.args[0] as number;
-                const reader = readers.get(id);
-                if (!reader) throw new Error("Unknown worker read stream");
-                if (message.operation === "readStream.next") value = await reader.next();
-                else { await reader.return(undefined); readers.delete(id); }
               } else if (message.operation === "stdin") {
                 iterator ??= readBytes({
                   [Symbol.asyncIterator]() {
@@ -242,28 +233,28 @@ export function createWorkerKillAfterPolicy(registry: () => CommandRegistry, con
                 if (!(bytes instanceof Uint8Array)) throw new TypeError("Invalid worker output");
                 await writeBytes(context[message.operation], bytes, signal);
               } else {
-                if (!data.methods.includes(message.operation as typeof filesystemMethods[number])) throw new Error("Unsupported worker filesystem operation");
-                const method = message.operation as typeof filesystemMethods[number];
-                const callArgs = [...message.args];
-                const final = callArgs.pop();
-                callArgs.push({ ...(final as object), signal: operationSignal });
-                value = await Reflect.apply(fs[method] as (...args: unknown[]) => unknown, fs, callArgs);
-                if ((method === "stat" || method === "lstat") && value && typeof value === "object" && "identityScope" in value) {
-                  const { identityScope, ...stat } = value;
-                  let scope: number | undefined;
-                  if (typeof identityScope === "object" && identityScope !== null || typeof identityScope === "symbol") {
-                    scope = scopes.get(identityScope);
-                    if (scope === undefined) { scope = scopes.size + 1; scopes.set(identityScope, scope); }
-                  }
-                  value = { stat, scope };
-                }
+                value = await filesystem.invoke(message.operation, message.args, operationSignal, source => ({
+                  [Symbol.asyncIterator]() {
+                    const pull = (operation: "next" | "return"): Promise<IteratorResult<Uint8Array>> => {
+                      operationSignal.throwIfAborted();
+                      const id = ++sourceSequence;
+                      return new Promise((resolve, reject) => {
+                        const aborted = () => { sourceRequests.delete(id); reject(operationSignal.reason); };
+                        operationSignal.addEventListener("abort", aborted, { once: true });
+                        sourceRequests.set(id, {
+                          resolve(value) { operationSignal.removeEventListener("abort", aborted); resolve(value); },
+                          reject(error) { operationSignal.removeEventListener("abort", aborted); reject(error); },
+                        });
+                        worker!.postMessage({ kind: "source-call", id, source, operation });
+                      });
+                    };
+                    return { next: () => pull("next"), return: () => pull("return") };
+                  },
+                }));
               }
               if (open) worker!.postMessage({ kind: "reply", id: message.id, value });
             } catch (error) {
-              if (open) worker!.postMessage({ kind: "reply", id: message.id, error: {
-                message: error instanceof Error ? error.message : String(error),
-                ...(error instanceof FsError ? { code: error.code, path: error.path, syscall: error.syscall, dest: error.dest } : {}),
-              } });
+              if (open) worker!.postMessage({ kind: "reply", id: message.id, failed: true, error: encodeWorkerFailure(error) });
             }
           })();
           admitted.add(operation);

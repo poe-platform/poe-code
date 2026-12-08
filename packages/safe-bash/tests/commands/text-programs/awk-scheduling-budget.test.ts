@@ -16,7 +16,7 @@ test("AWK sliced strings preserve every UTF-16 code unit without sharing scalar 
 
 test("AWK BEGIN reads memory-backed files above the batch threshold", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, commands: new CommandRegistry(createTextProgramCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
   try {
     await fs.writeFile("/large.txt", new TextEncoder().encode("10\n".repeat(100)));
     for (let i = 0; i < 2; i++) {
@@ -44,7 +44,7 @@ for (const [name, rows, program, expected] of [
     });
   }
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, commands: new CommandRegistry(createTextProgramCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
   context.after(() => shell.dispose());
   await fs.writeFile("/rows", Buffer.from(rows));
   const result = await shell.exec(`awk -F: '${program}' /rows`);
@@ -54,7 +54,7 @@ for (const [name, rows, program, expected] of [
 
 test("AWK writes redirections and stderr once", async context => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, commands: new CommandRegistry(createTextProgramCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
   context.after(() => shell.dispose());
   await fs.writeFile("/rows", Buffer.from("a:10\n"));
   const result = await shell.exec(`awk -F: '{ print $2 >> "/out"; print $2 > "/dev/stderr" }' /rows`);
@@ -65,7 +65,7 @@ test("AWK writes redirections and stderr once", async context => {
 
 test("AWK repeated files preserve output and current environment and filename", async context => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]) });
   context.after(() => shell.dispose());
   await fs.writeFile("/rows", Buffer.from("a:10:20\nb:30:40\n".repeat(40)));
   for (let i = 0; i < 3; i++) {
@@ -86,7 +86,7 @@ test("AWK memory-backed files honor lazy input limits", async context => {
   const rows = Buffer.from("a:10:20\nb:30:40\n".repeat(40));
   await fs.writeFile("/rows", rows);
   for (const maxInputBytes of [4, rows.byteLength - 1, rows.byteLength]) {
-    const shell = new Shell({ fs, limits: { maxInputBytes }, commands: new CommandRegistry(createTextProgramCommands()) });
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes }, commands: new CommandRegistry(createTextProgramCommands()) });
     context.after(() => shell.dispose());
     const output: Uint8Array[] = [];
     const execution = shell.exec(`awk -F: '{ sum += $3; count++ } END { print sum, count }' /rows`, {
@@ -106,7 +106,7 @@ test("AWK memory-backed files honor lazy input limits", async context => {
 
 test("AWK awaits asynchronous stdout and END output exactly once", async context => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, commands: new CommandRegistry(createTextProgramCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
   context.after(() => shell.dispose());
   await fs.writeFile("/rows", Buffer.from("a:123456789012345678901234567890\n".repeat(600)));
   const chunks: Uint8Array[] = [];
@@ -124,7 +124,7 @@ test("AWK independent shells have fresh ARGV and field buffers", async context =
   for (let i = 0; i < 2; i++) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/rows", Buffer.from(i === 0 ? "Alpha:111\n" : "Long-beta:22:extra\n"));
-    const shell = new Shell({ fs, commands: new CommandRegistry(createTextProgramCommands()) });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
     context.after(() => shell.dispose());
     shells.push(shell);
   }
@@ -161,7 +161,7 @@ for (const fallback of [false, true]) test(`infinite AWK preserves the published
     context.after(() => Object.defineProperty(globalThis, "setImmediate", descriptor));
   }
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()) });
   shell.use({ name: "budget-regression", setup(host) {
     for (const command of createTextProgramCommands({ maxSteps: 5_000_000 })) host.commands.register(command, { replace: true });
   } });
@@ -182,7 +182,7 @@ test("AWK retains the ordinary 20,001-row workload at the consumer step budget",
 });
 
 test("disposal of active AWK drains execution and preserves its rejection", { timeout: 5000 }, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createTextProgramCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
   let started!: () => void;
   const ready = new Promise<void>(resolve => { started = resolve; });
   let output = "";
@@ -197,7 +197,7 @@ test("disposal of active AWK drains execution and preserves its rejection", { ti
 });
 
 test("cancellation stops active AWK before its completion marker and permits recovery", { timeout: 5000 }, async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
   shell.use(textProgramCommands({ maxSteps: 5_000_000, replace: true }));
   context.after(() => shell.dispose());
   const controller = new AbortController();
@@ -223,7 +223,7 @@ for (const [script, exitCode, stdout] of [
   [`awk 'BEGIN { exit 2 }' || printf recovered`, 0, "recovered"],
   [`awk 'BEGIN { exit 0 }' && printf continued`, 0, "continued"],
 ] as const) test(`AWK completion preserves conditional execution: ${script}`, async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
   shell.use(textProgramCommands({ maxSteps: 5_000_000, replace: true }));
   context.after(() => shell.dispose());
   const result = await shell.exec(script);

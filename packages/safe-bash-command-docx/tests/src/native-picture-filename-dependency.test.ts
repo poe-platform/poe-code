@@ -29,7 +29,7 @@ it(`${route} ${target} retains escaped admitted picture filename ${filename}; ${
   } else if (route === "sdk") await (await api.applyStyleModelBatch(input, { version: 1, operations }, context)).save(sink);
   else {
     const fs = new MemoryFileSystem(); await fs.mkdir("/media"); await fs.writeFile(path, rasterPng()); await fs.writeFile("/input", input); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try { const r = await shell.exec("docx batch /input --ops-file /ops --output /out --json"); expect(r.exitCode, r.stdout + r.stderr).toBe(0); volume.writeFileSync("/out", await fs.readFile("/out")); expect(await fs.readFile("/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }

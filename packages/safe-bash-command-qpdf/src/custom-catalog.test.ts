@@ -25,7 +25,7 @@ for (const route of ["command", "async", "sync"]) for (const range of ["1", "1,1
       if (route === "command") {
         const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
         const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
-        const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } } });
         assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
         assert.equal(Buffer.concat(errors).toString(), "");

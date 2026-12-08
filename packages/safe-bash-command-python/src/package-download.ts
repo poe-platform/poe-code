@@ -1,33 +1,23 @@
-import {FsError, type FileStaging} from 'safe-bash-contracts';
-import {resolvePath} from 'safe-bash-contracts/path';
+import {FsError,resolveFusePath,resolveFuseParent,type FuseCreatedEntry} from '@poe-code/safe-fs/runtime-core';
 import {interruptible} from 'safe-bash-contracts/runtime-control';
 import {yieldTurn} from 'safe-bash-contracts/yield';
-import {openPythonPackageFile} from './package-file.js';
+import {readPythonPackageFile} from './package-file.js';
+import {pythonStorageDirectory} from './storage-directory.js';
 import type {PythonPackageContext} from './provisioning.js';
 
-let serial=0;
-
-/** Network bodies stage in the caller's filesystem before integrity/publication. */
+/** Authenticate anonymous caller-owned storage before conditional publication. */
 export async function stagePythonPackage(
  context:PythonPackageContext,directory:string,body:AsyncIterable<Uint8Array>,maxBytes:number,
  progress?:((bytes:number)=>void),verify?:((key:string)=>void),publish?:(key:string)=>string,
 ){
- const {fs,signal}=context,settings={signal};
- const caps=await fs.capabilitiesFor?.(directory,settings)??fs.capabilities;
- if(!caps.retainedStagingWrite||!caps.retainedStagingCleanup||!caps.retainedRead||!fs.createStagedFile||!fs.openReadFile||publish&&(!caps.atomicFileStaging||!fs.publishStagedFile))return undefined;
- const parent=await fs.stat(directory,settings);
- let stage:FileStaging|undefined;
- for(let attempt=0;attempt<16;attempt++){
-  try{stage=await fs.createStagedFile(resolvePath(directory,'.python-package-'+ ++serial),'wheel',{type:'file',data:new Uint8Array(0)},{parent,mode:0o600,retainCleanup:true,signal});break;}
-  catch(error){signal.throwIfAborted();if(!(error instanceof FsError)||error.code!=='EEXIST')throw error;}
- }
- if(!stage)throw new Error('Python package staging names exhausted');
- const owner=stage;
- let artifact:Awaited<ReturnType<typeof openPythonPackageFile>>;
+ const {fs,signal}=context;
+ if(!fs.createAnonymous||!fs.write||publish&&!fs.publish)throw new FsError('ENOTSUP',{message:'Python packages require anonymous storage and atomic publication'});
+ const parent=await resolveFusePath(fs,await pythonStorageDirectory(context,directory,'anonymousFiles'),{signal});
+ let owned:FuseCreatedEntry;
+ try{owned=await fs.createAnonymous(parent.ino,0o600,{signal});}finally{await parent.forget();}
  let closing:Promise<void>|undefined;
- const close=()=>closing??=(async()=>{try{await artifact?.close();}finally{try{await owner.cleanup?.remove();}finally{await owner.cleanup?.close();}}})();
+ const close=()=>closing??=(async()=>{try{await fs.release(owned.ino,owned.fh);}finally{await fs.forget(owned.ino,1);}})();
  try{
-  if(!owner.cleanup||!owner.writer)throw new Error('Python package staging handles missing');
   let count=0;
   const iterator=body[Symbol.asyncIterator]();let ended=false;
   try{while(true){
@@ -37,34 +27,31 @@ export async function stagePythonPackage(
    const bytes=next.value;
    if(!(bytes instanceof Uint8Array))throw new TypeError('Python package body must yield bytes');
    if(count+bytes.length>maxBytes)throw new Error('Package download exceeds maxDownloadBytes');
-   for(let offset=0;offset<bytes.length;offset+=65536){
-    const chunk=Uint8Array.from(bytes.subarray(offset,offset+65536));
-    await owner.writer.write(chunk,settings);count+=chunk.length;await yieldTurn(signal);
+   for(let offset=0;offset<bytes.length;){
+    const chunk=bytes.subarray(offset,offset+65536),written=await fs.write!(owned.ino,owned.fh,BigInt(count),chunk,{signal});
+    if(!Number.isSafeInteger(written)||written<=0||written>chunk.length)throw new FsError('EIO');
+    count+=written;offset+=written;await yieldTurn(signal);
    }
    if(bytes.length)progress?.(count);
   }}finally{
-   if(!ended){
-    const returned=Promise.resolve().then(()=>iterator.return?.());
-    if(signal.aborted)void returned.catch(()=>{});else await interruptible(returned,signal);
-   }
+   if(!ended){const returned=Promise.resolve().then(()=>iterator.return?.());if(signal.aborted)void returned.catch(()=>{});else await interruptible(returned,signal);}
   }
-  const stat=await owner.writer.finish(settings);
-  if(stat.size!==count)throw new Error('Python package staging size mismatch');
-  artifact=await openPythonPackageFile(context,owner.file.path,maxBytes,stat);
-  if(!artifact)throw new Error('Python package retained reads unavailable');
+  await fs.flush?.(owned.ino,owned.fh,{signal});
+  const stat=await fs.getattr(owned.ino,owned.fh,{signal});
+  if(stat.size!==BigInt(count))throw new Error('Python package staging size mismatch');
+  const artifact=await readPythonPackageFile(fs,{...owned,release:close},signal,maxBytes,stat);
   verify?.(artifact.key);
   if(publish){
-   const key=artifact.key,path=publish(key);
-   await artifact.close();artifact=undefined;
-   let destination=null;
-   try{destination=await fs.lstat(path,settings);}catch(error){if(!(error instanceof FsError)||error.code!=='ENOENT')throw error;}
-   await fs.publishStagedFile!({...owner,file:{...owner.file,stat}},path,{parent,destination,signal});
-   artifact=await openPythonPackageFile(context,path,maxBytes);
-   if(!artifact||artifact.key!==key)throw new Error('Published Python package integrity mismatch');
+   const destination=await resolveFuseParent(fs,publish(artifact.key),{signal});
+   try{
+    let expected=null;
+    try{const entry=await fs.lookup(destination.ino,destination.name,{signal});try{if(!entry.attr.revision)throw new FsError('ENOTSUP');expected=entry.attr.revision;}finally{await fs.forget(entry.ino,1);}}
+    catch(error){if(!(error instanceof FsError)||error.code!=='ENOENT')throw error;}
+    const bytes=(async function*(){for(let offset=0;offset<artifact.size;){const chunk=await artifact.read(offset,65536);offset+=chunk.length;yield chunk;}})();
+    try{const published=await fs.publish!(destination.ino,destination.name,bytes,{expected,maxBytes,mode:0o600,signal});await fs.forget(published.ino,1);}
+    finally{await bytes.return(undefined);}
+   }finally{await destination.forget();}
   }
-  return {...artifact,close};
- }catch(error){
-  try{await close();}catch(cleanup){throw new AggregateError([error,cleanup],error instanceof Error?error.message:"Python package download failed");}
-  throw error;
- }
+  return artifact;
+ }catch(error){try{await close();}catch(cleanup){throw new AggregateError([error,cleanup],'Python package download cleanup failed');}throw error;}
 }

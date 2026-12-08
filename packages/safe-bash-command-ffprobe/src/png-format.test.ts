@@ -21,7 +21,7 @@ for (const writer of ["default=nw=1:nk=1", "csv=p=0"]) {
     const args = ["-v", "error", ...extra, "-show_entries", "format=format_name", "-of", writer, target];
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

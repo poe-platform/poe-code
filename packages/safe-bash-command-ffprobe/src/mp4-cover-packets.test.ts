@@ -36,7 +36,7 @@ for (const route of ["file", "explicit", "stdin", "sync"]) {
           const fs = new MemoryFileSystem();
           await fs.writeFile("/art.m4a", bytes);
           const result = await createFfprobeCommand().execute({
-            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal,
             stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
             stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -66,7 +66,7 @@ for (const interval of [false, true]) {
       command: "ffprobe", ...createCommandArguments(["-v", "error", "-of", "json",
         "-show_data_hash", "sha256", "-show_entries", "packet=stream_index,size,data_hash:packet_side_data=",
         ...(interval ? ["-read_intervals", "%+#20"] : []), "/art.m4a"]),
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

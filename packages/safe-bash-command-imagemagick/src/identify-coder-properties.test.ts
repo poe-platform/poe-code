@@ -8,7 +8,7 @@ it.each(fixtures)("reads original coder properties: $name", async fixture => {
   const bytes = Buffer.from(fixture.bytes, "base64");
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", bytes);
-  for (const input of [new Map([["/input", bytes]]), { filesystem: fs, cwd: "/" }]) {
+  for (const input of [new Map([["/input", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
     for (const ping of [[], ["-ping"]]) {
       expect(await runIdentifyCli([...ping, "-format", fixture.format, "/input"], input))
         .toEqual({ exitCode: 0, stdout: fixture.expected, stderr: "" });

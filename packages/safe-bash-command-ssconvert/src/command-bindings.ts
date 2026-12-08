@@ -7,7 +7,7 @@ import { createVfsOutput } from "./io/publication.js";
 import { resolveVfsCwd } from "./io/cwd.js";
 import { runCommand } from "./cli.js";
 import type { Engine, EngineConfig, EngineOptions, WorkingFiles } from "./contracts.js";
-import { readFileStream, retainFileSystemCleanup, resolvePath, tryReadMemoryFileViewSync } from "@poe-code/safe-fs/core";
+import { readFuseFileStream, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {
   createOutputOperation,
   getCommandArguments,
@@ -16,7 +16,7 @@ import {
 } from "safe-bash-contracts";
 import { builtInDirectContextExecutors, syncCommandEvaluators, type SyncCommandEvaluators } from "safe-bash-contracts/runtime-control";
 import { shellValueByteLength } from "safe-bash-contracts/value";
-import { openFileOutput, writeFileOutput } from "safe-bash-contracts/filesystem-output";
+import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 
 export interface SsconvertCommandsOptions extends Omit<EngineConfig, "filesystem" | "codecs" | "environment" | "workingFiles"> {
   readonly codecs?: EngineConfig["codecs"];
@@ -96,30 +96,8 @@ export function createCommandBindings(
           stderr ??= owner.child(context.stderr);
           await stderr.output.write(bytes);
         } };
-        const openOutput = createVfsOutput(context.fs, async (path, bytes, signal) => {
-          await owner.acquire(() => writeFileOutput(context, bytes,
-            async (data) => {
-              const capabilities = await context.fs.capabilitiesFor?.(path, { signal }) ?? context.fs.capabilities;
-              signal.throwIfAborted();
-              if (context.fs.writeStream && capabilities.streamingWrite !== false)
-                await context.fs.writeStream(path, (async function* () { yield data; })(), { signal });
-              else await context.fs.writeFile(path, data, { signal });
-            }), () => {});
-        }, cleanup => retainFileSystemCleanup(context.fs,
-          view => cleanup(path => view.rm(path)), { maxOperations: 1 }), async (path, source, signal) => {
-          const output = await openFileOutput({ ...context, signal }, path, "w");
-          try {
-            for await (const chunk of source) {
-              signal.throwIfAborted();
-              await output.sink.write(chunk);
-            }
-            await output.finish();
-          } catch (error) {
-            try { await output.abort(error); }
-            catch (cleanup) { if (cleanup !== error) throw new AggregateError([error, cleanup], "ssconvert output and cleanup failed"); }
-            throw error;
-          }
-        });
+        const openOutput = createVfsOutput(context.fs, (bytes, write, signal) =>
+          owner.acquire(() => writeFileOutput({ ...context, signal }, bytes, write), () => {}));
         let engine: Engine | undefined;
         try {
           const maximumArguments = binding.limits.argumentBytes ?? Infinity;
@@ -142,37 +120,6 @@ export function createCommandBindings(
             return { exitCode: 1 };
           }
           const cwd = await owner.acquire(() => resolveVfsCwd(context.cwd, context.env.PWD, context.fs, owner.signal), () => {});
-          if (synchronousEvaluator && builtInDirectContextExecutors.has(command.execute)) {
-            let pendingWrite: { path: string; bytes: Uint8Array } | undefined;
-            const syncOut = synchronousEvaluator(
-              command.execute,
-              context.args,
-              undefined,
-              (filePath) => {
-                const resolved = resolvePath(cwd, filePath);
-                const view = tryReadMemoryFileViewSync(context.fs, resolved, inputBytes === Infinity ? undefined : inputBytes, owner.signal);
-                if (view) context.inputBudget?.check(view.byteLength);
-                return view;
-              },
-              (filePath, bytes) => {
-                pendingWrite = { path: resolvePath(cwd, filePath), bytes };
-                return true;
-              }
-            );
-            if (syncOut !== undefined) {
-              if (pendingWrite) {
-                const { path: dstPath, bytes: dstBytes } = pendingWrite;
-                await owner.acquire(
-                  () => writeFileOutput(context, dstBytes, (data) => context.fs.writeFile(dstPath, data, { signal: owner.signal })),
-                  () => {}
-                );
-              }
-              if (syncOut.length > 0) {
-                await standardOutput.write(new TextEncoder().encode(syncOut));
-              }
-              return { exitCode: 0 };
-            }
-          }
           engine = await createEngine({
             ...binding,
             workingFiles: { fs: context.fs, directory: binding.workingFiles?.directory ?? cwd,
@@ -196,20 +143,8 @@ export function createCommandBindings(
               openInput: createVfsInput(context.fs),
               async read(uri, signal) {
                 try {
-                  const capabilities = await context.fs.capabilitiesFor?.(uri, { signal }) ?? context.fs.capabilities;
-                  signal.throwIfAborted();
-                  if (context.fs.readStream && capabilities.streamingRead !== false || context.fs.openReadFile && capabilities.retainedRead === true)
-                    return readFileStream(context.fs, uri, { signal, chunkSize: 16384 });
-                  const bytes = await owner.acquire(
-                    () =>
-                      context.fs.readFile(uri, {
-                        signal,
-                        ...(inputBytes === Infinity ? {} : { maxBytes: inputBytes })
-                      }),
-                    () => {}
-                  );
-                  context.inputBudget?.check(bytes.byteLength);
-                  return [bytes];
+                  return readFuseFileStream(context.fs, uri, { signal, chunkSize: 16384,
+                    ...(inputBytes === Infinity ? {} : { maxBytes: inputBytes }) });
                 } catch (error) {
                   signal.throwIfAborted();
                   throw error;
@@ -220,11 +155,7 @@ export function createCommandBindings(
                   await owner.acquire(
                     () =>
                       writeFileOutput(context, bytes, async (data) => {
-                        const capabilities = await context.fs.capabilitiesFor?.(uri, { signal }) ?? context.fs.capabilities;
-                        signal.throwIfAborted();
-                        if (context.fs.writeStream && capabilities.streamingWrite !== false)
-                          await context.fs.writeStream(uri, (async function* () { yield data; })(), { signal });
-                        else await context.fs.writeFile(uri, data, { signal });
+                        await writeFuseFile(context.fs, uri, data, { signal });
                       }),
                     () => {}
                   );

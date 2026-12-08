@@ -22,7 +22,7 @@ it.each([
     "-T", "Gnumeric_stf:stf_csv", "/input.csv", "/output.csv"]);
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   const context: CommandContext = { command: "ssconvert", args: args.args, argumentValues: args,
-    cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: toByteSource(""),
+    cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
     registerCleanup(cleanup) { cleanups.push(cleanup); } };
   try {
@@ -42,7 +42,7 @@ it("exports Shift-JIS CSV with native Gnumeric bytes", async () => {
     "-T", "Gnumeric_stf:stf_assistant", "-O", "charset=SHIFT_JIS", "/input.csv", "/output.txt"]);
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   const context: CommandContext = { command: "ssconvert", args: args.args, argumentValues: args,
-    cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: toByteSource(""),
+    cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
     registerCleanup(cleanup) { cleanups.push(cleanup); } };
   try {

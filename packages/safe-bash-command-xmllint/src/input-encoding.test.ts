@@ -12,13 +12,14 @@ for (const [args, expected, latin1] of [
 ] as const) {
   test(`xmllint reads Latin-1 files: ${args.join(" ") || "plain output"}`, async () => {
     const fs = createMemoryFileSystem();
+  const core = fs.fuse!;
     await fs.mkdir("/work");
     await fs.writeFile("/work/l.xml", Uint8Array.from(input, c => c.charCodeAt(0)));
     const output: number[] = [];
     let stderr = "";
     const result = await createXmllintCommand().execute({
       command: "xmllint", ...createCommandArguments([...args, "l.xml"]),
-      cwd: "/work", env: {}, fs, signal: new AbortController().signal, stdin: toByteSource(""),
+      cwd: "/work", env: {}, fs: core, signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { output.push(...bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });

@@ -8,7 +8,7 @@ for (const env of [{}, { LC_ALL: "C" }, { LC_ALL: "C.UTF-8" }]) {
   test(`tree preserves directory and file spaces with ${JSON.stringify(env)}`, async () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
-    const shell = new Shell({ fs, cwd: "/work", env }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env }).use(agentCommands());
     try {
       const result = await shell.exec("mkdir 'a b'; touch 'a b/c d'; tree --charset=ascii");
       const expected = ".\n`-- a b\n    `-- c d\n\n2 directories, 1 file\n";
@@ -30,7 +30,7 @@ for (const env of [{}, { LC_ALL: "C" }, { LC_ALL: "C.UTF-8" }]) {
     const expected = "a b\n|-- a b/c d\n`-- a b/e f -> c d\n\n1 directory, 2 files\n";
     const standalone = await run(["--charset=ascii", "-f", "a b"], {}, { fs, env });
     assert.deepEqual(standalone, { exitCode: 0, stdout: expected, stderr: "" });
-    const shell = new Shell({ fs, env }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, env }).use(agentCommands());
     try {
       const result = await shell.exec("tree --charset=ascii -f 'a b'");
       assert.equal(result.exitCode, 0);

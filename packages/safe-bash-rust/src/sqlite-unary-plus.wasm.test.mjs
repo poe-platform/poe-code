@@ -7,7 +7,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 unary plu
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
     const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
   }
   try {
     const result = await shell.exec("sqlite3 :memory:", {stdin: "CREATE TABLE t(n); INSERT INTO t VALUES('1'),('01'),('hello'),(1),(1.5),(NULL),(x'31'); SELECT typeof(+n),quote(+n),typeof(+(+n)) FROM t;"});

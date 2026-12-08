@@ -7,7 +7,7 @@ import {RetainedYamlValues} from "./retained-yaml-value.js";
 import {renderRetainedYamlKey} from "./retained-yaml-render.js";
 
 async function compare(text: string, prefix = "") {
-  const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
   await source.append([prefix, text, "outside"]);
   let maximum = 0;
@@ -99,7 +99,7 @@ it("composes broad collections with fixed-size record transfers", async () => {
 });
 it("propagates caller storage and cancellation errors unchanged", async () => {
   for (const cancel of [false, true]) {
-    const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
     const failure = new Error(cancel ? "cancelled" : "storage unavailable");
     await source.append(["a: [one, two]\n"]);
@@ -142,7 +142,7 @@ it("preserves shared and cyclic identities after conversion", async () => {
 });
 it("propagates conversion failures without turning them into YAML errors", async () => {
   for (const failureAt of ["read", "cooperate", "render"] as const) {
-    const fs = new MemoryFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
     const failure = new Error(failureAt); let armed = false;
     await source.append(["a: {? [one, two]: value}\n"]);

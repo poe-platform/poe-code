@@ -91,7 +91,7 @@ test("Shell curl retains VFS CA trust across authorized HTTPS redirects", async 
   const fs = await fixture();
   await fs.writeFile("/work/ca.pem", cert);
   const visits: string[] = [];
-  const shell = new Shell({ fs, cwd: "/work" }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => {
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => {
     visits.push(request.url);
     return new URL(request.url).origin === origin;
   } }));

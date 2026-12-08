@@ -20,14 +20,14 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const stdout: number[] = [];
         const result = mode === "command" ? {
             ...await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async bytes => { stdout.push(...bytes); } },
                 stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
             }), stderr, stdoutBytes: Uint8Array.from(stdout)
         } : mode === "sync"
             ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect(Array.from(result.stdoutBytes ?? [])).toEqual([255, 0, 0]);
         if (warns) {

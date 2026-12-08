@@ -20,11 +20,11 @@ it.each(cases)(`despeckles native $space channels $selection (${mode})`, async (
     let stderr = "";
     const arguments_ = createCommandArguments(tokens);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs,
+        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
     }) : mode === "sync" ? runConvertCliSync(tokens, files)
-        : await runConvertCli(tokens, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(tokens, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;

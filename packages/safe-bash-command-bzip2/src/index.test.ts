@@ -17,7 +17,7 @@ test("bzip2 command roundtrips data through compress and decompress", async () =
     args: createCommandArguments(["-k", "/hello.txt"]).args,
     cwd: "/",
     env: {},
-    fs,
+    fs: fs.fuse!,
     stdin: createBytePipe().readable,
     stdout: createBytePipe().writable,
     stderr: createBytePipe().writable,
@@ -32,7 +32,7 @@ test("bzip2 command roundtrips data through compress and decompress", async () =
     args: createCommandArguments(["/hello.txt.bz2"]).args,
     cwd: "/",
     env: {},
-    fs,
+    fs: fs.fuse!,
     stdin: createBytePipe().readable,
     stdout: bzcatOut.writable,
     stderr: createBytePipe().writable,
@@ -52,7 +52,7 @@ test("bunzip2 preserves corruption status across later operand errors", async ()
   const values = createCommandArguments(["-c", "/broken.bz2", "/missing.bz2"]);
   const result = await createBunzip2Command().execute({
     command: "bunzip2", args: values.args, argumentValues: values,
-    cwd: "/", env: {}, fs, stdin: toByteSource(""),
+    cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal,
   });

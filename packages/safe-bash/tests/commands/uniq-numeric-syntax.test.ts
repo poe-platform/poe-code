@@ -25,7 +25,7 @@ for (const [short, long, skipped] of [
   for (const count of ["1 ", "1\t", "-1", " -01", "", " \t", "+", "-", "+ 1", "- 0", "1.0", "1e0", "\u00a01"]) {
     test(`uniq rejects invalid ${short} count before opening output: ${JSON.stringify(count)}`, async () => {
       const fs = await fixture({ in: stdin, out: "KEEP", "-": "DASH", "+1": "named\n" });
-      const result = await run("uniq", [`-${short}`, count, "in", "out"], { commands, fs, env: { LC_ALL: "C" } });
+      const result = await run("uniq", [`-${short}`, count, "in", "out"], { commands, fs: fs, env: { LC_ALL: "C" } });
       assert.equal(result.exitCode, 1);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, `uniq: invalid number '${count}'\n`);

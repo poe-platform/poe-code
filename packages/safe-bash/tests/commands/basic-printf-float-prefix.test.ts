@@ -48,7 +48,7 @@ for (const entry of [
 ]) for (const route of ["direct", "assignment", "substitution", "loop", "redirection"]) {
   for (const middleware of [false, true]) {
     test(`floating prefix ${JSON.stringify(entry.value)} through ${route} middleware=${middleware}`, async () => {
-      const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry(basicCommands()) });
+      const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
       const intercepted: string[] = [];
       if (middleware) shell.use(async (context, next) => { intercepted.push(context.command); return next(); });
       try {

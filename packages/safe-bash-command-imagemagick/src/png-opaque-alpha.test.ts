@@ -27,7 +27,7 @@ for (const retained of [false, true]) {
     const files = new Map([["/input.png", source]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", source);
-    expect(await runConvertCli(["/input.png", ...args, output], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["/input.png", ...args, output], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const path = output.slice(output.indexOf("/"));
     const bytes = retained ? await fs.readFile(path) : files.get(path)!;
@@ -58,7 +58,7 @@ for (const retained of [false, true]) {
     const files = new Map([["/input.png", input]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    expect(await runConvertCli(["/input.png", "-alpha", "set", "-write", "/output.png", "null:"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["/input.png", "-alpha", "set", "-write", "/output.png", "null:"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const bytes = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
     expect(Array.from(bytes.slice(24, 26))).toEqual([depth, type]);

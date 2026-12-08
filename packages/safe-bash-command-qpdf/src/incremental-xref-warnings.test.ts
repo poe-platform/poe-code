@@ -17,7 +17,7 @@ for (const historical of [false, true]) for (const check of [false, true]) {
       await fs.mkdir("/scratch");
       await fs.writeFile("/in.pdf", files.get("in.pdf")!);
       const stderr: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
       assert.deepEqual(await fs.readFile("/in.pdf"), new Uint8Array(pristine));
@@ -60,7 +60,7 @@ for (const deficient of [false, true]) for (const rotate of [false, true]) for (
       await fs.mkdir("/scratch");
       await fs.writeFile("/in.pdf", input);
       const stderr: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
       files.set("out.pdf", await fs.readFile("/out.pdf"));

@@ -1,7 +1,8 @@
+import { scopeFuseFileSystem, type FuseEntry, type FuseAncestorBinding, type FuseFileHandle, type FuseFileSystem, type FuseStat } from "@poe-code/safe-fs/runtime-core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import {
-  collectBytes, createOutputOperation, dirname, readBytes, writeBytes,
-  type ByteSource, type CommandContext, type FileReadHandle, type FileStaging, type FileStat, type FileSystem,
+  basename, createOutputOperation, dirname, FsError, readBytes, writeBytes,
+  type ByteSource, type CommandContext,
 } from "safe-bash-contracts";
 import { settings, type ApplyPatchLimits } from "./options.js";
 import type { ParsedFile } from "./parser.js";
@@ -14,54 +15,33 @@ import { diagnostic, FileFailure, PatchError, Work } from "./shared.js";
 
 type PatchFile = ParsedFile<StoredText>;
 
-interface Snapshot { readonly path: string; readonly stat: FileStat; document?: IndexedDocument; }
+interface Snapshot { readonly path: string; readonly stat: FuseStat; readonly entry: FuseEntry; document?: IndexedDocument; }
 interface Plan { readonly file: PatchFile; readonly original?: Snapshot; readonly output?: IndexedDocument; }
-
-function identity(stat: FileStat): boolean {
-  return (typeof stat.identityScope === "symbol" || (typeof stat.identityScope === "object" && stat.identityScope !== null))
-    && Number.isSafeInteger(stat.dev) && stat.dev! >= 0 && Number.isSafeInteger(stat.ino) && stat.ino! >= 0;
-}
-
-function relation(left: FileStat, right: FileStat): "same" | "distinct" | "unknown" {
-  if (!identity(left) || !identity(right)) return "unknown";
-  return left.identityScope === right.identityScope && left.dev === right.dev && left.ino === right.ino ? "same" : "distinct";
-}
 
 class Invocation {
   readonly work: Work;
-  private readonly initial = new Map<string, FileStat | undefined>();
+  private readonly entries = new Map<string, FuseEntry>();
   private ordinal: number | undefined;
-  private fs: FileSystem;
+  private readonly fs: FuseFileSystem;
+  readonly context: CommandContext;
   private inputBytes = 0;
   private readonly documents = new Set<{ close(): Promise<void> }>();
 
-  constructor(readonly context: CommandContext, limits: ApplyPatchLimits) {
-    this.work = new Work(context, limits);
-    this.fs = context.fs;
+  constructor(context: CommandContext, limits: ApplyPatchLimits) {
+    this.fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+    this.context = { ...context, fs: this.fs };
+    this.work = new Work(this.context, limits);
+    context.registerCleanup?.(() => this.fs.destroy());
   }
 
-  private async confine(files: readonly PatchFile[]): Promise<void> {
-    if (!this.fs.confineExtraction) throw new PatchError("filesystem does not support race-safe patch mutations");
-    if (!this.fs.createStagedFile || !this.fs.publishStagedFile || !this.fs.removeFileConditional) throw new PatchError("filesystem does not support streamed conditional patch mutations");
-    const roots = new Set<string>();
-    for (const file of files) for (const path of [file.path, file.destination]) {
-      if (!path) continue;
-      const capabilities = await this.work.fs(path, async () => await this.fs.capabilitiesFor?.(path, { signal: this.context.signal }) ?? this.fs.capabilities);
-      if (capabilities.atomicFileMutation !== true || (!this.fs.writeFileConditional && (capabilities.retainedStagingWrite !== true
-        || capabilities.retainedStagingCleanup !== true || capabilities.atomicStagedFileMutation !== true))) throw new PatchError("filesystem does not support atomic conditional patch mutations");
-      let parent = dirname(path);
-      while (!await this.inspect(parent, false)) {
-        await this.work.charge(1);
-        const next = dirname(parent);
-        if (next === parent) throw new PatchError("missing VFS root");
-        parent = next;
-      }
-      roots.add(parent);
+  private ancestors(path: string): FuseAncestorBinding[] {
+    const bindings: FuseAncestorBinding[] = [];
+    for (let parent = dirname(path); parent !== "/"; parent = dirname(parent)) {
+      const entry = this.entries.get(parent), outer = this.entries.get(dirname(parent));
+      if (!entry || !outer) throw new PatchError(`missing retained parent: ${parent}`);
+      bindings.unshift({ parent: outer.ino, name: new TextEncoder().encode(basename(parent)), ino: entry.ino });
     }
-    // The backend retains these directories and all their ancestors. Every
-    // mutation must enforce the retained ancestry atomically, including mkdir
-    // and source deletion; a separate pathname recheck cannot provide this.
-    this.fs = await this.work.fs(this.work.cwd, () => this.fs.confineExtraction!([...roots], { signal: this.context.signal }));
+    return bindings;
   }
 
   private async input(): Promise<IndexedDocument> {
@@ -98,77 +78,78 @@ class Invocation {
     return document;
   }
 
-  private async stat(path: string, cached: boolean): Promise<FileStat | undefined> {
-    if (cached && this.initial.has(path)) return this.initial.get(path);
-    let result: FileStat | undefined;
-    try { result = { ...await this.work.fs(path, () => this.fs.lstat(path, { signal: this.context.signal })) }; }
-    catch (error) { if (!(error instanceof FileFailure && error.error.code === "ENOENT")) throw error; }
-    if (cached) this.initial.set(path, result);
-    return result;
-  }
-
-  private async inspect(path: string, cached: boolean): Promise<FileStat | undefined> {
+  private async inspect(path: string, cached: boolean): Promise<FuseStat | undefined> {
     const parts = path.split("/").filter(Boolean);
     let current = "/";
+    let parent: FuseEntry | undefined;
     for (let index = -1; index < parts.length; index++) {
       await this.work.charge(1);
       if (index >= 0) current = current === "/" ? current + parts[index]! : current + "/" + parts[index]!;
-      const stat = await this.stat(current, cached);
-      if (!stat) return undefined;
+      let entry = cached ? this.entries.get(current) : undefined;
+      if (!entry) {
+        try {
+          entry = await this.work.fs(current, () => index < 0
+            ? this.fs.getattr(this.fs.root, undefined, { signal: this.context.signal }).then(attr => ({ ino: this.fs.root, attr }))
+            : this.fs.lookup(parent!.ino, new TextEncoder().encode(parts[index]!), { signal: this.context.signal }));
+        } catch (error) {
+          if (!(error instanceof FileFailure && error.error.code === "ENOENT")) throw error;
+          return undefined;
+        }
+        if (!this.entries.has(current)) this.entries.set(current, entry!);
+      }
+      const stat = entry!.attr;
       if (stat.type === "symlink") throw new PatchError(`symlink paths are unsupported: ${current}`);
       if (index < parts.length - 1 && stat.type !== "directory") throw new PatchError(`not a directory: ${current}`);
-      if (index === parts.length - 1) return stat;
+      parent = entry;
     }
-    return undefined;
+    return parent!.attr;
   }
 
   private async writable(path: string): Promise<void> {
     let target = path;
-    while (!await this.stat(target, true)) {
+    while (!this.entries.has(target)) {
       await this.work.charge(1);
       const parent = dirname(target);
       if (parent === target) throw new PatchError("missing VFS root");
       target = parent;
     }
-    try { await this.work.fs(target, () => this.fs.access(target, 2, { signal: this.context.signal })); }
+    const entry = this.entries.get(target)!;
+    if (!this.fs.access) {
+      if (entry.attr.permissions === true) throw new FsError("ENOTSUP");
+      return;
+    }
+    try { await this.work.fs(target, () => this.fs.access!(entry.ino, 2, { signal: this.context.signal })); }
     catch (error) {
-      if (error instanceof FileFailure && (error.error.code === "ENOTSUP" || error.error.code === "EOPNOTSUPP")) {
-        const capabilities = await this.work.fs(target, async () =>
-          await this.fs.capabilitiesFor?.(target, { signal: this.context.signal }) ?? this.fs.capabilities);
-        if (capabilities.permissions !== true) return;
-      }
+      if (error instanceof FileFailure && (error.error.code === "ENOTSUP" || error.error.code === "EOPNOTSUPP") && entry.attr.permissions !== true) return;
       throw error;
     }
   }
 
   private async *source(snapshot: Snapshot): ByteSource {
-    const { path, stat: expected } = snapshot;
-    const { work, context } = this;
-    const fs = context.fs;
+    const { path, stat: expected, entry } = snapshot;
+    const { work, context, fs } = this;
     const maximum = Math.min(work.limits.maxFileBytes, work.remaining("maxReadBytes"), (context.inputBudget?.maxBytes ?? Infinity) - this.inputBytes);
-    const capabilities = await work.fs(path, async () => await fs.capabilitiesFor?.(path, { signal: context.signal }) ?? fs.capabilities);
-    if (capabilities.retainedRead !== true || !fs.openReadFile) throw new PatchError("target requires identity-checked retained reads");
-    let handle: FileReadHandle | undefined;
-    const same = (actual: FileStat) => actual.type === "file" && relation(actual, expected) === "same"
-      && actual.size === expected.size && actual.revision === expected.revision
-      && actual.mode === expected.mode && actual.mtimeMs === expected.mtimeMs && actual.ctimeMs === expected.ctimeMs;
+    let handle: FuseFileHandle | undefined;
+    const same = (actual: FuseStat) => actual.type === "file" && actual.revision === expected.revision
+      && actual.size === expected.size && actual.mode === expected.mode
+      && actual.mtimeNs === expected.mtimeNs && actual.ctimeNs === expected.ctimeNs;
     try {
-      await work.fs(path, async () => { handle = await fs.openReadFile!(path, { signal: context.signal }); });
-      const stat = await work.fs(path, () => handle!.stat({ signal: context.signal }));
+      await work.fs(path, async () => { handle = await fs.open(entry.ino, { access: "read", signal: context.signal }); });
+      const stat = await work.fs(path, () => fs.getattr(entry.ino, handle!, { signal: context.signal }));
       if (!same(stat)) throw new PatchError(`target changed since preflight: ${path}`);
-      if (stat.size > maximum) throw new PatchError("target read byte limit exceeded");
-      let position = 0;
+      if (maximum < 0 || maximum !== Infinity && stat.size > BigInt(Math.floor(maximum))) throw new PatchError("target read byte limit exceeded");
+      let position = 0n;
       while (position < stat.size) {
-        const length = Math.min(16384, stat.size - position);
-        const bytes = await work.fs(path, () => handle!.read(position, length, { signal: context.signal }));
+        const length = Number(stat.size - position > 16384n ? 16384n : stat.size - position);
+        const bytes = await work.fs(path, () => fs.read(entry.ino, handle!, position, length, { signal: context.signal }));
         if (!bytes.length || bytes.length > length) throw new PatchError(`target changed while reading: ${path}`);
         context.inputBudget?.check(this.inputBytes += bytes.length);
         work.count("maxReadBytes", bytes.length);
-        position += bytes.length;
+        position += BigInt(bytes.length);
         yield await work.copy(bytes);
       }
-      if (!same(await work.fs(path, () => handle!.stat({ signal: context.signal })))) throw new PatchError(`target changed while reading: ${path}`);
-    } finally { await handle?.close(); }
+      if (!same(await work.fs(path, () => fs.getattr(entry.ino, handle!, { signal: context.signal })))) throw new PatchError(`target changed while reading: ${path}`);
+    } finally { if (handle !== undefined) await fs.release(entry.ino, handle); }
   }
 
   private async equal(left: IndexedDocument, right: IndexedDocument): Promise<boolean> {
@@ -182,7 +163,6 @@ class Invocation {
   }
 
   private async prepare(files: readonly PatchFile[]): Promise<Plan[]> {
-    if (this.fs.capabilities.readOnly === true) throw new PatchError("read-only file system");
     const snapshots: Snapshot[] = [];
     const byPath = new Map<string, Snapshot>();
     for (const file of files) {
@@ -190,8 +170,9 @@ class Invocation {
       if (stat && stat.type !== "file") throw new PatchError(`target is not a regular file: ${file.label}`);
       if (!stat && file.kind !== "add") throw new PatchError(`missing target: ${file.label}`);
       if (stat) {
-        if (!Number.isSafeInteger(stat.size) || stat.size < 0 || stat.size > this.work.limits.maxFileBytes) throw new PatchError("target size limit exceeded or invalid size");
-        const snapshot = { path: file.path, stat };
+        if (stat.size < 0n || this.work.limits.maxFileBytes !== Infinity && stat.size > BigInt(this.work.limits.maxFileBytes)) throw new PatchError("target size limit exceeded or invalid size");
+        if (stat.revision === undefined) throw new PatchError("target requires conditional mutation revisions");
+        const snapshot = { path: file.path, stat, entry: this.entries.get(file.path)! };
         snapshots.push(snapshot);
         byPath.set(file.path, snapshot);
       }
@@ -201,15 +182,21 @@ class Invocation {
       const source = snapshots[left]!;
       const target = snapshots[right]!;
       await this.work.charge(1);
-      let comparison = relation(source.stat, target.stat);
-      if (comparison === "unknown" && this.fs.compareEntry) {
-        comparison = await this.work.fs(source.path, () => this.fs.compareEntry!(source.path, this.fs, target.path, { signal: this.context.signal }));
-        if (comparison !== "same" && comparison !== "distinct" && comparison !== "unknown") throw new PatchError("invalid entry comparison");
-      }
-      if (comparison === "same") throw new PatchError("patch operations refer to the same backing entry");
+      if (source.entry.ino === target.entry.ino) throw new PatchError("patch operations refer to the same backing entry");
       await this.work.checkpoint();
     }
     for (const file of files) {
+      for (const path of [file.path, file.destination]) {
+        if (!path) continue;
+        let directory = dirname(path);
+        while (!this.entries.has(directory)) directory = dirname(directory);
+        const parent = this.entries.get(directory)!;
+        if (file.kind !== "delete" && (!this.fs.publish || parent.attr.atomicPublication !== true
+          || byPath.has(file.path) && !file.destination && parent.attr.preserveIdentityPublication !== true)) {
+          throw new PatchError("filesystem does not support atomic conditional patch mutations");
+        }
+        if ((file.kind === "delete" || file.destination) && !this.fs.unlink) throw new PatchError("filesystem does not support conditional patch removal");
+      }
       await this.writable(file.kind === "delete" || file.destination ? dirname(file.path) : file.path);
       if (file.destination) await this.writable(file.destination);
     }
@@ -233,7 +220,7 @@ class Invocation {
     const stat = await this.inspect(snapshot.path, false);
     const before = snapshot.stat;
     if (!stat || stat.type !== "file" || stat.size !== before.size || stat.mode !== before.mode
-      || stat.mtimeMs !== before.mtimeMs || stat.ctimeMs !== before.ctimeMs || relation(stat, before) === "distinct") {
+      || stat.mtimeNs !== before.mtimeNs || stat.ctimeNs !== before.ctimeNs || stat.revision !== before.revision) {
       throw new PatchError(`target changed since preflight: ${snapshot.path}`);
     }
     let position = 0;
@@ -244,54 +231,39 @@ class Invocation {
     }
   }
 
-  private async parents(path: string): Promise<FileStat> {
+  private async parents(path: string): Promise<FuseEntry> {
     const parts = dirname(path).split("/").filter(Boolean);
     let current = "";
     for (const part of parts) {
       current += "/" + part;
-      let stat = await this.stat(current, false);
-      if (!stat) {
-        try { await this.work.fs(current, () => this.fs.mkdir(current, { signal: this.context.signal })); }
-        catch (error) { if (!(error instanceof FileFailure && error.error.code === "EEXIST")) throw error; }
-        stat = await this.stat(current, false);
+      let entry = this.entries.get(current);
+      if (!entry) {
+        const parent = this.entries.get(dirname(current));
+        if (!parent || !this.fs.mkdir) throw new PatchError(`parent creation unavailable: ${current}`);
+        entry = await this.work.fs(current, () => this.fs.mkdir!(parent.ino, new TextEncoder().encode(part), 0o777,
+          { signal: this.context.signal, ancestors: this.ancestors(current) }));
+        this.entries.set(current, entry);
       }
-      if (stat?.type !== "directory") throw new PatchError(`parent is not a directory: ${current}`);
+      if (entry.attr.type !== "directory") throw new PatchError(`parent is not a directory: ${current}`);
     }
-    const parent = await this.stat(dirname(path), false);
-    if (parent?.type !== "directory") throw new PatchError(`parent is not a directory: ${dirname(path)}`);
-    return parent;
+    return this.entries.get(dirname(path))!;
   }
 
-  private async write(path: string, output: IndexedDocument, parent: FileStat, expected: FileStat | undefined): Promise<void> {
-    let staging: FileStaging | undefined;
-    const signal = this.context.signal;
-    const capabilities = await this.work.fs(path, async () => await this.fs.capabilitiesFor?.(path, { signal }) ?? this.fs.capabilities);
-    if (capabilities.retainedStagingWrite !== true || capabilities.retainedStagingCleanup !== true || capabilities.atomicStagedFileMutation !== true) {
-      // Older caller adapters expose atomic buffer writes, not staging handles.
-      // Assemble before mutation; the confined conditional write checks both
-      // ancestry and destination and preserves existing inode/hardlink identity.
-      const bytes = await collectBytes(output.range(0, output.size), { signal, maxBytes: this.work.limits.maxFileBytes });
-      await this.work.fs(path, () => this.fs.writeFileConditional!(path, bytes, {
-        parent, expected: expected ?? null, signal, ...(expected ? { mode: expected.mode & 0o7777 } : {}),
-      }));
-      return;
-    }
-    try {
-      await this.work.fs(path, async () => {
-        staging = await this.fs.createStagedFile!(`${dirname(path) === "/" ? "" : dirname(path)}/.apply-patch-${globalThis.crypto.randomUUID()}`, "file",
-          { type: "file", data: new Uint8Array() }, { parent, retainCleanup: true, signal, ...(expected ? { atimeMs: expected.atimeMs } : {}) });
-      });
-      if (!staging?.writer || !staging.cleanup) throw new PatchError("filesystem does not support retained staging writes");
-      for await (const bytes of output.range(0, output.size)) await this.work.fs(path, () => staging!.writer!.write(bytes, { signal }));
-      const stat = await this.work.fs(path, () => staging!.writer!.finish({ signal }));
-      const sealed = { ...staging, file: { ...staging.file, stat } };
-      await this.work.fs(path, () => this.fs.publishStagedFile!(sealed, path, {
-        parent, destination: expected ?? null, ...(expected ? { preserveIdentity: true } : {}), signal,
-      }));
-    } finally {
-      if (staging?.cleanup) await staging.cleanup.remove();
-      else if (staging) await this.fs.removeStagedFile?.(staging);
-    }
+  private async write(path: string, output: IndexedDocument, parent: FuseEntry, expected: FuseStat | undefined): Promise<void> {
+    if (!this.fs.publish || parent.attr.atomicPublication !== true || expected && parent.attr.preserveIdentityPublication !== true)
+      throw new PatchError("filesystem does not support atomic conditional patch mutations");
+    await this.work.fs(path, () => this.fs.publish!(parent.ino, new TextEncoder().encode(basename(path)), output.range(0, output.size), {
+      expected: expected?.revision ?? null, ancestors: this.ancestors(path), signal: this.context.signal,
+      ...(expected ? { preserveIdentity: true, ...(expected.mode === undefined ? {} : { mode: expected.mode & 0o7777 }), atimeNs: expected.atimeNs } : {}),
+    }));
+  }
+
+  private async remove(snapshot: Snapshot): Promise<void> {
+    const { path, stat } = snapshot;
+    const parent = this.entries.get(dirname(path));
+    if (!parent || !this.fs.unlink || stat.revision === undefined) throw new PatchError(`conditional removal unavailable: ${path}`);
+    await this.work.fs(path, () => this.fs.unlink!(parent.ino, new TextEncoder().encode(basename(path)),
+      { expected: stat.revision!, ancestors: this.ancestors(path), signal: this.context.signal }));
   }
 
   private async publish(plans: readonly Plan[]): Promise<void> {
@@ -301,13 +273,13 @@ class Invocation {
       if (original) await this.unchanged(original);
       else if (await this.inspect(file.path, false)) throw new PatchError(`new target appeared: ${file.path}`);
       if (file.kind === "delete") {
-        await this.work.fs(file.path, () => this.fs.removeFileConditional!(file.path, { signal: this.context.signal, parent: this.initial.get(dirname(file.path))!, expected: original!.stat }));
+        await this.remove(original!);
       } else if (file.destination) {
         if (await this.inspect(file.destination, false)) throw new PatchError(`Move destination appeared: ${file.destination}`);
         const parent = await this.parents(file.destination);
         await this.write(file.destination, output!, parent, undefined);
         await this.unchanged(original!);
-        await this.work.fs(file.path, () => this.fs.removeFileConditional!(file.path, { signal: this.context.signal, parent: this.initial.get(dirname(file.path))!, expected: original!.stat }));
+        await this.remove(original!);
       } else if (!original || !await this.equal(original.document!, output!)) {
         const parent = await this.parents(file.path);
         await this.write(file.path, output!, parent, original?.stat);
@@ -328,7 +300,6 @@ class Invocation {
         const metadata = new PatchMetadata(input, work);
         this.documents.add(metadata);
         const files = await parseDocument(input, work, metadata);
-        await this.confine(files);
         const plans = await this.prepare(files);
         const header = "Success. Updated the following files:\n";
         const summaryLine = (file: PatchFile) => `${file.kind === "add" ? "A" : file.kind === "delete" ? "D" : "M"} ${file.destinationLabel ?? file.label}\n`;
@@ -366,7 +337,7 @@ class Invocation {
       return { exitCode: 0 };
     } finally {
       try { await closeDocumentResources([...this.documents]); }
-      finally { work.close(); }
+      finally { work.close(); await this.fs.destroy(); }
     }
   }
 }

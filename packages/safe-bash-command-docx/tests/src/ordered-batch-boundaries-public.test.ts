@@ -53,7 +53,7 @@ it(`ordered public batch boundary ${scenario.name}; strict=${strict}; kind=${kin
     expect(writes).toBe(0);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", destination); await fs.writeFile("/operations", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /operations " + (scenario.success ? "" : "--output /destination --force ") + "--json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(scenario.success ? 0 : 2);

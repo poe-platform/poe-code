@@ -17,7 +17,7 @@ for (const mode of ["map", "retained", "stream"] as const) {
         const files = new Map([["/white.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/white.png", input);
         let stderr = "";
-        const backend = mode === "map" ? files : { filesystem, cwd: "/", ...(mode === "stream" ? {
+        const backend = mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/", ...(mode === "stream" ? {
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
         } : {}) };
         const result = await runMagickCli(["/white.png", ...options, "/out.png"], backend);
@@ -30,7 +30,7 @@ for (const mode of ["map", "retained", "stream"] as const) {
         expect(Array.from(output.data)).toEqual([255, 255, 255, 0]);
     });
     it("preserves errors with -quiet (mode=" + mode + ")", async () => {
-        const result = await runMagickCli(["-quiet", "/missing.png", "/out.png"], mode === "map" ? new Map() : { filesystem: new MemoryFileSystem(), cwd: "/" });
+        const result = await runMagickCli(["-quiet", "/missing.png", "/out.png"], mode === "map" ? new Map() : { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("unable to open image");
     });

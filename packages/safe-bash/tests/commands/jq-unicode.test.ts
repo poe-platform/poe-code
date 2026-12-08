@@ -17,7 +17,7 @@ for (const [filter, limits, value, limit] of [
   ["explode", { maxValueBytes: 12 }, "🙂🙂", "maxValueBytes"],
   ["utf8bytelength", { maxSteps: 100 }, "a".repeat(200), "maxSteps"],
 ] as const) test(`jq ${filter} enforces ${limit}`, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands({ structured: { limits } }));
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ structured: { limits } }));
   try {
     const result = await shell.exec(`jq -c '${filter}'`, { stdin: `${JSON.stringify(value)}\n` });
     assert.equal(result.exitCode, 5);
@@ -26,7 +26,7 @@ for (const [filter, limits, value, limit] of [
 });
 
 for (const [value, points, bytes] of strings) test(`jq Unicode builtins on ${JSON.stringify(value)}`, async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("jq -c '[length,explode,utf8bytelength]'", { stdin: `${JSON.stringify(value)}\n` });
     assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -37,7 +37,7 @@ for (const [value, points, bytes] of strings) test(`jq Unicode builtins on ${JSO
 
 for (const [value, description] of [[null, "null (null)"], [1, "number (1)"], [true, "boolean (true)"], [[], "array ([])"], [{}, "object ({})"]] as const) {
   for (const name of ["explode", "utf8bytelength"]) test(`jq ${name} rejects ${description}`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(`jq -c '${name}'`, { stdin: `${JSON.stringify(value)}\n` });
       assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {

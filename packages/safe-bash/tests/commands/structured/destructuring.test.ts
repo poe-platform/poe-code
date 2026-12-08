@@ -31,7 +31,7 @@ for (const filter of filters) test(`jq destructuring native parity: ${filter}`, 
   assert.equal(native.error, undefined);
   assert.equal(native.signal, null);
   assert.equal(native.status, 0, native.stderr);
-  const shell = new Shell({fs:createMemoryFileSystem()}).use(agentCommands());
+  const shell = new Shell({fs: (createMemoryFileSystem()).fuse!}).use(agentCommands());
   try {
     const result = await shell.exec(`jq -c '${filter}'`, {stdin:'null\n'});
     assert.equal(result.exitCode, native.status, result.stderr);

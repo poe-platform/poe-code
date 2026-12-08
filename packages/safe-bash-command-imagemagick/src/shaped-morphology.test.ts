@@ -33,7 +33,7 @@ it.each(cases.flatMap(([kernel, grid]) => [false, true].map(retained => ({ kerne
         const result = await runConvertCli([
             "-size", `${size}x${size}`, "xc:black", "-fill", "white", "-draw", `point ${Math.floor(size / 2)},${Math.floor(size / 2)}`,
             "-morphology", "Dilate", kernel, "out.png"
-        ], retained ? { filesystem: fs, cwd: "/" } : files);
+        ], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual([size, size]);

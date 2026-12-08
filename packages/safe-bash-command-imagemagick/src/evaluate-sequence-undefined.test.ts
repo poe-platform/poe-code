@@ -32,11 +32,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     }
     const args = [...inputs, "-evaluate-sequence", operation, "PNG64:/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     if (operation === "Noise") {
       expect(result.exitCode).toBe(1);
       expect(files.has("/out.png")).toBe(false);

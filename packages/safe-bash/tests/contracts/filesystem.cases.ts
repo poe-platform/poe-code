@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileSystem, FileSystemCapabilities, FsOptions, RemoveOptions } from "../../src/contracts/index.js";
+import type { FsOptions, RemoveOptions } from "../../src/contracts/index.js";
+import type { FileSystem, FileSystemCapabilities } from "@poe-code/safe-fs/runtime-core";
 
 type Same<Actual, Expected> =
   (<Value>() => Value extends Actual ? 1 : 2) extends

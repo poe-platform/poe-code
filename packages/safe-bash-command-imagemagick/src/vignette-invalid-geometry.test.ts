@@ -12,11 +12,11 @@ it.each(["1.2.3", "1e", "5+", "2++", "bad", "1x1+1", "1e-1x1+1", "1.x1+1", ".5x1
     const args = ["-size", "6x4", "xc:#3876b4", "-background", "#d29153", "-vignette", geometry, "-depth", "8", "rgba:/out"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
         : mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} },
         })
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     const output = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
     const valid = geometry.includes("x");
     expect(result.exitCode).toBe(valid ? 0 : 1);

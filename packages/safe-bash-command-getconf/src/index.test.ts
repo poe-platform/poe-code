@@ -15,7 +15,7 @@ async function runGetconf(args: string[], options: GetconfCommandsOptions = {}) 
     args: createCommandArguments(args).args,
     cwd: "/",
     env: {},
-    fs,
+    fs: fs.fuse!,
     stdin: createBytePipe().readable,
     stdout: stdout.writable,
     stderr: stderr.writable,

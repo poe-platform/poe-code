@@ -2,7 +2,7 @@ import { Shell, createMemoryFileSystem, agentCommands, networkCommands } from ".
 import { curlCommands, type HttpTransport } from "../../../../src/commands/network/index.js";
 
 export function createCurlShell(allowedOrigin: string, transport?: HttpTransport): Shell {
-  return new Shell({ fs: createMemoryFileSystem() })
+  return new Shell({ fs: (createMemoryFileSystem()).fuse! })
     .use(agentCommands())
     .use(networkCommands({
       authorize: ({ url }) => new URL(url).origin === allowedOrigin,

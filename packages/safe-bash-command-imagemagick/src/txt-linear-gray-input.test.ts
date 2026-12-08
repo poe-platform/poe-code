@@ -17,7 +17,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
       const files = new Map([["/in.txt", bytes]]), filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/in.txt", bytes);
       const args = ["/in.txt", "-colorspace", "sRGB", "-depth", "8", "rgba:/out"];
-      const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       const output = mode === "retained" ? await filesystem.readFile("/out") as Uint8Array : files.get("/out")!;
       expect(Buffer.from(output).toString("hex")).toBe(hex);

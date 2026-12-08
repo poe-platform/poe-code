@@ -22,12 +22,12 @@ for (const mode of ["public", "retained", "buffered", "sync"] as const) {
         const argumentValues = createCommandArguments([...operands, "-depth", "8", "rgb:/out"]);
         let stdout = "", stderr = "";
         const result = mode === "public" ? { ...await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stdout, stderr } : mode === "sync" ? runMagickCliSync(argumentValues.args, files)
-            : await runMagickCli(argumentValues.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(argumentValues.args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(exitCode);
         expect(result.stdout).toBe("");
         expect(result.stderr).toBe(exitCode ? "magick: no images found for operation '-adaptive-resize'\n" : "");

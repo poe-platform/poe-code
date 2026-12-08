@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -19,20 +20,16 @@ for (const [layout, channels, expected] of [
     }
     let stderr = "";
     const split = layout === "FL+FR" ? "stereo" : layout;
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-i", "/0.wav", "-i", "/1.wav", "-filter_complex",
         `[0:a][1:a]join=channel_layout=${layout}:map=0.0-FR|1.0-FL,channelsplit=channel_layout=${split}:channels=${channels}` +
         expected.map((_, index) => `[out${index}]`).join(""),
         ...expected.flatMap((_, index) => ["-map", `[out${index}]`, "-bitexact", "-f", "s16le", `/out${index}.pcm`])],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     for (const [index, samples] of expected.entries()) {
       const bytes = volume.readFileSync(`/out${index}.pcm`) as Buffer;
@@ -50,19 +47,15 @@ for (const graph of [false, true]) {
         channels: [[10, 20, 30], [100, 200, 300]].map(values => Float64Array.from(values, value => value / 32768)) }));
       const filter = `channelmap=0|1:FR+FL,channelsplit=FR+FL:${speaker}`;
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-i", "/in.wav",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-bitexact", "-f", "s16le", "/out.pcm"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const bytes = volume.readFileSync("/out.pcm") as Buffer;
       assert.equal(bytes.length, samples.length * 2);

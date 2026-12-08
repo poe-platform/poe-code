@@ -2,7 +2,9 @@ export type WorkerMessage =
   | { kind: "call"; id: number; operation: string; args: unknown[]; signalScope?: number }
   | { kind: "cancel"; signalScope: number }
   | { kind: "release"; signalScope: number }
-  | { kind: "reply"; id: number; value?: unknown; error?: { message: string; code?: string; path?: string; syscall?: string; dest?: string } }
+  | { kind: "reply"; id: number; value?: unknown; failed?: boolean; error?: unknown }
+  | { kind: "source-call"; id: number; source: number; operation: "next" | "return" }
+  | { kind: "source-reply"; id: number; value?: IteratorResult<Uint8Array>; failed?: boolean; error?: unknown }
   | { kind: "ready"; commands: readonly string[] }
   | { kind: "start" }
   | { kind: "signal"; number: number }
@@ -15,11 +17,14 @@ export interface WorkerModule {
   readonly exportName: string;
   readonly options?: unknown;
 }
-// The positional options slot is part of the FileSystem transport contract.
-// Optional mode/length arguments must retain their slot when omitted.
+// Options retain their native positional slot, including omitted handles.
 export const filesystemOptionsIndex = {
-  readFile: 1, writeFile: 2, appendFile: 2, stat: 1, lstat: 1,
-  readdir: 1, mkdir: 1, rm: 1, rename: 2, copyFile: 2,
-  realpath: 1, access: 2, unlink: 1, rmdir: 1, readlink: 1,
-  symlink: 2, link: 2, chmod: 2, utimes: 3, truncate: 2,
+  destroy: -1, lookup: 2, forget: -1, access: 2, getattr: 2, getpath: 1,
+  open: 1, fileInfo: 2, seekEnd: 2, probeRead: 2, read: 4, write: 4,
+  append: 3, setattr: 3, flush: 2, fsync: 3, create: 2,
+  createAnonymous: 2, mkdir: 3, unlink: 2, rmdir: 2, removeTree: 2,
+  prepareTreeCleanup: 3, checkEntries: 0, checkTreeCleanup: 2,
+  trashPut: 2, trashList: 1, trashRestore: 2, rename: 4, link: 3,
+  symlink: 3, publish: 3, publishSymlink: 3, release: -1,
+  readlink: 1, opendir: 1, readdir: 4, releasedir: -1,
 } as const;

@@ -20,7 +20,7 @@ for (const path of ["sync", "buffered", "retained"]) {
         await fs.writeFile("/in.pdf", input);
         const chunks: Uint8Array[] = [];
         const result = await createQpdfCommand().execute({
-          command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+          command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
           signal: new AbortController().signal,
           stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
           stdout: { async write(bytes) { chunks.push(bytes.slice()); } },

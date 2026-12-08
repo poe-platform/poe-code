@@ -1,15 +1,14 @@
-import {PdfValueStorage} from "./pdf-value-storage.js";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {checkLimitInputPixels} from "./limits.js";
 import {PdfFileSource,PdfRetainedReader,PdfError,renderRetainedPagePixels,type PdfRetainedPage} from "@poe-code/pdf-ast/image";
-import {normalizePath,type FileSystem} from "@poe-code/safe-fs/contracts";
+import {normalizePath,type FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import type {ImageByteSource,ImageByteStorage,StoredRgbaImage} from "./codecs/png-storage.js";
 import {isPdfBytes} from "./codecs/svg-pdf.js";
 import {UnsupportedStoredResource} from "./codecs/unsupported-storage.js";
 import type {ImageMetadata,SharpInputOptions} from "./ast.js";
 
 /** File adapter: PDF indexes and encoded input remain in caller-authorized backing. */
-async function openPdfImage(source:ImageByteSource,fs:FileSystem,directory:string,signal:AbortSignal,options:SharpInputOptions,storage?:ImageByteStorage){
+async function openPdfImage(source:ImageByteSource,fs:FuseFileSystem,directory:string,signal:AbortSignal,options:SharpInputOptions,storage?:ImageByteStorage){
  signal.throwIfAborted();const settings={...options},size=source.size;
  if(settings.raw)return undefined;
  if(!Number.isSafeInteger(size)||size<0)throw new RangeError("Invalid PDF image source size");
@@ -17,13 +16,11 @@ async function openPdfImage(source:ImageByteSource,fs:FileSystem,directory:strin
  if(!(prefix instanceof Uint8Array)||prefix.length!==length)throw new Error("Truncated PDF image source");
  if(!isPdfBytes(prefix))return undefined;
  directory=normalizePath(directory);
- const prospective=`${directory.endsWith("/")?directory:directory+"/"}.pdf-${crypto.randomUUID()}`;
- const capabilities=await fs.capabilitiesFor?.(prospective,{signal,create:true})??fs.capabilities;
- if(!capabilities.retainedRead||!capabilities.retainedStagingWrite||!capabilities.retainedStagingCleanup||!fs.createStagedFile||!fs.openReadFile)throw new UnsupportedStoredResource();
+ if(!fs.createAnonymous||!fs.write)throw new UnsupportedStoredResource();
  const chunks=(async function*(){for(let position=0;position<size;position+=16384){signal.throwIfAborted();const length=Math.min(16384,size-position),bytes=await source.read(position,length,{signal});signal.throwIfAborted();if(!(bytes instanceof Uint8Array)||bytes.length!==length)throw new Error("Truncated PDF image source");yield bytes;}})();
  const retained=await PdfFileSource.fromStream(fs,directory,chunks,{signal,chunkBytes:16384,cacheBytes:65536});
  let document:PdfRetainedReader|undefined;
- const owned=storage?undefined:capabilities.open!==false&&capabilities.randomAccessWrite!==false&&fs.open&&fs.removeFileConditional?new PagedStorage({fs,cwd:directory,env:{},signal},4):new PdfValueStorage(fs,directory,signal);
+ const owned=storage?undefined:new PagedStorage({fs,cwd:directory,env:{},signal},4);
  const values=storage??owned!;
  const cleanup=async()=>{let failure:{error:unknown}|undefined;try{await document?.close();}catch(error){failure={error};}try{await retained.close();}catch(error){failure??={error};}try{await owned?.close();}catch(error){failure??={error};}if(failure)throw failure.error;};
  try{
@@ -37,14 +34,14 @@ async function openPdfImage(source:ImageByteSource,fs:FileSystem,directory:strin
  }catch(error){await cleanup().catch(()=>{});throw error;}
 }
 
-export async function tryPdfMetadata(source:ImageByteSource,fs:FileSystem,directory:string,signal:AbortSignal,options:SharpInputOptions,storage?:ImageByteStorage):Promise<ImageMetadata|undefined>{
+export async function tryPdfMetadata(source:ImageByteSource,fs:FuseFileSystem,directory:string,signal:AbortSignal,options:SharpInputOptions,storage?:ImageByteStorage):Promise<ImageMetadata|undefined>{
  const owner=await openPdfImage(source,fs,directory,signal,options,storage);if(!owner)return undefined;
  await owner.close();return owner.metadata;
 }
 
 /** File-oriented PDF adapter. Syntax, decoded images, tiles and final pixels all
  * use caller-authorized backing; no encoded-file or page bitmap is collected. */
-export async function tryPdfDecode(source:ImageByteSource,storage:ImageByteStorage,fs:FileSystem,directory:string,signal:AbortSignal,options:SharpInputOptions={}):Promise<StoredRgbaImage|undefined>{
+export async function tryPdfDecode(source:ImageByteSource,storage:ImageByteStorage,fs:FuseFileSystem,directory:string,signal:AbortSignal,options:SharpInputOptions={}):Promise<StoredRgbaImage|undefined>{
  const settings={...options};const owner=await openPdfImage(source,fs,directory,signal,settings,storage);if(!owner)return undefined;
  let failed=false;
  try{

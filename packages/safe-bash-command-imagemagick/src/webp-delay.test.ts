@@ -24,7 +24,7 @@ for (const mode of ["command", "sync"] as const) {
         for (const [name, bytes] of files) await fs.writeFile(name, bytes);
         const argv = [...args, "-define", `webp:lossless=${lossless}`, ...(write ? ["-write", path, "null:"] : [path])];
         const result = mode === "sync" ? runMagickCliSync(argv, files) : await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+          command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} },
         });

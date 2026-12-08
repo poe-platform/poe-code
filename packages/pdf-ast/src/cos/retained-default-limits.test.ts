@@ -17,8 +17,8 @@ for (const mode of ["object", "xref", "repair"] as const) {
     const prefix = "%PDF-1.7\n" + object;
     const text = mode === "xref" ? prefix + `xref\n0 2\n0000000000 65535 f \n0000000009 00000 n \ntrailer << /Size 2 /Root 1 0 R /Nums ${array} >>\nstartxref\n${prefix.length}\n%%EOF` : prefix;
     await fs.writeFile("/input", new TextEncoder().encode(text));
-    const source = await PdfFileSource.open(fs, "/input");
-    const storage = { fs, directory: "/scratch" };
+    const source = await PdfFileSource.open(fs.fuse!, "/input");
+    const storage = { fs: fs.fuse!, directory: "/scratch" };
     async function read(maxNodes?: number) {
       const options = maxNodes === undefined ? {} : { maxNodes };
       if (mode === "repair") {
@@ -50,7 +50,7 @@ it.each([
   vi.stubGlobal("setTimeout", (callback: () => void) => { callback(); return 0; });
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   await fs.writeFile("/input", new TextEncoder().encode(`1 0 obj ${value} endobj`));
-  const source = await PdfFileSource.open(fs, "/input"), storage = { fs, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs.fuse!, "/input"), storage = { fs: fs.fuse!, directory: "/scratch" };
   const index = await PdfObjectIndex.build([{ objectNumber: 1, type: "uncompressed", offset: 0 }], storage);
   try {
     for (const options of [budget, {}]) {

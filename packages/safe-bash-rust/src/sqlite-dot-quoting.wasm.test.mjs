@@ -28,7 +28,7 @@ const cases = [
 for (const runtime of ["TypeScript","Rust"]) test(`${runtime} sqlite dot quoting and escaped bytes`,async()=>{
  let shell;
  if(runtime==="Rust") shell=new RustWasmBash({cwd:"/",forceNative:true});
- else {const {Shell,agentCommands,createMemoryFileSystem}=await import("@poe-platform/safe-bash");shell=new Shell({fs:createMemoryFileSystem()}).use(agentCommands());}
+ else {const {Shell,agentCommands,createMemoryFileSystem}=await import("@poe-platform/safe-bash");shell=new Shell({fs:createMemoryFileSystem().fuse}).use(agentCommands());}
  try {
   let next = 0;
   for(const [line,expected] of cases) for(const output of ["", ".once /result\n", ".output /result\n"]) {

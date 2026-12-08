@@ -22,7 +22,7 @@ for (const encoding of [1, 3, 6]) {
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
         command: "ffprobe", ...createCommandArguments([...args, "/in.au"]),
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }

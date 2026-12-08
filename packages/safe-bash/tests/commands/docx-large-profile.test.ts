@@ -18,7 +18,7 @@ test("docx Shell applies trusted profiles and cannot raise them with command fla
     const fs = new MemoryFileSystem();
     fs.readFile = async path => new Uint8Array(volume.readFileSync(path) as Buffer);
     fs.readStream = path => ({ async *[Symbol.asyncIterator]() { yield await fs.readFile(path); } });
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits, documentLimits: { xmlNodes: nodes } }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits, documentLimits: { xmlNodes: nodes } }) }));
     const input = { stdin: new Uint8Array(volume.readFileSync("/input.docx") as Buffer) };
     try {
       const result = await shell.exec("docx text replace - --find Coastal --with Harbor --first --dry-run --json", input);

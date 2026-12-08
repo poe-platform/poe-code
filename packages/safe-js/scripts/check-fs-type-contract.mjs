@@ -17,7 +17,7 @@ const declarations = source.statements
   .map((statement) => statement.getText(source));
 const contract = [
   'import * as nodeFsPromises from "node:fs/promises";',
-  'import type { FileSystem } from "../../../safe-fs/src/contracts/filesystem.js";',
+  'import type { FuseFileSystem } from "../../../safe-fs/src/contracts/fuse.js";',
   ...declarations
 ].join("\n");
 const cases = [
@@ -57,10 +57,10 @@ for (const resolution of ["NodeNext", "Bundler"]) {
     const virtualConsumer = join(directory, "fs.virtual-consumer.ts");
     const preamble = [
       'import type { FsModuleOptions } from "./fs.virtual-contract.js";',
-      'import type { FileSystem } from "../../../safe-fs/src/contracts/filesystem.js";',
+      'import type { FuseFileSystem } from "../../../safe-fs/src/contracts/fuse.js";',
       'import * as nodeFsPromises from "node:fs/promises";',
-      "declare const adapter: FileSystem;",
-      "declare const optionalAdapter: FileSystem | undefined;",
+      "declare const adapter: FuseFileSystem;",
+      "declare const optionalAdapter: FuseFileSystem | undefined;",
       "declare const signal: AbortSignal;",
       'const legacy = { root: "/host", fs: nodeFsPromises };',
       'const adapted = { adapter, root: "/virtual", cwd: "/work", signal };',

@@ -33,7 +33,7 @@ test("F22 default captured Node clock returns early child status through direct 
   }]);
   // This regression exercises the cooperative deadline with an in-process child.
   // Node worker timeouts require replayable modules for custom command closures.
-  const shell = new PortableShell({ fs: createMemoryFileSystem(), commands });
+  const shell = new PortableShell({ fs: (createMemoryFileSystem()).fuse!, commands });
   try {
     const result = await shell.exec("timeout 1 child");
     assert.equal(result.exitCode, 7, result.stderr);

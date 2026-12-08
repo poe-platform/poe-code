@@ -22,7 +22,7 @@ test("exports ODS PDURATION with standard Excel names and references through com
   await fs.writeFile("/input.ods", input);
   let stderr = "";
   const command = await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs,
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
     ...createCommandArguments(args), signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -10,20 +11,15 @@ for (const type of ["mpegts", "fmp4"]) {
       const input = readFileSync(new URL(`./fixtures/${audio ? "aac-cutoff.m4a" : "output-seek.mp4"}`, import.meta.url));
       const volume = Volume.fromJSON({ "/in.mp4": input });
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-i", "/in.mp4", "-map", audio ? "0:a" : "0:v", "-c", "copy", "-f", "hls",
           "-hls_time", "1", "-hls_list_size", "0", "-hls_segment_type", type,
           "-master_pl_name", "master.m3u8", "/nested/media.m3u8"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); },
-          async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const lines = String(volume.readFileSync("/nested/master.m3u8")).trim().split("\n");
       assert.equal(lines[0], "#EXTM3U");
@@ -46,18 +42,13 @@ for (const collision of [false, true]) {
       "/in.mp4": readFileSync(new URL("./fixtures/output-seek.mp4", import.meta.url)),
       "/master.m3u8": "existing master"
     });
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-i", "/in.mp4", "-c", "copy", "-master_pl_name",
         collision ? "media.m3u8" : "master.m3u8", "/media.m3u8"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); },
-        async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 1);
     assert.equal(String(volume.readFileSync("/master.m3u8")), "existing master");
     assert.equal(volume.existsSync("/media.m3u8"), false);

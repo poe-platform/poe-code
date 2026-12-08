@@ -24,7 +24,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     const files = new Map([["/in.txt", bytes]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.txt", bytes);
     const args = ["/in.txt", "-depth", "16", "-endian", "MSB", "rgb:/pix.raw"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/pix.raw") : files.get("/pix.raw")!;
     expect([...output]).toEqual([255,255,0,0,0,0,0,0,0,0,255,255]);
@@ -34,7 +34,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     const files = new Map([["/native.txt", bytes]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/native.txt", bytes);
     const args = ["/native.txt", "-colorspace", "sRGB", "-depth", "8", "rgb:/out.raw"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
     expect([...output]).toEqual([34, 128, 64, 255, 34, 0]);
@@ -47,7 +47,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
       const files = new Map([["/native.dat", bytes]]), filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/native.dat", bytes);
       const args = [prefix + "/native.dat", "/out-%d.png"];
-      const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       const read = async (path: string) => mode === "retained" ? await filesystem.readFile(path) as Uint8Array : files.get(path)!;
       expect(Array.from(decodeImage(await read("/out-0.png")).data)).toEqual([255,0,0,255,30,40,50,128,70,80,90,0]);
@@ -60,7 +60,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
 for (const retained of [false, true]) {
   it(`reads one TXT image from stdin and selects a sequence page (${retained ? "retained" : "buffered"})`, async () => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-    const input = retained ? { filesystem, cwd: "/" } : files;
+    const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     const read = async (path: string) => retained ? await filesystem.readFile(path) as Uint8Array : files.get(path)!;
     expect(await runConvertCli(["txt:-", "/single.png"], input, new TextEncoder().encode(color))).toMatchObject({ exitCode: 0 });
     expect(Array.from(decodeImage(await read("/single.png")).data)).toEqual([255,0,0,255,30,40,50,128,70,80,90,0]);

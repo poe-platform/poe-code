@@ -31,7 +31,7 @@ for (const strict of [false, true]) for (const member of ["count", "index", "inc
     await expect(applyStyleModelBatch(bytes, { version: 1, operations }, textContext)).rejects.toMatchObject({ code: "usage" });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", bytes); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       // JSON has no nonfinite numbers: use their literal invalid JSON tokens so
       // CLI admission is exercised without relabeling null as the original value.

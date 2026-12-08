@@ -41,7 +41,7 @@ for (const operation of ["cat", "shuffle", "rotate"]) {
       const args = createCommandArguments(["A=in.pdf", operation, "1", token, "output", "out.pdf"]);
       let stderr = "", stdout = "";
       const result = await createPdftkCommand().execute({
-        command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -65,7 +65,7 @@ it.each(["out.pdf", "-"])("preserves existing output and emits no bytes for outp
   const args = createCommandArguments(["in.pdf", "cat", "1", "6", "output", target]);
   let written = 0;
   const result = await createPdftkCommand().execute({
-    command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { written += bytes.length; } }, stderr: { async write() {} },
   });

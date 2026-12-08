@@ -1,3 +1,4 @@
+import { readFuseDirectory, statFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { isFsError } from "safe-bash-contracts/errors";
 import { quote } from "safe-bash-command-fmt/quoting";
 import {
@@ -184,9 +185,10 @@ async function computeVfsUsage(
     context.signal.throwIfAborted();
     const current = queue[index]!;
     // Read errors retain the synthetic mount's base allocation.
-    const entries = await context.fs.readdir(current, { signal: context.signal }).catch(() => []);
+    const entries = await readFuseDirectory(context.fs, current, { signal: context.signal }).catch(() => []);
     for (const entry of entries) {
-      const child = current === "/" ? `/${entry.name}` : `${current}/${entry.name}`;
+      const name = new TextDecoder().decode(entry.name);
+      const child = current === "/" ? `/${name}` : `${current}/${name}`;
       if (mountTargets.includes(child)) continue;
       if (budget.remaining < 1) return undefined;
       budget.remaining--;
@@ -196,7 +198,7 @@ async function computeVfsUsage(
         queue.push(child);
       } else {
         try {
-          const st = await context.fs.lstat(child, { signal: context.signal });
+          const st = await statFusePath(context.fs, child, { signal: context.signal, followFinal: false });
           usedBytes += Math.max(0, Number(st.size ?? 0));
         } catch {
           // Unreadable entries still contribute an inode.
@@ -786,7 +788,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
           let reason = op ? undefined : "No such file or directory";
           if (!reason && !isMountTarget) {
             try {
-              resolved = await context.fs.realpath(rawTarget, { signal: context.signal });
+              resolved = await realpathFusePath(context.fs, rawTarget, { signal: context.signal });
             } catch (error) {
               if (!isFsError(error)) throw error;
               if (error.code === "ENOENT") reason = "No such file or directory";

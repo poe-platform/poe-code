@@ -4,6 +4,7 @@ import {
   createFileSystem, createMemoryFileSystem, createNodeFileSystemAdapterRegistry,
   FsError, MemoryFileSystem, type MemoryFileSystemOptions,
 } from "poe-code/safe-fs";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { Shell } from "../../src/shell/index.js";
 
@@ -38,18 +39,18 @@ test("new Shell executions and borrowed replacements reset work, not Memory stor
     type: "memory", options: { maxFileBytes: 0, maxRetainedBytes: 32, maxMetadataUnits: 3 },
   }, { registry: createNodeFileSystemAdapterRegistry() });
   const commands = new CommandRegistry([{ name: "seed", async execute({ fs, args, signal }) {
-    await fs.mkdir(args[0]!, { signal });
+    await mkdirFusePath(fs, args[0]!, { signal });
     return { exitCode: 0 };
   } }]);
-  const shell = new Shell({ fs: filesystem, commands, limits: { maxFileSystemOperations: 1 } });
+  const shell = new Shell({ fs: filesystem.fuse!, commands, limits: { maxFileSystemOperations: 16 } });
   context.after(() => shell.dispose());
   assert.equal((await shell.exec("seed /first")).exitCode, 0);
   const full = await shell.exec("seed /second");
   assert.equal(full.exitCode, 1);
   assert.ok(full.stderr.includes("ENOSPC"));
   const replacement = createMemoryFileSystem({ maxMetadataUnits: 3 });
-  assert.equal((await shell.exec("seed /other", { fs: replacement })).exitCode, 0);
-  const replacementFull = await shell.exec("seed /extra", { fs: replacement });
+  assert.equal((await shell.exec("seed /other", { fs: replacement.fuse! })).exitCode, 0);
+  const replacementFull = await shell.exec("seed /extra", { fs: replacement.fuse! });
   assert.equal(replacementFull.exitCode, 1);
   assert.ok(replacementFull.stderr.includes("ENOSPC"));
   assert.deepEqual((await filesystem.readdir("/")).map(entry => entry.name), ["first"]);

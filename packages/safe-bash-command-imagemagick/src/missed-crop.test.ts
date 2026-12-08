@@ -9,7 +9,7 @@ for (const mode of ["map", "retained", "stream"] as const) {
         it(`returns a transparent missed crop with a warning (mode=${mode}, partial=${partial})`, async () => {
             const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
             let stderr = "";
-            const backend = retained ? { filesystem, cwd: "/", ...(mode === "stream" ? {
+            const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/", ...(mode === "stream" ? {
                 stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
             } : {}) } : files;
             expect((await runMagickCli([

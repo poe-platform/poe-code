@@ -25,9 +25,9 @@ it.each(["csv", "tsv"])("keeps the native header width in buffered and retained 
     if (to === "json") expect(JSON.parse(buffered.text)).toEqual(expected);
     expect(buffered.text).not.toContain("ignored");
     let retained = "";
-    const fs = new MemoryFileSystem();
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
     await convertToOutput(inputs, {from, to}, {
-      workingFiles: {fs, directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {retained += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
     });
     if (to === "json") expect(JSON.parse(retained)).toEqual(expected);
@@ -42,7 +42,7 @@ it.each(['a,b\n1,2,"unterminated', 'a,b\n1,2,"closed"junk'])("validates discarde
   const inputs = [{bytes: encoder.encode(text)}];
   await expect(convert(inputs, {from: "csv", to: "json"}, {})).rejects.toMatchObject({code: "E_PARSE"});
   await expect(convertToOutput(inputs, {from: "csv", to: "json"}, {
-    workingFiles: {fs: new MemoryFileSystem(), directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
     output: {async write() {throw new Error("Invalid input must not publish output");}, async close() {}, async abort() {}}
   })).rejects.toMatchObject({code: "E_PARSE"});
 });

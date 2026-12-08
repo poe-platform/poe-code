@@ -1,11 +1,11 @@
 import {expect, it, vi} from "vitest";
 import {MemoryFileSystem} from "./fs/memory/index.js";
 import {PagedStorage, PagedStorageCache, IntegerTable} from "./storage.js";
-import type {FileSystem} from "./contracts/filesystem.js";
+import type {FuseFileSystem} from "./contracts/fuse.js";
 
 it("prepares one detached backing handle before directory iteration and preserves cached data", async () => {
-  const fs = new MemoryFileSystem(), context = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
-  const storage = new PagedStorage(context, 1), open = vi.spyOn(fs, "open");
+  const fs = new MemoryFileSystem(), context = {fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal};
+  const storage = new PagedStorage(context, 1), open = vi.spyOn(fs.fuse!, "createAnonymous");
   try {
     const position = await storage.append(new Uint8Array([37, 42]));
     await Promise.all([storage.prepare(), storage.prepare()]);
@@ -24,9 +24,9 @@ it("prepares one detached backing handle before directory iteration and preserve
 it("shares a fixed page budget across independently live stores and concurrent readers", async () => {
   const fs = new MemoryFileSystem();
   const cache = new PagedStorageCache(2);
-  const context = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const context = {fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal};
   const stores = Array.from({length: 20}, () => new PagedStorage(context, 2, cache));
-  const open = vi.spyOn(fs, "open");
+  const open = vi.spyOn(fs.fuse!, "createAnonymous");
   try {
     await Promise.all(stores.map((storage, index) => storage.append(new Uint8Array(1000).fill(index))));
     expect(cache.residentBytes).toBeLessThanOrEqual(32768);
@@ -47,20 +47,15 @@ it("shares a fixed page budget across independently live stores and concurrent r
 it("waits for another store's eviction IO before closing a shared-cache owner", async () => {
   const fs = new MemoryFileSystem();
   const cache = new PagedStorageCache(1);
-  const context = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const context = {fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal};
   const left = new PagedStorage(context, 2, cache), right = new PagedStorage(context, 2, cache);
   let entered!: () => void, release!: () => void, closed = 0;
   const pending = new Promise<void>(resolve => { entered = resolve; });
   const released = new Promise<void>(resolve => { release = resolve; });
-  const open = fs.open.bind(fs);
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args);
-    return { capabilities: handle.capabilities,
-      stat: handle.stat.bind(handle), read: handle.read.bind(handle), truncate: handle.truncate.bind(handle), sync: handle.sync.bind(handle),
-      async write(...params) { entered(); await released; return handle.write(...params); },
-      async close(...params) { closed++; await handle.close(...params); },
-    };
-  });
+  const write = fs.fuse!.write!;
+  vi.spyOn(fs.fuse!, "write").mockImplementation(async (...args) => { entered(); await released; return write(...args); });
+  const releaseHandle = fs.fuse!.release;
+  vi.spyOn(fs.fuse!, "release").mockImplementation(async (...args) => { closed++; await releaseHandle(...args); });
   try {
     await left.append(new Uint8Array([37]));
     const address = right.allocate(1);
@@ -83,10 +78,10 @@ it("waits for another store's eviction IO before closing a shared-cache owner", 
 it("does not lose the victim when shared-cache spill fails", async () => {
   const fs = new MemoryFileSystem();
   const cache = new PagedStorageCache(1);
-  const context = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const context = {fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal};
   const left = new PagedStorage(context, 2, cache), right = new PagedStorage(context, 2, cache);
   const failure = new Error("spill failed");
-  const open = vi.spyOn(fs, "open").mockRejectedValueOnce(failure);
+  const open = vi.spyOn(fs.fuse!, "createAnonymous").mockRejectedValueOnce(failure);
   try {
     await left.append(new Uint8Array([37]));
     const address = right.allocate(1);
@@ -104,15 +99,11 @@ it("does not lose the victim when shared-cache spill fails", async () => {
 it.each(["read", "write"] as const)("observes requester cancellation during another store's eviction: %s", async operation => {
   const fs = new MemoryFileSystem(), cache = new PagedStorageCache(1);
   const controller = new AbortController(), reason = new Error("requester cancelled");
-  const context = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const context = {fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal};
   const owner = new PagedStorage(context, 2, cache);
   const requester = new PagedStorage({...context, signal: controller.signal}, 2, cache);
-  const open = fs.open.bind(fs);
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle);
-    handle.write = async (...params) => { controller.abort(reason); return write(...params); };
-    return handle;
-  });
+  const write = fs.fuse!.write!;
+  vi.spyOn(fs.fuse!, "write").mockImplementation(async (...args) => { controller.abort(reason); return write(...args); });
   try {
     await owner.append(Uint8Array.of(37));
     const address = requester.allocate(1);
@@ -125,10 +116,11 @@ it.each(["read", "write"] as const)("observes requester cancellation during anot
 
 it("spills bounded pages through caller handles and retires scratch files", async () => {
   const fs = new MemoryFileSystem();
+  const core = fs.fuse!;
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file reads forbidden"));
   vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file writes forbidden"));
-  const open = vi.spyOn(fs, "open");
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const open = vi.spyOn(core, "createAnonymous");
+  const storage = new PagedStorage({fs: core, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   try {
     const start = storage.allocate(0);
     for (let n = 0; n < 16; n++) await storage.append(new Uint8Array(4096).fill(n));
@@ -140,30 +132,23 @@ it("spills bounded pages through caller handles and retires scratch files", asyn
 
 it("handles partial retained descriptor I/O and owns bytes across cache eviction", async () => {
   const fs = new MemoryFileSystem();
-  const original = fs.open.bind(fs);
-  const remove = vi.spyOn(fs, "removeFileConditional");
-  const close = vi.fn();
+  const core = fs.fuse!;
+  const read = core.read, write = core.write!;
+  const close = vi.spyOn(core, "release");
   let reads = 0, writes = 0;
-  vi.spyOn(fs, "open").mockImplementation(async (path, options) => {
-    expect(options).toMatchObject({access: "readwrite", creation: "exclusive", mode: 0o600});
-    const handle = await original(path, options);
-    return {
-      capabilities: handle.capabilities,
-      stat: handle.stat.bind(handle), truncate: handle.truncate.bind(handle), sync: handle.sync.bind(handle),
-      async read(buffer, position, options) {reads++; expect(options?.signal?.aborted).toBe(false); return handle.read(buffer.subarray(0, 73), position, options);},
-      async write(buffer, position, options) {
-        writes++;
-        expect(remove).toHaveBeenCalledTimes(1);
-        expect(await fs.readdir("/")).toEqual([]);
-        expect(options?.signal?.aborted).toBe(false);
-        return handle.write(buffer.subarray(0, 97), position, options);
-      },
-      async close(options) {close(); expect(options?.signal?.aborted).toBe(true); await handle.close(options);}
-    };
+  vi.spyOn(core, "read").mockImplementation(async (ino, fh, position, maximum, options) => {
+    reads++; expect(options?.signal?.aborted).toBe(false);
+    return read(ino, fh, position, Math.min(maximum, 73), options);
+  });
+  vi.spyOn(core, "write").mockImplementation(async (ino, fh, position, buffer, options) => {
+    writes++;
+    expect(await fs.readdir("/")).toEqual([]);
+    expect(options?.signal?.aborted).toBe(false);
+    return write(ino, fh, position, buffer.subarray(0, 97), options);
   });
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file fallback forbidden"));
   vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file fallback forbidden"));
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const storage = new PagedStorage({fs: core, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const input = new Uint8Array(8192).fill(37);
   try {
     const start = await storage.append(input);
@@ -182,27 +167,18 @@ it("handles partial retained descriptor I/O and owns bytes across cache eviction
 
 it("cancels cooperative pending descriptor writes before retiring the retained handle", async () => {
   const fs = new MemoryFileSystem();
-  const original = fs.open.bind(fs);
   let entered!: () => void;
   const writing = new Promise<void>(resolve => {entered = resolve;});
-  const close = vi.fn();
-  vi.spyOn(fs, "open").mockImplementation(async (path, options) => {
-    const handle = await original(path, options);
-    return {
-      capabilities: handle.capabilities,
-      stat: handle.stat.bind(handle), read: handle.read.bind(handle), truncate: handle.truncate.bind(handle), sync: handle.sync.bind(handle),
-      async write(_buffer, _position, options) {
-        entered();
-        return new Promise<number>((_resolve, reject) => {
-          const signal = options!.signal!;
-          if (signal.aborted) reject(signal.reason);
-          else signal.addEventListener("abort", () => reject(signal.reason), {once: true});
-        });
-      },
-      async close(options) {close(); await handle.close(options);}
-    };
+  const close = vi.spyOn(fs.fuse!, "release");
+  vi.spyOn(fs.fuse!, "write").mockImplementation(async (_ino, _fh, _position, _bytes, options) => {
+    entered();
+    return new Promise<number>((_resolve, reject) => {
+      const signal = options!.signal!;
+      if (signal.aborted) reject(signal.reason);
+      else signal.addEventListener("abort", () => reject(signal.reason), {once: true});
+    });
   });
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   await storage.append(new Uint8Array(8192));
   const pending = storage.append(new Uint8Array(8192));
   const failed = pending.then(() => undefined, error => error);
@@ -216,16 +192,17 @@ it("cancels cooperative pending descriptor writes before retiring the retained h
 
 it("refuses unsupported backing capabilities without falling back to pathname reads or writes", async () => {
   const fs = new MemoryFileSystem();
+  const core = fs.fuse!;
   const read = vi.spyOn(fs, "readFile");
   const write = vi.spyOn(fs, "writeFile");
-  const open = vi.spyOn(fs, "open");
-  const restricted = new Proxy(fs, {
+  const open = vi.spyOn(core, "createAnonymous");
+  const restricted = new Proxy(core, {
     get(target, key) {
-      if (key === "removeFileConditional") return undefined;
+      if (key === "createAnonymous") return undefined;
       const value: unknown = Reflect.get(target, key);
       return typeof value === "function" ? value.bind(target) : value;
     }
-  }) as FileSystem;
+  }) as FuseFileSystem;
   const storage = new PagedStorage({fs: restricted, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   try {await expect(storage.append(new Uint8Array(32768))).rejects.toMatchObject({code: "ENOTSUP"});}
   finally {await storage.close();}
@@ -237,7 +214,7 @@ it("refuses unsupported backing capabilities without falling back to pathname re
 
 it.each([NaN, 8.5, Infinity, Number.MAX_SAFE_INTEGER + 1])("rejects unsafe or nonintegral write position %s", async position => {
   const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   storage.allocate(16);
   try {await expect((async () => storage.write(position, Uint8Array.of(1)))()).rejects.toThrow("Invalid paged storage range");}
   finally {await storage.close();}
@@ -245,27 +222,18 @@ it.each([NaN, 8.5, Infinity, Number.MAX_SAFE_INTEGER + 1])("rejects unsafe or no
 
 it.each([0, -1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])("rejects invalid integer-index cache bound %s before acquiring storage", async size => {
   const fs = new MemoryFileSystem();
-  const open = vi.spyOn(fs, "open");
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const open = vi.spyOn(fs.fuse!, "createAnonymous");
+  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   try {expect(() => new IntegerTable(storage, size)).toThrow(RangeError); expect(open).not.toHaveBeenCalled();}
   finally {await storage.close();}
 });
 
 it.each(["read", "write"] as const)("rejects a zero-progress descriptor %s and still closes its retained handle", async operation => {
   const fs = new MemoryFileSystem();
-  const original = fs.open.bind(fs);
-  const close = vi.fn();
-  vi.spyOn(fs, "open").mockImplementation(async (path, options) => {
-    const handle = await original(path, options);
-    return {
-      capabilities: handle.capabilities,
-      stat: handle.stat.bind(handle), truncate: handle.truncate.bind(handle), sync: handle.sync.bind(handle),
-      read: operation === "read" ? async () => 0 : handle.read.bind(handle),
-      write: operation === "write" ? async () => 0 : handle.write.bind(handle),
-      async close(options) {close(); await handle.close(options);}
-    };
-  });
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const close = vi.spyOn(fs.fuse!, "release");
+  if (operation === "read") vi.spyOn(fs.fuse!, "read").mockResolvedValue(new Uint8Array());
+  else vi.spyOn(fs.fuse!, "write").mockResolvedValue(0);
+  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   try {
     const pending = (async () => {
       const position = await storage.append(new Uint8Array(32768));
@@ -279,21 +247,16 @@ it.each(["read", "write"] as const)("rejects a zero-progress descriptor %s and s
 
 it("retains acquisition ownership when cancellation wins immediately after descriptor open", async () => {
   const fs = new MemoryFileSystem();
-  const original = fs.open.bind(fs);
+  const original = fs.fuse!.createAnonymous!;
   const controller = new AbortController();
   const reason = {cancel: "after open"};
-  const close = vi.fn();
-  vi.spyOn(fs, "open").mockImplementation(async (path, options) => {
-    const handle = await original(path, options);
+  const close = vi.spyOn(fs.fuse!, "release");
+  vi.spyOn(fs.fuse!, "createAnonymous").mockImplementation(async (...args) => {
+    const handle = await original(...args);
     controller.abort(reason);
-    return {
-      capabilities: handle.capabilities,
-      stat: handle.stat.bind(handle), read: handle.read.bind(handle), write: handle.write.bind(handle),
-      truncate: handle.truncate.bind(handle), sync: handle.sync.bind(handle),
-      async close(options) {close(); await handle.close(options);}
-    };
+    return handle;
   });
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: controller.signal}, 1);
+  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: controller.signal}, 1);
   try {await expect(storage.append(new Uint8Array(32768))).rejects.toBe(reason);}
   finally {await storage.close();}
   expect(close).toHaveBeenCalledTimes(1);
@@ -302,7 +265,7 @@ it("retains acquisition ownership when cancellation wins immediately after descr
 
 it("stores sparse integer indexes with a bounded cache through the same backing authority", async () => {
   const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const index = new IntegerTable(storage, 2);
   try {
     for (let n = 0n; n < 100n; n++) await index.set(n * 9999991n, n + 1n);
@@ -347,18 +310,13 @@ it("rejects mutation during integer-table traversal and propagates backing failu
 });
 
 it.each([1, 3])("reuses %i backing buffers across eviction without exposing old page bytes", async pages => {
-  const fs = new MemoryFileSystem(), original = fs.open.bind(fs);
+  const fs = new MemoryFileSystem();
+  const write = fs.fuse!.write!;
   const buffers = new Set<ArrayBufferLike>();
-  vi.spyOn(fs, "open").mockImplementation(async (path, options) => {
-    const handle = await original(path, options);
-    return {
-      capabilities: handle.capabilities,
-      stat: handle.stat.bind(handle), truncate: handle.truncate.bind(handle), sync: handle.sync.bind(handle), close: handle.close.bind(handle),
-      async read(buffer, position, options) {buffers.add(buffer.buffer); return handle.read(buffer, position, options);},
-      async write(buffer, position, options) {buffers.add(buffer.buffer); return handle.write(buffer, position, options);}
-    };
+  vi.spyOn(fs.fuse!, "write").mockImplementation(async (ino, fh, offset, buffer, options) => {
+    buffers.add(buffer.buffer); return write(ino, fh, offset, buffer, options);
   });
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, pages);
+  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, pages);
   try {
     const start = storage.allocate(16384 * 8);
     for (let index = 0; index < 8; index++) await storage.write(start + index * 16384, Uint8Array.of(index + 1));
@@ -391,12 +349,12 @@ it("prunes integer-table traversal to a half-open key range", async () => {
 });
 
 it("coalesces dirty index eviction when callers alternate with other stored data", async () => {
-  const fs = new MemoryFileSystem(), open = fs.open.bind(fs); let written = 0;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle);
-    handle.write = async (bytes, ...args) => { written += bytes.length; return write(bytes, ...args); }; return handle;
+  const fs = new MemoryFileSystem();
+  const write = fs.fuse!.write!; let written = 0;
+  vi.spyOn(fs.fuse!, "write").mockImplementation(async (ino, fh, offset, bytes, options) => {
+    written += bytes.length; return write(ino, fh, offset, bytes, options);
   });
-  const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal: new AbortController().signal }, 1);
+  const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal }, 1);
   const other = storage.allocate(16384), table = new IntegerTable(storage, 128);
   try {
     for (let row = 0; row < 1000; row++) { await table.set(BigInt(row * 256), BigInt(row)); await storage.read(other, 1); }
@@ -410,17 +368,14 @@ it("coalesces dirty index eviction when callers alternate with other stored data
 
 it.each([16384, 65536, 1024 * 1024])("batches shared scratch pages of %i bytes with bounded retention and short I/O", async pageBytes => {
   const fs = new MemoryFileSystem(), cache = new PagedStorageCache(1, pageBytes);
-  const context = { fs, cwd: "/", env: {}, signal: new AbortController().signal };
+  const context = { fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal };
   const left = new PagedStorage(context, 1, cache), right = new PagedStorage(context, 1, cache);
-  const open = fs.open.bind(fs), writes: number[] = [];
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args);
-    return new Proxy(handle, { get(target, key) {
-      if (key === "write") return async (...values: Parameters<typeof handle.write>) => { writes.push(values[0].length); return handle.write(values[0].subarray(0, 8192), values[1], values[2]); };
-      if (key === "read") return (...values: Parameters<typeof handle.read>) => handle.read(values[0].subarray(0, 8192), values[1], values[2]);
-      const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-    } });
+  const write = fs.fuse!.write!, read = fs.fuse!.read, writes: number[] = [];
+  vi.spyOn(fs.fuse!, "write").mockImplementation(async (ino, fh, offset, bytes, options) => {
+    writes.push(bytes.length); return write(ino, fh, offset, bytes.subarray(0, 8192), options);
   });
+  vi.spyOn(fs.fuse!, "read").mockImplementation((ino, fh, offset, maximum, options) =>
+    read(ino, fh, offset, Math.min(maximum, 8192), options));
   try {
     const position = left.allocate(pageBytes * 2), marker = Uint8Array.of(37, 42);
     await left.write(position + pageBytes - 9, marker);

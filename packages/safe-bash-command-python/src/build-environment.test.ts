@@ -1,3 +1,4 @@
+import {writeFuseFile} from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {MemoryFileSystem} from '@poe-code/safe-fs/core';
@@ -6,12 +7,12 @@ import {createPythonPackageManifestStore} from './manifest.js';
 import {createPythonPackageCache} from './cache.js';
 import {createPythonBuildEnvironment} from './build-environment.js';
 
-const context=()=>({fs:new MemoryFileSystem(),cwd:'/',signal:new AbortController().signal});
+const context=()=>({fs:new MemoryFileSystem().fuse!,cwd:'/',signal:new AbortController().signal});
 
 test('build dependencies have private snapshots even with a shared target manifest and cache directory',async()=>{
  const ctx=context(),manifestStore=createPythonPackageManifestStore();
  const options={manifestStore,scope:'target',cacheDirectory:'/cache',requirements:['application==1'],requirementFiles:['/application.txt'],profile:'documents' as const};
- await ctx.fs.writeFile('/application.txt',new TextEncoder().encode('configured==1'));
+ await writeFuseFile(ctx.fs,'/application.txt',new TextEncoder().encode('configured==1'));
  const target=createPythonPackageEnvironment(options);
  const first=createPythonBuildEnvironment(options),second=createPythonBuildEnvironment(options);
  const publish=async(environment:PythonPackageEnvironment,installed:string[])=>{
@@ -54,7 +55,7 @@ test('build artifact reuse retains caller cache ownership and authorization',asy
 });
 
 test('build admission preserves download, manifest and requirement budgets',async()=>{
- const ctx=context();await ctx.fs.writeFile('/requirements.txt',new TextEncoder().encode('backend==1'));
+ const ctx=context();await writeFuseFile(ctx.fs,'/requirements.txt',new TextEncoder().encode('backend==1'));
  const build=createPythonBuildEnvironment({maxManifestBytes:40,maxDownloadBytes:2,maxRequirementBytes:2,authorize:()=>true,transport:async()=>({status:200,statusText:'OK',headers:[],body:(async function*(){yield new Uint8Array(3);})(),async dispose(){}})});
  try{
   await assert.rejects(build.prepare({...ctx,requirementFiles:['/requirements.txt']}));
@@ -87,11 +88,8 @@ test('build disposal aborts downloads and waits for observable transport retirem
 test('failed retained-handle retirement remains observable on repeated build disposal',async()=>{
  const backing=new MemoryFileSystem(),failure=new Error('build artifact close failed');let closed=0;
  await backing.writeFile('/backend.whl',new Uint8Array([1]));
- const fs=new Proxy(backing,{get(target,key){
-  if(key==='openReadFile')return async(...args:Parameters<typeof target.openReadFile>)=>{
-   const handle=await target.openReadFile(...args);
-   return {stat:handle.stat.bind(handle),read:handle.read.bind(handle),async close(){closed++;await handle.close();throw failure;}};
-  };
+ const fs=new Proxy(backing.fuse!,{get(target,key){
+  if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);throw failure;};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  const build=createPythonBuildEnvironment(),ctx={fs,cwd:'/',signal:new AbortController().signal};

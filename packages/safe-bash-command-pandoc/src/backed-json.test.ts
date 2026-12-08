@@ -5,9 +5,9 @@ import {BackedJson} from "./backed-json.js";
 import {ExecutionContext} from "./execution.js";
 
 it("serializes spilled nested values and streamed strings with exact JSON escaping", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   const context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const tree = new BackedJson(storage, units => context.cooperate(units));
   const string = 'a'.repeat(4095) + '😀\n\u0000"\\\ud800x\udc00' + "é".repeat(20000);
   try {
@@ -33,9 +33,9 @@ it("serializes spilled nested values and streamed strings with exact JSON escapi
 });
 
 it("constructs and traverses deep trees without retaining a traversal stack", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   const context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const tree = new BackedJson(storage, units => context.cooperate(units));
   try {
     for (let index = 0; index < 1200; index++) await tree.begin("array");
@@ -49,10 +49,10 @@ it("constructs and traverses deep trees without retaining a traversal stack", as
 });
 
 it("observes timer cancellation while serializing a long stored string", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   const controller = new AbortController();
   const context = new ExecutionContext("convert", {signal: controller.signal});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: controller.signal}, 1);
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: controller.signal}, 1);
   const tree = new BackedJson(storage, units => context.cooperate(units));
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -71,9 +71,9 @@ it("observes timer cancellation while serializing a long stored string", async (
 });
 
 it("navigates and serializes a retained subtree without collecting siblings", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   const context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const tree = new BackedJson(storage, units => context.cooperate(units));
   try {
     await tree.value({before: "x".repeat(20000), selected: {nested: [1, "two"]}, after: null});
@@ -94,14 +94,12 @@ it("navigates and serializes a retained subtree without collecting siblings", as
 
 
 it("appends long scalars sequentially without rereading evicted headers per chunk", async () => {
-  const fs = new MemoryFileSystem(), open = fs.open.bind(fs);
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   let reads = 0;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), read = handle.read.bind(handle);
-    vi.spyOn(handle, "read").mockImplementation(async (...args) => {reads++; return read(...args);});
-    return handle;
-  });
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const nativeRead = nativeFs.read.bind(nativeFs);
+
+  vi.spyOn(nativeFs, "read").mockImplementation(async (...args) => {reads++; return nativeRead(...args);});
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const tree = new BackedJson(storage, async () => {});
   try {
     await tree.begin("array");

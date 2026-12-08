@@ -12,7 +12,7 @@ async function compare(old: string | Uint8Array, next: string | Uint8Array, opti
   let stderr = "";
   const result = await createWdiffCommand(options).execute({
     command: "wdiff", args: createCommandArguments(args).args,
-    cwd: "/", env: {}, fs, signal, stdin,
+    cwd: "/", env: {}, fs: fs.fuse!, signal, stdin,
     stdout: { async write(chunk) { bytes.push(...chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
   });
@@ -81,7 +81,7 @@ test("marks changed words and preserves unchanged prose", async () => {
   let stdout = "";
   const result = await createWdiffCommand().execute({
     command: "wdiff", args: createCommandArguments(["old", "new"]).args,
-    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write() {} },

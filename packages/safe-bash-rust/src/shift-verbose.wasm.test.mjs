@@ -131,7 +131,7 @@ const cases = [
 for (const runtime of ["TypeScript", "Rust"]) for (const [source, stdout, stderr, exitCode] of cases) {
   test(`${runtime} shift controls: ${source}`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem()}).use(agentCommands())
+    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands())
       : new RustWasmBash({cwd: "/", forceNative: true});
     try {
       const result = await shell.exec(source);

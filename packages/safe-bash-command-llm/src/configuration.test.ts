@@ -6,7 +6,7 @@ import { createLlmConfiguration } from "./configuration.js";
 test("configuration uses canonical caller storage, preserves unrelated aliases and resolves chains", async () => {
   const fs = new MemoryFileSystem();
   const signal = new AbortController().signal;
-  const configuration = createLlmConfiguration({ fs, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal });
+  const configuration = createLlmConfiguration({ fs: fs.fuse!, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal });
   await configuration.setAlias("tiny", "fixture-chat");
   await configuration.setAlias("nested", "tiny");
   assert.equal(await configuration.resolveAlias("nested"), "fixture-chat");
@@ -20,7 +20,7 @@ test("configuration uses canonical caller storage, preserves unrelated aliases a
 test("configuration persists defaults and model option strings without touching other models", async () => {
   const fs = new MemoryFileSystem();
   const signal = new AbortController().signal;
-  const configuration = createLlmConfiguration({ fs, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal });
+  const configuration = createLlmConfiguration({ fs: fs.fuse!, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal });
   await configuration.setDefaultModel("fixture-chat");
   assert.equal(await configuration.defaultModel(), "fixture-chat");
   assert.equal(new TextDecoder().decode(await fs.readFile("/settings/default_model.txt")), "fixture-chat");
@@ -34,7 +34,7 @@ test("configuration persists defaults and model option strings without touching 
 
 test("concurrent configurations sharing caller storage preserve both updates", async () => {
   const fs = new MemoryFileSystem();
-  const context = { fs, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal };
+  const context = { fs: fs.fuse!, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal };
   const first = createLlmConfiguration(context), second = createLlmConfiguration(context);
   await Promise.all([first.setAlias("one", "model-one"), second.setAlias("two", "model-two")]);
   assert.deepEqual(await first.aliases(), { one: "model-one", two: "model-two" });
@@ -45,7 +45,7 @@ test("concurrent configurations sharing caller storage preserve both updates", a
 test("malformed state and cycles fail without rewriting caller state", async () => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/settings");
-  const configuration = createLlmConfiguration({ fs, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal });
+  const configuration = createLlmConfiguration({ fs: fs.fuse!, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal });
   const malformed = new TextEncoder().encode('{"wrong": 1}');
   await fs.writeFile("/settings/aliases.json", malformed);
   await assert.rejects(configuration.setAlias("new", "model"), /Invalid aliases.json/);
@@ -56,7 +56,7 @@ test("malformed state and cycles fail without rewriting caller state", async () 
 
 test("configuration treats prototype names as owned data and propagates cancellation", async () => {
   const fs = new MemoryFileSystem(), controller = new AbortController();
-  const configuration = createLlmConfiguration({ fs, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: controller.signal });
+  const configuration = createLlmConfiguration({ fs: fs.fuse!, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: controller.signal });
   await configuration.setAlias("__proto__", "fixture-chat");
   assert.equal(await configuration.resolveAlias("__proto__"), "fixture-chat");
   const reason = new Error("cancelled");
@@ -69,7 +69,7 @@ test("configuration treats prototype names as owned data and propagates cancella
 test("named model defaults share bounded canonical storage and clear atomically", async () => {
   const fs = new MemoryFileSystem();
   const signal = new AbortController().signal;
-  const configuration = createLlmConfiguration({fs,cwd:"/",env:{LLM_USER_PATH:"/settings"},signal});
+  const configuration = createLlmConfiguration({fs:fs.fuse!,cwd:"/",env:{LLM_USER_PATH:"/settings"},signal});
   await configuration.setDefaultModel(" chat \n");
   await configuration.setDefaultModel("embedding","default_embedding_model.txt");
   await configuration.setDefaultModel("custom","profile.txt");
@@ -86,21 +86,20 @@ test("named model defaults share bounded canonical storage and clear atomically"
 
 test("clearing a default does not delete a concurrent replacement", async () => {
   const fs = new MemoryFileSystem();
-  const configuration = createLlmConfiguration({fs,cwd:"/",env:{LLM_USER_PATH:"/settings"},signal:new AbortController().signal});
+  const configuration = createLlmConfiguration({fs:fs.fuse!,cwd:"/",env:{LLM_USER_PATH:"/settings"},signal:new AbortController().signal});
   await configuration.setDefaultModel("original");
-  const remove = fs.removeFileConditional.bind(fs);
-  fs.removeFileConditional = async (path, options) => {
-    await fs.writeFile(path,new TextEncoder().encode("replacement"));
-    return remove(path,options);
+  const core = fs.fuse!, remove = core.unlink!;
+  core.unlink = async (parent, name, options) => {
+    await fs.writeFile("/settings/default_model.txt",new TextEncoder().encode("replacement"));
+    return remove(parent,name,options);
   };
   await assert.rejects(configuration.setDefaultModel(null), (error: unknown) => (error as {code?:string}).code === "EAGAIN");
   assert.equal(await configuration.defaultModel(),"replacement");
 });
 
-for (const buffered of [false, true]) test(`configuration has no implicit byte cap (buffered=${buffered})`, async () => {
+test("configuration has no implicit byte cap", async () => {
   const fs = new MemoryFileSystem();
-  if (buffered) Object.defineProperty(fs, "readStream", { value: undefined });
-  const configuration = createLlmConfiguration({ fs, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal });
+  const configuration = createLlmConfiguration({ fs: fs.fuse!, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal });
   const value = "x".repeat(1_048_577);
   await configuration.setModelOption("fixture", "large", value);
   assert.deepEqual(await configuration.modelOptions("fixture"), { large: value });
@@ -108,7 +107,7 @@ for (const buffered of [false, true]) test(`configuration has no implicit byte c
 
 test("configuration enforces explicit byte limits on reads and writes", async () => {
   const fs = new MemoryFileSystem();
-  const context = { fs, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal };
+  const context = { fs: fs.fuse!, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal };
   const unlimited = createLlmConfiguration(context, Infinity);
   await unlimited.setDefaultModel("fixture-chat");
   const bounded = createLlmConfiguration(context, 4);

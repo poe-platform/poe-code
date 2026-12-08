@@ -30,12 +30,12 @@ describe.each(["command", "sync", "buffered", "retained"] as const)("formatted f
     const argumentValues = createCommandArguments(args);
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, new Map())
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+      : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
     const [, , minimum, maximum] = expected.split("|");
     expect("stdout" in result ? result : { ...result, stdout, stderr })
       .toEqual({ exitCode: 0, stdout: [expected, minimum, maximum, minimum, maximum].join("|"), stderr: "" });

@@ -6,11 +6,11 @@ import {createStandalonePandocCommand} from "./safe-bash.js";
 
 for (const mode of ["standalone", "command"] as const) {
   async function run(a: string, b: string, operands: string[], flag: string[], to = "plain", stdin = "") {
-    const fs = new MemoryFileSystem();
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
     await fs.writeFile("/a.md", new TextEncoder().encode(a)); await fs.writeFile("/b.md", new TextEncoder().encode(b)); await fs.writeFile("/out.txt", new TextEncoder().encode("KEEP"));
     const args = ["-f", "markdown", "-t", to, ...operands, ...flag];
     let stdout = "", stderr = "";
-    const context = {cwd: "/", fs, signal: new AbortController().signal,
+    const context = {cwd: "/", fs: nativeFs, signal: new AbortController().signal,
       stdin: (async function* () {yield new TextEncoder().encode(stdin);})(),
       stdout: {async write(bytes: Uint8Array) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}},

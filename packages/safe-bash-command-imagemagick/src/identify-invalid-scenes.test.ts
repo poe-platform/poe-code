@@ -22,13 +22,13 @@ for (const route of ["sync", "buffered", "filesystem", "identify", "magick"] as 
     let result;
     if (route === "sync") result = runIdentifyCliSync(args, files);
     else if (route === "buffered") result = await runIdentifyCli(args, files);
-    else if (route === "filesystem") result = await runIdentifyCli(args, { filesystem: fs, cwd: "/" });
+    else if (route === "filesystem") result = await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/" });
     else {
       const command = route === "magick" ? createMagickCommand() : createIdentifyCommand();
       const argumentValues = createCommandArguments(route === "magick" ? ["identify", ...args] : args);
       let stdout = "", stderr = "";
       const status = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

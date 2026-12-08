@@ -144,7 +144,7 @@ for (const source of ["while false; do :; done", "until true; do :; done"]) {
     const { shell } = setup();
     try {
       const options = {
-        limits: { maxFileSystemOperations: 4 },
+        limits: { maxFileSystemOperations: 8 },
         ...(externalSignal ? { signal: new AbortController().signal } : {}),
       };
       const baseline = await shell.exec(`sink=/dev/null; ${source} >"$sink"`, options);

@@ -12,7 +12,7 @@ async function run(command: CommandDefinition, args: string[], input = "") {
   await fs.writeFile("/archive.zip", Uint8Array.from(atob("UEsDBBQAAAAAAAAAIVAgMDo2BgAAAAYAAAAJAAAAaGVsbG8udHh0aGVsbG8KUEsBAhQDFAAAAAAAAAAhUCAwOjYGAAAABgAAAAkAAAAAAAAAAAAAAIABAAAAAGhlbGxvLnR4dFBLBQYAAAAAAQABADcAAAAtAAAAAAA="), character => character.charCodeAt(0)));
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs, stdin: toByteSource(input),
+    fs: fs.fuse!, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,

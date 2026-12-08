@@ -83,7 +83,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
     const path = operation === "replace" ? "text replace /input --find Original --with Revised --first" : operation === "format" ? "runs set /input --run 1 --bold true" : operation === "list" ? "lists add /input --kind decimal --text Inserted"
       : operation === "link" ? "links add /input --target https://original.invalid/inert --text Inserted" : operation === "inline" ? "runs add /input --text Inserted" : "paragraphs add /input --text Inserted";
-    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx ${path} --scope ${scope} --paragraph 1 --output - > /output`);
+    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx ${path} --scope ${scope} --paragraph 1 --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
     memory.writeFileSync("/output", await fs.readFile("/output"));
     expect(await fs.readFile("/input")).toEqual(input);
@@ -132,7 +132,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     expect(result.changes).toHaveLength(1);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx text replace /input --find Original --with Revised --first --scope ${scope} --paragraph 1 --output - > /output`);
+    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx text replace /input --find Original --with Revised --first --scope ${scope} --paragraph 1 --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
     memory.writeFileSync("/output", await fs.readFile("/output"));
     expect(await fs.readFile("/input")).toEqual(input);

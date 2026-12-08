@@ -50,7 +50,7 @@ it(`${route} preserves MIME parameter identity for ${variant.name}; ${kind} stri
     else expect(await pending).toMatchObject({ changed: variant.name !== "unchanged-value" });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement); await fs.writeFile("/output", encode("Existing destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx xml set /input --part '/[Content_Types].xml' --file /replacement --output /output --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(rejected ? 1 : 0);

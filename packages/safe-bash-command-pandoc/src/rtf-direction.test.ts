@@ -11,10 +11,10 @@ for (const retained of [false, true]) {
       if (result.kind !== "text") throw new Error("Expected plain text");
       return result.text;
     }
-    const fs = new MemoryFileSystem(); let text = "";
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Collector forbidden"));
     try {
-      await convertToOutput([input], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+      await convertToOutput([input], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
         async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}
       }});
       return text;

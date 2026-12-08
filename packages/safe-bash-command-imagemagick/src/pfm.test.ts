@@ -14,7 +14,7 @@ for (const sync of [false, true]) for (const destination of ["out.pfm", "PFM:out
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input", input);
         const args = ["input", ...(write ? ["-write", destination, "null:"] : [destination])];
-        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+        const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const path = destination === "out.pfm" ? "out.pfm" : "out.bin";
@@ -33,7 +33,7 @@ for (const sync of [false, true]) it(`preserves 16-bit grayscale precision in PF
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input", input);
     const args = ["input", "pfm:-"];
-    const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+    const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const output = Buffer.from(result.stdoutBytes!);
     expect(output.subarray(0, 11).toString()).toBe("Pf\n1 2\n1.0\n");

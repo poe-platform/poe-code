@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, type FileSystem, type CommandContext } from "../../../src/contracts/index.js";
+import { FsError, type CommandContext } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { run, seed, wrapped } from "./helpers.js";
 import { scopeFileSystem } from "@poe-code/safe-fs/core";
 import { createInstallCommand } from "../../../src/commands/install/index.js";

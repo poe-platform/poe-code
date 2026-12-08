@@ -12,7 +12,7 @@ vi.mock("#safe-js-platform", () => import("../platform/workerd.js"));
 it("uses the workerd errno constants for rooted adapter access denials", async () => {
   const adapter = createMemoryFileSystem();
   await adapter.mkdir("/root");
-  const fs = makeFsModule({ adapter, root: "/root" });
+  const fs = makeFsModule({ adapter: adapter.fuse!, root: "/root" });
   await expect(fs.readFile("/outside", "utf8")).rejects.toMatchObject({
     message: "EACCES: permission denied, open '/outside'",
     code: "EACCES", errno: -Math.abs(constants.errno.EACCES!), syscall: "open", path: "/outside"

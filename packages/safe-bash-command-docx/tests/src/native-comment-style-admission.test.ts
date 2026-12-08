@@ -46,7 +46,7 @@ it(`${route} admits native comment ${profile} atomically; ${kind}; strict=${stri
     } else await (await api.applyStyleModelBatch(input, { version: 1, operations }, context)).save(sink);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --timestamp 2026-01-02T03:04:06Z --output /out --force --json`);
       expect(r.exitCode, r.stdout + r.stderr).toBe(reject ? 2 : 0);

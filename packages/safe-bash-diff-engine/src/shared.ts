@@ -1,6 +1,8 @@
+import { scopeFuseFileSystem, resolveFusePath, readFuseFileStream, openFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { ResolvedFusePath } from "@poe-code/safe-fs";
 import {
 collectBytes,FsError,isFsError,readBytes,
-type ByteSource,type CommandContext,type CommandDefinition,type FileStat,
+type ByteSource,type CommandContext,type CommandDefinition,type FuseStat,
 } from "safe-bash-contracts";
 import { PublicDiagnostic,publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
@@ -27,7 +29,7 @@ export class ToolError extends PublicDiagnostic {
 
 export class Budget {
   readonly limits: Required<Omit<DiffPatchOptions, "replace">>;
-  readonly inspected = new Map<string, FileStat>();
+  readonly inspected = new Map<string, ResolvedFusePath>();
   private inputBytes = 0;
   private outputBytes = 0;
   private lines = 0;
@@ -42,7 +44,11 @@ export class Budget {
   get remainingWork(): number { return this.limits.maxWork - this.work; }
   get remainingFiles(): number { return this.limits.maxFiles - this.files; }
 
-  constructor(readonly context: CommandContext, options: DiffPatchOptions) {
+  readonly context: CommandContext;
+  constructor(context: CommandContext, options: DiffPatchOptions) {
+    const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+    this.context = { ...context, fs };
+    context.registerCleanup?.(() => fs.destroy());
     this.limits = {
       maxInputBytes: options.maxInputBytes ?? Infinity,
       maxOutputBytes: options.maxOutputBytes ?? Infinity,
@@ -57,6 +63,14 @@ export class Budget {
     for (const [name, value] of Object.entries(options).filter(([name]) => name !== "replace")) {
       if (value !== undefined && value !== Infinity && (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1)) throw new ToolError(`${name} must be a positive safe integer or Infinity`);
     }
+  }
+  close(): Promise<void> { return this.context.fs.destroy(); }
+  async clearInspected(): Promise<void> {
+    const entries = [...this.inspected.values()];
+    this.inspected.clear();
+    const results = await Promise.allSettled(entries.map(entry => entry.forget()));
+    const failed = results.find(result => result.status === "rejected");
+    if (failed?.status === "rejected") throw failed.reason;
   }
   step(amount = 1): void {
     this.context.signal.throwIfAborted();
@@ -120,18 +134,8 @@ export class Budget {
   async read(path: string, encoding: "utf8" | "latin1" = "utf8"): Promise<string> {
     this.context.signal.throwIfAborted();
     const remaining = Math.min(this.limits.maxInputBytes, this.context.inputBudget?.maxBytes ?? Infinity) - this.inputBytes;
-    const capabilities = path === "-" ? undefined : await host(this.context, async () =>
-      await this.context.fs.capabilitiesFor?.(path, { signal: this.context.signal }) ?? this.context.fs.capabilities);
-    const streamed = path === "-" || this.context.fs.readStream && capabilities?.streamingRead !== false;
-    const bytes = path === "-"
-      ? await collectBytes(this.chunks(this.context.stdin), { signal: this.context.signal, ...(Number.isFinite(remaining) ? { maxBytes: remaining } : {}) })
-      : this.context.fs.readStream && capabilities?.streamingRead !== false
-        ? await collectBytes(this.chunks(this.context.fs.readStream(path, { signal: this.context.signal })), { signal: this.context.signal, ...(Number.isFinite(remaining) ? { maxBytes: remaining } : {}) })
-        : await host(this.context, () => this.context.fs.readFile(path, { signal: this.context.signal, ...(Number.isFinite(remaining) ? { maxBytes: remaining } : {}) }));
-    if (!streamed) {
-      this.input(bytes.byteLength);
-      if (this.inputBytes > this.limits.maxInputBytes) throw new ToolError("input byte limit exceeded");
-    }
+    const source = path === "-" ? this.context.stdin : readFuseFileStream(this.context.fs, path, { signal: this.context.signal });
+    const bytes = await collectBytes(this.chunks(source), { signal: this.context.signal, ...(Number.isFinite(remaining) ? { maxBytes: remaining } : {}) });
     return encoding === "latin1" ? decodeBytes(encodeBytes(bytes), "latin1") : this.text(bytes);
   }
 
@@ -151,52 +155,50 @@ export class Budget {
         if (index >= 0) current += `/${parts[index]!}`;
         const ancestor = current || "/";
         const wanted = this.inspected.get(ancestor);
-        const actual = await fs.stat(ancestor, { signal });
-        if (!wanted || !sameIdentity(actual, wanted)) throw new ToolError("diff input ancestry changed");
+        const actual = await resolveFusePath(fs, ancestor, { signal });
+        try { if (!wanted || actual.ino !== wanted.ino) throw new ToolError("diff input ancestry changed"); }
+        finally { await actual.forget(); }
       }
     };
-    const capabilities = await fs.capabilitiesFor?.(path, { signal }) ?? fs.capabilities;
-    if (!expected || !sameIdentity(expected, expected) || capabilities.retainedRead !== true || !fs.openReadFile)
-      throw new ToolError("diff input requires identity-checked retained reads");
+    if (!expected) throw new ToolError("diff input requires inspected retained reads");
     await verifyAncestors();
-    const handle = await fs.openReadFile(path, { signal });
+    const handle = await openFuseFile(fs, path, { flag: "r", signal });
     try {
       signal.throwIfAborted();
-      const stat = await handle.stat({ signal });
+      const stat = await fs.getattr(handle.ino, handle.fh, { signal });
       signal.throwIfAborted();
-      if (!sameIdentity(stat, expected) || stat.size !== expected.size || stat.revision !== expected.revision)
+      if (handle.ino !== expected.ino || stat.size !== expected.attr.size || stat.revision !== expected.attr.revision)
         throw new ToolError("diff input changed while opening");
       await verifyAncestors();
       const remaining = Math.min(this.limits.maxInputBytes, this.context.inputBudget?.maxBytes ?? Infinity) - this.inputBytes;
-      if (stat.size > remaining) throw new ToolError("input byte limit exceeded");
-      if (!Number.isSafeInteger(stat.size) || stat.size < 0) throw new ToolError("invalid diff input size");
-      let position = 0;
+      if (Number.isFinite(remaining) && stat.size > BigInt(remaining)) throw new ToolError("input byte limit exceeded");
+      if (stat.size < 0n) throw new ToolError("invalid diff input size");
+      let position = 0n;
       while (position < stat.size) {
         this.step();
         { const c = this.checkpoint(); if (c) await c; }
-        const size = Math.min(65536, stat.size - position);
-        const chunk = await handle.read(position, size, { signal });
+        const size = Number(stat.size - position > 65536n ? 65536n : stat.size - position);
+        const chunk = await fs.read(handle.ino, handle.fh, position, size, { signal });
         signal.throwIfAborted();
         if (!chunk.length || chunk.length > size) throw new ToolError("diff input changed while reading");
         this.input(chunk.length);
         if (this.inputBytes > this.limits.maxInputBytes) throw new ToolError("input byte limit exceeded");
-        position += chunk.length;
+        position += BigInt(chunk.length);
         yield new Uint8Array(chunk);
       }
-      const after = await handle.stat({ signal });
+      const after = await fs.getattr(handle.ino, handle.fh, { signal });
       signal.throwIfAborted();
-      if (!sameIdentity(after, stat) || after.size !== stat.size || after.revision !== stat.revision)
+      if (after.size !== stat.size || after.revision !== stat.revision)
         throw new ToolError("diff input changed while reading");
-    } finally { await handle.close(); }
+    } finally { await handle.release(); }
   }
 
   /** Sequential special-file admission without using its stat size as an EOF. */
   async *streamSource(path: string): ByteSource {
     const { fs, signal } = this.context;
-    if (!fs.readStream) throw new ToolError("diff stream input requires streaming reads");
     const remaining = Math.min(this.limits.maxInputBytes, this.context.inputBudget?.maxBytes ?? Infinity) - this.inputBytes;
     let admitted = 0;
-    for await (const chunk of this.chunks(fs.readStream(path, { signal, chunkSize: 16384 }))) {
+    for await (const chunk of this.chunks(readFuseFileStream(fs, path, { signal, chunkSize: 16384 }))) {
       admitted += chunk.length;
       if (admitted > remaining) throw new FsError("EFBIG", { syscall: "collectBytes", message: "output exceeds maxBytes" });
       for (let offset = 0; offset < chunk.length; offset += 16384) {
@@ -259,13 +261,7 @@ export async function host<Result>(context: CommandContext, operation: () => Pro
   });
 }
 
-export function sameIdentity(actual: FileStat, wanted: FileStat): boolean {
-  return wanted.identityScope !== undefined && wanted.dev !== undefined && wanted.ino !== undefined
-    && actual.identityScope === wanted.identityScope && actual.dev === wanted.dev && actual.ino === wanted.ino
-    && actual.type === wanted.type;
-}
-
-export async function inspect(budget: Budget, path: string, symlinks: "reject" | "follow" | "compare" = "reject"): Promise<FileStat | undefined> {
+export async function inspect(budget: Budget, path: string, symlinks: "reject" | "follow" | "compare" = "reject"): Promise<FuseStat | undefined> {
   const context = budget.context;
   const absolute = pathOf(context, path);
   const parts = absolute.split("/").filter(Boolean);
@@ -274,14 +270,19 @@ export async function inspect(budget: Budget, path: string, symlinks: "reject" |
     budget.step();
     { const c = budget.checkpoint(); if (c) await c; }
     if (index >= 0) current += `/${parts[index]!}`;
-    let stat: FileStat;
-    try { stat = await host(context, () => context.fs.lstat(current || "/", { signal: context.signal })); }
+    let entry: ResolvedFusePath;
+    try { entry = await resolveFusePath(context.fs, current || "/", { signal: context.signal, followFinal: false }); }
     catch (error) { if (isFsError(error, "ENOENT")) return undefined; throw error; }
-    if (stat.type === "symlink") {
-      if (symlinks === "reject") throw new ToolError(`symlink paths are unsupported: ${current}`);
-      if (symlinks === "follow" || index < parts.length - 1) stat = await host(context, () => context.fs.stat(current || "/", { signal: context.signal }));
+    if (entry.attr.type === "symlink") {
+      if (symlinks === "reject") { await entry.forget(); throw new ToolError(`symlink paths are unsupported: ${current}`); }
+      if (symlinks === "follow" || index < parts.length - 1) {
+        await entry.forget();
+        entry = await resolveFusePath(context.fs, current || "/", { signal: context.signal });
+      }
     }
-    budget.inspected.set(current || "/", stat);
+    await budget.inspected.get(current || "/")?.forget();
+    budget.inspected.set(current || "/", entry);
+    const stat = entry.attr;
     if (index < parts.length - 1 && stat.type !== "directory") throw new ToolError(`not a directory: ${current}`);
     if (index === parts.length - 1) return stat;
   }
@@ -298,13 +299,14 @@ export function definition(name: string, options: DiffPatchOptions, run: (contex
     name,
     async execute(context) {
       context.signal.throwIfAborted();
-      try { return { exitCode: await run(context, new Budget(context, options)) }; }
+      const budget = new Budget(context, options);
+      try { return { exitCode: await run(budget.context, budget) }; }
       catch (error) {
         context.signal.throwIfAborted();
         const message = publicDiagnosticMessage(error, context.onInternalError);
         await writeDiagnostic(context.stderr, `${name}: ${message.slice(0, 1000)}${message.length > 1000 ? "…" : ""}\n`, context.signal);
         return { exitCode: error instanceof ToolError ? error.exitCode : 2 };
-      }
+      } finally { await budget.close(); }
     },
   };
 }

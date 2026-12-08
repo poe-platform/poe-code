@@ -14,7 +14,7 @@ for (const operator of ["-level", "+level"] as const) {
                     "-depth", "16", "-endian", "MSB", "rgba:/out"]);
                 let stderr = "";
                 const result = await createMagickCommand().execute({ command: "magick", args: args.args,
-                    argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                    argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write() {} },
                     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
                 expect(result.exitCode).toBe(0);

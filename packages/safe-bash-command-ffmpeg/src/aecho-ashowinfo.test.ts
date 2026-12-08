@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -20,19 +21,15 @@ for (const graph of [false, true]) {
         Float64Array.from([0, 0, 8000, 0, 0, 0, -4000, 0], value => value / 32768)
       ] }));
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", "info", "-i", "/in.wav", ...(graph
           ? ["-filter_complex", `[0:a]${filter},ashowinfo[out]`, "-map", "[out]"]
           : ["-af", `${filter},ashowinfo`]), "-f", "s16le", "/out.pcm"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return fs.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-          async stat(path: string) { return fs.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       const pcm = fs.readFileSync("/out.pcm") as Buffer;
       if (filter === "anull") {

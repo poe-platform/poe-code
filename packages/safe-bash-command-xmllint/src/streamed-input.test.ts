@@ -6,19 +6,20 @@ import { createXmllintCommand } from "./index.js";
 
 for (const file of [false, true]) test(`XML parsing stops its input at a node limit (file=${file})`, async () => {
   let closed = false, diagnostics = "";
-  const source = { async *[Symbol.asyncIterator]() {
+  const source = { async *[Symbol.asyncIterator](): AsyncGenerator<Uint8Array, void> {
     try {
       yield new TextEncoder().encode("<r><x/>");
       assert.fail("XML parser must enforce its node budget before requesting another chunk");
     } finally { closed = true; }
   } };
   const fs = createMemoryFileSystem();
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "readFile") return () => assert.fail("XML input must use injected streaming reads");
-    if (key === "readStream") return () => source;
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  await fs.writeFile("/input.xml", new TextEncoder().encode("<r><x/>"));
+  const iterator = source[Symbol.asyncIterator]();
+  const injected = { ...core,
+    async read() { const next = await iterator.next(); return next.done ? new Uint8Array() : next.value; },
+    async release(...args: Parameters<typeof core.release>) { await iterator.return(undefined); await core.release(...args); },
+  };
   const result = await createXmllintCommand({ limits: { maxNodes: 1 } }).execute({ command: "xmllint",
     ...createCommandArguments(["--noout", ...(file ? ["/input.xml"] : [])]),
     cwd: "/", env: {}, fs: injected, signal: new AbortController().signal, stdin: source,

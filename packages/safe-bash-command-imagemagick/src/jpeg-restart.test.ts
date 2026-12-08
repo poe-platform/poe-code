@@ -38,7 +38,7 @@ for (const retained of [false, true]) for (const progressive of [false, true]) f
   it(`places restart markers between scan units, retained=${retained}, progressive=${progressive}, quality=${quality}`, async () => {
     const fs = new MemoryFileSystem(), files = new Map([["grid.png", png]]);
     await fs.writeFile("/grid.png", png);
-    const result = await runConvertCli(["grid.png", "-quality", String(quality), "-interlace", progressive ? "Plane" : "None", "-define", "jpeg:restart-interval=2", "-write", "restart.jpg", "-define", "jpeg:restart-interval=0", "-write", "zero.jpg", "-define", "jpeg:restart-interval=2", "+define", "jpeg:restart-interval", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["grid.png", "-quality", String(quality), "-interlace", progressive ? "Plane" : "None", "-define", "jpeg:restart-interval=2", "-write", "restart.jpg", "-define", "jpeg:restart-interval=0", "-write", "zero.jpg", "-define", "jpeg:restart-interval=2", "+define", "jpeg:restart-interval", "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const [restart, zero, reset] = await Promise.all(["restart.jpg", "zero.jpg", "out.jpg"].map(path => retained ? fs.readFile(`/${path}`) : files.get(path)!));
     const inspected = inspect(restart!);

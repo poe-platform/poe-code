@@ -21,7 +21,7 @@ for (const [name, source, expected] of [
     [name.replace("while", "until"), source.replace("while [ $i -lt 5 ]", "until [ $i -ge 5 ]"), expected] as const),
 ]) {
   test(`original replay control: ${name}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
     context.after(() => shell.dispose());
     const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.ifError(native.error);

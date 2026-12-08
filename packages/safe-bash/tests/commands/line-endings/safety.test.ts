@@ -3,21 +3,22 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Shell } from "../../../src/shell/shell.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { toByteSource, type ByteSink, type CommandContext, type FileSystem } from "../../../src/contracts/index.js";
+import { toByteSource, type ByteSink, type CommandContext, type FuseFileSystem } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createDos2unixCommand, createUnix2dosCommand, createLineEndingCommands, lineEndingCommands, type LineEndingCommandsOptions, type LineEndingLimits } from "../../../src/commands/line-endings/index.js";
 
-async function run(args: readonly string[] = [], input = "", options: LineEndingCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
+async function run(args: readonly string[] = [], input = "", options: LineEndingCommandsOptions = {}, overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FileSystem } = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const result = await createDos2unixCommand(options).execute({ command: "dos2unix", args, env: { LC_ALL: "C.UTF-8" }, cwd: "/", fs: new MemoryFileSystem(),
+  const result = await createDos2unixCommand(options).execute({ command: "dos2unix", args, env: { LC_ALL: "C.UTF-8" }, cwd: "/",
     signal: new AbortController().signal, stdin: toByteSource(input), stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
-    stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } }, ...overrides });
+    stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } }, ...overrides, fs: (overrides.fs ?? new MemoryFileSystem()).fuse! });
   return { ...result, stdout: Buffer.concat(stdout).toString("latin1"), stderr: Buffer.concat(stderr).toString("utf8") };
 }
 function deferred() { let resolve!: () => void; const promise = new Promise<void>(done => { resolve = done; }); return { promise, resolve }; }
 
 for (const chunkSize of [1, 32768]) {
   for (const args of [[], ["-l"], ["--newline"]]) test(`unix2dos preserves CR runs and doubles every newline: ${args} chunk ${chunkSize}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(lineEndingCommands({ limits: { chunkSize } }));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(lineEndingCommands({ limits: { chunkSize } }));
     try {
       const result = await shell.exec(`unix2dos ${args.join(" ")}`, { stdin: "a\r\r\nb\nc\r\nd\r" });
       assert.equal(result.exitCode, 0, result.stderr);
@@ -26,7 +27,7 @@ for (const chunkSize of [1, 32768]) {
   });
   test(`unix2dos detects binary controls after CR without modifying files: chunk ${chunkSize}`, async () => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(lineEndingCommands({ limits: { chunkSize } }));
+    const shell = new Shell({ fs: fs.fuse! }).use(lineEndingCommands({ limits: { chunkSize } }));
     try {
       for (const control of [0, 1, 8, 11, 31]) {
         const input = Buffer.from(`a\r${String.fromCharCode(control)}b\n`);
@@ -39,19 +40,24 @@ for (const chunkSize of [1, 32768]) {
     } finally { await shell.dispose(); }
   });
 }
-function wrapped(fs: FileSystem, selected: (key: PropertyKey, receiver: FileSystem) => unknown): FileSystem {
-  return new Proxy(fs, { get(target, key, receiver) {
-    const value = selected(key, receiver as FileSystem);
+function wrapped(fs: FileSystem, selected: (key: PropertyKey) => unknown): FileSystem {
+  const core = new Proxy(fs.fuse!, { get(target, key) {
+    const value = selected(key);
     if (value !== undefined) return value;
     const original: unknown = Reflect.get(target, key, target);
     return typeof original === "function" ? original.bind(target) : original;
+  } });
+  return new Proxy(fs, { get(target, key) {
+    if (key === "fuse") return core;
+    const value = Reflect.get(target, key);
+    return typeof value === "function" ? value.bind(target) : value;
   } });
 }
 
 test("four factories expose both commands without default replacement", async () => {
   assert.equal(createDos2unixCommand().name, "dos2unix"); assert.equal(createUnix2dosCommand().name, "unix2dos");
   assert.deepEqual(createLineEndingCommands().map(command => command.name), ["dos2unix", "unix2dos"]);
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(lineEndingCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(lineEndingCommands());
   try { await shell.exec(":"); assert.throws(() => lineEndingCommands().setup({ commands: shell.commands, use() {}, registerFileSystem() {} })); shell.use(lineEndingCommands({ replace: true })); }
   finally { await shell.dispose(); }
 });
@@ -100,11 +106,10 @@ for (const phase of ["factory", "next"] as const) for (const reason of [false, 0
   assert.equal(advances, 0); assert.equal(factories, phase === "factory" ? 0 : 1); assert.equal(returns, phase === "factory" ? 0 : 1);
 });
 
-for (const key of ["lstat", "capabilitiesFor", "readStream", "readFile", "writeFile", "appendFile", "chmod", "utimes", "rename"] as const) for (const reason of [false, 0, "", null]) test(`FS ${key} abort getter ${JSON.stringify(reason)}`, async () => {
+for (const key of ["getattr", "lookup", "open", "read", "createAnonymous", "write", "publish"] as const) for (const reason of [false, 0, "", null]) test(`FS ${key} abort getter ${JSON.stringify(reason)}`, async () => {
   const memory = new MemoryFileSystem(); await memory.writeFile("/in", Buffer.from("a\r\n"));
   const caller = new AbortController(); let invoked = 0;
   const fs = wrapped(memory, name => {
-    if (key === "readFile" && name === "readStream") return null;
     if (name === key) { caller.abort(reason); return async () => { invoked++; assert.fail("aborted getter method admitted"); }; }
     return undefined;
   });
@@ -124,7 +129,7 @@ for (const destination of ["stdout", "stderr"] as const) for (const phase of ["c
 for (const reason of [false, 0, "", null, "dispose"] as const) test(`actual Shell held owned output drains ${JSON.stringify(reason)}`, async () => {
   const caller = new AbortController(); const entered = deferred(), gate = deferred(); let settled = false;
   const stdout: ByteSink = { async write() { assert.fail("opaque route"); }, ownedOutput: { consumerClosed: new AbortController().signal, async write() { entered.resolve(); await gate.promise; } } };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(lineEndingCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(lineEndingCommands());
   const execution = shell.exec("dos2unix", { stdin: "a\r\n", signal: caller.signal, stdout });
   void execution.then(() => { settled = true; }, () => { settled = true; });
   try {
@@ -138,31 +143,38 @@ for (const reason of [false, 0, "", null, "dispose"] as const) test(`actual Shel
 for (const reason of [false, 0, "", null]) test(`known stage identity append-abort cleanup ${JSON.stringify(reason)}`, async () => {
   const memory = new MemoryFileSystem(); await memory.writeFile("/in", Buffer.from("a\r\n"));
   const caller = new AbortController();
-  const fs = wrapped(memory, key => key === "appendFile" ? async (path: string, bytes: Uint8Array) => { await memory.appendFile(path, bytes); caller.abort(reason); } : undefined);
+  const fs = wrapped(memory, key => key === "write" ? async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => { const written = await memory.fuse!.write!(...args); caller.abort(reason); return written; } : undefined);
   await assert.rejects(run(["-q", "in"], "", {}, { fs, signal: caller.signal }), error => Object.is(error, reason));
   assert.deepEqual((await memory.readdir("/")).map(entry => entry.name), ["in"]);
   assert.equal(Buffer.from(await memory.readFile("/in")).toString(), "a\r\n");
 });
 
-test("unknown acquisition identity does not delete a replacement", async () => {
-  const memory = new MemoryFileSystem(); await memory.writeFile("/in", Buffer.from("a\r\n")); await memory.writeFile("/outside", Buffer.from("sentinel"));
+test("anonymous acquisition cancellation releases the returned handle without namespace cleanup", async () => {
+  const memory = new MemoryFileSystem(); await memory.writeFile("/in", Buffer.from("a\r\n"));
   const caller = new AbortController();
-  const fs = wrapped(memory, key => key === "writeFile" ? async (path: string, bytes: Uint8Array) => {
-    await memory.writeFile(path, bytes); await memory.rename(path, "/held"); await memory.symlink!("/outside", path); caller.abort(false);
-  } : undefined);
+  let released = 0;
+  const fs = wrapped(memory, key => key === "createAnonymous" ? async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
+    const entry = await memory.fuse!.createAnonymous!(...args);
+    await memory.writeFile("/.line-ending-1", Buffer.from("foreign"));
+    caller.abort(false);
+    return entry;
+  } : key === "release" ? async (...args: Parameters<FuseFileSystem["release"]>) => { released++; await memory.fuse!.release(...args); } : undefined);
   await assert.rejects(run(["-q", "in"], "", {}, { fs, signal: caller.signal }), error => error === false);
-  assert.equal((await memory.lstat("/.line-ending-1")).type, "symlink");
-  assert.equal(Buffer.from(await memory.readFile("/outside")).toString(), "sentinel"); assert.equal((await memory.lstat("/held")).type, "file");
+  assert.equal(released, 1);
+  assert.equal(Buffer.from(await memory.readFile("/.line-ending-1")).toString(), "foreign");
+  assert.equal(Buffer.from(await memory.readFile("/in")).toString(), "a\r\n");
 });
 
-test("replacement after append is not chmodded or published", async () => {
+test("destination replacement during staging is not chmodded or published", async () => {
   const memory = new MemoryFileSystem(); await memory.writeFile("/in", Buffer.from("a\r\n")); await memory.writeFile("/outside", Buffer.from("sentinel"));
   await memory.chmod!("/outside", 0o604); await memory.utimes!("/outside", 946684800000, 946684800000);
-  const fs = wrapped(memory, key => key === "appendFile" ? async (path: string, bytes: Uint8Array) => { await memory.appendFile(path, bytes); await memory.rename(path, "/held"); await memory.symlink!("/outside", path); } : undefined);
-  const result = await run(["-k", "in"], "", {}, { fs });
-  assert.equal(result.exitCode, 1); assert.match(result.stderr, /changed before mutation/);
+  const fs = wrapped(memory, key => key === "write" ? async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+    const written = await memory.fuse!.write!(...args);
+    await memory.rename("/in", "/held"); await memory.symlink!("/outside", "/in"); return written;
+  } : undefined);
+  await assert.rejects(run(["-k", "in"], "", {}, { fs }), { code: "EAGAIN" });
   const outside = await memory.stat("/outside"); assert.equal(outside.mode & 0o777, 0o604); assert.equal(outside.mtimeMs, 946684800000);
-  assert.equal(Buffer.from(await memory.readFile("/in")).toString(), "a\r\n");
+  assert.equal(Buffer.from(await memory.readFile("/held")).toString(), "a\r\n");
 });
 
 test("default output symlink is skipped without following target", async () => {
@@ -173,28 +185,28 @@ test("default output symlink is skipped without following target", async () => {
 
 test("missing atomic capability refuses file mutation", async () => {
   const memory = new MemoryFileSystem(); await memory.writeFile("/in", Buffer.from("a\r\n"));
-  const fs = wrapped(memory, key => key === "capabilitiesFor" ? async () => ({ ...memory.capabilities, atomicRename: false }) : undefined);
-  const result = await run(["in"], "", {}, { fs }); assert.equal(result.exitCode, 1); assert.match(result.stderr, /requires atomic rename/);
+  const fs = wrapped(memory, key => key === "publish" ? null : undefined);
+  const result = await run(["in"], "", {}, { fs }); assert.equal(result.exitCode, 1); assert.match(result.stderr, /atomic publication/);
   assert.deepEqual((await memory.readdir("/")).map(entry => entry.name), ["in"]);
 });
 
 test("raw invalid UTF-8 path cannot hit replacement-name file", async () => {
   const fs = new MemoryFileSystem(); await fs.writeFile("/�", Buffer.from("a\r\n"));
-  const shell = new Shell({ fs }).use(lineEndingCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(lineEndingCommands());
   try { const result = await shell.exec("dos2unix $'\\xff'"); assert.equal(result.exitCode, 1); assert.match(result.stderr, /valid UTF-8/); assert.equal(Buffer.from(await fs.readFile("/�")).toString(), "a\r\n"); }
   finally { await shell.dispose(); }
 });
 
 test("file bytes are charged once against actual Shell output", async () => {
   const fs = new MemoryFileSystem(); await fs.writeFile("/in", Buffer.from("a\r\nb"));
-  const shell = new Shell({ fs }).use(lineEndingCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(lineEndingCommands());
   try { assert.equal((await shell.exec("dos2unix -q in", { limits: { maxOutputBytes: 3 } })).exitCode, 0); assert.equal(Buffer.from(await fs.readFile("/in")).toString(), "a\nb"); }
   finally { await shell.dispose(); }
 });
 
 test("actual Shell output budget preserves destination and removes known stage", async () => {
   const fs = new MemoryFileSystem(); await fs.writeFile("/in", Buffer.from("a\r\n".repeat(2048))); await fs.writeFile("/out", Buffer.from("sentinel"));
-  const shell = new Shell({ fs }).use(lineEndingCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(lineEndingCommands());
   try {
     await assert.rejects(shell.exec("dos2unix -q -n in out", { limits: { maxOutputBytes: 512 } }));
     assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "sentinel");
@@ -229,7 +241,7 @@ for (const reason of [false, 0, "", null]) test(`consumer close drains rejecting
 
 test("actual Shell opaque sink cancellation is still interruptible", async () => {
   const entered = deferred(), gate = deferred(); const caller = new AbortController(); let settled = false;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(lineEndingCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(lineEndingCommands());
   const execution = shell.exec("dos2unix", { stdin: "a\r\n", signal: caller.signal, stdout: { async write() { entered.resolve(); await gate.promise; } } });
   void execution.then(() => { settled = true; }, () => { settled = true; });
   try { await entered.promise; caller.abort(false); await setImmediate(); assert.equal(settled, true); await assert.rejects(execution, error => error === false); }
@@ -245,17 +257,15 @@ test("primary output error and reader cleanup error are both observable", async 
 test("stage cleanup I/O failure is not suppressed", async () => {
   const memory = new MemoryFileSystem(); await memory.writeFile("/in", Buffer.from("a\0"));
   const cleanup = new Error("cleanup denied");
-  const fs = wrapped(memory, key => key === "rm" ? async () => { throw cleanup; } : undefined);
+  let staging: import("@poe-code/safe-fs/runtime-core").FuseFileHandle | undefined;
+  const fs = wrapped(memory, key => key === "createAnonymous" ? async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
+    const created = await memory.fuse!.createAnonymous!(...args); staging = created.fh; return created;
+  } : key === "release" ? async (...args: Parameters<FuseFileSystem["release"]>) => {
+    await memory.fuse!.release(...args);
+    if (args[1] === staging) throw cleanup;
+  } : undefined);
   await assert.rejects(run(["in"], "", {}, { fs }), error => error === cleanup || error instanceof AggregateError && error.errors.includes(cleanup));
   assert.equal(Buffer.from(await memory.readFile("/in")).toString(), "a\0");
-});
-
-test("acquisition abort before identity capture can leave an owned temporary", async () => {
-  const memory = new MemoryFileSystem(); await memory.writeFile("/in", Buffer.from("a\r\n")); const caller = new AbortController();
-  const fs = wrapped(memory, key => key === "writeFile" ? async (path: string, bytes: Uint8Array) => { await memory.writeFile(path, bytes); caller.abort(false); } : undefined);
-  await assert.rejects(run(["in"], "", {}, { fs, signal: caller.signal }), error => error === false);
-  assert.deepEqual((await memory.readdir("/")).map(entry => entry.name).sort(), [".line-ending-1", "in"]);
-  assert.equal((await memory.readFile("/.line-ending-1")).length, 0);
 });
 
 test("output parent symlink is refused without target mutations", async () => {
@@ -273,7 +283,7 @@ test("BOM-prefixed filename is not normalized to a sibling", async () => {
 test("saved VFS script performs both directions and -n", async () => {
   const fs = new MemoryFileSystem(); await fs.writeFile("/in", Buffer.from("a\r\nb\n"));
   await fs.writeFile("/saved.sh", Buffer.from("dos2unix -q in\nunix2dos -q -n in out\n"));
-  const shell = new Shell({ fs }).use(lineEndingCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(lineEndingCommands());
   try { const result = await shell.exec("sh /saved.sh"); assert.equal(result.exitCode, 0, result.stderr); assert.equal(Buffer.from(await fs.readFile("/in")).toString(), "a\nb\n"); assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "a\r\nb\r\n"); }
   finally { await shell.dispose(); }
 });

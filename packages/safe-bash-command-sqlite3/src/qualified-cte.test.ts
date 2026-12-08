@@ -11,7 +11,7 @@ const setup = "CREATE TABLE source(n); INSERT INTO source VALUES('Ada'),('Bob');
 async function run(fs: ReturnType<typeof createMemoryFileSystem>, input: string) {
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
-    command: "sqlite3", ...createCommandArguments(["/db"]), cwd: "/", env: {}, fs,
+    command: "sqlite3", ...createCommandArguments(["/db"]), cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

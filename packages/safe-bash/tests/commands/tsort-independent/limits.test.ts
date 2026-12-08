@@ -3,7 +3,8 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Shell } from "../../../src/shell/shell.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createCommandArguments, FsError, toByteSource, type ByteSource, type FileSystem } from "../../../src/contracts/index.js";
+import { createCommandArguments, FsError, toByteSource, type ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
 import { createTsortCommand, tsortCommands } from "../../../src/commands/tsort/index.js";
 import { nativeCases } from "./native-cases.js";
@@ -21,7 +22,7 @@ for (const limit of ["maxInputBytes", "maxBufferedBytes"] as const) {
       async next() { pulls++; return { done: false, value: chunk }; },
       async return() { returns++; return { done: true, value: undefined }; },
     }; } };
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(tsortCommands({ limits: { [limit]: 256 } }));
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(tsortCommands({ limits: { [limit]: 256 } }));
     try {
       const result = await shell.exec("tsort", { stdin: source });
       assert.equal(result.exitCode, 1);
@@ -33,7 +34,7 @@ for (const limit of ["maxInputBytes", "maxBufferedBytes"] as const) {
 }
 
 test("tsort NUL-collapsed identities consume one node but preserve physical token parity", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(tsortCommands({ limits: { maxNodes: 1, maxEdges: 1, maxTokens: 4 } }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(tsortCommands({ limits: { maxNodes: 1, maxEdges: 1, maxTokens: 4 } }));
   try {
     const result = await shell.exec("tsort", { stdin: Buffer.from("a\0one a\0two a\0three a\0four") });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout: "a\n", stderr: "" });
@@ -45,7 +46,7 @@ for (const raw of [false, true]) {
     const fs = new MemoryFileSystem();
     let calls = 0;
     fs.stat = async () => { calls++; assert.fail("over-budget argv must not admit a stat"); };
-    const shell = new Shell({ fs }).use(tsortCommands({ limits: { maxArgumentBytes: 1 } }));
+    const shell = new Shell({ fs: fs.fuse! }).use(tsortCommands({ limits: { maxArgumentBytes: 1 } }));
     shell.commands.register({ name: "forward", execute(context) {
       if (!raw) return context.invoke!("tsort", ["é"]);
       const values = createCommandArguments([shellValueFromBytes(Uint8Array.of(195, 169))]);
@@ -67,7 +68,7 @@ test("tsort nonstreaming stat preflight refuses oversized files without reading"
   let reads = 0;
   fs.readFile = async () => { reads++; assert.fail("stat must reject before reading"); };
   fs.readStream = () => { assert.fail("streaming profile is unavailable"); };
-  const shell = new Shell({ fs }).use(tsortCommands({ limits: { maxInputBytes: 300, maxBufferedBytes: 1024 } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(tsortCommands({ limits: { maxInputBytes: 300, maxBufferedBytes: 1024 } }));
   try {
     const result = await shell.exec("tsort input");
     assert.equal(result.exitCode, 1);
@@ -83,7 +84,7 @@ test("tsort nonstreaming read uses the smaller input/memory bound", async () => 
   const original = fs.readFile.bind(fs);
   const maximums: (number | undefined)[] = [];
   fs.readFile = async (path, options) => { maximums.push(options?.maxBytes); return original(path, options); };
-  const shell = new Shell({ fs }).use(tsortCommands({ limits: { maxInputBytes: 300, maxBufferedBytes: 1024 } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(tsortCommands({ limits: { maxInputBytes: 300, maxBufferedBytes: 1024 } }));
   try {
     const result = await shell.exec("tsort input");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout: "b\na\n", stderr: "" });
@@ -105,7 +106,7 @@ for (const input of ["a b ", "a ", "a b b a "]) {
       },
       async return() { returns++; entered(); await gate; return { done: true, value: undefined }; },
     }; } };
-    const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: "C" } }).use(tsortCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(tsortCommands());
     const execution = shell.exec("tsort", { stdin: source });
     void execution.then(() => { settled = true; }, () => { settled = true; });
     try {
@@ -123,7 +124,7 @@ for (const input of ["a b ", "a ", "a b b a "]) {
 }
 
 test("tsort stdout byte cap keeps a complete empty node and refuses a multibyte next node", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(tsortCommands({ limits: { maxOutputBytes: 2 } }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(tsortCommands({ limits: { maxOutputBytes: 2 } }));
   try {
     const result = await shell.exec("tsort", { stdin: Uint8Array.of(0, 120, 32, 0, 121, 32, 195, 169, 32, 195, 169) });
     assert.equal(result.exitCode, 1);
@@ -152,7 +153,7 @@ test("tsort work budget covers lexical ordering after the entire input is consum
   let finalized = false;
   const input = Array.from({ length: 32 }, (_value, index) => `${index + 100} ${index + 100}`).join(" ");
   const source: ByteSource = { async *[Symbol.asyncIterator]() { try { yield Buffer.from(input); } finally { finalized = true; } } };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(tsortCommands({ limits: { maxWork: 1000 } }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(tsortCommands({ limits: { maxWork: 1000 } }));
   try {
     const result = await shell.exec("tsort", { stdin: source });
     assert.equal(finalized, true);
@@ -163,7 +164,7 @@ test("tsort work budget covers lexical ordering after the entire input is consum
 });
 
 test("tsort repeated cycle-breaking scans share the work budget", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(tsortCommands({ limits: { maxWork: 900 } }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(tsortCommands({ limits: { maxWork: 900 } }));
   try {
     const result = await shell.exec("tsort", { stdin: "a b b a ".repeat(30) });
     assert.equal(result.exitCode, 1);

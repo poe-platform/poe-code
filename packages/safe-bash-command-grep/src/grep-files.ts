@@ -1,3 +1,5 @@
+import { createDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
+import { realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { assertCommandRequirements, type CommandContext } from "safe-bash-contracts";
 import { diagnostic, lines, pathOf, UsageError, value, type ParsedOptions } from "safe-bash-io-engine/internal";
 import { matchesPattern } from "safe-bash-io-engine/shell/pattern";
@@ -31,17 +33,17 @@ export async function* grepFiles(context: CommandContext, parsed: ParsedOptions,
       if (directories !== "read" || parsed.flags.has("r") || parsed.flags.has("R") || devices === "skip") {
         assertCommandRequirements(context, grepRequirements, ["metadata"]);
         const path = pathOf(context, name);
-        const stat = await (explicit || parsed.flags.has("R") ? context.fs.stat(path, { signal: context.signal }) : context.fs.lstat(path, { signal: context.signal }));
+        const stat = await (explicit || parsed.flags.has("R") ? statFusePath(context.fs, path, { signal: context.signal }) : statFusePath(context.fs, path, { signal: context.signal, followFinal: false }));
         if (stat.type === "symlink" && !explicit && !parsed.flags.has("R")) return;
         if (stat.type === "directory") {
           if (directories === "skip") return;
           if (directories === "read") { yield { name, nested: depth > 0 }; return; }
           for (const pattern of excludedDirectories) if (await matchesPattern(pattern, base, work)) return;
           assertCommandRequirements(context, grepRequirements, ["directory"]);
-          const canonical = await context.fs.realpath(path, { signal: context.signal });
+          const canonical = await realpathFusePath(context.fs, path, { signal: context.signal });
           if (ancestors.has(canonical)) throw new UsageError(`${name}: recursive directory loop`);
           const next = new Set(ancestors).add(canonical);
-          for (const entry of await context.fs.readdir(path, { signal: context.signal })) {
+          for (const entry of await createDirectoryReader()(context, path, true)) {
             const child = depth === 0 && parsed.operands.length === 0
               ? entry.name
               : `${name.endsWith("/") ? name.slice(0, -1) : name}/${entry.name}`;

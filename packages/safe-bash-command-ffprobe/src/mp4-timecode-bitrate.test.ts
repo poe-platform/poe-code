@@ -15,7 +15,7 @@ it.each([
   const result = await createFfprobeCommand().execute({
     command: 'ffprobe', ...createCommandArguments(['-v', 'error', '-select_streams', '1',
       '-show_entries', 'stream=r_frame_rate,avg_frame_rate,bit_rate', '-of', 'json', '/clip.mp4']),
-    cwd: '/', env: {}, fs, signal: new AbortController().signal,
+    cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

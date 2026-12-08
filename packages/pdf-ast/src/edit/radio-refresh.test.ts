@@ -41,7 +41,7 @@ for (const need of [false, true]) for (const value of ["2", "Off", "missing"]) {
     let output: PdfDocument;
     if (retained) {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input);
-      const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), doc = await PdfRetainedDocument.open(source, storage);
+      const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input"), doc = await PdfRetainedDocument.open(source, storage);
       try {
         const edited = await editRetainedDocument(doc, storage, { generateAppearances: true });
         try {

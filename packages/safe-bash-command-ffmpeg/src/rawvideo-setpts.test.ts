@@ -1,3 +1,4 @@
+import { executeWithVolume, observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -24,19 +25,15 @@ for (const [filter, options, repetitions, rate = 2] of [
     const source = Buffer.from(Array.from({ length: 36 }, (_, index) => index));
     const volume = Volume.fromJSON({ "/in.raw": source });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "gray",
         "-video_size", "4x3", "-framerate", String(rate), "-i", "/in.raw",
         "-vf", filter, ...options, "-pix_fmt", "gray", "-f", "rawvideo", "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(stderr, "");
     assert.deepEqual(volume.readFileSync("/out.raw"), Buffer.concat(repetitions.flatMap((count, index) =>
@@ -48,19 +45,15 @@ for (const [filter, options, repetitions, rate = 2] of [
 it("bounds rawvideo timestamp duplication before writing output", async () => {
   const volume = Volume.fromJSON({ "/in.raw": Buffer.from([10, 20, 30]), "/out.raw": "KEEP" });
   let stderr = "";
-  const result = await createFfmpegCommand({ limits: { maxFrames: 10 } }).execute({
+  const result = await executeWithVolume(createFfmpegCommand({ limits: { maxFrames: 10 } }), {
     args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "gray",
       "-video_size", "1x1", "-framerate", "2", "-i", "/in.raw",
       "-vf", "setpts=1000000*PTS", "-pix_fmt", "gray", "-f", "rawvideo", "/out.raw"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile() { assert.fail("must not write unbounded output"); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume, memory => observeFiles(memory, { create() { assert.fail("must not write unbounded output"); } }));
   assert.equal(result.exitCode, 1, stderr);
   assert.match(stderr, /maxFrames/);
   assert.equal(volume.readFileSync("/out.raw", "utf8"), "KEEP");

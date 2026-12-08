@@ -1,3 +1,4 @@
+import type { FuseInode } from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
@@ -8,7 +9,7 @@ const encode = (text: string) => new TextEncoder().encode(text);
 
 function invocation(fs: MemoryFileSystem, args: string[], check: (bytes: number) => void): CommandContext {
   return {
-    command: "soffice", cwd: "/work", env: {}, fs, ...createCommandArguments(args),
+    command: "soffice", cwd: "/work", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     inputBudget: { maxBytes: 100, check }
@@ -42,8 +43,9 @@ it("reads only source operands and charges their bytes once across normalized al
   for (const name of ["txt", "Text", "en-US", "pid", "data.txt"]) await fs.writeFile(`/work/${name}`, encode("not an input"));
   const reads: string[] = [];
   const originalRead = fs.readFile.bind(fs);
-  const stream = fs.readStream.bind(fs);
-  fs.readStream = (path, options) => { reads.push(path); return stream(path, options); };
+  const core=fs.fuse!,paths=new Map<FuseInode,string>(),lookup=core.lookup.bind(core),open=core.open.bind(core);
+    core.lookup=async(parent,name,options)=>{const entry=await lookup(parent,name,options);const directory=new TextDecoder().decode((await core.getpath!(parent)).bytes());paths.set(entry.ino,(directory==="/"?"":directory)+"/"+new TextDecoder().decode(name));return entry;};
+    core.open=async(...args)=>{reads.push(paths.get(args[0])!);return open(...args);};
   const totals: number[] = [];
   const result = await createSofficeCommand().execute(invocation(fs, ["--convert-to", "txt", "--infilter", "Text", "--language", "en-US", "--pidfile", "pid", "--outdir", ".", "data.csv", "./data.csv"], bytes => totals.push(bytes)));
   assert.equal(result.exitCode, 0);
@@ -58,9 +60,11 @@ for (const outdir of [".", "./out", "../out", "/work/out/../out"]) {
     await fs.mkdir("/work/sub", { recursive: true });
     await fs.writeFile("/work/data.csv", encode("a,b"));
     const observed: string[] = [];
-    const read = fs.readStream.bind(fs), publish = fs.publishStagedFile.bind(fs);
-    fs.readStream = (path, options) => { observed.push(path); return read(path, options); };
-    fs.publishStagedFile = async (staging, path, options) => { observed.push(path); return publish(staging, path, options); };
+    const core=fs.fuse!,paths=new Map<FuseInode,string>(),lookup=core.lookup.bind(core),open=core.open.bind(core);
+    core.lookup=async(parent,name,options)=>{const entry=await lookup(parent,name,options);const directory=new TextDecoder().decode((await core.getpath!(parent)).bytes());paths.set(entry.ino,(directory==="/"?"":directory)+"/"+new TextDecoder().decode(name));return entry;};
+    core.open=async(...args)=>{observed.push(paths.get(args[0])!);return open(...args);};
+    const publish=core.publish!.bind(core);
+    core.publish=async(parent,name,source,options)=>{const directory=new TextDecoder().decode((await core.getpath!(parent)).bytes());observed.push((directory==="/"?"":directory)+"/"+new TextDecoder().decode(name));return publish(parent,name,source,options);};
     const result = await createSofficeCommand().execute(invocation(fs, ["--convert-to=txt", `--outdir=${outdir}`, "./sub/../data.csv"], () => {}));
     assert.equal(result.exitCode, 0);
     const expected = outdir === "." ? "/work/data.txt" : outdir === "../out" ? "/out/data.txt" : "/work/out/data.txt";
@@ -81,7 +85,7 @@ for (const args of [["--help", "data.csv"], ["--version", "data.csv"], ["data.cs
   it(`does not read files for a terminal argument result: ${args.join(" ")}`, async () => {
     const fs = new MemoryFileSystem();
     const reads: string[] = [];
-    fs.readFile = async path => { reads.push(path); return encode("a,b"); };
+    fs.fuse!.open = async () => { reads.push("opened"); throw new Error("Unexpected input acquisition"); };
     await createSofficeCommand().execute(invocation(fs, args, () => {}));
     assert.deepEqual(reads, []);
   });

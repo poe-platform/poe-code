@@ -8,7 +8,7 @@ it(`retains joined images across=${across} animated=${animated} ${terminal}`,asy
  const fs=new MemoryFileSystem(),bytes=await Promise.all([0,1,2].map(i=>sharp({create:{width:7+i*2,height:5+i*2,channels:i===1?3:4,background:i===0?"red":i===1?"blue":"green"}}).png().toBuffer()));
  for(let i=0;i<bytes.length;i++)await fs.writeFile(`/in${i}`,bytes[i]!);
  const join={across,animated,shim:2,halign:"center",valign:"bottom",background:{r:10,g:20,b:30,alpha:.3}};
- const guarded=new Proxy(fs,{get(target,key){if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file join I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const guarded=new Proxy(fs.fuse!,{get(target,key){if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file join I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  const expected=sharp(bytes,{join}).resize(13,11).grayscale(),actual=sharp(["/in0","/in1","/in2"],{join,filesystem:guarded}).resize(13,11).grayscale();
  if(terminal==="metadata")expect(await actual.metadata()).toEqual(await expected.metadata());
  else if(terminal==="stats")expect(await actual.stats()).toEqual(await expected.stats());
@@ -22,16 +22,17 @@ it(`preserves mixed join input alignment ${halign}/${valign}`,async()=>{
  const create={create:{width:5,height:13,channels:4 as const,background:{r:10,g:20,b:30,alpha:.4}}},text={text:{text:"join",width:17,height:9,rgba:true}};
  const array=png.buffer.slice(png.byteOffset,png.byteOffset+png.byteLength) as ArrayBuffer;
  const join={across:3,shim:3,halign,valign},expected=await sharp([png,array,png,create,text],{join,density:144}).raw().toBuffer({resolveWithObject:true});
- const guarded=new Proxy(fs,{get(target,key){if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file join I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const guarded=new Proxy(fs.fuse!,{get(target,key){if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file join I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  const info=await sharp([png,array,"/in",create,text],{join,density:144,filesystem:guarded}).raw().toFile("/out");expect(info).toEqual(expected.info);expect(await fs.readFile("/out")).toEqual(expected.data);
 });
 
 it("retains one snapshot for repeated joined paths",async()=>{
  const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:11,height:7,channels:4,background:"red"}}).png().toBuffer();await fs.writeFile("/in",bytes);
  let opened=0;
- const guarded=new Proxy(fs,{get(target,key){
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
   if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file join I/O forbidden");};
-  if(key==="openReadFile")return async(...args:Parameters<NonNullable<typeof fs.openReadFile>>)=>{opened++;const handle=await fs.openReadFile(...args);return {...handle,async close(){await handle.close();await fs.writeFile("/in",new Uint8Array());}};};
+  if(key==="open")return async(...args:Parameters<typeof target.open>)=>{opened++;return target.open(...args);};
+  if(key==="release")return async(...args:Parameters<typeof target.release>)=>{await target.release(...args);await fs.writeFile("/in",new Uint8Array());};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await sharp(["/in","/in"],{filesystem:guarded}).raw().toFile("/out");expect(opened).toBe(1);
@@ -41,7 +42,7 @@ it("retains one snapshot for repeated joined paths",async()=>{
 it("preserves explicit joined file and resource caches",async()=>{
  const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:11,height:7,channels:4,background:"red"}}).png().toBuffer();
  await fs.writeFile("/in",bytes);await fs.writeFile("/overlay",bytes);
- const image=sharp(["/in","/in"],{filesystem:fs}).composite([{input:"/overlay",left:0,top:0}]).raw();
+ const image=sharp(["/in","/in"],{filesystem:fs.fuse!}).composite([{input:"/overlay",left:0,top:0}]).raw();
  const expected=await image.toBuffer({resolveWithObject:true}),metadata=await image.metadata(),stats=await image.stats();
  await fs.writeFile("/in",new Uint8Array());await fs.writeFile("/overlay",new Uint8Array());
  const read=fs.readFile.bind(fs),write=fs.writeFile.bind(fs);fs.readFile=async()=>{throw new Error("cache must not reread");};fs.writeFile=async()=>{throw new Error("output must stream");};
@@ -54,14 +55,20 @@ for(const mode of ["source","scratch","publish","cancel"] as const)it(`preserves
  const bytes=await sharp({create:{width:1025,height:257,channels:4,background:"red"}}).png().toBuffer();
  await fs.writeFile("/a",bytes);await fs.writeFile("/b",bytes);await fs.writeFile("/out",before);
  let sources=0,sourceClosed=0,scratch=0,scratchClosed=0;
- const guarded=new Proxy(fs,{get(target,key){
+ const scratchHandles=new Set<unknown>();
+ const second=await fs.fuse!.lookup(fs.fuse!.root,new TextEncoder().encode("b"));
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
   if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file join I/O forbidden");};
-  if(key==="openReadFile")return async(...args:Parameters<NonNullable<typeof fs.openReadFile>>)=>{sources++;const handle=await fs.openReadFile(...args);return {...handle,async read(...values:Parameters<typeof handle.read>){if(mode==="source"&&args[0]==="/b")throw reason;return handle.read(...values);},async close(){sourceClosed++;await handle.close();}};};
-  if(key==="open")return async(...args:Parameters<typeof fs.open>)=>{scratch++;const handle=await fs.open(...args);return new Proxy(handle,{get(retained,method){if(method==="write"&&mode==="scratch")return async()=>{throw reason;};if(method==="close")return async()=>{scratchClosed++;await handle.close();};const value=Reflect.get(retained,method,retained);return typeof value==="function"?value.bind(retained):value;}});};
-  if((key==="publishFileConditional"||key==="publishStagedFile")&&(mode==="publish"||mode==="cancel"))return async()=>{if(mode==="cancel")controller.abort(reason);throw reason;};
+  if(key==="open")return async(...args:Parameters<typeof target.open>)=>{sources++;return target.open(...args);};
+  if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{scratch++;const entry=await target.createAnonymous!(...args);scratchHandles.add(entry.fh);return entry;};
+  if(key==="read")return async(...args:Parameters<typeof target.read>)=>{if(mode==="source"&&args[0]===second.ino)throw reason;return target.read(...args);};
+  if(key==="write"&&mode==="scratch")return async()=>{throw reason;};
+  if(key==="release")return async(...args:Parameters<typeof target.release>)=>{if(scratchHandles.has(args[1]))scratchClosed++;else sourceClosed++;await target.release(...args);};
+  if(key==="publish"&&(mode==="publish"||mode==="cancel"))return async()=>{if(mode==="cancel")controller.abort(reason);throw reason;};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await expect(sharp(["/a","/b"],{filesystem:guarded,signal:controller.signal}).png().toFile("/out")).rejects.toBe(reason);
+ await fs.fuse!.forget(second.ino,1);
  expect(sources).toBeGreaterThan(0);expect(sourceClosed).toBe(sources);expect(scratch).toBe(1);expect(scratchClosed).toBe(scratch);
  expect(await fs.readFile("/out")).toEqual(before);expect((await fs.readdir("/")).map(entry=>entry.name).sort()).toEqual(["a","b","out"]);
 });

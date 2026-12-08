@@ -1,5 +1,5 @@
 import type { FuseFileSystem } from "../../contracts/fuse.js";
-import { scopeFileSystem } from "../scoped.js";
+import { createQuotaFuseFileSystem } from "./fuse.js";
 import type { FileDescriptor, FileResizeHandle, FileStat, FileSystem, FsOptions, OpenReadFileOptions, OpenResizeFileOptions } from "../../contracts/filesystem.js";
 import { FsError } from "../../contracts/errors.js";
 import { finishCleanup } from "../../contracts/cleanup.js";
@@ -456,29 +456,7 @@ export function withFileSystemQuota(fs: FileSystem, options: FileSystemQuotaOpti
     if (fuse) return fuse;
     const backing = fs.fuse;
     if (!backing) return undefined;
-    // Native reads do not consume storage quota. Keep ownership local while
-    // retaining any budget/cancellation scope already applied to the backing.
-    const owned = scopeFileSystem(Object.create(fs, { fuse: { value: backing } }) as FileSystem,
-      () => {}, new AbortController().signal).fuse!;
-    let closed = false;
-    fuse = {
-      ...owned,
-      get root() { return owned.root; },
-      get pathLimits() { return owned.pathLimits; },
-      destroy() { closed = true; return owned.destroy(); },
-      async open(ino, options = {}) {
-        if (closed) throw new FsError("EBADF");
-        if (!options || typeof options !== "object") throw new FsError("EINVAL", { syscall: "open" });
-        const { access = "read", special, signal } = options;
-        if (access !== "read" || Reflect.ownKeys(options).some(key => key !== "access" && key !== "special" && key !== "signal")) {
-          throw new FsError("ENOTSUP", { syscall: "open" });
-        }
-        return owned.open(ino, { access, ...(special === undefined ? {} : { special }), ...(signal === undefined ? {} : { signal }) });
-      },
-    };
-    // Storage-changing inode operations are absent until this view can account
-    // for retained, unlinked files. Never inherit an uncharged mutation.
-    for (const method of ["write", "append", "setattr", "create", "mkdir", "unlink", "rmdir", "rename", "link", "symlink", "publish"] as const) delete fuse[method];
+    fuse = createQuotaFuseFileSystem(backing, options, mutate, () => reservedBytes, () => new FileSystemQuotaError(options.maxBytes));
     return fuse;
   };
   // Backend descriptors may be frozen. An independent view lets us adapt

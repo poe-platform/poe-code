@@ -29,7 +29,7 @@ for (const fixture of fixtures) for (const source of [false, true])
       tools: createLlmToolRegistry([{name: "lookup", inputSchema: {}, implementation: args => ({output: "found " + args.query})}])
     });
     const fs = new MemoryFileSystem();
-    const result = await command.execute({command: "llm", args: fixture.argv, fs, cwd: "/", env: {}, signal: new AbortController().signal,
+    const result = await command.execute({command: "llm", args: fixture.argv, fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: {async *[Symbol.asyncIterator]() {}},
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
@@ -40,7 +40,7 @@ for (const fixture of fixtures) for (const source of [false, true])
 
 async function run(args: string[], options: LlmCommandsOptions, fs = new MemoryFileSystem(), signal = new AbortController().signal) {
   let stdout = "", stderr = "";
-  const result = await createLlmCommand(options).execute({command: "llm", args, fs, cwd: "/", env: {}, signal,
+  const result = await createLlmCommand(options).execute({command: "llm", args, fs: fs.fuse!, cwd: "/", env: {}, signal,
     stdin: {async *[Symbol.asyncIterator]() {}},
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
@@ -78,7 +78,7 @@ test("three source rounds preserve pinned system, prompt, call and current-attac
   let calls = 0, disposed = 0;
   const result = await run(["hello", "-m", "fixture", "-s", "system", "--schema", "{\"type\":\"object\"}", "--at", "/input.png", "image/png", "-T", "lookup"], {
     tools: createLlmToolRegistry([{name: "lookup", inputSchema: {}, implementation(args, context) {
-      assert.equal(context.fs, fs); assert.equal(context.cwd, "/");
+      assert.equal(context.fs, fs.fuse!); assert.equal(context.cwd, "/");
       return {output: "found " + args.round, attachments: [{mimeType: "image/png", source: {bytes: {async *[Symbol.asyncIterator]() {yield Uint8Array.of(9);}}, async dispose() {disposed++;}}}]};
     }}]),
     providers: [{name: "fixture", models: [{id: "fixture", capabilities: ["tools", "messages", "schema"], attachmentTypes: ["image/png"]}],

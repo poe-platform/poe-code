@@ -24,12 +24,12 @@ test('bzip2 rejects test-to-stdout for intact and missing operands, preserving t
   const fs = createMemoryFileSystem();
   await fs.writeFile('/a.bz2', encoded.stdout);
   for (const operand of ['/a.bz2', '/missing.bz2']) {
-    const result = await run('bzip2', ['-tc', operand], undefined, { fs });
+    const result = await run('bzip2', ['-tc', operand], undefined, { fs: fs.fuse! });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout.length, 0);
     assert.equal(result.stderr, 'bzip2: -c and -t cannot be used together.\n');
   }
-  const valid = await run('bzip2', ['-t', '/a.bz2'], undefined, { fs });
+  const valid = await run('bzip2', ['-t', '/a.bz2'], undefined, { fs: fs.fuse! });
   assert.equal(valid.exitCode, 0, valid.stderr);
   assert.equal(valid.stdout.length, 0);
   assert.deepEqual(Buffer.from(await fs.readFile('/a.bz2')), encoded.stdout);

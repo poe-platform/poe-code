@@ -14,7 +14,7 @@ for (const [program, stdin, stdout] of [
   ["a\\\nqueued\nN", "a\n", "a\nqueued\n"],
 ] as const) {
   test(`sed EOF semantics for ${program} on ${JSON.stringify(stdin)}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(textProgramCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(textProgramCommands());
     try {
       const result = await shell.exec(`sed '${program}'`, { stdin });
       assert.equal(result.exitCode, 0, result.stderr);

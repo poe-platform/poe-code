@@ -33,7 +33,7 @@ for (const mode of ["async", "injected", "opaque", "sync"]) {
     }};
     let stdout = "", stderr = "";
     const result = await createSqlite3Command(options).execute({
-      command: "sqlite3", ...createCommandArguments(["-readonly", "/db"]), cwd: "/", env: {}, fs,
+      command: "sqlite3", ...createCommandArguments(["-readonly", "/db"]), cwd: "/", env: {}, fs: fs.fuse!,
       stdin: toByteSource(item.sql), signal: new AbortController().signal,
       stdout: {async write(chunk) {stdout += new TextDecoder().decode(chunk);}},
       stderr: {async write(chunk) {stderr += new TextDecoder().decode(chunk);}},
@@ -48,7 +48,7 @@ test("readonly temporary parameter bindings and .open preserve main", async () =
   await fs.writeFile("/db", bytes);
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
-    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs,
+    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(".open --readonly /db\n.parameter set @value 3\nCREATE TEMP TABLE scratch(v); INSERT INTO scratch VALUES(@value); SELECT v FROM scratch;\n.open --readonly /db\nSELECT count(*) FROM temp.sqlite_schema; SELECT v FROM t;\n"),
     signal: new AbortController().signal,
     stdout: {async write(chunk) {stdout += new TextDecoder().decode(chunk);}},

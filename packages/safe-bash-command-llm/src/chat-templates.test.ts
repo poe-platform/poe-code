@@ -25,7 +25,7 @@ for (const source of [false,true]) for (const fixture of fixtures) test(`native 
     calls.push({prompt,system:await read(request.system)}); yield 'reply:' + prompt;
   };
   const command = createLlmCommand({defaultModel:'fixture',tools,providers:[{name:'fixture',models:[{id:'fixture',inputSources:source,canStream:false,capabilities:['messages','tools'],options:{count:{type:'integer'}}}],complete,...(source ? {completeSources:complete} : {})}]});
-  const result = await command.execute({command:'llm',args:['chat','-t','fixture',...fixture.args],fs,cwd:'/',env:{LLM_USER_PATH:'/config'},signal:new AbortController().signal,
+  const result = await command.execute({command:'llm',args:['chat','-t','fixture',...fixture.args],fs: fs.fuse!,cwd:'/',env:{LLM_USER_PATH:'/config'},signal:new AbortController().signal,
     stdin:toByteSource(fixture.input),stdout:{async write(bytes) {stdout += new TextDecoder().decode(bytes);}},stderr:{async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
   assert.deepEqual({stdout,stderr,calls,exitCode:result.exitCode},{stdout:fixture.stdout,stderr:fixture.stderr,calls:fixture.calls,exitCode:fixture.exitCode});
   assert.deepEqual((await fs.readdir('/')).map(entry => entry.name),['config']);

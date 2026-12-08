@@ -23,7 +23,7 @@ for (const geometry of ["+5+7", "-5-7", "+100+100"] as const) {
     const args = ["-compose", mode, "-geometry", geometry, "/overlay.png", "/base.png", "/out.png"];
     const result = route === "buffered" ? await runCompositeCli(args, files)
       : await createCompositeCommand().execute({
-        command: "composite", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "composite", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
       });

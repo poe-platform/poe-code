@@ -18,7 +18,7 @@ for (const mode of ["public", "sync"] as const) {
         await fs.writeFile("/out.png", keep);
         const args = ["/input.png", "-filter", "point", ...options, "/out.png"];
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : runConvertCliSync(args, files);

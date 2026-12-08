@@ -16,7 +16,7 @@ async function setup(enabled = true, extra: readonly Extension[] = []) {
   const { createMemoryFileSystem } = await import("poe-code/safe-fs");
   const fs = createMemoryFileSystem();
   const extensions = [...(enabled ? [optional.arraysExtension()] : []), ...extra];
-  const shell = new published.Shell({ fs, extensions }).use(published.agentCommands());
+  const shell = new published.Shell({ fs: fs.fuse!, extensions }).use(published.agentCommands());
   return { published, optional, fs, shell };
 }
 

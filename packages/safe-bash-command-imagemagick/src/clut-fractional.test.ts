@@ -23,11 +23,11 @@ it(`preserves fractional CLUT samples (${mode}, ${interpolation}, depth=${depth}
     const argumentValues = createCommandArguments(args);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
@@ -39,7 +39,7 @@ it(`retains fractional CLUT samples across storage pages with ${selection[0]}`, 
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/a.ppm", Buffer.from(`P3\n600 1\n255\n${"13 31 79 235 153 61 255 0 127 ".repeat(200)}\n`));
     await filesystem.writeFile("/lut.ppm", Buffer.from("P3\n3 2\n255\n63 235 23 128 71 255 6 194 25\n59 29 100 99 3 49 5 227 147\n"));
-    const result = await runConvertCli(["/a.ppm", ...selection, "/lut.ppm", "-clut", "+region", "+write-mask", "-endian", "MSB", "-depth", "16", "rgb:/out"], { filesystem, cwd: "/" });
+    const result = await runConvertCli(["/a.ppm", ...selection, "/lut.ppm", "-clut", "+region", "+write-mask", "-endian", "MSB", "-depth", "16", "rgb:/out"], { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(Buffer.from(await filesystem.readFile("/out")).toString("hex")).toBe("4590aed788d0143f432e787f0505ebeb98a4".repeat(200));
 });

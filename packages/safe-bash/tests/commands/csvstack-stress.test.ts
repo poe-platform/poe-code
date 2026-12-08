@@ -15,7 +15,7 @@ async function check(command: string, files: Readonly<Record<string, string>>, s
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   for (const [path, content] of Object.entries(files)) await fs.writeFile(`/work/${path}`, new TextEncoder().encode(content));
-  const shell = new Shell({ fs, cwd: "/work" }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
   try {
     const result = await shell.exec(command, { stdin });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout, stderr, status });
@@ -111,7 +111,7 @@ test("csvstack stress: reopen failure happens after union header and preceding f
       } };
     }
   });
-  const shell = new Shell({ fs, cwd: "/work" }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstack one.csv two.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -133,7 +133,7 @@ test("csvstack stress: first-pass close failure prevents union output and later 
       }) };
     }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstack one.csv two.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -144,7 +144,7 @@ test("csvstack stress: first-pass close failure prevents union output and later 
 });
 
 test("csvstack stress: mutable stdin byte views survive cached row replay and producer cleanup", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   let returned = 0;
   const stdin = { async *[Symbol.asyncIterator]() {
     const storage = new Uint8Array(64);
@@ -185,7 +185,7 @@ test("csvstack stress: cancellation during header acquisition returns cooperativ
       }) };
     }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   const execution = shell.exec("csvstack pending.csv", {
     signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() { assert.fail("named input must not acquire stdin"); yield new Uint8Array(); } }
@@ -236,7 +236,7 @@ test("csvstack stress: cancellation also closes a pending second-pass reopen", a
       }) };
     }
   });
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   const execution = shell.exec("csvstack pending.csv", { signal: controller.signal });
   const rejection = assert.rejects(execution, reason => reason === null);
   try {

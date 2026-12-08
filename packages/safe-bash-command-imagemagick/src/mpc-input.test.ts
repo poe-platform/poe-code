@@ -17,11 +17,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const filesystem = new MemoryFileSystem();
         await filesystem.mkdir("/images");
         for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-        if (mode === "retained") return runMagickCli(args, { filesystem, cwd: "/" });
+        if (mode === "retained") return runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -66,7 +66,7 @@ it("charges the native descriptor and cache to the same input budget", async () 
     await filesystem.writeFile("/native.mpc", descriptor);
     await filesystem.writeFile("/native.cache", cache);
     const charges: number[] = [];
-    await withImageInputs({ filesystem, cwd: "/", inputBudget: { check(bytes) { charges.push(bytes); } } }, undefined,
+    await withImageInputs({ filesystem:filesystem.fuse!, cwd: "/", inputBudget: { check(bytes) { charges.push(bytes); } } }, undefined,
         new AbortController().signal, async read => {
             await read("native.mpc", async source => {
                 // A partial, unaligned read across two native float samples.
@@ -75,7 +75,7 @@ it("charges the native descriptor and cache to the same input budget", async () 
             });
         });
     expect(charges).toEqual([descriptor.length, descriptor.length + cache.length]);
-    await expect(withImageInputs({ filesystem, cwd: "/", inputBudget: { check(bytes) {
+    await expect(withImageInputs({ filesystem:filesystem.fuse!, cwd: "/", inputBudget: { check(bytes) {
         if (bytes > descriptor.length + cache.length - 1) throw new Error("input byte limit");
     } } }, undefined, new AbortController().signal, read => read("native.mpc", async () => {
         throw new Error("consumer must not run after the budget is exceeded");

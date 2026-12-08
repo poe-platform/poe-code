@@ -1,9 +1,7 @@
 import { posix } from "node:path";
 import { FsError, type ErrnoCode } from "../../../src/contracts/errors.js";
-import type {
-  AppendFileOptions, CopyFileOptions, DirectoryEntry, FileStat, FileSystem,
-  FsOptions, MkdirOptions, RemoveOptions, WriteFileOptions,
-} from "../../../src/contracts/filesystem.js";
+import type { AppendFileOptions, CopyFileOptions, DirectoryEntry, FsOptions, MkdirOptions, RemoveOptions, WriteFileOptions } from "../../../src/contracts/filesystem.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 
 type Entry = { type: "file" | "directory" | "symlink"; bytes: Uint8Array; mode: number; target?: string };
 

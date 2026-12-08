@@ -21,7 +21,7 @@ for (const route of ["sdk", "command"]) for (const width of [7.125, 8.5, 4]) {
     const args = ["--headless", "--convert-to", "pdf", "/input.xlsx"];
     let stderr = "";
     const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
@@ -54,7 +54,7 @@ for (const route of ["sdk", "command"]) test(`prints the reduced real workbook w
   const args = ["--headless", "--convert-to", "pdf", "/input.xlsx"];
   let stderr = "";
   const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });

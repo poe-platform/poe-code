@@ -53,8 +53,8 @@ for (const format of ["csv", "html", "xlsx"]) test(`recalculates dirty XLS refer
       let stderr = "";
       const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
       const result = route === "map" ? await runSofficeCli(args, files) : route === "file"
-        ? await runSofficeFileCli(args, { filesystem: fs, ...io })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+        ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
           ...createCommandArguments(args), signal: context.signal, stdin: toByteSource(""), ...io });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       const path = format === "csv" ? "/out/input-EmailXpenC.csv" : `/out/input.${format}`;
@@ -103,8 +103,8 @@ for (const format of ["csv", "html", "xlsx"]) test(`recalculates nested XLS cloc
     let stderr = "";
     const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
     const result = route === "map" ? await runSofficeCli(args, files) : route === "file"
-      ? await runSofficeFileCli(args, { filesystem: fs, ...io })
-      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+      ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
+      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
         ...createCommandArguments(args), signal: context.signal, stdin: toByteSource(""), ...io });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const output = route === "map" ? files.get(`/out/input.${format}`)! : await fs.readFile(`/out/input.${format}`);

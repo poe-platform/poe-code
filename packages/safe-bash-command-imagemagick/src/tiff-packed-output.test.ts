@@ -26,11 +26,11 @@ for (const alpha of [false, true]) for (const depth of [undefined, 1, 2, 4, 8]) 
             const sync = new Map([["/in.tif", input]]), buffered = new Map(sync);
             expect(runMagickCliSync(args, sync)).toMatchObject({exitCode: 0, stderr: ""});
             expect(await runMagickCli(args, buffered)).toMatchObject({exitCode: 0, stderr: ""});
-            expect(await runMagickCli(args, {filesystem, cwd: "/"})).toMatchObject({exitCode: 0, stderr: ""});
+            expect(await runMagickCli(args, {filesystem:filesystem.fuse!, cwd: "/"})).toMatchObject({exitCode: 0, stderr: ""});
             for (const path of ["/copy.tif", "/out.tif"]) expect(await filesystem.readFile(path)).toEqual(sync.get(path));
             let stderr = "";
             expect(await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: {async write() {}},
                 stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}

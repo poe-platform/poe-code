@@ -7,39 +7,45 @@ import { XmlBudget, resolveXmlQueryLimits } from './limits.js';
 for (const recovery of [true, false]) for (const outcome of ['success', 'source', 'write', 'read', 'cancel', 'consumer', 'invalid'] as const)
 test(`XML source uses bounded injected backing and retires it: recovery=${recovery}, ${outcome}`, async () => {
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error(outcome);
+  const core = fs.fuse!;
   let opened = 0, closed = 0, writes = 0, reads = 0, outstanding = 0, sourceClosed = false, elements = 0;
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === 'readFile' || key === 'writeFile') return () => assert.fail('recovery must use positioned I/O');
-    if (key === 'open') return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args); opened++;
-      return new Proxy(handle, { get(descriptor, member) {
-        if (member === 'write') return async (...values: Parameters<typeof handle.write>) => {
-          outstanding += values[0].byteLength; writes++;
-          assert.ok(outstanding <= 16384);
-          try {
-            await Promise.resolve();
-            if (outcome === 'write') throw failure;
-            if (outcome === 'cancel') controller.abort(failure);
-            return await handle.write(...values);
-          } finally { outstanding -= values[0].byteLength; }
-        };
-        if (member === 'read') return async (...values: Parameters<typeof handle.read>) => {
-          outstanding += values[0].byteLength; reads++;
-          assert.ok(outstanding <= 16384);
-          try {
-            await Promise.resolve();
-            if (outcome === 'read') throw failure;
-            return await handle.read(...values);
-          } finally { outstanding -= values[0].byteLength; }
-        };
-        if (member === 'close') return async () => { closed++; await handle.close(); };
-        const value = Reflect.get(descriptor, member, descriptor);
-        return typeof value === 'function' ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === 'function' ? value.bind(target) : value;
-  } });
+  const injected = {
+    ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
+      opened++;
+      return created;
+    },
+    async write(...values: Parameters<NonNullable<typeof core.write>>) {
+      outstanding += values[3].byteLength;
+      writes++;
+      assert.ok(outstanding <= 16384);
+      try {
+        await Promise.resolve();
+        if (outcome === "write") throw failure;
+        if (outcome === "cancel") controller.abort(failure);
+        return await core.write!(...values);
+      } finally {
+        outstanding -= values[3].byteLength;
+      }
+    },
+    async read(...values: Parameters<typeof core.read>) {
+      outstanding += values[3];
+      reads++;
+      assert.ok(outstanding <= 16384);
+      try {
+        await Promise.resolve();
+        if (outcome === "read") throw failure;
+        return await core.read(...values);
+      } finally {
+        outstanding -= values[3];
+      }
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      closed++;
+      await core.release(...args);
+    }
+  };
   const source = { async *[Symbol.asyncIterator]() {
     try {
       yield '<r>';
@@ -78,34 +84,36 @@ test('recovery retains normalization work accounting at a split surrogate bounda
   for (const work of parseXmlSteps(input, { retainTree: false, recover() {} })) expected += work;
   const signal = new AbortController().signal;
   const budget = new XmlBudget(resolveXmlQueryLimits({ maxSteps: expected }), signal, async () => {});
-  const root = await parseXmlRecovery([input], { fs: createMemoryFileSystem(), cwd: '/', env: {}, signal }, budget, () => {});
+  const root = await parseXmlRecovery([input], { fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal }, budget, () => {});
   assert.equal(root.name, 'r');
 });
 
 for (const outcome of ['success', 'cancel', 'read'] as const) test(`recovery ancestry spills even when source fits in cache (${outcome})`, async () => {
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error('ancestry storage stopped');
+  const core = fs.fuse!;
   let writes = 0, opened = 0, closed = 0, closes = 0;
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === 'open') return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args); opened++;
-      return new Proxy(handle, { get(descriptor, member) {
-        if (member === 'write') return async (...values: Parameters<typeof handle.write>) => {
-          writes++; assert.ok(values[0].length <= 16384);
-          if (outcome === 'cancel') controller.abort(failure);
-          return handle.write(...values);
-        };
-        if (member === 'read') return async (...values: Parameters<typeof handle.read>) => {
-          if (outcome === 'read' && closes > 0 && values[1] !== null && values[1] >= 32768) throw failure;
-          return handle.read(...values);
-        };
-        if (member === 'close') return async () => { closed++; await handle.close(); };
-        const value = Reflect.get(descriptor, member, descriptor);
-        return typeof value === 'function' ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === 'function' ? value.bind(target) : value;
-  } });
+  const injected = {
+    ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
+      opened++;
+      return created;
+    },
+    async write(...values: Parameters<NonNullable<typeof core.write>>) {
+      writes++;
+      assert.ok(values[3].length <= 16384);
+      if (outcome === "cancel") controller.abort(failure);
+      return core.write!(...values);
+    },
+    async read(...values: Parameters<typeof core.read>) {
+      if (outcome === "read" && closes > 0 && values[2] !== null && values[2] >= 32768) throw failure;
+      return core.read(...values);
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      closed++;
+      await core.release(...args);
+    }
+  };
   const depth = 600;
   const source = { async *[Symbol.asyncIterator]() {
     for (let index = 0; index < depth; index++) yield `<p:x xmlns:p="urn:${index}">`;
@@ -126,6 +134,7 @@ for (const outcome of ['success', 'cancel', 'read'] as const) test(`recovery anc
 
 for (const kind of ["text", "cdata", "comment", "processing-instruction"]) for (const recover of [false, true]) test(`${kind} fragment consumer failure retires backing (recover=${recover})`, async () => {
   const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const core = fs.fuse!;
   const failure = new Error('fragment stopped');
   let events = 0;
   const operation = parseXmlRecovery((function* () {
@@ -133,7 +142,7 @@ for (const kind of ["text", "cdata", "comment", "processing-instruction"]) for (
     const chunk = 'a'.repeat(512);
     for (let index = 0; index < 160; index++) yield chunk;
     yield kind === 'cdata' ? ']]></r>' : kind === 'comment' ? '--></r>' : kind === 'processing-instruction' ? '?></r>' : '</r>';
-  })(), { fs, cwd: '/', env: {}, signal }, new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}),
+  })(), { fs: core, cwd: '/', env: {}, signal }, new XmlBudget(resolveXmlQueryLimits(), signal, async () => {}),
   recover ? () => {} : undefined, async event => {
     if (event.type !== 'content') return;
     assert.ok(event.content.text.length <= 512);

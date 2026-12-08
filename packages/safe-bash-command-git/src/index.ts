@@ -1,5 +1,7 @@
+import { rmdirFusePath, symlinkFusePath, setattrFusePath } from "safe-bash-contracts/filesystem";
+import { statFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath, mkdirFusePath, writeFuseFile } from "safe-bash-contracts/filesystem";
 import { commandRuntimeIdentity, readBytes, writeBytes, type CommandDefinition, type VirtualShellPlugin } from 'safe-bash-contracts';
-import type { FileSystem } from '@poe-code/safe-fs/core';
+import type { FuseFileSystem } from 'safe-bash-contracts';
 import { gitModule } from '#git-wasm';
 import { isCleanDiff } from './clean-diff.js';
 
@@ -286,7 +288,7 @@ function ancestorDirs(targetPath: string): string[] {
 }
 
 async function resolveAsyncScopedRepoRoot(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   cwd: string,
   args: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
@@ -295,7 +297,7 @@ async function resolveAsyncScopedRepoRoot(
   const initTarget = resolveGitInitTarget(cwd, args, env);
   if (initTarget) {
     try {
-      const st = await fs.lstat(initTarget, { signal });
+      const st = await statFusePath(fs, initTarget, {...({ signal }), followFinal: false});
       if (st.type === "directory") return initTarget;
     } catch {
       return undefined;
@@ -306,12 +308,12 @@ async function resolveAsyncScopedRepoRoot(
   let cur = cwd;
   while (cur && cur !== "/") {
     try {
-      const gitStat = await fs.lstat(`${cur}/.git`, { signal });
+      const gitStat = await statFusePath(fs, `${cur}/.git`, {...({ signal }), followFinal: false});
       if (gitStat.type === "directory") {
         let hasExternal = false;
-        try { await fs.lstat(`${cur}/.git/commondir`, { signal }); hasExternal = true; } catch { /* Unavailable optional markers do not enable external storage. */ }
+        try { await statFusePath(fs, `${cur}/.git/commondir`, {...({ signal }), followFinal: false}); hasExternal = true; } catch { /* Unavailable optional markers do not enable external storage. */ }
         if (!hasExternal) {
-          try { await fs.lstat(`${cur}/.git/objects/info/alternates`, { signal }); hasExternal = true; } catch { /* Unavailable optional markers do not enable external storage. */ }
+          try { await statFusePath(fs, `${cur}/.git/objects/info/alternates`, {...({ signal }), followFinal: false}); hasExternal = true; } catch { /* Unavailable optional markers do not enable external storage. */ }
         }
         return hasExternal ? undefined : cur;
       }
@@ -351,7 +353,7 @@ function resolveSyncScopedRepoRoot(
 }
 
 async function snapshot(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   limits: GitLimits,
   signal: AbortSignal,
   cwd = "/",
@@ -370,14 +372,14 @@ async function snapshot(
     if (skipCheck.allowed) {
       let hasActiveHook = false;
       try {
-        const hookEntries = await fs.readdir(`${scopedRoot}/.git/hooks`, { signal });
-        hasActiveHook = hookEntries.some(h => !h.name.endsWith(".sample"));
+        const hookEntries = await readFuseDirectory(fs, `${scopedRoot}/.git/hooks`, { signal });
+        hasActiveHook = hookEntries.some(h => !decoder.decode(h.name).endsWith(".sample"));
       } catch {
         // No hooks directory.
       }
       if (!hasActiveHook) {
         try {
-          const idxBytes = await fs.readFile(`${scopedRoot}/.git/index`, { signal });
+          const idxBytes = await readFuseFile(fs, `${scopedRoot}/.git/index`, { signal });
           trackedRelPaths = parseGitIndexPaths(idxBytes);
           explicitNames = skipCheck.explicitNames;
         } catch {
@@ -398,7 +400,7 @@ async function snapshot(
     const globalConfigs = ["/.gitconfig", ...(env.HOME && env.HOME.startsWith("/") && env.HOME !== "/" ? [`${env.HOME}/.gitconfig`] : [])];
     for (const cfg of globalConfigs) {
       try {
-        const bytes = await fs.readFile(cfg, { signal });
+        const bytes = await readFuseFile(fs, cfg, { signal });
         for (const dir of ancestorDirs(cfg.slice(0, cfg.lastIndexOf("/")) || "/")) {
           if (!seenPaths.has(dir)) {
             seenPaths.add(dir);
@@ -421,7 +423,8 @@ async function snapshot(
     const {path,depth}=pending.pop()!;
     signal.throwIfAborted();
     if(depth>limits.maxDepth) throw new Error('Git filesystem depth limit exceeded');
-    for(const child of await fs.readdir(path,{signal,...(limits.maxEntries===Infinity ? {} : {maxEntries:limits.maxEntries-entries.length})})) {
+    for(const childEntry of await readFuseDirectory(fs, path,{signal,...(limits.maxEntries===Infinity ? {} : {maxEntries:limits.maxEntries-entries.length})})) {
+      const child = {...childEntry, name: decoder.decode(childEntry.name)};
       signal.throwIfAborted();
       if(entries.length>=limits.maxEntries) throw new Error('Git filesystem entry limit exceeded');
       const full=path==='/' ? `/${child.name}` : `${path}/${child.name}`;
@@ -437,12 +440,12 @@ async function snapshot(
         !cwd.startsWith(`${full}/`)
       ) {
         try {
-          const nestedGit = await fs.lstat(`${full}/.git`, { signal });
+          const nestedGit = await statFusePath(fs, `${full}/.git`, {...({ signal }), followFinal: false});
           if (nestedGit.type === "directory") {
             entries.push({ path: full, kind: "directory", mode: 0o755, data: "" });
             entries.push({ path: `${full}/.git`, kind: "directory", mode: 0o755, data: "" });
             try {
-              const headBytes = await fs.readFile(`${full}/.git/HEAD`, { signal });
+              const headBytes = await readFuseFile(fs, `${full}/.git/HEAD`, { signal });
               entries.push({ path: `${full}/.git/HEAD`, kind: "file", mode: 0o644, data: encode(headBytes) });
             } catch {
               // Optional HEAD marker in nested repo.
@@ -459,11 +462,11 @@ async function snapshot(
         continue;
       }
       if (unbounded && child.type === "file" && full.includes("/.git/") && !full.includes("/.git/hooks/")) {
-        const bytes = await fs.readFile(full, { signal });
+        const bytes = await readFuseFile(fs, full, { signal });
         entries.push({ path: full, kind: "file", mode: 0o644, data: encode(bytes) });
         continue;
       }
-      const stat=await fs.lstat(full,{signal});
+      const stat=await statFusePath(fs, full,{...({signal}), followFinal: false});
       if(stat.type==='character') continue;
       if (
         scopedRoot !== undefined &&
@@ -478,31 +481,31 @@ async function snapshot(
         }
       }
       total+=encoder.encode(full).length;
-      if(stat.type==='file' && total+stat.size>limits.maxBytes) throw new Error('Git filesystem byte limit exceeded');
+      if(stat.type==='file' && Number.isFinite(limits.maxBytes) && stat.size>BigInt(limits.maxBytes-total)) throw new Error('Git filesystem byte limit exceeded');
       let bytes:Uint8Array=new Uint8Array();
       if(stat.type==='directory') pending.push({path:full,depth:depth+1});
-      else if(stat.type==='symlink') { if(!fs.readlink) throw new Error('Git requires readlink for symlinks'); bytes=encoder.encode(await fs.readlink(full,{signal})); }
-      else if(stat.type==='file') bytes=await fs.readFile(full,{signal,...(limits.maxBytes===Infinity ? {} : {maxBytes:limits.maxBytes-total})});
+      else if(stat.type==='symlink') { if(!fs.readlink) throw new Error('Git requires readlink for symlinks'); bytes=encoder.encode(await readlinkFusePath(fs, full,{signal})); }
+      else if(stat.type==='file') bytes=await readFuseFile(fs, full,{signal,...(limits.maxBytes===Infinity ? {} : {maxBytes:limits.maxBytes-total})});
       else throw new Error('Git does not support device entries');
       total+=bytes.length;
       if(total>limits.maxBytes) throw new Error('Git filesystem byte limit exceeded');
-      entries.push({path:full,kind:stat.type,mode:stat.mode,data:encode(bytes)});
+      entries.push({path:full,kind:stat.type,mode:stat.mode ?? (stat.type === 'directory' ? 0o755 : 0o644),data:encode(bytes)});
     }
   }
   return entries;
 }
 
-async function publish(fs:FileSystem, before:Entry[], after:Entry[], signal:AbortSignal):Promise<void> {
+async function publish(fs:FuseFileSystem, before:Entry[], after:Entry[], signal:AbortSignal):Promise<void> {
   const prior=new Map(before.map(e=>[e.path,e]));
   const next=new Map(after.map(e=>[e.path,e]));
   const removed=before.filter(e=>!next.has(e.path) || next.get(e.path)!.kind!==e.kind).sort((a,b)=>b.path.length-a.path.length);
   for(const e of removed) {
     signal.throwIfAborted();
-    if(e.kind==='directory') { if(!fs.rmdir) throw new Error('Git requires rmdir'); await fs.rmdir(e.path,{signal}); }
-    else await fs.rm(e.path,{signal});
+    if(e.kind==='directory') { if(!fs.rmdir) throw new Error('Git requires rmdir'); await rmdirFusePath(fs,e.path,{signal}); }
+    else await removeFusePath(fs, e.path,{signal});
   }
   for(const e of after.filter(e=>e.kind==='directory').sort((a,b)=>a.path.length-b.path.length)) {
-    if(prior.get(e.path)?.kind!=='directory') await fs.mkdir(e.path,{recursive:true,signal});
+    if(prior.get(e.path)?.kind!=='directory') await mkdirFusePath(fs, e.path,{recursive:true,signal});
   }
   for(const e of after.filter(e=>e.kind!=='directory')) {
     signal.throwIfAborted();
@@ -510,11 +513,11 @@ async function publish(fs:FileSystem, before:Entry[], after:Entry[], signal:Abor
     if(old?.data===e.data && old.kind===e.kind && (old.mode & 0o777)===(e.mode & 0o777)) continue;
     if(e.kind==='symlink') {
       if(!fs.symlink) throw new Error('Git requires symlink support');
-      if(old?.kind===e.kind) await fs.rm(e.path,{signal});
-      await fs.symlink(decoder.decode(decode(e.data)),e.path,{signal});
+      if(old?.kind===e.kind) await removeFusePath(fs, e.path,{signal});
+      await symlinkFusePath(fs,decoder.decode(decode(e.data)),e.path,{signal});
     } else {
-      await fs.writeFile(e.path,decode(e.data),{signal,mode:e.mode & 0o777});
-      if(fs.chmod && ((old?.mode ?? 0) & 0o777)!==(e.mode & 0o777)) await fs.chmod(e.path,e.mode & 0o777,{signal});
+      await writeFuseFile(fs, e.path,decode(e.data),{signal,mode:e.mode & 0o777});
+      if(((old?.mode ?? 0) & 0o777)!==(e.mode & 0o777)) await setattrFusePath(fs,e.path,{mode:e.mode & 0o777},{signal});
     }
   }
 }

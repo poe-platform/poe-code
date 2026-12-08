@@ -88,7 +88,7 @@ it(`${route} rejects foreign ${owner} ${action} with ownership conflict; ${kind}
       expect(errors.OwnershipError).toBeTypeOf("function"); expect(failure).toBeInstanceOf(errors.OwnershipError!);
     } else {
       const fs = new MemoryFileSystem(); for (const path of ["/input", "/foreign", "/output"]) await fs.writeFile(path, new Uint8Array(volume.readFileSync(path) as Buffer));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const result = await shell.exec("docx batch /input --ops-json " + quote(JSON.stringify(batch)) + " --output /output --force --json");
         expect(result.exitCode, result.stderr).toBe(1);
@@ -164,7 +164,7 @@ it(`${route} rejects foreign ${action} handles without publication; ${kind} stri
   if (route === "sdk") await expect(api.applyStyleModelBatch(input, batch, { ...textContext, binaryResolver: { capability: "command", async *open(path) { yield new Uint8Array(volume.readFileSync(path) as Buffer); } } })).rejects.toMatchObject({ code: "conflict", name: "OwnershipError", operationIndex });
   else {
     const fs = new MemoryFileSystem(); for (const path of ["/input", "/foreign", "/output"]) await fs.writeFile(path, new Uint8Array(volume.readFileSync(path) as Buffer));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-json " + quote(JSON.stringify(batch)) + " --output /output --force --json");
       expect(result.exitCode, result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "conflict", operationIndex }] });

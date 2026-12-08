@@ -89,7 +89,7 @@ for (const fixture of aesFixtures.fixtures) {
 for (const fixture of aesFixtures.fixtures) {
   test(`AES ${fixture.strength} AE-${fixture.version} shell rejects every corrupted encrypted byte and preserves extraction targets`, async () => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs }).use(archiveCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands());
     const original = Buffer.from(fixture.archive, "base64");
     const view = new DataView(original.buffer, original.byteOffset, original.length);
     const start = 30 + view.getUint16(26, true) + view.getUint16(28, true);
@@ -167,14 +167,14 @@ for (const method of ["store", "deflate", "bzip2"] as const) {
 test("AES SDK and CLI profiles flow through the actual archive plugin; native -e remains ZipCrypto", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", Buffer.from("secret"));
-  const shell = new Shell({ fs }).use(archiveCommands({ zip: { compression: "store", encryption: "aes-128-ae1" }, zipHost: { entropy: n => new Uint8Array(n), async password() { return Buffer.from("password"); } } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands({ zip: { compression: "store", encryption: "aes-128-ae1" }, zipHost: { entropy: n => new Uint8Array(n), async password() { return Buffer.from("password"); } } }));
   assert.equal((await shell.exec("zip -P password sdk.zip file")).exitCode, 0);
   assert.equal((await shell.exec("unzip -p -P password sdk.zip")).stdout, "secret");
   assert.equal((await shell.exec("zip --encryption aes-256-ae2 -P password cli.zip file")).exitCode, 0);
   const limits = settings({}), signal = new AbortController().signal;
   assert.equal((await readZipArchive(await fs.readFile("/sdk.zip"), limits, signal)).entries[0]!.aes!.strength, 128);
   assert.equal((await readZipArchive(await fs.readFile("/cli.zip"), limits, signal)).entries[0]!.aes!.strength, 256);
-  const traditional = new Shell({ fs }).use(archiveCommands({ zipHost: { entropy: n => new Uint8Array(n), async password() { return Buffer.from("password"); } } }));
+  const traditional = new Shell({ fs: fs.fuse! }).use(archiveCommands({ zipHost: { entropy: n => new Uint8Array(n), async password() { return Buffer.from("password"); } } }));
   assert.equal((await traditional.exec("zip -e native.zip file")).exitCode, 0);
   assert.equal((await readZipArchive(await fs.readFile("/native.zip"), limits, signal)).entries[0]!.aes, undefined);
   const invalid = await shell.exec("zip --encryption=aes-512-ae3 -P password invalid.zip file");
@@ -185,14 +185,14 @@ test("AES SDK and CLI profiles flow through the actual archive plugin; native -e
 test("an explicit AES profile requests a password rather than silently publishing plaintext", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", Buffer.from("secret"));
-  const shell = new Shell({ fs }).use(archiveCommands({ zipHost: { entropy: n => new Uint8Array(n) } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands({ zipHost: { entropy: n => new Uint8Array(n) } }));
   const missing = await shell.exec("zip --encryption=aes-128-ae2 archive.zip file");
   assert.notEqual(missing.exitCode, 0);
   await assert.rejects(fs.stat("/archive.zip"), { code: "ENOENT" });
 });
 
 test("AES profile selection retains its separate value in the CLI command display", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(archiveCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(archiveCommands());
   const shown = await shell.exec("zip --encryption aes-128-ae2 --show-command");
   assert.equal(shown.exitCode, 9);
   assert.ok(shown.stdout.includes("'--encryption'  'aes-128-ae2'"), shown.stdout);
@@ -232,7 +232,7 @@ test("AES encryption streams beyond buffer budgets and rejects invalid entropy b
     ["tiny", 1, (n: number) => new Uint8Array(n), 0],
     ["short", 1024, (n: number) => new Uint8Array(n - 1), 1],
   ] as const) {
-    const shell = new Shell({ fs }).use(archiveCommands({ limits: { maxBufferedFileBytes: limit }, zip: { compression: "store", encryption: "aes-256-ae2" }, zipHost: { entropy } }));
+    const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands({ limits: { maxBufferedFileBytes: limit }, zip: { compression: "store", encryption: "aes-256-ae2" }, zipHost: { entropy } }));
     const result = await shell.exec(`zip -P password ${name}.zip file`);
     assert.equal(result.exitCode === 0 ? 0 : 1, expected, result.stderr);
     if (expected === 0) assert.equal((await fs.stat(`/${name}.zip`)).type, "file");
@@ -248,7 +248,7 @@ test("unzip -p and extraction publish no AES member bytes after an authenticatio
   await fs.writeFile("/archive.zip", bytes);
   await fs.mkdir("/destination");
   await fs.writeFile("/destination/file", Buffer.from("original"));
-  const shell = new Shell({ fs }).use(archiveCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands());
   const piped = await shell.exec("unzip -p -P password archive.zip");
   assert.notEqual(piped.exitCode, 0);
   assert.equal(piped.stdout, "");
@@ -363,7 +363,7 @@ test("ZipCrypto encrypts a replacement member while preserving its unselected AE
   const neighbor = { ...aes, name: "neighbor", rawName: Buffer.from("neighbor"), localName: Buffer.from("neighbor") };
   const file = await makeZipEntry("file", Buffer.from("old"), { modified: new Date(1980, 0, 1), mode: 0o100644, directory: false, symlink: false }, limits, signal, 0);
   await fs.writeFile("/archive.zip", await writeZipArchive({ entries: [file, neighbor], comment: new Uint8Array() }, limits, signal));
-  const shell = new Shell({ fs }).use(archiveCommands({ zipHost: { entropy: n => new Uint8Array(n) } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands({ zipHost: { entropy: n => new Uint8Array(n) } }));
   const result = await shell.exec("zip -P password archive.zip file");
   assert.equal(result.exitCode, 0, result.stderr);
   const archive = await readZipArchive(await fs.readFile("/archive.zip"), limits, signal);

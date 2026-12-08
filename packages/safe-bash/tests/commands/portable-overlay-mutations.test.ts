@@ -18,7 +18,7 @@ const patchInput = "*** Begin Patch\n*** Update File: /patch.txt\n@@\n-old\n+new
 test("apply_patch updates retained-staging memory files without global Buffer", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/patch.txt", encoder.encode("old\n"));
-  const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry(createApplyPatchCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(createApplyPatchCommands()) });
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
   try {
     Reflect.deleteProperty(globalThis, "Buffer");
@@ -41,7 +41,7 @@ for (const keepDate of [false, true]) test(`file commands preserve lower files o
   const upper = new MemoryFileSystem();
   const fs = new OverlayFileSystem({ lower, upper });
   const originalEntries = await lower.readdir("/");
-  const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry([
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry([
     ...createApplyPatchCommands(), ...createSplitCommands(), ...createCsplitCommands(), ...createDos2unixCommands(),
   ]) });
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
@@ -85,7 +85,7 @@ for (const keepDate of [false, true]) test(`file commands preserve lower files o
 });
 
 test("xan reports usage and missing-file diagnostics without global Buffer", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), cwd: "/", commands: new CommandRegistry(createXanCommands()) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, cwd: "/", commands: new CommandRegistry(createXanCommands()) });
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
   try {
     Reflect.deleteProperty(globalThis, "Buffer");
@@ -106,7 +106,7 @@ test("xan reports usage and missing-file diagnostics without global Buffer", asy
 });
 
 test("zero-argument document plugins execute their default engines", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), cwd: "/", commands: new CommandRegistry() })
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, cwd: "/", commands: new CommandRegistry() })
     .use(docxCommands()).use(pptxCommands());
   try {
     for (const name of ["docx", "pptx"]) {

@@ -34,7 +34,7 @@ test("streamed serialization preserves Q and EMC at their original boundaries", 
   const fs = createMemoryFileSystem();
   await fs.mkdir("/scratch");
   const chunks: Uint8Array[] = [];
-  for await (const chunk of serializeContentEventChunks(parseContentEvents(content), { fs, directory: "/scratch" })) chunks.push(chunk);
+  for await (const chunk of serializeContentEventChunks(parseContentEvents(content), { fs: fs.fuse!, directory: "/scratch" })) chunks.push(chunk);
   const operators = (bytes: Uint8Array) => [...parseContentOperators(bytes)].map(({ operator }) => operator);
   expect(operators(Buffer.concat(chunks))).toEqual(operators(content));
   expect(await fs.readdir("/scratch")).toEqual([]);

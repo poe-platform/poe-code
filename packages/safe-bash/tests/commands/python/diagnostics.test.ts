@@ -20,7 +20,7 @@ test('Python factory failure has a safe diagnostic and permits the next command'
   const failure = new Error(secret);
   const diagnostics: unknown[] = [];
   let attempts = 0;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(python.pythonCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(python.pythonCommands({
     maxConcurrentWorkers: 1,
     createWorker() { if (++attempts === 1) throw failure; return endpoint(); },
     onDiagnostic(event: unknown) { diagnostics.push(event); },
@@ -39,7 +39,7 @@ test('Python factory failure has a safe diagnostic and permits the next command'
 for (const category of ['runtime-abi', 'runtime-assets', 'transport-unavailable']) {
   test(`Python worker ${category} failures never disclose raw loader messages`, async () => {
     const diagnostics: unknown[] = [];
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(python.pythonCommands({
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(python.pythonCommands({
       createWorker: () => endpoint({ type: 'error', category, message: secret }),
       onDiagnostic(event: unknown) { diagnostics.push(event); },
     }));
@@ -54,7 +54,7 @@ for (const category of ['runtime-abi', 'runtime-assets', 'transport-unavailable'
 }
 
 test('unknown worker error categories produce only a fixed safe startup failure', async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(python.pythonCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(python.pythonCommands({
     createWorker: () => endpoint({ type: 'error', category: secret, message: secret }),
   }));
   try {
@@ -81,7 +81,7 @@ test('Python preflight reports missing handles only when file access is required
 });
 
 test('diagnostic observers cannot leak their own failures into guest output', async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(python.pythonCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(python.pythonCommands({
     createWorker() { throw new Error('failed'); },
     onDiagnostic() { throw new Error(secret); },
   }));
@@ -96,7 +96,7 @@ test('cleanup failures are typed, observed once, and retain unconfirmed worker c
   const failure = new Error(secret);
   const diagnostics: python.PythonDiagnostic[] = [];
   let created = 0;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(python.pythonCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(python.pythonCommands({
     maxConcurrentWorkers: 1,
     createWorker() { created++; return { ...endpoint(), terminate() { throw failure; } }; },
     onDiagnostic(event) { diagnostics.push(event); },
@@ -138,7 +138,7 @@ test('missing retained open is diagnosed on use without blocking inline commands
   await fs.writeFile('/input', new Uint8Array());
   Object.defineProperty(fs, 'open', { value: undefined });
   const diagnostics: python.PythonDiagnostic[] = [];
-  const shell = new Shell({ fs }).use(python.pythonCommands({
+  const shell = new Shell({ fs: fs.fuse! }).use(python.pythonCommands({
     createWorker() {
       let send!: (message: unknown) => void;
       return {
@@ -180,7 +180,7 @@ test('preflight distinguishes explicit read/write restrictions and unsupported r
 for (const message of [null, { type: 'exit', exitCode: secret }, { type: 'request', op: secret, args: null }]) {
   test('malformed worker frames are safe transport failures', async () => {
     const diagnostics: python.PythonDiagnostic[] = [];
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(python.pythonCommands({
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(python.pythonCommands({
       createWorker: () => endpoint(message), onDiagnostic(event) { diagnostics.push(event); },
     }));
     try {

@@ -4,27 +4,22 @@ import { preflightOperands, maybeStat, needCapability, destinations, childOperan
 import { createTouchCommand } from "./touch/index.js";
 import { createReadlinkCommand } from "./readlink/index.js";
 import { createRealpathCommand } from "./realpath/index.js";
-import { bindConditionalMutation } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, realpathFusePath, mkdirFusePath, removeFusePath, rmdirFusePath, renameFusePath, linkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import {
   basename, dirname, FsError, joinPath, normalizePath, relativePath,
-  readBytes, writeBytes, type CommandContext, type CommandDefinition, type CommandHandler, type FileStat, type FileSystem,
+  readBytes, writeBytes, type CommandContext, type CommandDefinition, type CommandHandler, type FuseStat,
 } from "../contracts/index.js";
-import { assertCommandRequirements } from "../contracts/command-requirements.js";
-import { codeOf, define, diagnostic, eachOperand, lines, options, output, pathOf, requireOperands, RESOLVED_EXIT_ZERO, UsageError, value } from "./internal.js";
+import { codeOf, define, eachOperand, lines, options, output, pathOf, requireOperands, UsageError, value } from "./internal.js";
 
-const MKDIR_PARENTS_MODES = ["parents"] as const;
-const MKDIR_DIR_MODES = ["directory"] as const;
-const RM_RECURSIVE_MODES = ["recursive"] as const;
-const RM_FILE_MODES = ["file"] as const;
 import { escapeText, quoteShellOperand } from "../escaping.js";
-import { compareCopyIdentity, compareObservedEntries } from "./copy-identity.js";
+import { compareObservedEntries } from "./copy-identity.js";
 import { MoveBudget, moveAcrossDevices } from "./move.js";
 import { admitFilesystemModes, filesystemCommandRequirements } from "./filesystem-requirements.js";
 import { createDirectoryReader, type DirectoryReader } from "./directory-admission.js";
 import { PublicDiagnostic } from "../diagnostics.js";
 import { canonicalizeReadlinkMissing } from "./readlink-missing.js";
 import { modeChange } from "./metadata/chmod.js";
-import { creationUmask, getRuntimeBackingFileSystem } from "../fs/creation-mask.js";
+import { creationUmask } from "../fs/creation-mask.js";
 import { matchBackupMode, normalizeBackupSuffix } from "safe-bash-io-engine/commands/copy-backup";
 
 // Operand directories start at depth zero; files inside the last admitted
@@ -37,46 +32,15 @@ const MV_LONG_OPTIONS = Object.freeze({
 const RM_LONG_OPTIONS = Object.freeze({ recursive: "r", force: "f", dir: "d", verbose: "v" } as const);
 const RMDIR_LONG_OPTIONS = Object.freeze({ parents: "p", verbose: "v", "ignore-fail-on-non-empty": false } as const);
 
-async function admitNoReplaceRename(context: CommandContext, target: string): Promise<void> {
-  let candidate = target;
-  while (true) {
-    try {
-      const capabilities = await context.fs.capabilitiesFor?.(candidate, { signal: context.signal }) ?? context.fs.capabilities;
-      context.signal.throwIfAborted();
-      if (capabilities.atomicRenameNoReplace !== true) {
-        throw new FsError("ENOTSUP", { syscall: "mv", path: target, message: "atomic no-replace rename is unavailable" });
-      }
-      return;
-    } catch (error) {
-      context.signal.throwIfAborted();
-      if (codeOf(error) !== "ENOENT" || candidate === "/") throw error;
-      candidate = dirname(candidate);
-    }
-  }
-}
-
-async function admitEmptyDirectory(context: CommandContext, path: string, readDirectory: DirectoryReader): Promise<void> {
+async function admitEmptyDirectory(context: CommandContext, path: string, _readDirectory: DirectoryReader): Promise<void> {
   const stat = await maybeStat(context, path, false);
   if (stat && stat.type !== "directory") throw new FsError("ENOTDIR", { syscall: "rmdir", path });
-  try { await admitFilesystemModes(context, "rmdir", ["directory"], [path]); }
-  catch (error) {
-    context.signal.throwIfAborted();
-    if (codeOf(error) === "ENOTSUP") {
-      const capabilities = await context.fs.capabilitiesFor?.(path, { signal: context.signal }) ?? context.fs.capabilities;
-      if (capabilities.write !== false && capabilities.readdir !== false
-        && (await readDirectory(context, path)).length) {
-        throw new FsError("ENOTEMPTY", { syscall: "rmdir", path, cause: error });
-      }
-    }
-    throw error;
-  }
+  await admitFilesystemModes(context, "rmdir", ["directory"]);
 }
 
 async function removeEmptyDirectory(context: CommandContext, path: string, readDirectory: DirectoryReader): Promise<void> {
   await admitEmptyDirectory(context, path, readDirectory);
-  context.signal.throwIfAborted();
-  if (!context.fs.rmdir) throw new FsError("ENOTSUP", { syscall: "rmdir", path });
-  await context.fs.rmdir(path, { signal: context.signal });
+  await rmdirFusePath(context.fs, path, { signal: context.signal });
 }
 
 export const defaultMkdirExecutors = new WeakSet<CommandHandler>();
@@ -88,142 +52,22 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
   }
   const readDirectory = createDirectoryReader(maxDirectoryEntries);
   const commands = [
-    define("mkdir", context => {
-      if (!context.argumentValues && !context.signal.aborted && context.args.length >= 1) {
-        const fastCtx = context as { _fastMemoryBackingFs?: FileSystem & { symlinkCount?: number; tryMkdirFastSync?: (path: string, recursive: boolean, mode: number | undefined) => boolean }; _fastUmask?: number; _chargeFastFsOp?: () => void; _hasInfiniteFsOpsLimit?: boolean };
-        const backingMem = fastCtx._fastMemoryBackingFs;
-        const umask = (fastCtx as { _state?: { umask?: number } })._state?.umask ?? 0o022;
-        if (
-          fastCtx._hasInfiniteFsOpsLimit === true &&
-          backingMem !== undefined &&
-          typeof backingMem.tryMkdirFastSync === "function" &&
-          backingMem.capabilitiesFor === undefined &&
-          backingMem.symlinkCount === 0 &&
-          !backingMem.capabilities.readOnly &&
-          backingMem.capabilities.implicitDirectories !== true &&
-          (umask & 0o300) === 0 &&
-          Object.getPrototypeOf(backingMem)?.constructor?.name === "MemoryFileSystem" &&
-          !Object.prototype.hasOwnProperty.call(backingMem, "mkdir") &&
-          !Object.prototype.hasOwnProperty.call(backingMem, "lstat") &&
-          !Object.prototype.hasOwnProperty.call(backingMem, "stat")
-        ) {
-          const rawArgs = context.args;
-          let recursive = false;
-          let ended = false;
-          let operandCount = 0;
-          let fastOk = true;
-          for (let i = 0; i < rawArgs.length; i++) {
-            const a = rawArgs[i]!;
-            if (!ended) {
-              if (a === "--") { ended = true; continue; }
-              if (a === "-p" || a === "--parents") { recursive = true; continue; }
-              if (a.length > 1 && a.charCodeAt(0) === 45) { fastOk = false; break; }
-            }
-            if (!a) { fastOk = false; break; }
-            const p = pathOf(context, a);
-            if (p === "/dev" || p.startsWith("/dev/") || p.length > 512) { fastOk = false; break; }
-            operandCount++;
-          }
-          if (fastOk && operandCount === 1) {
-            let admitted = false;
-            try {
-              assertCommandRequirements(context, filesystemCommandRequirements.mkdir, recursive ? MKDIR_PARENTS_MODES : MKDIR_DIR_MODES, backingMem.capabilities);
-              admitted = true;
-            } catch {
-              admitted = false;
-            }
-            if (admitted) {
-              const effectiveMode = backingMem.capabilities.permissions !== false ? 0o777 & ~umask : undefined;
-              let allCreated = true;
-              ended = false;
-              for (let i = 0; i < rawArgs.length; i++) {
-                const a = rawArgs[i]!;
-                if (!ended) {
-                  if (a === "--") { ended = true; continue; }
-                  if (a === "-p" || a === "--parents") continue;
-                }
-                if (!backingMem.tryMkdirFastSync(pathOf(context, a), recursive, effectiveMode)) {
-                  allCreated = false;
-                  break;
-                }
-              }
-              if (allCreated) {
-                for (let c = 0; c < operandCount; c++) fastCtx._chargeFastFsOp!();
-                return RESOLVED_EXIT_ZERO;
-              }
-            }
-          }
-        }
-      }
-      return (async () => {
+    define("mkdir", async context => {
       const parsed = options(context.args, "pm:v", MKDIR_LONG_OPTIONS);
       requireOperands(parsed.operands);
       const mode = value(parsed, "m");
       const mask: unknown = Reflect.get(context.fs, creationUmask);
       const umask = typeof mask === "number" ? mask : 0o022;
       const directoryMode = mode === undefined ? undefined : modeChange(mode, umask)({ type: "directory", mode: 0o777 & ~umask });
-      if (
-        parsed.operands.length >= 1 &&
-        !parsed.flags.has("v") &&
-        directoryMode === undefined &&
-        (umask & 0o300) === 0
-      ) {
-        const backingMem = getRuntimeBackingFileSystem(context.fs) as { symlinkCount?: number; capabilitiesFor?: unknown } | undefined;
-        const caps = context.fs.capabilities;
-        if (
-          backingMem !== undefined &&
-          backingMem.capabilitiesFor === undefined &&
-          backingMem.symlinkCount === 0 &&
-          !caps.readOnly &&
-          caps.implicitDirectories !== true &&
-          Object.getPrototypeOf(backingMem)?.constructor?.name === "MemoryFileSystem" &&
-          !Object.prototype.hasOwnProperty.call(backingMem, "mkdir") &&
-          !Object.prototype.hasOwnProperty.call(backingMem, "lstat") &&
-          !Object.prototype.hasOwnProperty.call(backingMem, "stat")
-        ) {
-          let allSafe = true;
-          for (let i = 0; i < parsed.operands.length; i++) {
-            const p = pathOf(context, parsed.operands[i]!);
-            if (p === "/dev" || p.startsWith("/dev/")) {
-              allSafe = false;
-              break;
-            }
-          }
-          if (allSafe) {
-            const recursive = parsed.flags.has("p");
-            const effectiveMode = caps.permissions !== false ? 0o777 & ~umask : undefined;
-            let exitCode = 0;
-            try {
-              for (let i = 0; i < parsed.operands.length; i++) {
-                await admitFilesystemModes(context, "mkdir", [recursive ? "parents" : "directory"], [pathOf(context, parsed.operands[i]!)]);
-              }
-            } catch (error) {
-              await diagnostic(context, error);
-              return { exitCode: 1 };
-            }
-            for (let i = 0; i < parsed.operands.length; i++) {
-              try {
-                await context.fs.mkdir(pathOf(context, parsed.operands[i]!), { recursive, ...(effectiveMode === undefined ? {} : { mode: effectiveMode }), signal: context.signal });
-              } catch (error) {
-                exitCode = 1;
-                await diagnostic(context, error);
-              }
-            }
-            return { exitCode };
-          }
-        }
-      }
       const createDirectory = async (operand: string, preflight: boolean): Promise<void> => {
         const path = pathOf(context, operand);
         const recursive = parsed.flags.has("p");
         const stat = await maybeStat(context, path, recursive);
         if (stat) {
           if (!recursive || stat.type !== "directory") throw new FsError("EEXIST", { syscall: "mkdir", path });
-          const capabilities = await context.fs.capabilitiesFor?.(path, { signal: context.signal }) ?? context.fs.capabilities;
-          context.signal.throwIfAborted();
-          if (capabilities.implicitDirectories !== true) return;
+          return;
         }
-        await admitFilesystemModes(context, "mkdir", [recursive ? "parents" : "directory"], [path]);
+        await admitFilesystemModes(context, "mkdir", [recursive ? "parents" : "directory"]);
         if (!preflight) {
           const created: string[] = [];
           if (!stat && parsed.flags.has("v")) {
@@ -241,22 +85,15 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
             created.push(operand);
           }
           if (recursive && !stat && (directoryMode !== undefined || (umask & 0o300) !== 0)) {
-            await context.fs.mkdir(dirname(path), { recursive: true, mode: (0o777 & ~umask) | 0o300, signal: context.signal });
+            await mkdirFusePath(context.fs, dirname(path), { recursive: true, mode: (0o777 & ~umask) | 0o300, signal: context.signal });
           }
-          const effectiveMode = stat
-            ? undefined
-            : directoryMode !== undefined
-              ? directoryMode
-              : !context.fs.capabilitiesFor && context.fs.capabilities.permissions !== false
-                ? 0o777 & ~umask
-                : undefined;
-          await context.fs.mkdir(path, { recursive, ...(effectiveMode === undefined ? {} : { mode: effectiveMode }), signal: context.signal });
+          const effectiveMode = directoryMode ?? (0o777 & ~umask);
+          await mkdirFusePath(context.fs, path, { recursive, ...(effectiveMode === undefined ? {} : { mode: effectiveMode }), signal: context.signal });
           for (const directory of created) await output(context, `mkdir: created directory '${escapeText(directory, "display")}'\n`);
         }
       };
       await preflightOperands(context, parsed.operands, operand => createDirectory(operand, true));
       return eachOperand(context, parsed.operands, operand => createDirectory(operand, false));
-      })();
     }),
     createTouchCommand(),
     createCpCommand({ limits: { ...(maxDirectoryEntries === undefined ? {} : { maxDirectoryEntries }), maxRecursiveDirectoryDepth } }),
@@ -297,7 +134,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
       if (targetDirectory !== undefined) {
         requireOperands(parsed.operands);
         const target = pathOf(context, targetDirectory);
-        if ((await context.fs.stat(target, { signal: context.signal })).type !== "directory") throw new FsError("ENOTDIR", { path: target });
+        if ((await statFusePath(context.fs, target, { signal: context.signal })).type !== "directory") throw new FsError("ENOTDIR", { path: target });
         destination = { target, directory: true, sources: parsed.operands };
       } else if (parsed.flags.has("T")) {
         requireOperands(parsed.operands, 2, 2);
@@ -312,17 +149,16 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
         const a = dirname(source), b = dirname(target);
         if (a !== b) {
           const opts = { signal: context.signal };
-          if (compareCopyIdentity(await context.fs.stat(a, opts), await context.fs.stat(b, opts)) === "distinct") return true;
+          if (await compareObservedEntries(context.fs, a, context.fs, b, opts) === "distinct") return true;
         }
         const srcName = basename(source), dstName = basename(target);
         if (srcName === dstName) return false;
         const names = await readDirectory(context, a);
         return names.some(entry => entry.name === srcName) && (a === b ? names : await readDirectory(context, b)).some(entry => entry.name === dstName);
       };
-      const entryIdentity = (source: string, target: string, from: FileStat, to: FileStat) =>
-        from.type === "symlink" || to.type === "symlink" ? compareCopyIdentity(from, to)
-          : compareObservedEntries(context.fs, source, from, context.fs, target, to, { signal: context.signal });
-      const checkPair = async (source: string, target: string, from: FileStat, to: FileStat, operand: string) => {
+      const entryIdentity = (source: string, target: string, _from: FuseStat, _to: FuseStat) =>
+        compareObservedEntries(context.fs, source, context.fs, target, { followFinal: false, signal: context.signal });
+      const checkPair = async (source: string, target: string, from: FuseStat, to: FuseStat, operand: string) => {
         if (source === target) throw sameFile(operand, source);
         const identity = await entryIdentity(source, target, from, to);
         if (identity === "same" && (backupMode === "none" || from.type === "directory" || !await distinctEntries(source, target))) throw sameFile(operand, source);
@@ -333,9 +169,9 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
         const targetStat = await maybeStat(context, target, false);
         if (!targetStat) return false;
         if (parsed.flags.has("n")) return true;
-        const sourceStat = await context.fs.lstat(source, { signal: context.signal });
+        const sourceStat = await statFusePath(context.fs, source, { followFinal: false, signal: context.signal });
         if (sourceStat.type === "directory" || targetStat.type === "directory"
-          || !(sourceStat.mtimeMs <= targetStat.mtimeMs)) return false;
+          || !(sourceStat.mtimeNs !== undefined && targetStat.mtimeNs !== undefined && sourceStat.mtimeNs <= targetStat.mtimeNs)) return false;
         await checkPair(source, target, sourceStat, targetStat, operand);
         return true;
       };
@@ -343,8 +179,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
         const source = pathOf(context, operand);
         const target = destination.directory ? joinPath(destination.target, basename(source)) : destination.target;
         if (await shouldSkip(source, target, operand)) return;
-        await admitFilesystemModes(context, "mv", ["rename"], [source, target]);
-        if (parsed.flags.has("n")) await admitNoReplaceRename(context, target);
+        await admitFilesystemModes(context, "mv", ["rename"]);
       });
       const answers = lines(readBytes(context.stdin, context.signal));
       let declined = false;
@@ -353,10 +188,9 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
           const source = pathOf(context, operand);
           const target = destination.directory ? joinPath(destination.target, basename(source)) : destination.target;
           if (await shouldSkip(source, target, operand)) return;
-          if (parsed.flags.has("n")) await admitNoReplaceRename(context, target);
-          const displayTarget = displayTargetFor(source);
+            const displayTarget = displayTargetFor(source);
           if (parsed.flags.has("i")) {
-            const sourceStat = await context.fs.lstat(source, { signal: context.signal });
+            const sourceStat = await statFusePath(context.fs, source, { followFinal: false, signal: context.signal });
             const targetStat = await maybeStat(context, target, false);
             if (targetStat) {
               await checkPair(source, target, sourceStat, targetStat, operand);
@@ -368,7 +202,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
           }
           let backup: string | undefined;
           if (backupMode !== "none") {
-            const sourceStat = await context.fs.lstat(source, { signal: context.signal });
+            const sourceStat = await statFusePath(context.fs, source, { followFinal: false, signal: context.signal });
             const targetStat = await maybeStat(context, target, false);
             if (targetStat) {
               const identity = await checkPair(source, target, sourceStat, targetStat, operand);
@@ -395,31 +229,19 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
                 const relation = await entryIdentity(source, backup, sourceStat, backupStat);
                 if (relation === "unknown" || relation === "same" && !await distinctEntries(source, backup)) throw backupConflict();
               }
-              await admitFilesystemModes(context, "mv", ["rename"], [target, backup]);
-              await context.fs.rename(target, backup, { signal: context.signal });
+              await admitFilesystemModes(context, "mv", ["rename"]);
+              await renameFusePath(context.fs, target, backup, { signal: context.signal });
             }
           }
           try {
             try {
               const plain = !parsed.flags.has("i") && !parsed.flags.has("n") && backupMode === "none";
-              let renamed = false;
-              if (plain && context.fs.capabilities.atomicRenameNoReplace === true) {
-                try {
-                  if (context.fs.capabilitiesFor) await admitNoReplaceRename(context, target);
-                  await context.fs.rename(source, target, { signal: context.signal, noReplace: true });
-                  renamed = true;
-                }
-                catch (error) {
-                  context.signal.throwIfAborted();
-                  if (codeOf(error) !== "EEXIST" && codeOf(error) !== "ENOTSUP") throw error;
-                }
-              }
-              if (!renamed) {
+              {
                 if (plain) {
                   const to = await maybeStat(context, target, false);
-                  if (to && (source === target || compareCopyIdentity(to, await maybeStat(context, source, false)) === "same")) throw sameFile(operand, source);
+                  if (to && (source === target || await compareObservedEntries(context.fs, source, context.fs, target, { followFinal: false, signal: context.signal }) === "same")) throw sameFile(operand, source);
                 }
-                await context.fs.rename(source, target, { signal: context.signal, ...(parsed.flags.has("n") ? { noReplace: true } : {}) });
+                await renameFusePath(context.fs, source, target, { signal: context.signal, ...(parsed.flags.has("n") ? { noReplace: true } : {}) });
               }
             }
             catch (error) {
@@ -437,7 +259,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
               }
             }
           } catch (error) {
-            if (backup) await context.fs.rename(backup, target, { signal: context.signal });
+            if (backup) await renameFusePath(context.fs, backup, target, { signal: context.signal });
             throw error;
           }
           if (parsed.flags.has("v")) {
@@ -448,58 +270,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
         return { exitCode: declined ? 1 : result.exitCode };
       } finally { await answers.return(undefined); }
     }),
-    define("rm", context => {
-      if (maxRecursiveDirectoryDepth === Infinity && !context.argumentValues && !context.signal.aborted && (context.args.length === 1 || context.args.length === 2)) {
-        const fastCtx = context as { _fastMemoryBackingFs?: FileSystem & { symlinkCount?: number; tryRmFastSync?: (path: string, recursive: boolean, force: boolean) => boolean }; _chargeFastFsOp?: () => void; _hasInfiniteFsOpsLimit?: boolean };
-        const backingMem = fastCtx._fastMemoryBackingFs;
-        if (
-          fastCtx._hasInfiniteFsOpsLimit === true &&
-          backingMem !== undefined &&
-          typeof backingMem.tryRmFastSync === "function" &&
-          backingMem.capabilitiesFor === undefined &&
-          backingMem.symlinkCount === 0 &&
-          !backingMem.capabilities.readOnly &&
-          backingMem.capabilities.remove !== false &&
-          backingMem.capabilities.recursiveRemove !== false &&
-          backingMem.capabilities.removeDirectory !== false &&
-          Object.getPrototypeOf(backingMem)?.constructor?.name === "MemoryFileSystem" &&
-          !Object.prototype.hasOwnProperty.call(backingMem, "lstat") &&
-          !Object.prototype.hasOwnProperty.call(backingMem, "stat") &&
-          !Object.prototype.hasOwnProperty.call(backingMem, "realpath") &&
-          !Object.prototype.hasOwnProperty.call(backingMem, "rm") &&
-          !Object.prototype.hasOwnProperty.call(backingMem, "rmdir")
-        ) {
-          let recursive = false;
-          let force = false;
-          let operand: string | undefined;
-          let fastOk = true;
-          for (let i = 0; i < context.args.length; i++) {
-            const a = context.args[i]!;
-            if (a === "-rf" || a === "-fr" || a === "-Rf" || a === "-fR") { recursive = true; force = true; }
-            else if (a === "-r" || a === "-R") { recursive = true; }
-            else if (a === "-f") { force = true; }
-            else if (a.length > 0 && a.charCodeAt(0) !== 45 && operand === undefined) { operand = a; }
-            else { fastOk = false; break; }
-          }
-          if (fastOk && operand !== undefined && (!recursive || maxRecursiveDirectoryDepth === Infinity)) {
-            const path = pathOf(context, operand);
-            if (path !== "/" && path !== "/dev" && !path.startsWith("/dev/") && path.length <= 512 && !operand.endsWith(".") && !operand.endsWith("/")) {
-              let admitted = false;
-              try {
-                assertCommandRequirements(context, filesystemCommandRequirements.rm, recursive ? RM_RECURSIVE_MODES : RM_FILE_MODES, backingMem.capabilities);
-                admitted = true;
-              } catch {
-                admitted = false;
-              }
-              if (admitted && backingMem.tryRmFastSync(path, recursive, force)) {
-                fastCtx._chargeFastFsOp!();
-                return RESOLVED_EXIT_ZERO;
-              }
-            }
-          }
-        }
-      }
-      return (async () => {
+    define("rm", async context => {
       let interactive: "never" | "once" | "always" = "never";
       let force = false;
       let ended = false;
@@ -530,39 +301,6 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
       if (!parsed.flags.has("f")) requireOperands(parsed.operands);
       const recursive = parsed.flags.has("r") || parsed.flags.has("R");
       const recursiveTraversal = recursive && (parsed.flags.has("v") || interactive === "always" || maxRecursiveDirectoryDepth !== Infinity);
-      const backingMem = getRuntimeBackingFileSystem(context.fs) as (FileSystem & { symlinkCount?: number }) | undefined;
-      const caps = context.fs.capabilities;
-      const fastStockMemory =
-        interactive === "never" &&
-        !parsed.flags.has("v") &&
-        !recursiveTraversal &&
-        backingMem !== undefined &&
-        backingMem.capabilitiesFor === undefined &&
-        backingMem.symlinkCount === 0 &&
-        caps.remove !== false &&
-        caps.recursiveRemove !== false &&
-        caps.removeDirectory !== false &&
-        !caps.readOnly &&
-        Object.getPrototypeOf(backingMem)?.constructor?.name === "MemoryFileSystem" &&
-        !Object.prototype.hasOwnProperty.call(backingMem, "lstat") &&
-        !Object.prototype.hasOwnProperty.call(backingMem, "stat") &&
-        !Object.prototype.hasOwnProperty.call(backingMem, "realpath") &&
-        !Object.prototype.hasOwnProperty.call(backingMem, "rm") &&
-        !Object.prototype.hasOwnProperty.call(backingMem, "rmdir");
-      if (fastStockMemory && parsed.operands.length === 1 && (recursive || !parsed.flags.has("d"))) {
-        const operand = parsed.operands[0]!;
-        const path = pathOf(context, operand);
-        if (path !== "/" && path !== "/dev" && !path.startsWith("/dev/") && !operand.endsWith(".") && !operand.endsWith("/")) {
-          try {
-            await admitFilesystemModes(context, "rm", [recursive ? "recursive" : "file"], [path]);
-            await context.fs.rm(path, { recursive, force: parsed.flags.has("f"), signal: context.signal });
-            return { exitCode: 0 };
-          } catch (error) {
-            await diagnostic(context, error);
-            return { exitCode: 1 };
-          }
-        }
-      }
       let answers: AsyncGenerator<{ bytes: Uint8Array }> | undefined;
       const confirm = async (question: string): Promise<boolean> => {
         answers ??= lines(readBytes(context.stdin, context.signal));
@@ -574,34 +312,18 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
       try {
         if (interactive === "once" && (recursive || parsed.operands.length > 3)
           && !await confirm(`remove ${parsed.operands.length} argument${parsed.operands.length === 1 ? "" : "s"}${recursive ? " recursively" : ""}`)) return { exitCode: 0 };
-        if (!fastStockMemory) {
         await preflightOperands(context, parsed.operands, async operand => {
           const path = pathOf(context, operand);
           const stat = await maybeStat(context, path, false);
           if (!stat) return;
           const mode = stat.type === "directory" ? parsed.flags.has("r") || parsed.flags.has("R") ? "recursive" : "directory" : "file";
           if (mode === "directory") await admitEmptyDirectory(context, path, readDirectory);
-          else await admitFilesystemModes(context, "rm", [mode], [path]);
+          else await admitFilesystemModes(context, "rm", [mode]);
         });
-        }
         const remove = async (operand: string, depth = 0): Promise<boolean> => {
           const path = pathOf(context, operand);
           if (path === "/" || [".", ".."].includes(operand.replace(/\/+$/u, "").split("/").at(-1)!)) throw new FsError("EBUSY", { path, message: "refusing to remove root, '.' or '..'" });
-          if (fastStockMemory) {
-            if (!recursive && parsed.flags.has("d")) {
-              const stat = await maybeStat(context, path, false);
-              if (!stat) {
-                if (parsed.flags.has("f")) return true;
-                throw new FsError("ENOENT", { path });
-              }
-              if (stat.type === "directory") {
-                await context.fs.rmdir!(path, { signal: context.signal });
-                return true;
-              }
-            }
-            await context.fs.rm(path, { recursive, force: parsed.flags.has("f"), signal: context.signal });
-            return true;
-          }
+
           const stat = await maybeStat(context, path, false);
           if (!stat) {
             if (parsed.flags.has("f")) return true;
@@ -620,7 +342,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
                 if (!removed) return false;
               }
             }
-            const type = stat.type === "file" ? stat.size === 0 ? "regular empty file" : "regular file" : stat.type === "symlink" ? "symbolic link" : "directory";
+            const type = stat.type === "file" ? stat.size === 0n ? "regular empty file" : "regular file" : stat.type === "symlink" ? "symbolic link" : "directory";
             if (interactive === "always" && !await confirm(`remove ${type} '${display}'`)) return false;
           }
           if (stat.type === "directory" && (!recursive || recursiveTraversal)) {
@@ -631,43 +353,14 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
               return true;
             }
           } else {
-            const parentDir = await context.fs.realpath(dirname(path), { signal: context.signal });
-            const canonicalPath = parentDir === "/" ? `/${basename(path)}` : `${parentDir}/${basename(path)}`;
-            const currentStat = canonicalPath === path && (getRuntimeBackingFileSystem(context.fs) as { symlinkCount?: number } | undefined)?.symlinkCount === 0
-              ? stat
-              : await maybeStat(context, canonicalPath, false);
-            if (!currentStat || currentStat.type !== stat.type || (stat.ino !== undefined && currentStat.ino !== stat.ino) || (stat.dev !== undefined && currentStat.dev !== stat.dev)) {
-              throw new FsError("EAGAIN", { syscall: "rm", path });
-            }
-            const parentCapabilities = await context.fs.capabilitiesFor?.(parentDir, { signal: context.signal, stagingAncestry: true }) ?? context.fs.capabilities;
-            if (parentCapabilities.synchronousDirectoryValidation === true
-              && parentCapabilities[stat.type === "directory" ? "atomicTreeRemoval" : "atomicEntryRemoval"] === true) {
-              const ancestorPaths: string[] = ["/"];
-              if (parentDir !== "/") {
-                let prefix = "";
-                for (const part of parentDir.split("/").filter(Boolean)) {
-                  prefix += `/${part}`;
-                  ancestorPaths.push(prefix);
-                }
-              }
-              const ancestors = await Promise.all(ancestorPaths.map(async entryPath => ({
-                path: entryPath,
-                stat: await context.fs.lstat(entryPath, { signal: context.signal }),
-              })));
-              const parentStat = ancestors.at(-1)!.stat;
-              await bindConditionalMutation(currentStat.identityScope, { path: canonicalPath, parent: parentStat, expected: currentStat, ancestors }, () =>
-                context.fs.rm(canonicalPath, { recursive: recursive && stat.type === "directory", force: parsed.flags.has("f"), signal: context.signal, parent: parentStat, expected: currentStat, ancestors } as never),
-              );
-            } else {
-              await context.fs.rm(canonicalPath, { recursive: recursive && stat.type === "directory", force: parsed.flags.has("f"), signal: context.signal });
-            }
+            await removeFusePath(context.fs, path, { recursive: recursive && stat.type === "directory", force: parsed.flags.has("f"),
+              ...(recursive || stat.revision === undefined ? {} : { expected: stat.revision }), signal: context.signal });
           }
           if (parsed.flags.has("v")) await output(context, `removed ${stat.type === "directory" ? "directory " : ""}'${escapeText(operand, "display")}'\n`);
           return true;
         };
         return await eachOperand(context, parsed.operands, async operand => { await remove(operand); });
       } finally { if (answers) await answers.return(undefined); }
-      })();
     }),
     define("rmdir", async context => {
       const parsed = options(context.args, "pv", RMDIR_LONG_OPTIONS);
@@ -750,7 +443,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
       await preflightOperands(context, operands.slice(0, -1), async operand => {
         const destination = directory ? joinPath(target, basename(operand)) : target;
         const replacing = (interactive || parsed.flags.has("f") || backupMode !== "none") && await maybeStat(context, destination, false);
-        await admitFilesystemModes(context, "ln", [symbolic ? "symbolic" : "hard", ...replacing ? [backupMode !== "none" ? "backup" : "replace"] : []], [destination]);
+        await admitFilesystemModes(context, "ln", [symbolic ? "symbolic" : "hard", ...replacing ? [backupMode !== "none" ? "backup" : "replace"] : []]);
       });
       const answers = lines(readBytes(context.stdin, context.signal));
       let declined = false;
@@ -758,7 +451,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
         const result = await eachOperand(context, operands.slice(0, -1), async operand => {
           const destination = directory ? joinPath(target, basename(operand)) : target;
           const sourcePath = symbolic ? operand : pathOf(context, operand);
-          let source = !symbolic && logical ? await context.fs.realpath(sourcePath, { signal: context.signal }) : sourcePath;
+          let source = !symbolic && logical ? await realpathFusePath(context.fs, sourcePath, { signal: context.signal }) : sourcePath;
           const linkTarget = parsed.flags.has("r")
             ? relativePath(
               await canonicalizeReadlinkMissing(context, dirname(destination)),
@@ -771,11 +464,11 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
             if (symbolic) source = pathOf(context, operand);
             if (existing.type === "directory") throw new FsError("EISDIR", { path: destination });
             if (!symbolic) {
-              if (logical) await context.fs.stat(source, { signal: context.signal });
-              else await context.fs.lstat(source, { signal: context.signal });
+              if (logical) await statFusePath(context.fs, source, { signal: context.signal });
+              else await statFusePath(context.fs, source, { followFinal: false, signal: context.signal });
             }
             const sourceEntry = joinPath(await canonicalizeReadlinkMissing(context, dirname(source)), basename(source));
-            const targetEntry = joinPath(await context.fs.realpath(dirname(destination), { signal: context.signal }), basename(destination));
+            const targetEntry = joinPath(await realpathFusePath(context.fs, dirname(destination), { signal: context.signal }), basename(destination));
             if (sourceEntry === targetEntry) throw new FsError("EEXIST", { path: destination, message: "source and destination are the same file" });
             if (interactive) {
               const displayTarget = directory ? childOperand(operands.at(-1)!, basename(operand)) : operands.at(-1)!;
@@ -800,18 +493,17 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
               if (backup === source || backup === destination) throw new FsError("EINVAL", { path: backup, message: "backup would overwrite source or destination" });
               const backupStat = await maybeStat(context, backup, false);
               if (!symbolic && backupStat) {
-                const sourceStat = logical ? await context.fs.stat(source, { signal: context.signal }) : await context.fs.lstat(source, { signal: context.signal });
-                if (await compareObservedEntries(context.fs, source, sourceStat, context.fs, backup, backupStat, { signal: context.signal }) !== "distinct") throw new FsError("EINVAL", { path: backup, message: "backup would overwrite source" });
+                if (await compareObservedEntries(context.fs, source, context.fs, backup, { followFinal: logical, signal: context.signal }) !== "distinct") throw new FsError("EINVAL", { path: backup, message: "backup would overwrite source" });
               }
-              await admitFilesystemModes(context, "ln", ["backup"], [destination, backup]);
-              await context.fs.rename(destination, backup, { signal: context.signal });
-            } else await context.fs.rm(destination, { signal: context.signal });
+              await admitFilesystemModes(context, "ln", ["backup"]);
+              await renameFusePath(context.fs, destination, backup, { signal: context.signal });
+            } else await removeFusePath(context.fs, destination, { signal: context.signal });
           }
           try {
-            if (symbolic) await context.fs.symlink!(linkTarget, destination, { signal: context.signal });
-            else await context.fs.link!(source, destination, { signal: context.signal });
+            if (symbolic) await symlinkFusePath(context.fs, linkTarget, destination, { signal: context.signal });
+            else await linkFusePath(context.fs, source, destination, { signal: context.signal });
           } catch (error) {
-            if (backup) await context.fs.rename(backup, destination, { signal: context.signal });
+            if (backup) await renameFusePath(context.fs, backup, destination, { signal: context.signal });
             throw error;
           }
           if (parsed.flags.has("v")) {

@@ -45,7 +45,7 @@ for (const [input, expected, rounded = expected] of [
         stdin: stdin.readable,
         stdout: stdout.writable,
         stderr: stderr.writable,
-        fs: createMemoryFileSystem(),
+        fs: createMemoryFileSystem().fuse!,
         cwd: "/",
         env: {},
         signal: new AbortController().signal

@@ -12,7 +12,7 @@ for (const route of ["buffered", "command"]) test(`XLS external caches survive X
     const files = new Map([["/input.xls", fixture]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.xls", fixture);
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
     });
     assert.equal(result.exitCode, 0);

@@ -82,7 +82,7 @@ describe("safe-bash-command-qpdf", () => {
         const carrier = createCommandArguments(["in.pdf", "out.pdf", ...args]);
         const errors: Uint8Array[] = [];
         const result = await createQpdfCommand().execute({
-          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
           signal: new AbortController().signal,
           stdin: (async function* () { yield assert.fail("unexpected stdin read"); })(),
           stdout: { async write() { assert.fail("unexpected stdout"); } },
@@ -199,7 +199,7 @@ describe("safe-bash-command-qpdf", () => {
           assert.equal(result.stdout, expected, `${file}: ${selector}`);
         }
         const result = await createQpdfCommand().execute({
-          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs,
+          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
           signal: new AbortController().signal,
           stdin: (async function* () { yield assert.fail("unexpected stdin read"); })(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },

@@ -1,4 +1,5 @@
-import {FsError,type FileSystem} from 'safe-bash-contracts';
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import {FsError} from 'safe-bash-contracts';
 import {md5} from 'safe-bash-checksum-engine/md5';
 import {withSqliteStatement,type SqliteFinalizer,type SqliteRecordValue} from 'safe-bash-sqlite-engine/storage';
 import type {LlmCollection} from './collections.js';
@@ -22,7 +23,7 @@ export interface LlmCollectionEmbedOptions {
 }
 
 export async function embedCollection(editor:SqliteFinalizer,options:LlmCollectionEmbedOptions & {
- fs:FileSystem;signal:AbortSignal;collection:LlmCollection;id:string;now:()=>Date;
+ fs:FuseFileSystem;signal:AbortSignal;collection:LlmCollection;id:string;now:()=>Date;
 }):Promise<void>{
  const {signal,input,collection,id}=options;
  let spool:Awaited<ReturnType<typeof createLlmSpool>>|undefined;

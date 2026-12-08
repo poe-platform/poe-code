@@ -35,7 +35,7 @@ for (const mode of ["buffered", "retained"] as const) {
   ])(`preserves PackBits clipping and truncation in ${mode} ($input)`, async item => {
     const bytes = fixture(Uint8Array.from(item.input), 2), original = Buffer.from(bytes);
     const fs = new MemoryFileSystem(), signal = new AbortController().signal;
-    const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
+    const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal});
     const decode = async () => {
       if (mode === "buffered") return decodeTiffImage(bytes).data;
       const image = await decodeTiffToStorage({size: bytes.length, async read(at, length) {return bytes.subarray(at, at + length);}}, storage, signal);

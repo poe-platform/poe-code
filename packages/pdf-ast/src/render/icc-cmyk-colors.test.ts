@@ -30,7 +30,7 @@ for (const retained of [false, true]) for (const deviceCmyk of [false, true]) {
     let width: number, data: Uint8Array;
     if (retained) {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", deviceCmyk ? doc.save() : input);
-      const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+      const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
       const document = await PdfRetainedDocument.open(source, storage);
       try {
         const page = (await document.pages().next()).value!;
@@ -78,7 +78,7 @@ for (const retained of [false, true]) for (const shading of [false, true]) {
     let data: Uint8Array;
     if (retained) {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-      const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+      const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
       const document = await PdfRetainedDocument.open(source, storage);
       try {
         const page = (await document.pages().next()).value!;

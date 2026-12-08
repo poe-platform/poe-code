@@ -1,4 +1,4 @@
-import { resolvePath, type FileSystem } from "@poe-code/safe-fs/core";
+import { resolvePath } from "@poe-code/safe-fs/core";
 import { escapeTerminalText } from "@poe-code/terminal-text";
 import { inspectDocumentProperties, editDocumentProperties, type PropertyInspectionData, type PropertyMutationData, type PropertyWarning } from "safe-bash-docx-engine/document-properties";
 import { normalizeDocxPropertyOptions } from "safe-bash-docx-engine/command-properties";
@@ -39,7 +39,7 @@ export async function executePropertiesCommand(invocation: DocxInvocation, bytes
   }
   const output = options.output === undefined ? undefined : options.output === "-" ? "-" : resolvePath(request.cwd, options.output as string);
   let data: PropertyInspectionData | PropertyMutationData;
-  if (edit) data = await editDocumentProperties(bytes, { ...options, operation: invocation.operation, ...(input ? { input } : {}), ...(output === undefined ? {} : { output }) } as Parameters<typeof editDocumentProperties>[1], { ...context, budget, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem as FileSystem, stdout: request.stdout });
+  if (edit) data = await editDocumentProperties(bytes, { ...options, operation: invocation.operation, ...(input ? { input } : {}), ...(output === undefined ? {} : { output }) } as Parameters<typeof editDocumentProperties>[1], { ...context, budget, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout });
   else data = await inspectDocumentProperties(bytes, options as Parameters<typeof inspectDocumentProperties>[1], { ...context, budget });
   if (edit && output === "-" && "dryRun" in data && !data.dryRun) return new Uint8Array();
   const warnings: readonly PropertyWarning[] = "warnings" in data ? data.warnings : [], affected = "changes" in data ? data.changes.length : 0;

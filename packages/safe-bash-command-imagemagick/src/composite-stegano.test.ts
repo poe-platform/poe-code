@@ -32,12 +32,12 @@ it.each(cases)(`${route}: composite $name`, async ({ options, hex, size }) => {
     const command = route === "magick" ? createMagickCommand() : createCompositeCommand();
     const argumentValues = createCommandArguments(route === "magick" ? ["composite", ...argv] : argv);
     const result = route === "magick" || route === "composite" ? await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : route === "sync" ? runCompositeCliSync(argv, files)
-        : await runCompositeCli(argv, route === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
+        : await runCompositeCli(argv, route === "filesystem" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect(result.exitCode).toBe(0);
     expect("stdout" in result ? result.stdout : stdout).toBe("");
@@ -52,7 +52,7 @@ it.each([
 ])(`rejects an invalid stegano offset without replacing output (filesystem=${retained}): $args`, async ({ args, diagnostic }) => {
     const files = new Map([["out.raw", new TextEncoder().encode("KEEP")]]), fs = new MemoryFileSystem();
     await fs.writeFile("/out.raw", files.get("out.raw")!);
-    const result = await runCompositeCli(args, retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runCompositeCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain(diagnostic);

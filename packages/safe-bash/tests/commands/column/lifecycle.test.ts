@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, type ByteSource, type InvocationCleanup, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError, type ByteSource, type InvocationCleanup } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { columnCommands } from "../../../src/commands/column/index.js";
@@ -290,7 +291,7 @@ test("actual Shell exec/dispose await column-owned VFS cooperative cleanup", asy
     const value: unknown = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
   } });
-  const instance = new Shell({ fs }).use(columnCommands());
+  const instance = new Shell({ fs: fs.fuse! }).use(columnCommands());
   const execution = instance.exec("column -t /input");
   let execSettled = false, disposeSettled = false;
   void execution.then(() => { execSettled = true; }, () => { execSettled = true; });

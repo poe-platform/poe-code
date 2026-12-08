@@ -33,7 +33,7 @@ for (const chart of [0, 1, 2, 3, 4]) it(`renders live bar chart ${chart || "orig
       const args = ["--headless", "--convert-to", "pdf", "/chart.xlsx"];
       let stderr = "";
       const result = route === "cli" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);

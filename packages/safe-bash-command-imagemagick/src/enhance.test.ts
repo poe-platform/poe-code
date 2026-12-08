@@ -13,7 +13,7 @@ it.each(fixtures)(`enhances $name like native ImageMagick (retained=${retained},
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
     const args = mogrify ? ["-enhance", "input.png"] : ["input.png", "-enhance", "PNG32:out.png"];
-    const result = await (mogrify ? runMogrifyCli : runConvertCli)(args, retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await (mogrify ? runMogrifyCli : runConvertCli)(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const name = mogrify ? "input.png" : "out.png";
     const output = decodeImage(retained ? await fs.readFile(`/${name}`) : files.get(name)!);
@@ -31,7 +31,7 @@ it.each([
     const input = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file enhancement I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -57,7 +57,7 @@ it(`enhances 16-bit color and alpha with native precision (retained=${retained})
     }, { format: "png" }).data;
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    const result = await runConvertCli(["input.png", "-enhance", "PNG64:out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["input.png", "-enhance", "PNG64:out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(Array.from(output.data16!)).toEqual([

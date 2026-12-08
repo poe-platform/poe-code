@@ -6,6 +6,7 @@ import type { CompressionOptions } from "./options.js";
 import { transform, type DecodedBudget } from "./stream.js";
 
 export async function runOperand(context: CommandContext, plan: Operand, options: CompressionOptions, budget: DecodedBudget): Promise<boolean> {
+  try {
   if (plan.destination) {
     try {
       return await writeFileOperand(context, plan, options, budget);
@@ -28,4 +29,5 @@ export async function runOperand(context: CommandContext, plan: Operand, options
     await yieldTurn();
     context.signal.throwIfAborted();
   }
+  } finally { await plan.release(); }
 }

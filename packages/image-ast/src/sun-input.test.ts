@@ -17,7 +17,7 @@ it("reports Sun RGB metadata through buffered and retained readers", async () =>
 for (const retained of [false, true]) {
   async function decode(bytes: Uint8Array) {
     if (!retained) return decodeImage(bytes);
-    const signal = new AbortController().signal, storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal });
+    const signal = new AbortController().signal, storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal });
     try {
       const image = await decodeImageToStorage(source(bytes), storage, signal);
       return { ...image, data: await storage.read(image.position, image.width * image.height * 4) };
@@ -59,7 +59,7 @@ it("decodes wide rows in bounded chunks and rejects short source reads", async (
     scratch.fill(0); scratch.set(bytes.subarray(position, position + length));
     return scratch.subarray(0, length);
   });
-  const storage = new PagedStorage({ fs: new MemoryFileSystem(), cwd: "/", env: {}, signal });
+  const storage = new PagedStorage({ fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal });
   const write = vi.spyOn(storage, "write");
   try {
     const image = await decodeImageToStorage(retained, storage, signal), pixels = decodeImage(bytes).data;

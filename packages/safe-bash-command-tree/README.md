@@ -6,7 +6,7 @@ Run `tree` against your Safe Bash virtual filesystem, with streaming I/O and con
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { treeCommands } from "@poe-platform/safe-bash/commands/tree";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(treeCommands());
 const result = await shell.exec("tree --help");
 ```

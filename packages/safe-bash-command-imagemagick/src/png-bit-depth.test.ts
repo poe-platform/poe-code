@@ -12,7 +12,7 @@ for (const retained of [false, true]) {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input.png", source);
       const output = "/output.png";
-      const result = await runConvertCli(["/input.png", "-define", `png:bit-depth=${depth}`, ...(write ? ["-write", output, "null:"] : [output])], retained ? { filesystem: fs, cwd: "/" } : files);
+      const result = await runConvertCli(["/input.png", "-define", `png:bit-depth=${depth}`, ...(write ? ["-write", output, "null:"] : [output])], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
       expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       const bytes = retained ? await fs.readFile("/output.png") : files.get("/output.png");
       expect(bytes).toBeDefined();
@@ -32,7 +32,7 @@ for (const retained of [false, true]) {
     const files = new Map([["/input.png", source]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", source);
-    const result = await runConvertCli(["/input.png", "-define", "png:bit-depth=8", "/output.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/input.png", "-define", "png:bit-depth=8", "/output.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const bytes = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
     expect(Array.from(bytes.slice(24, 26))).toEqual([8, 2]);

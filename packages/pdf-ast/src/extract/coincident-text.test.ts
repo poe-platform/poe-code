@@ -18,7 +18,7 @@ for (const mode of ["logical", "layout", "raw"] as const) it(`keeps distinct geo
   const buffered = extractPageFromDisplayList(display, { mode }).blocks.flatMap(b => b.lines.flatMap(l => l.words.flatMap(w => w.glyphs)));
   expect(buffered).toHaveLength(unique.length * (mode === "raw" ? 2 : 1));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const index = await PdfRawTextIndex.create(glyphs, { fs, directory: "/scratch" }, { mode, maxWorkingBytes: mode === "logical" ? 409600 : mode === "layout" ? 327680 : 81920 });
+  const index = await PdfRawTextIndex.create(glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode, maxWorkingBytes: mode === "logical" ? 409600 : mode === "layout" ? 327680 : 81920 });
   try {
     let text = "";
     for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) for await (const part of word.text()) text += part;
@@ -38,7 +38,7 @@ it("compares full stored Unicode, preserving distinct suffixes and ActualText", 
     async read(at, length) { expect(length).toBeLessThanOrEqual(4096); return bytes.slice(at, at + length); },
   } } };
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const index = await PdfRawTextIndex.create([stored, glyph(other), { ...glyph("encoded"), actualText: text }], { fs, directory: "/scratch" }, { mode: "layout" });
+  const index = await PdfRawTextIndex.create([stored, glyph(other), { ...glyph("encoded"), actualText: text }], { fs: fs.fuse!, directory: "/scratch" }, { mode: "layout" });
   try {
     let output = "";
     for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) for await (const part of word.text()) output += part;

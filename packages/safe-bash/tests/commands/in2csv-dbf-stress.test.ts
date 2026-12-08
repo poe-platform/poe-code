@@ -35,7 +35,7 @@ for (const item of scalarCases) {
   test(`in2csv DBF independent native differential: ${item.name}`, async () => {
     const fs = new MemoryFileSystem(); const input = dbf(item.type, item.values.map(from64));
     await fs.writeFile('/input.dbf', input);
-    const shell = new Shell({ fs }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
     try {
       const result = await shell.exec('in2csv -f dbf /input.dbf');
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: item.stdout, stderr: '', status: 0 });
@@ -49,7 +49,7 @@ test('in2csv DBF memo out-of-file pointer reports native header error without ef
   const fs = new MemoryFileSystem(); const input = dbf('M', [from64('/////w==')], 48); const companion = new Uint8Array(512);
   new DataView(companion.buffer).setUint16(6, 512, false);
   await fs.writeFile('/input.dbf', input); await fs.writeFile('/input.fpt', companion);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec('in2csv -f dbf /input.dbf');
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: '', stderr: 'error: unpack requires a buffer of 8 bytes\n', status: 1 });
@@ -67,7 +67,7 @@ test('in2csv DBF actual Shell named stream preserves reused producer bytes and a
   } });
   let release!: () => void; let started!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; }); const writing = new Promise<void>(resolve => { started = resolve; });
-  const shell = new Shell({ fs }).use(csvkitCommands(options)); let settled = false;
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options)); let settled = false;
   const pending = shell.exec('in2csv -f dbf /input.dbf', { stdout: { async write() { started(); await gate; } } }).then(result => { settled = true; return result; });
   try {
     await writing; assert.equal(settled, false); release();
@@ -88,7 +88,7 @@ test('in2csv DBF actual Shell cancellation drains admitted cooperative named inp
     async next() { started(); await gate; return { done: true as const, value: undefined }; },
     async return() { returns++; release(); closing(); await cleanupGate; return { done: true as const, value: undefined }; }
   }; } });
-  const caller = new AbortController(); const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const caller = new AbortController(); const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   let settled = false;
   const pending = shell.exec('in2csv -f dbf /input.dbf', { signal: caller.signal });
   void pending.then(() => { settled = true; }, () => { settled = true; });

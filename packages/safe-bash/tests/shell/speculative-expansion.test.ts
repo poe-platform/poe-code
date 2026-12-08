@@ -28,7 +28,7 @@ const cases = [
 
 for (const [command, stdout] of cases) {
   test(`speculative expansion executes side effects once: ${command}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([
       ...basicCommands(), ...predicateCommands(), ...streamCommands(),
     ]) });
     try {

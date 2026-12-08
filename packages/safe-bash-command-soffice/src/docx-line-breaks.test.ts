@@ -13,7 +13,7 @@ for (const bottom of [false, true]) it(`preserves DOCX line positions (${mode}, 
   const files = new Map([["/doc.docx", input]]), fs = new MemoryFileSystem();
   await fs.writeFile("/doc.docx", input);
   const args = ["--convert-to", "pdf", "/doc.docx"];
-  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
+  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
   assert.equal(result.exitCode, 0);
   const pdf = PdfDocument.load(mode === "command" ? await fs.readFile("/doc.pdf") : files.get("/doc.pdf")!);
   const secondPage = bottom && spacing > 0;
@@ -41,7 +41,7 @@ for (const bottom of [false, true]) it(`preserves leading DOCX breaks (${mode}, 
   const files = new Map([["/doc.docx", input]]), fs = new MemoryFileSystem();
   await fs.writeFile("/doc.docx", input);
   const args = ["--convert-to", "pdf", "/doc.docx"];
-  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
+  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
   assert.equal(result.exitCode, 0);
   const pdf = PdfDocument.load(mode === "command" ? await fs.readFile("/doc.pdf") : files.get("/doc.pdf")!);
   assert.equal(pdf.pageCount, bottom && lines > 0 ? 2 : 1);
@@ -64,7 +64,7 @@ for (const bottom of [false, true]) it(`preserves trailing DOCX breaks (${mode},
   const files = new Map([["/doc.docx", input]]), fs = new MemoryFileSystem();
   await fs.writeFile("/doc.docx", input);
   const args = ["--convert-to", "pdf", "/doc.docx"];
-  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
+  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
   assert.equal(result.exitCode, 0);
   const pdf = PdfDocument.load(mode === "command" ? await fs.readFile("/doc.pdf") : files.get("/doc.pdf")!);
   assert.equal(pdf.pageCount, bottom ? 2 : 1);

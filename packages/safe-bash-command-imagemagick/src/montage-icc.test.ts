@@ -23,14 +23,14 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
             const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
             const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
             const executed = await command.execute({
-                command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
             result = { exitCode: executed.exitCode, stderr, stdoutBytes: Buffer.concat(chunks) };
         } else result = mode === "sync" ? runMontageCliSync(args, files)
-            : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         return { ...result, existing: mode === "buffered" || mode === "sync" ? files.get("existing.png") : await fs.readFile("/existing.png") };
     }
 

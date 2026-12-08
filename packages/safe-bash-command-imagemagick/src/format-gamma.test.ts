@@ -23,7 +23,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const status = await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+          command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -31,7 +31,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         result = { ...status, stdout, stderr };
       } else {
         result = mode === "sync" ? runMagickCliSync(args, files)
-          : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+          : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
       }
       expect(result).toEqual({ exitCode: 0, stderr: "", stdout: `${gamma}|${gamma}|${gamma === "1" ? "LinearGray|lineargraya 2.0" : "sRGB|srgba 4.0"}` });
       expect([...await fs.readFile("/in.png")]).toEqual([...bytes]);

@@ -7,10 +7,10 @@ import {parseBackedJson} from "./backed-json-parser.js";
 import {validateBackedPandoc} from "./backed-pandoc.js";
 
 async function validate(value: unknown): Promise<void> {
-  const fs = new MemoryFileSystem(), signal = new AbortController().signal;
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, signal = new AbortController().signal;
   const context = new ExecutionContext("convert", {signal});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
-  const scratch = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal}, 1);
+  const scratch = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal}, 1);
   const tree = new BackedJson(storage, units => context.cooperate(units));
   try {
     const json = JSON.stringify(value);

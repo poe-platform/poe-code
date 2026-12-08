@@ -22,11 +22,11 @@ it(`shades ${space} working samples: ${bevel}, ${channel || "default channels"},
         "+channel", "-colorspace", "sRGB", "-crop", crop, "-depth", "8", "rgba:/out"];
     let stderr = "";
     const result = mode === "command" ? { ...await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }), stderr } : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stderr).toBe("");
     const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");

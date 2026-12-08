@@ -1,3 +1,4 @@
+import { FsError, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { textChunkEnd } from "./python-unicode.js";
 import type {CommandContext} from 'safe-bash-contracts';
 import {pathOf} from 'safe-bash-contracts/path';
@@ -14,9 +15,10 @@ export async function acquireEmbeddingInput(context:CommandContext,values:Readon
   const content=values.content,encoder=new TextEncoder();
   input={async dispose(){},bytes:{async *[Symbol.asyncIterator](){for(let offset=0;offset<content.length;){const end = textChunkEnd(content, offset+4096);yield encoder.encode(content.slice(offset,end));offset=end;}}}};
  }else if(values.input&&values.input!=='-'){
-  const path=pathOf(context,values.input),stat=await context.fs.stat(path,{signal:context.signal});
+  const path=pathOf(context,values.input),stat=await statFusePath(context.fs, path,{signal:context.signal});
   if(!stat.size)return undefined;
-  admit(stat.size);input=await fileSource({fs:context.fs,path,signal:context.signal,expectedStat:stat});
+  if(stat.size>BigInt(Number.MAX_SAFE_INTEGER))throw new FsError("EFBIG");
+  admit(Number(stat.size));input=await fileSource({fs:context.fs,path,signal:context.signal,expectedStat:stat});
  }else{
   let spool:Awaited<ReturnType<typeof createLlmSpool>>|undefined;
   try{

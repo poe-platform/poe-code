@@ -22,10 +22,10 @@ it.each(cases)(`grows only matched background pixels (${mode}, channel=${channel
     await fs.writeFile("/mask.pgm", input);
     const args = ["/mask.pgm", ...(channel ? ["-channel", channel] : []), "-morphology", method, kernel, "/out.ppm"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.ppm")! : await fs.readFile("/out.ppm"));
     const expected = Uint8Array.from({ length: 35 * 4 }, (_, i) =>

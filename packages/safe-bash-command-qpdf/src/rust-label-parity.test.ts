@@ -25,7 +25,7 @@ for (const fixture of fixtures.cases) it(`preserves both JavaScript page-label r
   await fs.writeFile("/out.pdf", Buffer.from("KEEP"));
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], carrier = createCommandArguments(fixture.args);
   const result = await createQpdfCommand().execute({
-    command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {TMPDIR: "/scratch"}, fs,
+    command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
     stdout: {async write(bytes) {stdout.push(bytes.slice());}},
     stderr: {async write(bytes) {stderr.push(bytes.slice());}}

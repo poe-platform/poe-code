@@ -6,7 +6,7 @@ Run `basenc` against your Safe Bash virtual filesystem, with streaming I/O and c
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { basencCommands } from "@poe-platform/safe-bash/commands/basenc";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(basencCommands());
 const result = await shell.exec("printf hello | basenc --base64url");
 ```

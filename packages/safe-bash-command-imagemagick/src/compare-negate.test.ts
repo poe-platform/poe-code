@@ -31,13 +31,13 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
                 const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
                 let stdout = "", stderr = "";
                 result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                     stdin: (async function* () { })(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }), stdout, stderr };
             } else result = mode === "sync" ? runCompareCliSync(args, files)
-                : await runCompareCli(args, mode === "memory" ? files : { filesystem, cwd: "/" });
+                : await runCompareCli(args, mode === "memory" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: equal ? 0 : 1, stdout: "", stderr: equal ? "0 (0)" : "44010.1 (0.671551)" });
             const diff = decodeImage(mode === "memory" || mode === "sync" ? files.get("diff.ppm")! : await filesystem.readFile("/diff.ppm"));
             expect([diff.width, diff.height]).toEqual([4, 2]);
@@ -64,7 +64,7 @@ for (const retained of [false, true]) {
         for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
         for (const [candidate, stderr, exitCode] of [["negative.png", "0 (0)", 0], ["near.png", "0.57735 (8.8098e-06)", 1]] as const) {
             const args = ["a.png", "-channel", "R", "-negate", "+channel", candidate, "null:"];
-            const result = await runCompareCli(args, retained ? { filesystem, cwd: "/" } : files);
+            const result = await runCompareCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect({ ...result, stderr: result.stderr.trim() }).toEqual({ stdout: "", stderr, exitCode });
         }
     });
@@ -80,7 +80,7 @@ for (const retained of [false, true]) {
         }
         const filesystem = new MemoryFileSystem();
         for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-        const result = await runCompareCli(["a.png", "+negate", "b.png", "null:"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runCompareCli(["a.png", "+negate", "b.png", "null:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });
     });
 }

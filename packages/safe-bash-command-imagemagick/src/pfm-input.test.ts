@@ -10,7 +10,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) for (const little 
         const bytes = new Uint8Array(header.length + 24); bytes.set(header);
         const view = new DataView(bytes.buffer); values.forEach((value, i) => view.setFloat32(header.length + i * 4, value, little));
         const files = new Map([["/in.pfm", bytes]]), filesystem = new MemoryFileSystem(); await filesystem.writeFile("/in.pfm", bytes);
-        const run = (output: string) => mode === "sync" ? runConvertCliSync(["/in.pfm", output], files) : runConvertCli(["/in.pfm", output], mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const run = (output: string) => mode === "sync" ? runConvertCliSync(["/in.pfm", output], files) : runConvertCli(["/in.pfm", output], mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         const read = (path: string) => mode === "retained" ? filesystem.readFile(path) : files.get(path)!;
         expect(await run("/out.png")).toMatchObject({ exitCode: 0, stderr: "" });
         const image = decodeImage(await read("/out.png"));
@@ -32,7 +32,7 @@ for (const retained of [false, true]) {
     ])(`rejects invalid PFM without replacing output (retained=${retained}): %s`, async header => {
         const bytes = new TextEncoder().encode(header), original = Uint8Array.of(42), files = new Map([["/in.pfm", bytes], ["/out.png", original]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.pfm", bytes); await filesystem.writeFile("/out.png", original);
-        const result = await runConvertCli(["/in.pfm", "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["/in.pfm", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("PFM");
         expect(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(original);
@@ -53,7 +53,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) for (const little 
         const files = new Map<string, Uint8Array>([["/in.pfm", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.pfm", input);
         const args = ["/in.pfm", ...operators, "/out.pfm"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = Buffer.from(mode === "retained" ? await filesystem.readFile("/out.pfm") : files.get("/out.pfm")!);
         expect(output.subarray(0, header.length).toString()).toBe(`${expectedMagic}\n2 1\n${little ? "-1.0" : "1.0"}\n`);

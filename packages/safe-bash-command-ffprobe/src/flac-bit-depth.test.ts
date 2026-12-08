@@ -15,7 +15,7 @@ for (const bits of [16, 24]) for (const file of [false, true]) {
       const args = ["-v", "quiet", ...selection, "-of", "json", file ? "/input.flac" : "-"];
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { if (!file) yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

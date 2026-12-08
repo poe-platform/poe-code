@@ -70,7 +70,7 @@ async function provider(options: {
 }
 
 function shellFor(fs: FileSystem, execute: (context: ShellExtensionContext) => Promise<number>) {
-  return new Shell({ fs, limits: { maxWallClockMs: 2000 }, extensions: [{
+  return new Shell({ fs: fs.fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{
     name: "independent-provider-observation",
     create: () => ({ builtins: [{ name: "inspectfd", execute }] }),
   }] });

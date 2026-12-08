@@ -24,14 +24,14 @@ for (const fixture of fixtures) for (const operation of [[], ["-evaluate", "Add"
         verify(runMagickCliSync(args, files));
         const formatted = ["/input.png", ...operation, "-format", "%[entropy]", "info:"];
         expect(runMagickCliSync(formatted, files)).toEqual({ exitCode: 0, stdout: entropy, stderr: "" });
-        for (const input of [files, { filesystem: fs, cwd: "/" }]) {
+        for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
             verify(await runMagickCli(args, input));
             expect(await runMagickCli(formatted, input)).toEqual({ exitCode: 0, stdout: entropy, stderr: "" });
         }
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

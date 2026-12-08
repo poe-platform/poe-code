@@ -9,7 +9,7 @@ for (const retained of [false, true]) for (const write of [false, true]) {
     expect(await runConvertCli([
       "xc:red", "xc:blue", "-set", "option:count", "3", "-loop", operand,
       ...(write ? ["-write", "out.gif", "-loop", "0", "null:"] : ["out.gif"])
-    ], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    ], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
     const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
     const extension = Buffer.from(output).indexOf("NETSCAPE2.0");
     expect(extension).toBeGreaterThan(-1);
@@ -26,7 +26,7 @@ for (const retained of [false, true]) {
       .gif({ pageHeight: 3, delay: [100, 200], loop: 0 }).toBuffer();
     const files = new Map([["in.gif", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/in.gif", input);
-    expect(await runConvertCli(["in.gif", "-loop", String(loop), "out.gif"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["in.gif", "-loop", String(loop), "out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
       .toMatchObject({ exitCode: 0 });
     const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
     const extension = Buffer.from(output).indexOf("NETSCAPE2.0");
@@ -46,7 +46,7 @@ for (const retained of [false, true]) {
       .gif({ pageHeight: 1, delay: [70, 130], loop }).toBuffer();
     const files = new Map([["in.gif", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/in.gif", input);
-    expect(await runConvertCli(["in.gif", "out.gif"], retained ? { filesystem: fs, cwd: "/" } : files))
+    expect(await runConvertCli(["in.gif", "out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
       .toMatchObject({ exitCode: 0 });
     const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
     const extension = Buffer.from(output).indexOf("NETSCAPE2.0");

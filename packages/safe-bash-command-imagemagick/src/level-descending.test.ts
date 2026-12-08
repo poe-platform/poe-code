@@ -15,7 +15,7 @@ for (const operator of ["-level", "+level"] as const) {
             const command = ["/input.png", operator, endpoints, "/out.png"];
             const result = mode === "sync"
                 ? runConvertCliSync(command, files)
-                : await runConvertCli(command, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(command, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
             const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
             // Native ImageMagick Q16 reference pixels for both endpoint spellings.

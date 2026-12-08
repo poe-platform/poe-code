@@ -9,7 +9,7 @@ import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, limits: ShellLimits = {}) {
   const fs = createMemoryFileSystem();
-  return { fs, shell: new Shell({ fs, limits, extensions: [{ name: "diagnostic-review", create: () => ({ builtins: [{ name: "report", execute }] }) }] }) };
+  return { fs, shell: new Shell({ fs: fs.fuse!, limits, extensions: [{ name: "diagnostic-review", create: () => ({ builtins: [{ name: "report", execute }] }) }] }) };
 }
 
 for (const entry of [

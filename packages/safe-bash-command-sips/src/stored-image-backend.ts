@@ -1,4 +1,4 @@
-import type {FileSystem} from "@poe-code/safe-fs/contracts";
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import {tryPdfDecode,tryPdfMetadata,decodeImage,readImageMetadata,encodeImage,decodeImageToStorage,readImageMetadataFromSource,encodeStoredImage,isStoredOutputFormat,transformStoredImage,UnsupportedStoredResource,parseColor,type ImageByteSource,type ImageByteStorage,type RgbaImage,type StoredRgbaImage,type StoredImageOperation} from "@poe-code/image-ast/portable";
 import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import {yieldTurn} from "safe-bash-contracts/yield";
@@ -13,7 +13,7 @@ export class StoredSipsImages {
  readonly backend:SipsImageBackend<SipsPayload,SipsImage>;
  private readonly pixelStorage:ImageByteStorage;
  private readonly payloadStorage:ImageByteStorage;
- constructor(readonly pixels:PagedStorage,readonly payloads:PagedStorage,readonly signal:AbortSignal,fs:FileSystem,directory:string){
+ constructor(readonly pixels:PagedStorage,readonly payloads:PagedStorage,readonly signal:AbortSignal,fs:FuseFileSystem,directory:string){
   const protect=(storage:PagedStorage):ImageByteStorage=>({
    allocate(length){try{return storage.allocate(length);}catch(error){throw new ImageStorageFailure(error);}},
    async read(position,length){try{return await storage.read(position,length);}catch(error){throw new ImageStorageFailure(error);}},

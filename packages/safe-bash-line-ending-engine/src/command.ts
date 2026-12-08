@@ -1,6 +1,6 @@
 import { FsError, outputFailure, type ByteSink, type CommandDefinition } from "safe-bash-contracts";
 import { createOutputOperation } from "safe-bash-contracts/output";
-import { Budget, LineEndingError, sameIdentity, settings, type ConversionOptions, type Direction, type LineEndingCommandsOptions } from "./internal.js";
+import { Budget, LineEndingError, settings, type ConversionOptions, type Direction, type LineEndingCommandsOptions } from "./internal.js";
 import { Lifecycle, Reader, Writer } from "./io.js";
 import { Files, Stage } from "./stage.js";
 import { convert } from "./convert.js";
@@ -69,24 +69,22 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
         const outputPath = files.path(destination);
         const expected = await files.stat(outputPath);
         const readOnly = !flags.newFile && (toStdout || information.flags.size > 0);
-        if (!readOnly && expected?.type === "symlink") {
+        if (!readOnly && expected?.attr.type === "symlink") {
           if (!flags.quiet) await diagnostic(flags.newFile ? `Skipping ${name}, output file ${destination} is a symbolic link.` : `Skipping symbolic link ${name}.`);
           return;
         }
         let input = await files.stat(inputPath);
-        if (!input || input.type !== "file" && input.type !== "symlink") {
+        if (!input || input.attr.type !== "file" && input.attr.type !== "symlink") {
           if (!flags.quiet) {
             if (!input) { status = 2; await diagnostic(`${name}: No such file or directory`); }
             await diagnostic(`Skipping ${name}, not a regular file.`);
           }
           return;
         }
-        let path = inputPath;
-        if (input.type === "symlink") {
-          path = await files.call(fs => fs.realpath, [path, { signal: budget.signal }]);
-          path = files.path(path);
-          input = await files.stat(path);
-          if (!input || input.type !== "file") {
+        const path = inputPath;
+        if (input.attr.type === "symlink") {
+          input = await files.stat(path, true);
+          if (!input || input.attr.type !== "file") {
             if (!flags.quiet) await diagnostic(`Skipping symbolic link ${name}, target is not a regular file.`);
             return;
           }
@@ -94,7 +92,7 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
         if (readOnly) {
           const reader = new Reader(active);
           try {
-            await reader.open(path, input);
+            await reader.open(input);
             if (information.flags.size) await information.print(direction, reader, flags, name);
             else {
               const writer = new Writer(active, bytes => active.stdout(bytes));
@@ -107,14 +105,14 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
           } finally { await reader.close(); }
           return;
         }
-        if (!sameIdentity(input, input) || expected && (expected.type !== "file" || !sameIdentity(expected, expected))) throw new LineEndingError("file conversion requires stable regular-file identities");
+        if (expected && expected.attr.type !== "file") throw new LineEndingError("file conversion requires regular-file output");
         const reader = new Reader(active);
         const stage = new Stage(files, outputPath, expected);
         const writer = new Writer(active, bytes => stage.append(bytes));
         let result: Awaited<ReturnType<typeof convert>> | undefined;
         let failed: { reason: unknown } | undefined;
         try {
-          await reader.open(path, input);
+          await reader.open(input);
           let opened = false;
           try { await stage.open(); opened = true; }
           catch (error) {
@@ -126,7 +124,7 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
           if (opened) result = await convert(direction, reader, writer, active, flags, name, false);
           await reader.close();
           if (result?.kind === "ok") {
-            await stage.publish(input, flags);
+            await stage.publish(input.attr, flags);
             await converted(result, name, destination);
           } else if (result?.kind === "unicode") status ||= 1;
           else if (result?.kind === "bom-error" && !flags.quiet) await diagnostic(`problems converting file ${name}${flags.newFile ? ` to file ${destination}` : ""}`);

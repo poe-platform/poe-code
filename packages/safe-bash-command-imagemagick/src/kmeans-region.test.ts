@@ -24,7 +24,7 @@ it.each([
     if (mode === "public") {
         const args = createCommandArguments([...argv, "rgba:-"]), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
             stderr: { async write(chunk) { stderr.push(chunk.slice()); } },

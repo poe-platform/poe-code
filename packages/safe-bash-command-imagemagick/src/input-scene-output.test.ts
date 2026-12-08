@@ -24,11 +24,11 @@ it(`numbers selected input scenes: ${mode}, write=${write}, [${spec}], scene=${s
     const args = [spec ? `in.gif[${spec}]` : "in.gif", ...(scene === undefined ? [] : ["-scene", String(scene)]), ...(write ? ["-write", pattern, "null:"] : [pattern])];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     if ("stderr" in result) stderr = String(result.stderr);
     expect(result.exitCode, stderr).toBe(0);
     const frames = spec === "2" ? [2] : spec === "2,0" ? [2, 0] : [0, 1, 2];

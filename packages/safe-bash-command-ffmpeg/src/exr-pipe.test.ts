@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -21,15 +22,15 @@ for (const fps of [25, 2]) {
           () => { assert.fail("EXR input must use the async demuxer"); }), undefined);
         const stdout: Uint8Array[] = [];
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args, cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: { async readFile(path: string) { return volume.readFileSync(path); } },
+
           stdin: (async function* () {
             for (let offset = 0; offset < input.length; offset += 7) yield input.subarray(offset, offset + 7);
           })(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         const output = Buffer.concat(stdout);
         if (format === "image2pipe") assert.deepEqual(output, input);
@@ -58,14 +59,14 @@ for (const scenario of ["header-only", "invalid-header", "wrong-format", "pixel-
     const limits = scenario === "pixel-limit" ? { maxPixelsPerFrame: 3 }
       : scenario === "frame-limit" ? { maxFrames: 0 }
       : scenario === "sample-limit" ? { maxSamplesPerTrack: 0 } : {};
-    const result = await createFfmpegCommand({ limits }).execute({
+    const result = await executeWithVolume(createFfmpegCommand({ limits }), {
       args: ["-v", "error", "-f", "exr_pipe", "-i", "/input.exr", "-c:v", "copy", "-f", "image2pipe", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async readFile(path: string) { return volume.readFileSync(path); } },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     if (scenario === "header-only") {
       assert.equal(result.exitCode, 0, stderr);
       assert.deepEqual(Buffer.concat(stdout), input);

@@ -15,12 +15,12 @@ for (const mode of ["map", "sync", "filesystem", "command"] as const) {
         ...(format === "info" ? ["-format", "%T:%[pixel:p{0,0}];", "info:"] : [`/out.${format}`])];
       let stdout = "", stderr = "";
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
       }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
       const output = { stdout, stderr, ...result };
       expect(output).toMatchObject({ exitCode: 0, stderr: "" });
       const keepRed = delay !== "0x1001";

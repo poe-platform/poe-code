@@ -1,3 +1,4 @@
+import { nativeSource } from './test-filesystem.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
@@ -9,7 +10,7 @@ import { createFoldEngine } from './engine.js';
 import { createFoldCommand as createFamilyFoldCommand } from './family.js';
 import { settings } from 'safe-bash-text-stream-engine/stream-inspection/shared';
 const encoder = new TextEncoder();
-function fixture(args: readonly string[] = [], input = '', files: Record<string, string> = {}) {
+async function fixture(args: readonly string[] = [], input = '', files: Record<string, string> = {}) {
   const stdout: number[] = [], stderr: number[] = [], cleanups: (() => void | Promise<void>)[] = [];
   const carrier = createCommandArguments(args);
   const context = {
@@ -19,13 +20,7 @@ function fixture(args: readonly string[] = [], input = '', files: Record<string,
     stdout: { async write(bytes: Uint8Array) { await Promise.resolve(); for (const byte of bytes) stdout.push(byte); } },
     stderr: { async write(bytes: Uint8Array) { stderr.push(...bytes); } },
     registerCleanup(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); },
-    fs: { readStream(path: string, options: { signal: AbortSignal }) {
-      assert.ok(cleanups.length); assert.ok(options.signal);
-      return (async function* () {
-        if (!(path in files)) throw new FsError('ENOENT', { path });
-        yield encoder.encode(files[path]);
-      })();
-    } },
+    fs: await nativeSource(Object.keys(files), path => (async function* () { yield encoder.encode(files[path]); })()),
   } as unknown as CommandContext;
   return { context, stdout, stderr, cleanups, text: () => new TextDecoder().decode(Uint8Array.from(stdout)) };
 }
@@ -39,7 +34,7 @@ test('aggregate fold preserves NUL width across chunk boundaries and space resca
   for (const [input, flag, expected] of cases) {
     const bytes = encoder.encode(input);
     for (let split = 0; split <= bytes.length; split++) {
-      const f = fixture([flag]);
+      const f = await fixture([flag]);
       const result = await createFamilyFoldCommand(settings({})).execute({
         ...f.context, env: { LC_ALL: 'C.UTF-8' },
         stdin: (async function* () { yield bytes.subarray(0, split); yield bytes.subarray(split); })(),
@@ -53,7 +48,7 @@ test('aggregate fold preserves NUL width across chunk boundaries and space resca
 test('aggregate fold keeps byte, character and C locale NUL counting', async () => {
   for (const locale of ['C', 'C.UTF-8']) {
     for (const flag of locale === 'C' ? ['-w4', '-bw4', '-cw4'] : ['-bw4', '-cw4']) {
-      const f = fixture([flag], 'ab\0cd');
+      const f = await fixture([flag], 'ab\0cd');
       const result = await createFamilyFoldCommand(settings({})).execute({ ...f.context, env: { LC_ALL: locale } });
       assert.equal(result.exitCode, 0);
       assert.deepEqual(f.stderr, []);
@@ -62,8 +57,8 @@ test('aggregate fold keeps byte, character and C locale NUL counting', async () 
   }
 });
 test('CLI and SDK have equivalent byte-mode wrapping and typed counters', async () => {
-  const cli = fixture(['-sb', '--wid=5'], '界界界\n');
-  const sdk = fixture([], '界界界\n');
+  const cli = await fixture(['-sb', '--wid=5'], '界界界\n');
+  const sdk = await fixture([], '界界界\n');
   assert.equal((await createFoldCommand().execute(cli.context)).exitCode, 0);
   const result = await fold(sdk.context, { width: 5, mode: 'bytes', spaces: true });
   assert.equal(result.exitCode, 0); assert.equal(result.filesRead, 1);
@@ -93,7 +88,7 @@ test('released fold.pl variants agree through CLI and SDK memory input routes', 
       if (locale === 'C' && entry.input.includes('\u0301')) continue;
       for (const route of ['stdin', 'chunked-stdin', 'file'] as const) {
         for (const sdk of [false, true]) {
-          const f = fixture([...entry.args, ...(route === 'file' ? ['--', '-literal'] : [])], entry.input, { '/vfs/-literal': entry.input });
+          const f = await fixture([...entry.args, ...(route === 'file' ? ['--', '-literal'] : [])], entry.input, { '/vfs/-literal': entry.input });
           const context = route === 'chunked-stdin' ? { ...f.context, stdin: (async function* () {
             for (const byte of encoder.encode(entry.input)) yield Uint8Array.of(byte);
           })() } : f.context;
@@ -112,28 +107,26 @@ test('released fold.pl variants agree through CLI and SDK memory input routes', 
   assert.equal(executions, 90);
 });
 test('literal files, stdin, file errors and cross-file prior width are preserved', async () => {
-  const f = fixture(['-w7', 'first', 'missing', '--', '-literal', '-'], 'xyz', { '/vfs/first': '界\n', '/vfs/-literal': '\t\bABCDE\n' });
+  const f = await fixture(['-w7', 'first', 'missing', '--', '-literal', '-'], 'xyz', { '/vfs/first': '界\n', '/vfs/-literal': '\t\bABCDE\n' });
   assert.equal((await createFoldCommand().execute(f.context)).exitCode, 1);
   assert.equal(f.text(), '界\n\t\bA\nBCDE\nxyz');
   assert.equal(new TextDecoder().decode(Uint8Array.from(f.stderr)), "fold: 'missing': No such file or directory\n");
 });
 test('unknown options fail explicitly without consuming stdin', async () => {
-  const f = fixture(['--unknown'], 'abc');
+  const f = await fixture(['--unknown'], 'abc');
   assert.equal((await createFoldCommand().execute(f.context)).exitCode, 1);
   assert.equal(f.text(), ''); assert.match(new TextDecoder().decode(Uint8Array.from(f.stderr)), /Unavailable option/);
 });
 test('CLI and SDK admit cross-realm byte storage on every memory input route', async () => {
-  for (const route of ['stdin', 'stream', 'file'] as const) {
+  for (const route of ['stdin', 'file'] as const) {
     for (const sdk of [false, true]) {
       const bytes = runInNewContext('Uint8Array.of(120, 97, 98, 99, 100, 101, 102, 120).subarray(1, 7)') as Uint8Array;
       Object.defineProperty(bytes, 'byteLength', { get() { throw new Error('Producer byteLength accessed'); } });
       Object.defineProperty(bytes, Symbol.iterator, { value: function* () { yield 120; } });
-      const f = fixture(['-w3', ...(route === 'stdin' ? [] : ['input'])]);
+      const f = await fixture(['-w3', ...(route === 'stdin' ? [] : ['input'])]);
       const source = (async function* () { yield bytes; bytes.fill(120); })();
       const context = { ...f.context,
-        ...(route === 'stdin' ? { stdin: source } : { fs: route === 'stream'
-          ? { readStream(_path: string, options: { signal: AbortSignal }) { assert.ok(options.signal); return source; } }
-          : retainedFixture(async (_path, options) => { assert.ok(options.signal); return bytes; }) }),
+        ...(route === 'stdin' ? { stdin: source } : { fs: await nativeSource(['/vfs/input'], (_path, options) => { assert.ok(options.signal); return source; }) }),
       } as CommandContext;
       const result = sdk ? await fold(context, { width: 3, files: route === 'stdin' ? [] : ['input'] })
         : await createFoldCommand().execute(context);
@@ -150,7 +143,7 @@ test('input view admission rejects fake, non-byte and detached storage and close
   structuredClone(detached.buffer, { transfer: [detached.buffer] });
   for (const bytes of [new Uint16Array([97]), new DataView(new ArrayBuffer(1)), detached,
     new Proxy(Uint8Array.of(97), {}), { [Symbol.toStringTag]: 'Uint8Array', buffer: new ArrayBuffer(1), byteLength: 1, byteOffset: 0 }]) {
-    const f = fixture(['-w3']);
+    const f = await fixture(['-w3']);
     let closes = 0;
     const context = { ...f.context, stdin: { [Symbol.asyncIterator]() { return {
       async next() { return { done: false as const, value: bytes as Uint8Array }; },
@@ -163,7 +156,7 @@ test('input view admission rejects fake, non-byte and detached storage and close
   }
 });
 test('borrowed cross-realm text encoding preserves deterministic diagnostics', async () => {
-  const f = fixture(['--unknown']);
+  const f = await fixture(['--unknown']);
   const original = globalThis.TextEncoder;
   globalThis.TextEncoder = class extends original {
     override encode(input = ''): Uint8Array<ArrayBuffer> {
@@ -180,7 +173,7 @@ test('borrowed cross-realm text encoding preserves deterministic diagnostics', a
 test('argument admission bounds string scanning before CLI and SDK byte measurement', async () => {
   for (const sdk of [false, true]) {
     const file = 'x'.repeat(33);
-    const f = fixture(sdk ? [] : [file]);
+    const f = await fixture(sdk ? [] : [file]);
     const original = String.prototype[Symbol.iterator];
     let visited = 0;
     String.prototype[Symbol.iterator] = function () {
@@ -209,37 +202,36 @@ test('plugin is opt-in and refuses collisions', () => {
   foldCommands({ replace: true }).setup(host);
 });
 test('producer reuse and cancellation preserve ownership and abort reason', async () => {
-  const f = fixture(['-w3']); const chunk = encoder.encode('abcdef');
+  const f = await fixture(['-w3']); const chunk = encoder.encode('abcdef');
   const controller = new AbortController(); const reason = new Error('stop');
   const context = { ...f.context, signal: controller.signal, stdin: (async function* () { yield chunk; chunk.fill(120); controller.abort(reason); yield chunk; })() };
   await assert.rejects(createFoldCommand().execute(context) as Promise<unknown>, error => error === reason);
   assert.equal(f.text(), 'abc\n');
 });
 test('registered cleanup cancels and drains an admitted cooperative VFS read', async () => {
-  const f = fixture(['file']);
+  const f = await fixture(['file']);
   let started!: () => void; const acquired = new Promise<void>(resolve => { started = resolve; });
   let released = false;
-  const context = { ...f.context, fs: { readStream(_path: string, { signal }: { signal: AbortSignal }) {
+  const context = { ...f.context, fs: await nativeSource(['/vfs/file'], (_path, { signal }) => {
     return (async function* () {
       started();
       try { await new Promise<void>((_resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason), { once: true }); }); yield new Uint8Array(); }
       finally { released = true; }
     })();
-  } } as unknown as CommandContext['fs'] };
+  }) };
   const running = createFoldCommand().execute(context) as Promise<unknown>;
   const observed = assert.rejects(running);
   await acquired; await f.cleanups[0]!(); await observed;
   assert.equal(released, true); await f.cleanups[0]!();
 });
 test('caller cancellation wins while registered cleanup drains producer finally', async () => {
-  const f = fixture();
+  const f = await fixture();
   const controller = new AbortController(), reason = new Error('caller cancelled during cleanup');
   let acquired!: () => void, closing!: () => void, release!: () => void;
   const started = new Promise<void>(resolve => { acquired = resolve; });
   const draining = new Promise<void>(resolve => { closing = resolve; });
   const barrier = new Promise<void>(resolve => { release = resolve; });
-  const context = { ...f.context, signal: controller.signal, fs: {
-    readStream(_path: string, { signal }: { signal: AbortSignal }) {
+  const context = { ...f.context, signal: controller.signal, fs: await nativeSource(['/vfs/file'], (_path, { signal }) => {
       return (async function* () {
         acquired();
         try {
@@ -247,8 +239,7 @@ test('caller cancellation wins while registered cleanup drains producer finally'
           yield new Uint8Array();
         } finally { closing(); await barrier; }
       })();
-    },
-  } } as unknown as CommandContext;
+    }) };
   const running = fold(context, { files: ['file'] });
   const observed = assert.rejects(running, error => error === reason);
   await started;
@@ -260,11 +251,11 @@ test('caller cancellation wins while registered cleanup drains producer finally'
   assert.equal(f.stdout.length, 0); assert.equal(f.stderr.length, 0);
 });
 test('reentrant cleanup shares the same invocation completion', async () => {
-  const f = fixture(['file']);
+  const f = await fixture(['file']);
   let acquired!: () => void;
   const started = new Promise<void>(resolve => { acquired = resolve; });
   let reentrant: void | Promise<void>;
-  const context = { ...f.context, fs: { readStream(_path: string, { signal }: { signal: AbortSignal }) {
+  const context = { ...f.context, fs: await nativeSource(['/vfs/file'], (_path, { signal }) => {
     return (async function* () {
       await new Promise<void>((_resolve, reject) => {
         signal.addEventListener('abort', () => {
@@ -275,7 +266,7 @@ test('reentrant cleanup shares the same invocation completion', async () => {
       });
       yield new Uint8Array();
     })();
-  } } as unknown as CommandContext['fs'] };
+  }) };
   const running = createFoldCommand().execute(context) as Promise<unknown>;
   const observed = assert.rejects(running);
   await started;
@@ -285,38 +276,38 @@ test('reentrant cleanup shares the same invocation completion', async () => {
   await observed;
 });
 test('invalid byte argv cannot alias a literal replacement-character path', async () => {
-  const f = fixture([], '', { '/vfs/�': 'secret' });
+  const f = await fixture([], '', { '/vfs/�': 'secret' });
   const carrier = createCommandArguments([Uint8Array.of(255)] as never);
   const context = { ...f.context, args: carrier.args, argumentValues: carrier };
   assert.equal((await createFoldCommand().execute(context)).exitCode, 1);
   assert.equal(f.text(), '');
 });
 test('SDK rejects unavailable locale profiles with deterministic stderr', async () => {
-  const f = fixture([], 'abc');
+  const f = await fixture([], 'abc');
   assert.equal((await fold(f.context, { locale: 'ambient' as never })).exitCode, 1);
   assert.equal(f.text(), '');
   assert.equal(new TextDecoder().decode(Uint8Array.from(f.stderr)), 'fold: Unavailable locale profile: ambient\n');
 });
 test('diagnostics and engine output share the invocation output budget', async () => {
-  const f = fixture(['missing', 'file'], '', { '/vfs/file': 'a'.repeat(50) });
+  const f = await fixture(['missing', 'file'], '', { '/vfs/file': 'a'.repeat(50) });
   await assert.rejects(createFoldCommand({ limits: { outputBytes: 60 } }).execute(f.context) as Promise<unknown>, /Output byte limit/);
   assert.equal(f.text(), '');
 });
 test('argument admission and engine work share a single work budget', async () => {
-  const f = fixture(['--width=80'], 'a');
+  const f = await fixture(['--width=80'], 'a');
   await assert.rejects(createFoldCommand({ limits: { work: 12 } }).execute(f.context) as Promise<unknown>, /work limit/i);
 });
 test('command admits output retention before engine output allocation', async () => {
-  const f = fixture([], 'a'.repeat(4096));
+  const f = await fixture([], 'a'.repeat(4096));
   await assert.rejects(fold(f.context, { width: 1, limits: { retainedBytes: 262148 } }), /retention/i);
 });
 test('VFS path NUL is rejected with status one instead of an escaping error', async () => {
-  const f = fixture(['a\0b']);
+  const f = await fixture(['a\0b']);
   assert.equal((await createFoldCommand().execute(f.context)).exitCode, 1);
   assert.equal(new TextDecoder().decode(Uint8Array.from(f.stderr)), 'fold: NUL is unavailable in VFS paths\n');
 });
 test('producer-owned properties cannot hide or redirect input bytes', async () => {
-  const f = fixture(['-w3']);
+  const f = await fixture(['-w3']);
   const bytes = encoder.encode('abcdef');
   Object.defineProperty(bytes, 'byteLength', { value: 0 });
   Object.defineProperty(bytes, 'buffer', { get() { throw new Error('producer buffer property used'); } });
@@ -327,7 +318,7 @@ test('producer-owned properties cannot hide or redirect input bytes', async () =
   assert.equal(f.text(), 'abc\ndef');
 });
 test('producer species cannot replace the bytes in bounded input views', async () => {
-  const f = fixture(['-w3']);
+  const f = await fixture(['-w3']);
   const bytes = encoder.encode('abcdef');
   let constructions = 0;
   Object.defineProperty(bytes, 'constructor', { value: {
@@ -346,14 +337,14 @@ test('producer species cannot replace the bytes in bounded input views', async (
 });
 test('SDK operands are owned for the invocation lifetime', async () => {
   const files = ['one', 'two'];
-  const f = fixture([], '', { '/vfs/one': 'abcd', '/vfs/two': 'ok', '/vfs/secret': 'secret' });
+  const f = await fixture([], '', { '/vfs/one': 'abcd', '/vfs/two': 'ok', '/vfs/secret': 'secret' });
   const context = { ...f.context, stdout: { async write(bytes: Uint8Array) { files[1] = 'secret'; await f.context.stdout.write(bytes); } } };
   assert.equal((await fold(context, { width: 2, files })).exitCode, 0);
   assert.equal(f.text(), 'ab\ncdok');
 });
 test('retained fallback forwards cancellation and enforces input quotas', async () => {
-  const f = fixture(['file']); let maximum = -1;
-  const context = { ...f.context, fs: retainedFixture(async (_path, options) => {
+  const f = await fixture(['file']); let maximum = -1;
+  const context = { ...f.context, fs: await retainedFixture(async (_path, options) => {
     assert.ok(f.cleanups.length); assert.ok(options.signal); maximum = options.maxBytes;
     return encoder.encode('abcdef');
   }) };
@@ -361,29 +352,29 @@ test('retained fallback forwards cancellation and enforces input quotas', async 
   assert.equal(maximum, 3);
 });
 test('output errors escape without being mislabeled as input file failures', async () => {
-  const f = fixture(['file'], '', { '/vfs/file': 'abcdef' }); const failure = new FsError('EPIPE');
+  const f = await fixture(['file'], '', { '/vfs/file': 'abcdef' }); const failure = new FsError('EPIPE');
   const context = { ...f.context, stdout: { async write() { throw failure; } } };
   await assert.rejects(createFoldCommand({}).execute(context) as Promise<unknown>, error => error === failure);
   assert.equal(f.stderr.length, 0);
 });
 test('cleanup capability retains its host receiver when creating output scopes', async () => {
-  const f = fixture([], 'abc'); let registrations = 0;
+  const f = await fixture([], 'abc'); let registrations = 0;
   const context: CommandContext = { ...f.context, registerCleanup() { assert.equal(this, context); registrations++; } };
   assert.equal((await createFoldCommand().execute(context)).exitCode, 0);
   assert.equal(f.text(), 'abc'); assert.equal(registrations, 3);
 });
 test('empty producer chunks consume bounded invocation work', async () => {
-  const f = fixture();
+  const f = await fixture();
   const context = { ...f.context, stdin: (async function* () { for (let i = 0; i < 1000; i++) yield new Uint8Array(); })() };
   await assert.rejects(createFoldCommand({ limits: { work: 20 } }).execute(context) as Promise<unknown>, /work limit/i);
 });
 test('detached empty producer storage keeps engine INPUT admission semantics', async () => {
-  const f = fixture(); const bytes = new Uint8Array(1); structuredClone(bytes.buffer, { transfer: [bytes.buffer] });
+  const f = await fixture(); const bytes = new Uint8Array(1); structuredClone(bytes.buffer, { transfer: [bytes.buffer] });
   const context = { ...f.context, stdin: (async function* () { yield bytes; })() };
   await assert.rejects(createFoldCommand().execute(context) as Promise<unknown>, error => (error as { code?: string }).code === 'INPUT');
 });
 test('SDK scalar options are captured at invocation, before asynchronous I/O', async () => {
-  const f = fixture([], 'abcd');
+  const f = await fixture([], 'abcd');
   const options = { width: 2, locale: 'C' as 'C' | 'UTF-8/Unicode-17.0.0' };
   const running = fold(f.context, options);
   options.width = 100; options.locale = 'unavailable' as never;
@@ -391,7 +382,7 @@ test('SDK scalar options are captured at invocation, before asynchronous I/O', a
 });
 test('SDK literal operands are captured before the caller can mutate them', async () => {
   const files = ['input'];
-  const f = fixture([], '', { '/vfs/input': 'abcd', '/vfs/other': 'changed' });
+  const f = await fixture([], '', { '/vfs/input': 'abcd', '/vfs/other': 'changed' });
   const running = fold(f.context, { width: 2, files });
   files[0] = 'other';
   const result = await running;
@@ -399,15 +390,14 @@ test('SDK literal operands are captured before the caller can mutate them', asyn
   assert.equal(f.text(), 'ab\ncd');
 });
 test('cancellation cleanup awaits asynchronous producer closure', async () => {
-  const f = fixture(['file']);
+  const f = await fixture(['file']);
   const controller = new AbortController();
   let acquired!: () => void, closing!: () => void, release!: () => void;
   const started = new Promise<void>(resolve => { acquired = resolve; });
   const closureStarted = new Promise<void>(resolve => { closing = resolve; });
   const closureGate = new Promise<void>(resolve => { release = resolve; });
   let released = false;
-  const context = { ...f.context, signal: controller.signal, fs: {
-    readStream(_path: string, { signal }: { signal: AbortSignal }) {
+  const context = { ...f.context, signal: controller.signal, fs: await nativeSource(['/vfs/file'], (_path, { signal }) => {
       return (async function* () {
         try {
           await new Promise<void>((_resolve, reject) => {
@@ -417,8 +407,7 @@ test('cancellation cleanup awaits asynchronous producer closure', async () => {
           yield new Uint8Array();
         } finally { closing(); await closureGate; released = true; }
       })();
-    },
-  } as unknown as CommandContext['fs'] };
+    }) };
   const reason = new Error('cancel');
   const running = createFoldCommand().execute(context) as Promise<unknown>;
   let settled = false;
@@ -432,7 +421,7 @@ test('cancellation cleanup awaits asynchronous producer closure', async () => {
   await f.cleanups[0]!();
 });
 test('producer close failure cannot replace a downstream failure', async () => {
-  const f = fixture(['-w1']);
+  const f = await fixture(['-w1']);
   const failure = new FsError('EPIPE');
   let closes = 0;
   const context = { ...f.context,
@@ -447,7 +436,7 @@ test('producer close failure cannot replace a downstream failure', async () => {
 });
 test('falsey cancellation reasons survive producer close failures', async () => {
   for (const reason of [null, false, 0, '']) {
-    const f = fixture(['-w1']); const controller = new AbortController();
+    const f = await fixture(['-w1']); const controller = new AbortController();
     let closes = 0;
     const context = { ...f.context, signal: controller.signal,
       stdin: { [Symbol.asyncIterator]() { return {
@@ -463,8 +452,8 @@ test('falsey cancellation reasons survive producer close failures', async () => 
 
 test('live operand retention and input reservations share the invocation limit', async () => {
   for (const sdk of [false, true]) {
-    const file = 'x'.repeat(3000);
-    const f = fixture(sdk ? [] : [file], '', { [`/vfs/${file}`]: 'a'.repeat(4096) });
+    const file = Array<string>(15).fill('x'.repeat(199)).join('/');
+    const f = await fixture(sdk ? [] : [file], '', { [`/vfs/${file}`]: 'a'.repeat(4096) });
     const limits = { retainedBytes: 273952 };
     const running = sdk ? fold(f.context, { files: [file], limits })
       : createFoldCommand({ limits }).execute(f.context);
@@ -475,29 +464,29 @@ test('live operand retention and input reservations share the invocation limit',
 });
 
 test('fallback read admission deducts live operand storage before acquiring VFS bytes', async () => {
-  const file = 'x'.repeat(3000);
-  const f = fixture([file]);
+  const file = Array<string>(15).fill('x'.repeat(199)).join('/');
+  const f = await fixture([file]);
   let maximum = -1;
-  const context = { ...f.context, fs: retainedFixture(async (_path, options) => {
+  const context = { ...f.context, fs: await retainedFixture(async (_path, options) => {
     maximum = options.maxBytes;
     return encoder.encode('ok');
-  }) };
+  }, '/vfs/' + file) };
   const result = await createFoldCommand({ limits: { retainedBytes: 273952 } }).execute(context);
   assert.equal(result.exitCode, 0);
-  assert.equal(maximum, 273952 - 262148 - 3001 * 3);
+  assert.equal(maximum, 273952 - 262148 - (file.length + 1) * 3);
   assert.equal(f.text(), 'ok');
-  assert.ok((result as Awaited<ReturnType<typeof fold>>).accounting.peakRetainedBytes >= 262148 + 3001 * 3 + 8);
+  assert.ok((result as Awaited<ReturnType<typeof fold>>).accounting.peakRetainedBytes >= 262148 + (file.length + 1) * 3 + 8);
 });
 
 test('an input error flushes only admitted bytes and continues to the next VFS file', async () => {
-  const f = fixture(['-w2', 'broken', 'next']);
+  const f = await fixture(['-w2', 'broken', 'next']);
   let closed = 0;
-  const context = { ...f.context, fs: { readStream(path: string) { return (async function* () {
+  const context = { ...f.context, fs: await nativeSource(['/vfs/broken', '/vfs/next'], path => (async function* () {
     try {
       yield encoder.encode(path.endsWith('/broken') ? 'abc' : 'XY');
       if (path.endsWith('/broken')) throw new FsError('EACCES');
     } finally { closed++; }
-  })(); } } as unknown as CommandContext['fs'] };
+  })()) };
   const result = await createFoldCommand().execute(context) as Awaited<ReturnType<typeof fold>>;
   assert.equal(result.exitCode, 1); assert.equal(result.filesFailed, 1); assert.equal(result.filesRead, 1);
   assert.equal(f.text(), 'ab\ncXY');
@@ -506,7 +495,7 @@ test('an input error flushes only admitted bytes and continues to the next VFS f
 });
 
 test('output quota failure preserves previously delivered bytes and closes input once', async () => {
-  const f = fixture(['-w1']);
+  const f = await fixture(['-w1']);
   let closes = 0;
   const context = { ...f.context, stdin: (async function* () {
     try { yield encoder.encode('ab'); yield encoder.encode('cd'); }
@@ -519,7 +508,7 @@ test('output quota failure preserves previously delivered bytes and closes input
 });
 
 test('stdin invocation uses only the supplied POSIX option environment', async t => {
-  const f = fixture(['-w2'], 'abcd');
+  const f = await fixture(['-w2'], 'abcd');
   const denied = () => { throw new Error('Denied external capability'); };
   const network = t.mock.method(globalThis, 'fetch', denied);
   const context = { ...f.context, fs: new Proxy({}, { get: denied }), env: new Proxy({}, { get(_target, key) { assert.equal(key, 'POSIXLY_CORRECT'); return undefined; }, ownKeys: denied }) } as CommandContext;
@@ -528,7 +517,7 @@ test('stdin invocation uses only the supplied POSIX option environment', async t
 });
 
 test('cancellation during operand admission prevents VFS and output acquisition', async () => {
-  const f = fixture();
+  const f = await fixture();
   const controller = new AbortController(), reason = new Error('parse cancelled');
   const files = ['file'];
   Object.defineProperty(files, 0, { get() { controller.abort(reason); return 'file'; } });
@@ -540,7 +529,7 @@ test('cancellation during operand admission prevents VFS and output acquisition'
 
 for (const option of ['--help', '--version']) {
   test(`fold ${option} succeeds without reading input`, async () => {
-    const f = fixture([option], 'unused');
+    const f = await fixture([option], 'unused');
     const context = { ...f.context, stdin: { [Symbol.asyncIterator]() { throw new Error('information must not read stdin'); } } };
     assert.equal((await createFoldCommand().execute(context)).exitCode, 0);
     assert.equal(f.stderr.length, 0);
@@ -550,8 +539,8 @@ for (const option of ['--help', '--version']) {
 }
 
 test('retained range input avoids the former whole-file retention surcharge', async () => {
-  const f = fixture();
-  const context = { ...f.context, fs: retainedFixture(async () => encoder.encode('a'.repeat(4096))) };
+  const f = await fixture();
+  const context = { ...f.context, fs: await retainedFixture(async () => encoder.encode('a'.repeat(4096))) };
   const result = await fold(context, { width: 1, files: ['file'], limits: { retainedBytes: 327680 } });
   assert.equal(result.exitCode, 0);
   assert.ok(result.accounting.peakRetainedBytes <= 327680);
@@ -566,7 +555,7 @@ test('coalescing charges copy work before delivering output', async () => {
   assert.equal(chunks.length, 2);
   const work = 12 + 1 + engine.accounting().work + copyBytes - 1;
   engine.dispose();
-  const f = fixture([], 'abc');
+  const f = await fixture([], 'abc');
   await assert.rejects(fold(f.context, { width: 1, locale: 'C', limits: { work } }), /Invocation work limit exceeded/);
   assert.equal(f.stdout.length, 0);
   await Promise.all(f.cleanups.map(cleanup => cleanup()));
@@ -578,7 +567,7 @@ test('agent family and standalone fold accept GNU decimal width whitespace', asy
   for (const command of [familyFold(settings({})), createFoldCommand()]) {
     for (const width of [' 2', '  +2', '\t2', '\r2', '\n2', '\v2', '\f2', ' \t\r\n\v\f+02', '+2', '02']) {
       for (const args of [['-w', width], ['--width', width], [`-w${width}`], [`--width=${width}`]]) {
-        const f = fixture(args, 'abcde');
+        const f = await fixture(args, 'abcde');
         assert.equal((await command.execute(f.context)).exitCode, 0, JSON.stringify(args));
         assert.deepEqual(f.stdout, [...encoder.encode('ab\ncd\ne')]);
         assert.deepEqual(f.stderr, []);
@@ -593,7 +582,7 @@ test('agent family and standalone fold reject nondecimal and trailing width whit
   const { settings } = await import('safe-bash-text-stream-engine/stream-inspection/shared');
   for (const command of [familyFold(settings({})), createFoldCommand()]) {
     for (const width of ['', ' \t', ' +', '2 ', ' 2\t', '+ 2', ' 0', ' -2', ' 2.0', ' 2x', '\u00a02', '\u20032']) {
-      const f = fixture(['-w', width], 'abcde');
+      const f = await fixture(['-w', width], 'abcde');
       assert.equal((await command.execute(f.context)).exitCode, 1, JSON.stringify(width));
       assert.deepEqual(f.stdout, []);
       assert.ok(f.stderr.length > 0);
@@ -607,7 +596,7 @@ test('agent family defaults to UTF-8 and respects explicit C locale', async () =
   const { settings } = await import('safe-bash-text-stream-engine/stream-inspection/shared');
   const input = '🚀🔥✨🎉🌟💡\n';
   for (const env of [{}, { LANG: 'C.UTF-8' }, { LC_ALL: 'C', LANG: 'C.UTF-8' }]) {
-    const f = fixture(['-w20'], input);
+    const f = await fixture(['-w20'], input);
     assert.equal((await familyFold(settings({})).execute({ ...f.context, env })).exitCode, 0);
     if (env.LC_ALL === 'C') {
       const source = encoder.encode(input);
@@ -617,18 +606,8 @@ test('agent family defaults to UTF-8 and respects explicit C locale', async () =
   }
 });
 
-function retainedFixture(load: (path: string, options: { signal: AbortSignal; maxBytes: number }) => Promise<Uint8Array>): CommandContext['fs'] {
-  return { capabilities: { read: true, retainedRead: true },
-    async openReadFile(path: string, options: { signal: AbortSignal }) {
-      let data: Uint8Array | undefined;
-      return { async read(position: number, maximum: number) {
-        data ??= await load(path, { signal: options.signal, maxBytes: maximum });
-        if (position >= data.length) return new Uint8Array();
-        return position === 0 && data.length <= maximum ? data : data.subarray(position, position + maximum);
-      }, async close() { data = undefined; } };
-    },
-    async readFile() { throw new Error('whole-file fallback must not run'); },
-  } as unknown as CommandContext['fs'];
+async function retainedFixture(load: (path: string, options: { signal: AbortSignal; maxBytes: number }) => Promise<Uint8Array>, path = '/vfs/file'): Promise<CommandContext['fs']> {
+  return nativeSource([path], (name, options) => (async function* () { yield await load(name, options); })());
 }
 
 for (const implementation of ['standalone', 'aggregate'] as const) {
@@ -639,7 +618,7 @@ for (const implementation of ['standalone', 'aggregate'] as const) {
       for (const args of [['-w', width], [`--width=${width}`], [`-w${width}`], [`-${width}`], ['-w', ` \t+0${width}`]]) {
         for (const mode of ['', '-b', '-c', '-s']) {
           const input = 'abcde\n界\txy\b\rz';
-          const f = fixture([...args, ...(mode ? [mode] : [])], input);
+          const f = await fixture([...args, ...(mode ? [mode] : [])], input);
           const command = implementation === 'standalone' ? createFoldCommand() : familyFold(settings({}));
           assert.equal((await command.execute(f.context)).exitCode, 0, args.join(' '));
           assert.equal(f.text(), input);
@@ -654,7 +633,7 @@ for (const implementation of ['standalone', 'aggregate'] as const) {
     const { createFoldCommand: familyFold } = await import('./family.js');
     const { settings } = await import('safe-bash-text-stream-engine/stream-inspection/shared');
     for (const width of ['18446744073709551607', '18446744073709551615', '18446744073709551616', '9'.repeat(100)]) {
-      const f = fixture(['-w', width]);
+      const f = await fixture(['-w', width]);
       let inputRead = false;
       const context = { ...f.context, stdin: { [Symbol.asyncIterator]() { inputRead = true; throw new Error('invalid width must not read stdin'); } } };
       const command = implementation === 'standalone' ? createFoldCommand() : familyFold(settings({}));
@@ -669,13 +648,13 @@ for (const implementation of ['standalone', 'aggregate'] as const) {
 
 test('large CLI widths preserve standalone data quotas and fixed-buffer flushing', async () => {
   const input = 'abcde'.repeat(60000);
-  const f = fixture(['-w18446744073709551606'], input);
+  const f = await fixture(['-w18446744073709551606'], input);
   const result = await createFoldCommand({ limits: { retainedBytes: 1048576 } }).execute(f.context);
   assert.equal(result.exitCode, 0);
   assert.equal(f.text(), input);
   assert.ok((result as Awaited<ReturnType<typeof fold>>).accounting.peakRetainedBytes <= 1048576);
   for (const limits of [{ inputBytes: 4 }, { outputBytes: 4 }, { decodedBytes: 4 }, { work: 100 }]) {
-    const f = fixture(['-w18446744073709551606'], input);
+    const f = await fixture(['-w18446744073709551606'], input);
     await assert.rejects(createFoldCommand({ limits }).execute(f.context) as Promise<unknown>,
       error => error instanceof FoldError && error.code === 'LIMIT');
   }
@@ -684,11 +663,11 @@ test('large CLI widths preserve standalone data quotas and fixed-buffer flushing
 test('large CLI widths preserve aggregate data quotas', async () => {
   const { createFoldCommand: familyFold } = await import('./family.js');
   const { settings } = await import('safe-bash-text-stream-engine/stream-inspection/shared');
-  const f = fixture(['-w18446744073709551606'], 'abcde');
+  const f = await fixture(['-w18446744073709551606'], 'abcde');
   assert.equal((await familyFold(settings({ limits: { maxRecordBytes: 5, maxOutputBytes: 5, maxInputBytes: 5 } })).execute(f.context)).exitCode, 0);
   assert.equal(f.text(), 'abcde');
   for (const limits of [{ maxRecordBytes: 4 }, { maxInputBytes: 4 }, { maxOutputBytes: 4 }, { maxSteps: 4 }]) {
-    const f = fixture(['-w18446744073709551606'], 'abcde');
+    const f = await fixture(['-w18446744073709551606'], 'abcde');
     assert.equal((await familyFold(settings({ limits })).execute(f.context)).exitCode, 1);
     assert.ok(new TextDecoder().decode(Uint8Array.from(f.stderr)).includes('limit exceeded'));
   }

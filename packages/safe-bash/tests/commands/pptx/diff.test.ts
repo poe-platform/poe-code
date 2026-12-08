@@ -31,7 +31,7 @@ after(() => mock.restoreAll());
 async function fixture(engineContext = context) {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work" }).use(
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
         context: engineContext,

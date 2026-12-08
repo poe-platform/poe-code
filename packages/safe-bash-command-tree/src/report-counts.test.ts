@@ -6,7 +6,7 @@ import type { CommandContext } from "safe-bash-contracts";
 
 async function run(args: readonly string[], options: TreeCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const context: CommandContext = { command: "tree", args, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  const context: CommandContext = { command: "tree", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, ...overrides };
   const result = await createTreeCommand(options).execute(context);
@@ -44,12 +44,12 @@ for (const [name, args, directories, files] of cases) test(`tree 2.2.1 count ret
   const fs = await fixture();
   for (const charset of ["ASCII", "UTF-8"]) {
     const env = { TREE_CHARSET: charset };
-    const text = await run(args, {}, { fs, env });
+    const text = await run(args, {}, { fs: fs.fuse!, env });
     const report = `${directories} ${directories === 1 ? "directory" : "directories"}${files === undefined ? "" : `, ${files} ${files === 1 ? "file" : "files"}`}\n`;
     assert.equal(text.exitCode, 0, text.stderr);
     assert.equal(text.stderr, "");
     assert.ok(text.stdout.endsWith(`\n${report}`));
-    const json = await run(["-Ji", ...args], {}, { fs, env });
+    const json = await run(["-Ji", ...args], {}, { fs: fs.fuse!, env });
     assert.equal(json.exitCode, 0, json.stderr);
     assert.equal(json.stderr, "");
     assert.deepEqual(JSON.parse(json.stdout).at(-1), { type: "report", directories, ...(files === undefined ? {} : { files }) });
@@ -57,9 +57,9 @@ for (const [name, args, directories, files] of cases) test(`tree 2.2.1 count ret
 });
 
 test("original strict breadth output remains different; native modern count is preserved", async () => {
-  const result = await run(["tree-input"], {}, { fs: await fixture(), env: { LANG: "C", LC_ALL: "C" } });
+  const result = await run(["tree-input"], {}, { fs: (await fixture()).fuse!, env: { LANG: "C", LC_ALL: "C" } });
   assert.equal(result.stdout, "tree-input\n|-- a.txt\n`-- sub\n    `-- b.txt\n\n2 directories, 2 files\n");
-  const unicode = await run(["tree-input"], {}, { fs: await fixture(), env: { LC_ALL: "C", TREE_CHARSET: "UTF-8" } });
+  const unicode = await run(["tree-input"], {}, { fs: (await fixture()).fuse!, env: { LC_ALL: "C", TREE_CHARSET: "UTF-8" } });
   assert.equal(unicode.stdout, "tree-input\n├── a.txt\n└── sub\n    └── b.txt\n\n2 directories, 2 files\n");
   assert.notEqual(unicode.stdout, "tree-input\n├── a.txt\n└── sub\n    └── b.txt\n\n1 directory, 2 files\n");
 });

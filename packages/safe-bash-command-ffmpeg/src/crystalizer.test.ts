@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -30,17 +31,13 @@ for (const [expression, expected] of [
         const filters = complex
           ? ["-filter_complex", `[0:a]crystalizer${expression ? `=${expression}` : ""}[s]`, "-map", "[s]"]
           : ["-af", `crystalizer${expression ? `=${expression}` : ""}`];
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", "-v", "error", "-i", "/twins.wav", ...filters, "/out.wav"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         if (typeof expected === "number") {
           assert.equal(result.exitCode, expected, stderr);
           assert.ok(stderr.includes("crystalizer:"), stderr);
@@ -76,17 +73,13 @@ for (const [filter, exitCode] of [
       const filters = complex
         ? ["-filter_complex", `[0:a]${filter}[s]`, "-map", "[s]"]
         : ["-af", filter];
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw", ...filters, "-f", "s16le", "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, exitCode, stderr);
       if (exitCode === 0) assert.deepEqual(volume.readFileSync("/out.raw"), input);
       else assert.equal(volume.existsSync("/out.raw"), false);

@@ -17,7 +17,7 @@ describe("compiled optional negated job completion", { skip: selected === undefi
           const { createMemoryFileSystem } = await import("poe-code/safe-fs");
           const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
           const fs = createMemoryFileSystem();
-          const shell = new published.Shell({ fs, extensions: [optional.jobsExtension()], limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 } }).use(published.agentCommands());
+          const shell = new published.Shell({ fs: fs.fuse!, extensions: [optional.jobsExtension()], limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 } }).use(published.agentCommands());
           context.after(() => shell.dispose());
           const reference = negationJobReference((restoring ? 2 : 0) + (command === "true" ? 1 : 2));
           if (route !== "inline") await fs.writeFile("/completion.sh", new TextEncoder().encode(reference.source));

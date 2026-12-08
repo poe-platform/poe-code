@@ -19,7 +19,7 @@ describe("PdfDocument streamed saves", () => {
       const fs = createMemoryFileSystem();
       await fs.mkdir("/scratch");
       const chunks: Uint8Array[] = [];
-      await doc.saveTo({ write: async bytes => { expect(bytes.length).toBeLessThanOrEqual(31); chunks.push(bytes); } }, { ...options, chunkBytes: 31 }, { fs, directory: "/scratch" });
+      await doc.saveTo({ write: async bytes => { expect(bytes.length).toBeLessThanOrEqual(31); chunks.push(bytes); } }, { ...options, chunkBytes: 31 }, { fs: fs.fuse!, directory: "/scratch" });
       expect(concatByteArrays(chunks)).toEqual(expected);
       expect(PdfDocument.load(concatByteArrays(chunks)).extractText()).toContain("Keep document features");
       expect(await fs.readdir("/scratch")).toEqual([]);
@@ -51,7 +51,7 @@ describe("PdfDocument streamed saves", () => {
   it("streams linearization without staging when a consumer stops early", async () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
-    const iterator = document().saveStream({ linearize: true }, { fs, directory: "/scratch" });
+    const iterator = document().saveStream({ linearize: true }, { fs: fs.fuse!, directory: "/scratch" });
     expect((await iterator.next()).done).toBe(false);
     expect(await fs.readdir("/scratch")).toEqual([]);
     await iterator.return();
@@ -62,7 +62,7 @@ describe("PdfDocument streamed saves", () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
     const write = vi.fn(async () => {});
-    await expect(document().saveTo({ write }, { linearize: true, maxOutputBytes: 1 }, { fs, directory: "/scratch" }))
+    await expect(document().saveTo({ write }, { linearize: true, maxOutputBytes: 1 }, { fs: fs.fuse!, directory: "/scratch" }))
       .rejects.toMatchObject({ code: "E_LIMIT" });
     expect(write).not.toHaveBeenCalled();
     expect(await fs.readdir("/scratch")).toEqual([]);
@@ -73,7 +73,7 @@ describe("PdfDocument streamed saves", () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/scratch");
     const chunks: Uint8Array[] = [];
-    await doc.saveTo({ write: async bytes => { chunks.push(bytes); } }, {}, { fs, directory: "/scratch" });
+    await doc.saveTo({ write: async bytes => { chunks.push(bytes); } }, {}, { fs: fs.fuse!, directory: "/scratch" });
     expect(concatByteArrays(chunks)).toEqual(doc.save());
     expect(await fs.readdir("/scratch")).toEqual([]);
   });

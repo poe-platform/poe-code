@@ -35,7 +35,7 @@ test("TEXT-BOUND-001: direct readlink metadata is admitted before escaping", asy
 test("TEXT-BOUND-001: actual Shell rejects oversized link text without changing stored target", async () => {
   const fs = createMemoryFileSystem(); const target = "\u202e".repeat(128);
   await fs.symlink!(target, "/link");
-  const shell = new Shell({ fs }); shell.use(fileCommands({ limits: { maxInputBytes: 16, maxOutputBytes: 4096 } }));
+  const shell = new Shell({ fs: fs.fuse! }); shell.use(fileCommands({ limits: { maxInputBytes: 16, maxOutputBytes: 4096 } }));
   try {
     const result = await shell.exec("file -b /link");
     assert.equal(result.exitCode, 1); assert.equal(result.stdout, ""); assert.match(result.stderr, /input limit exceeded/);

@@ -1,7 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import type { FileDescriptor, FileStat, FileSystem, FsOptions } from '../../../../safe-fs/src/contracts/filesystem.js';
+import type { FileDescriptor, FsOptions } from "../../../../safe-fs/src/contracts/filesystem.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { ByteSource } from '../../../../safe-fs/src/contracts/io.js';
 import { MemoryFileSystem } from '../../../../safe-fs/src/fs/memory/index.js';
 import { DeviceFileSystem } from '../../../../safe-fs/src/fs/devices/index.js';

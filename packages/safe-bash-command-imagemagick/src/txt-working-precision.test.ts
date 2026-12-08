@@ -30,7 +30,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
     const command = createMagickCommand(), args = createCommandArguments(argv);
     let stdout = "", stderr = "";
     const result = await command.execute({
-      command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+      command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

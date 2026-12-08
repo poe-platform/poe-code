@@ -15,7 +15,7 @@ for (const fixture of nativeCases) test(fixture.name, async () => {
   const carrier = createCommandArguments(fixture.args);
   const stdout: number[] = [], stderr: number[] = [];
   const status = await createPrCommand({ clock: () => 946684800000 }).execute({
-    command: "pr", args: carrier.args, argumentValues: carrier, fs, cwd: "/work",
+    command: "pr", args: carrier.args, argumentValues: carrier, fs: fs.fuse!, cwd: "/work",
     env: { LC_ALL: "C", TZ: "UTC" }, signal: new AbortController().signal,
     stdin: toByteSource(Buffer.from(fixture.inputHex ?? "", "hex")),
     stdout: { async write(chunk) { stdout.push(...chunk); } },

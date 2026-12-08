@@ -37,11 +37,11 @@ for (const { method, expected, options = [] } of [...cases,
     // Changing the setting after the filter must not affect retained execution.
     const args = ["/in.png", ...options, ...settings, "-kuwahara", "2x1", "-interpolate", "integer", "PNG32:/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
     expect([output.width, output.height]).toEqual([8, 8]);
@@ -67,7 +67,7 @@ for (const [method, expected] of [
     const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
     const result = await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(["/in.ppm", "-interpolate", method!, "-kuwahara", "1x1", "-depth", "8", "rgb:-"]).args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { errors.push(bytes.slice()); } },
     });

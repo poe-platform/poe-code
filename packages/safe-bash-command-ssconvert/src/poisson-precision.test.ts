@@ -13,7 +13,7 @@ it("exports Poisson probabilities with Gnumeric precision", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.csv", new TextEncoder().encode(formulas.map(formula => `"${formula}"`).join("\n") + "\n"));
   const result = await createSsconvertCommand({ formats: [csvFormat] }).execute({
-    command: "ssconvert", cwd: "/", env: {}, fs,
+    command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
     ...createCommandArguments(["-I", "Gnumeric_stf:stf_csvtab", "-T", "Gnumeric_stf:stf_csv", "/input.csv", "/output.csv"]),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} }

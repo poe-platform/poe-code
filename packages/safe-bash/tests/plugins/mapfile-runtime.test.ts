@@ -12,7 +12,7 @@ async function setup(extra: readonly ("arraysExtension" | "trapExtension")[] = [
   const { createMemoryFileSystem } = await import("poe-code/safe-fs");
   const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
   const extension = optional.mapfileExtension();
-  const shell = new published.Shell({ fs: createMemoryFileSystem(), extensions: [extension, ...extra.map(name => optional[name]())] }).use(published.agentCommands());
+  const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension, ...extra.map(name => optional[name]())] }).use(published.agentCommands());
   return { published, extension, shell };
 }
 
@@ -20,7 +20,7 @@ describe("compiled optional mapfile", { skip: selected === undefined ? "Requires
   test("default public shell does not install or export mapfile", async context => {
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const shell = new published.Shell({ fs: createMemoryFileSystem() }).use(published.agentCommands());
+    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
     context.after(() => shell.dispose());
     assert.equal((published as unknown as Record<string, unknown>).mapfileExtension, undefined);
     const result = await shell.exec("mapfile rows");

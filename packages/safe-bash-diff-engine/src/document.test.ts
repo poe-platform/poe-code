@@ -1,13 +1,14 @@
+import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { toByteSource, type FileSystem } from "safe-bash-contracts";
+import { type FuseFileSystem, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { toByteSource } from "safe-bash-contracts";
 import { Budget } from "./shared.js";
 import { IndexedDocument, closeDocumentResources } from "./document.js";
 
 test("repeated short-line comparisons reuse bounded bytes without skipping work charges", async t => {
   const controller = new AbortController();
-  const budget = new Budget({ command: "diff", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  const budget = new Budget({ command: "diff", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     signal: controller.signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   }, { maxWork: 100_000 });
   const left = new IndexedDocument(budget), right = new IndexedDocument(budget);
@@ -37,7 +38,7 @@ test("repeated short-line comparisons reuse bounded bytes without skipping work 
 });
 
 test("cached short lines still compare exact bytes when line hashes collide", async t => {
-  const budget = new Budget({ command: "diff", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem(),
+  const budget = new Budget({ command: "diff", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   }, {});
   const document = new IndexedDocument(budget);
@@ -55,26 +56,23 @@ test("cached short lines still compare exact bytes when line hashes collide", as
 for (const longLine of [false, true]) test(`document spills bytes and line indexes through caller storage: longLine=${longLine}`, async () => {
   const fs = createMemoryFileSystem();
   let opened = 0, closed = 0, written = 0, inFlight = 0, peak = 0;
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => assert.fail("whole payload IO");
-    if (key === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-      opened++;
-      const descriptor = await target.open!(...args);
-      return new Proxy(descriptor, { get(handle, method) {
-        if (method === "write") return async (...params: Parameters<typeof descriptor.write>) => {
-          assert.ok(params[0].byteLength <= 16384);
-          inFlight += params[0].byteLength; peak = Math.max(peak, inFlight);
-          try { const count = await handle.write(...params); written += count; return count; }
-          finally { inFlight -= params[0].byteLength; }
-        };
-        if (method === "close") return async (...params: Parameters<typeof descriptor.close>) => { closed++; return handle.close(...params); };
-        const value = Reflect.get(handle, method, handle);
-        return typeof value === "function" ? value.bind(handle) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!, anonymous = new Set<FuseFileHandle>();
+  const view: FuseFileSystem = {
+    ...core,
+    async createAnonymous(...args) {
+      const entry = await core.createAnonymous!(...args); opened++; anonymous.add(entry.fh); return entry;
+    },
+    async write(...args) {
+      assert.ok(args[3].byteLength <= 16384);
+      inFlight += args[3].byteLength; peak = Math.max(peak, inFlight);
+      try { const count = await core.write!(...args); written += count; return count; }
+      finally { inFlight -= args[3].byteLength; }
+    },
+    async release(...args) {
+      if (anonymous.delete(args[1])) closed++;
+      return core.release(...args);
+    },
+  };
   const budget = new Budget({ command: "diff", args: [], cwd: "/", env: {}, fs: view,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   }, {});

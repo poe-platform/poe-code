@@ -21,12 +21,12 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
         const retained = mode === "retained" || mode === "compare" || mode === "magick";
         const run = async (argv: string[]) => {
             if (mode === "sync") return runCompareCliSync(argv, files);
-            if (mode === "memory" || mode === "retained") return runCompareCli(argv, retained ? { filesystem: fs, cwd: "/" } : files);
+            if (mode === "memory" || mode === "retained") return runCompareCli(argv, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
             const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
             const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...argv]);
             let stderr = "";
             const chunks: Uint8Array[] = [];
-            const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+            const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });

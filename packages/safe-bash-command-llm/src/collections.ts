@@ -1,4 +1,5 @@
-import {FsError, type FileSystem} from 'safe-bash-contracts';
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import {FsError} from 'safe-bash-contracts';
 import {transactSqlite,withSqliteStatement,type PrivateSqliteSession,type SqliteFinalizer} from 'safe-bash-sqlite-engine/storage';
 import {migrateLlmCollections} from './collections-migrations.js';
 import {embedCollection, type LlmCollectionEmbedOptions} from './collections-embed.js';
@@ -71,7 +72,7 @@ async function initialize(session:PrivateSqliteSession,signal:AbortSignal,now:()
  * Model IDs are canonical provider IDs supplied by the host. Any operation error
  * aborts publication, including errors caught inside the callback. */
 export async function withLlmCollections<T>(options:{
- readonly fs:FileSystem;readonly path:string;readonly signal:AbortSignal;
+ readonly fs:FuseFileSystem;readonly path:string;readonly signal:AbortSignal;
  readonly maxFileBytes:number;readonly maxIndexBytes:number;readonly maxOpenFiles:number;
  readonly now:()=>Date;
  readonly create?:boolean;

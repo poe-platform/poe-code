@@ -1,4 +1,5 @@
-import type { FileSystem } from "safe-bash-contracts";
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { createLlmSpool } from "./retained-spool.js";
 import { sourceBytes, waitForSource } from "./request-source.js";
@@ -10,7 +11,7 @@ export interface LlmFragmentInputSource extends LlmInputSource {
 }
 
 export interface LlmFragmentSourceOptions {
-  readonly fs: FileSystem;
+  readonly fs: FuseFileSystem;
   readonly directory: string;
   readonly signal: AbortSignal;
   /** Sources are acquired sequentially and disposed after composition. */

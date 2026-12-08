@@ -34,7 +34,7 @@ test("Mike yq keeps integer expression literals integral", async () => {
 test("Mike yq float tags work through Shell file input and pipelines", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/owned.yaml", new TextEncoder().encode("owned: 7.00\n"));
-  const shell = new Shell({ fs }).use(mikeYqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(mikeYqCommands());
   try {
     const result = await shell.exec("yq '.owned | tag' /owned.yaml");
     assert.equal(result.exitCode, 0);

@@ -27,7 +27,7 @@ for (const mode of ["command", "map"] as const) {
         const args = ["-size", "15x5", "xc:white", "-fill", "none", "-stroke", "black", "-strokewidth", "1", "-draw", draw!, "-depth", "8", "gray:-"];
         let stdout = Buffer.alloc(0), stderr = "";
         const result = mode === "map" ? await runConvertCli(args, new Map()) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(data) { stdout = Buffer.concat([stdout, Buffer.from(data)]); } },
             stderr: { async write(data) { stderr += new TextDecoder().decode(data); } },
@@ -50,7 +50,7 @@ it.each(["stroke-dasharray", "stroke-dasharray 3,0", "stroke-dasharray -1,2", "s
     await fs.writeFile("/out.gray", keep);
     const result = await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(["-size", "15x5", "xc:white", "-stroke", "black", "-draw", `${draw} line 1,2 13,2`, "gray:out.gray"]).args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
     });
     expect(result.exitCode).toBe(1);

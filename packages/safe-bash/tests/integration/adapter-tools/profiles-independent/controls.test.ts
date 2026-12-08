@@ -9,7 +9,7 @@ const bytes = Uint8Array.of(255, 0, 128, 13, 10, 42);
 const configured: FixtureProfileOptions = { webdavAtomicBinding: atomicMockBinding };
 
 async function execute(fs: FileSystem, command: string) {
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try { return await shell.exec(command); }
   finally { await shell.dispose(); }
 }

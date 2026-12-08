@@ -67,7 +67,7 @@ test("pptx images add rounds centimeter density ties to even before native sizin
     volume.writeFileSync(path, bytes);
     return fs.stat(path);
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({
     engine: createPptxCommandEngine({ context, maxArgumentBytes: 8192, maxOutputBytes: 262144 })
   }));
   const result = await shell.exec("sh add.sh");

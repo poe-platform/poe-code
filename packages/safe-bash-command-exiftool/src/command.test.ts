@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { createOverlayFileSystem } from "@poe-code/safe-fs/fs/overlay";
+import { createOverlayFileSystem } from "../../safe-fs/src/fs/overlay/index.js";
 import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import type { ByteSink } from "safe-bash-contracts/io";
@@ -53,18 +53,16 @@ test("numeric ImageWidth reads the issue PNG without modifying virtual files", a
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input.png"]);
 });
 
-test("buffered VFS fallback refuses bytes beyond the admitted stat extent", async () => {
+test("retained FUSE reads refuse bytes beyond the admitted stat extent", async () => {
   for (const argfile of [false, true]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/image.png", fixture("old"));
     await fs.writeFile("/args", new TextEncoder().encode("-Title\nimage.png\n"));
-    Object.defineProperty(fs, "readStream", { value: undefined });
-    const read = fs.readFile.bind(fs);
-    fs.readFile = async (path, options) => {
-      const bytes = await read(path, options);
-      const result = new Uint8Array(bytes.length + 1);
-      result.set(bytes);
-      return result;
+    const core = fs.fuse!, read = core.read.bind(core);
+    let grown = false;
+    core.read = async (...args) => {
+      if (!grown) { grown = true; await fs.appendFile(argfile ? "/args" : "/image.png", new Uint8Array([0])); }
+      return read(...args);
     };
     const result = await invoke(argfile ? ["-@", "args"] : ["-Title=new", "image.png"], fs);
     assert.equal(result.exitCode, 1);
@@ -77,8 +75,8 @@ test("buffered VFS fallback refuses bytes beyond the admitted stat extent", asyn
 test("conditional publication refuses a concurrently replaced source and cleans staging", async () => {
   const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("old"));
   const replacement = fixture("concurrent");
-  const publish = fs.publishStagedFile.bind(fs);
-  fs.publishStagedFile = async (...args) => {
+  const core = fs.fuse!, publish = core.publish!.bind(core);
+  core.publish = async (...args) => {
     await fs.unlink("/image.png");
     await fs.writeFile("/image.png", replacement);
     return publish(...args);
@@ -108,11 +106,10 @@ test("rebound directory symlink refuses publication without deleting either targ
   const first = fixture("first"), second = fixture("second");
   await fs.writeFile("/first/image.png", first); await fs.writeFile("/second/image.png", second);
   await fs.symlink("/first", "/alias");
-  const create = fs.createStagedFile.bind(fs);
-  fs.createStagedFile = async (...args) => {
-    const stage = await create(...args);
+  const core = fs.fuse!, publish = core.publish!.bind(core);
+  core.publish = async (...args) => {
     await fs.unlink("/alias"); await fs.symlink("/second", "/alias");
-    return stage;
+    return publish(...args);
   };
   const result = await invoke(["-overwrite_original", "-Title=new", "/alias/image.png"], fs);
   assert.equal(result.exitCode, 1);
@@ -133,21 +130,23 @@ test("streamed output is partial on later quota failure, JSON remains un-emitted
   }
 });
 
-test("failed staging cleanup escapes rather than reporting ordinary command success", async () => {
+test("failed retained publication cleanup escapes ordinary command success", async () => {
   const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("old"));
-  const remove = fs.removeStagedFile.bind(fs);
-  fs.removeStagedFile = async (...args) => { await remove(...args); throw new Error("cleanup failed"); };
+  const core = fs.fuse!, publish = core.publish!.bind(core), forget = core.forget.bind(core);
+  let published = false;
+  core.publish = async (...args) => { const result = await publish(...args); published = true; return result; };
+  core.forget = async (...args) => { await forget(...args); if (published) throw new Error("cleanup failed"); };
   await assert.rejects(invoke(["-overwrite_original", "-Title=new", "image.png"], fs), /invocation and cleanup failed/);
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["image.png"]);
 });
 
-async function invoke(args: readonly ShellValue[], fs: CommandContext["fs"] = createMemoryFileSystem(), signal = new AbortController().signal, stdoutOverride?: ByteSink, options?: ExiftoolCommandOptions, stdin: CommandContext["stdin"] = (async function* () {})()) {
+async function invoke(args: readonly ShellValue[], fs: import("@poe-code/safe-fs/core").FileSystem = createMemoryFileSystem(), signal = new AbortController().signal, stdoutOverride?: ByteSink, options?: ExiftoolCommandOptions, stdin: CommandContext["stdin"] = (async function* () {})()) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
   const carrier = createCommandArguments(args);
   const context: CommandContext = {
     command: "exiftool", args: carrier.args, argumentValues: carrier,
-    fs, signal, cwd: "/", env: {}, stdin,
+    fs: fs.fuse!, signal, cwd: "/", env: {}, stdin,
     stdout: stdoutOverride ?? { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
     registerCleanup(cleanup) { cleanups.push(cleanup); },
@@ -186,7 +185,9 @@ test("argument-file resource exhaustion escapes and cancellation finalizes produ
   const fs = createMemoryFileSystem(); await fs.writeFile("/args", new TextEncoder().encode("-s3\n-Title\nimage.png\n"));
   await assert.rejects(invoke(["-@", "args"], fs, new AbortController().signal, undefined, { limits: { maxInputBytes: 1 } }), /input budget/);
   const controller = new AbortController(); const reason = new Error("cancel args"); let finalized = false;
-  fs.readStream = () => (async function* () { try { yield new TextEncoder().encode("-s3\n"); controller.abort(reason); yield new Uint8Array(); } finally { finalized = true; } })();
+  const core = fs.fuse!, release = core.release.bind(core);
+  core.read = async () => { controller.abort(reason); return new TextEncoder().encode("-s3\n"); };
+  core.release = async (...args) => { await release(...args); finalized = true; };
   await assert.rejects(invoke(["-@", "args"], fs, controller.signal), error => error === reason);
   assert.equal(finalized, true);
 });
@@ -214,7 +215,7 @@ test("argument files reject malformed UTF-8 and excessive depth without image ac
 
 test("argument-file path normalization scratch is admitted before VFS acquisition", async () => {
   const fs = createMemoryFileSystem(); let acquired = false;
-  fs.lstat = async () => { acquired = true; throw new Error("unexpected acquisition"); };
+  fs.fuse!.lookup = async () => { acquired = true; throw new Error("unexpected acquisition"); };
   await assert.rejects(invoke(["-@", "/".repeat(1000)], fs, new AbortController().signal, undefined,
     { limits: { maxRetainedBytes: 6000 } }), /retained budget/);
   assert.equal(acquired, false);
@@ -222,7 +223,7 @@ test("argument-file path normalization scratch is admitted before VFS acquisitio
 
 test("operand path scratch is admitted before VFS acquisition", async () => {
   const fs = createMemoryFileSystem(); let acquired = false;
-  fs.lstat = async () => { acquired = true; throw new Error("unexpected acquisition"); };
+  fs.fuse!.lookup = async () => { acquired = true; throw new Error("unexpected acquisition"); };
   await assert.rejects(invoke(["/".repeat(1000)], fs, new AbortController().signal, undefined,
     { limits: { maxRetainedBytes: 6000 } }), /retained budget/);
   assert.equal(acquired, false);
@@ -240,13 +241,14 @@ test("destination path scratch is admitted before backup or staging acquisition"
 test("argument-file streamed fragments are owned before producer reuse", async () => {
   const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("old"));
   const contents = new TextEncoder().encode("-Title=new\nimage.png\n"); await fs.writeFile("/args", contents);
-  const originalStream = fs.readStream.bind(fs); let finalized = false;
-  fs.readStream = (path, options) => path !== "/args" ? originalStream(path, options) : (async function* () {
-    const reused = new Uint8Array(3);
-    try { for (let offset = 0; offset < contents.length; offset += 3) {
-      const length = Math.min(3, contents.length - offset); reused.set(contents.subarray(offset, offset + length)); yield reused.subarray(0, length);
-    } } finally { reused.fill(0); finalized = true; }
-  })();
+  const core = fs.fuse!, target = await core.lookup(core.root, new TextEncoder().encode("args"));
+  const read = core.read.bind(core), release = core.release.bind(core), reused = new Uint8Array(3); let finalized = false;
+  core.read = async (ino, fh, offset, maximum, options) => {
+    if (ino !== target.ino) return read(ino, fh, offset, maximum, options);
+    const bytes = await read(ino, fh, offset, Math.min(maximum, 3), options);
+    reused.set(bytes); return reused.subarray(0, bytes.length);
+  };
+  core.release = async (...args) => { await release(...args); if (args[0] === target.ino) { reused.fill(0); finalized = true; } };
   const result = await invoke(["-@", "args"], fs);
   assert.equal(result.exitCode, 0, result.stderr); assert.equal(finalized, true);
   assert.equal((await invoke(["-b", "-Title", "image.png"], fs)).stdout, "new");
@@ -360,7 +362,7 @@ test("unadmitted known readers report unsupported instead of empty successful ex
 
 test("publication failure preserves input, cleans owned staging, and is not suppressed", async () => {
   const fs = createMemoryFileSystem(); const input = fixture("old"); await fs.writeFile("/image.png", input);
-  fs.publishStagedFile = async () => { throw new Error("injected publication failure"); };
+  fs.fuse!.publish = async () => { throw new Error("injected publication failure"); };
   const result = await invoke(["-overwrite_original", "-Title=new", "image.png"], fs);
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /injected publication failure/);
   assert.deepEqual(await fs.readFile("/image.png"), input);
@@ -370,8 +372,8 @@ test("publication failure preserves input, cleans owned staging, and is not supp
 test("cancellation after staging cleans resources before invocation settles", async () => {
   const fs = createMemoryFileSystem(); const input = fixture("old"); await fs.writeFile("/image.png", input);
   const controller = new AbortController(); const reason = new Error("cancel staging");
-  const create = fs.createStagedFile.bind(fs);
-  fs.createStagedFile = async (...args) => { const stage = await create(...args); controller.abort(reason); return stage; };
+  const core = fs.fuse!, publish = core.publish!.bind(core);
+  core.publish = async (...args) => { controller.abort(reason); return publish(...args); };
   await assert.rejects(invoke(["-overwrite_original", "-Title=new", "image.png"], fs, controller.signal), error => error === reason);
   assert.deepEqual(await fs.readFile("/image.png"), input);
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["image.png"]);
@@ -399,7 +401,7 @@ test("invocation cancellation awaits enrolled cooperative stdout writes", async 
 
 test("unqualified byte argv charset is explicitly refused before VFS acquisition", async () => {
   const fs = createMemoryFileSystem(); let acquired = false;
-  fs.lstat = async () => { acquired = true; throw new Error("must not acquire"); };
+  fs.fuse!.lookup = async () => { acquired = true; throw new Error("must not acquire"); };
   const result = await invoke(["-Title", shellValueFromBytes(new Uint8Array([255]))], fs);
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /UTF-8 argv/); assert.equal(acquired, false);
 });
@@ -407,12 +409,12 @@ test("unqualified byte argv charset is explicitly refused before VFS acquisition
 test("VFS byte streaming owns reused fragments before producer advance/finalization", async () => {
   const fs = createMemoryFileSystem(); const source = fixture("value"); await fs.writeFile("/image.png", source);
   let finalized = false;
-  fs.readFile = async () => { throw new Error("unexpected buffered read"); };
-  fs.readStream = () => (async function* () {
-    const fragment = Buffer.alloc(7);
-    try { for (let offset = 0; offset < source.length; offset += 7) { const length = Math.min(7, source.length - offset); fragment.set(source.subarray(offset, offset + length)); yield fragment.subarray(0, length); } }
-    finally { fragment.fill(0); finalized = true; }
-  })();
+  const core = fs.fuse!, read = core.read.bind(core), release = core.release.bind(core), fragment = new Uint8Array(7);
+  core.read = async (ino, fh, offset, maximum, options) => {
+    const bytes = await read(ino, fh, offset, Math.min(7, maximum), options);
+    fragment.set(bytes); return fragment.subarray(0, bytes.length);
+  };
+  core.release = async (...args) => { await release(...args); fragment.fill(0); finalized = true; };
   const result = await invoke(["-s3", "-Title", "image.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "value\n"); assert.equal(finalized, true);
 });
@@ -548,7 +550,7 @@ test("shared cumulative output admission never changes per-file PNG extents", as
 
 test("stdin extraction owns reused byte fragments and never accesses the VFS", async () => {
   const fs = createMemoryFileSystem();
-  fs.lstat = async () => { throw new Error("unexpected VFS access"); };
+  fs.fuse!.lookup = async () => { throw new Error("unexpected VFS access"); };
   const bytes = fixture("1e999");
   let finalized = false;
   const stdin = (async function* () {
@@ -621,7 +623,7 @@ test("explicit UTF-8 filename charset reads the issue fixture and Unicode VFS pa
 
 test("unsupported or missing filename charset is refused without expanding its value or acquiring input", async () => {
   const fs = createMemoryFileSystem();
-  fs.lstat = async () => { throw new Error("unexpected VFS acquisition"); };
+  fs.fuse!.lookup = async () => { throw new Error("unexpected VFS acquisition"); };
   for (const charset of ["filename=Latin1", "exif=UTF8", "UTF8", "-@", ""]) {
     const result = await invoke(["-charset", charset, "-Title=new", "input.png"], fs);
     assert.equal(result.exitCode, 1);
@@ -979,7 +981,7 @@ test("JPEG CLI admits aliases, resolution selectors, comments and metadata copyi
 
 test("standalone help aliases are useful without any VFS access", async () => {
   const fs = new Proxy(createMemoryFileSystem(), {
-    get() { throw new Error("Help must not access the VFS"); },
+    get(target, key) { if (key === "fuse") return new Proxy(target.fuse!, {get() {throw new Error("Help must not access the VFS");}}); throw new Error("Help must not access the VFS"); },
   });
   for (const flag of ["--help", "-help", "-?"]) {
     const result = await invoke([flag], fs);

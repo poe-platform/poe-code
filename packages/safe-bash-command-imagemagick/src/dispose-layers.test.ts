@@ -10,7 +10,7 @@ for (const retained of [false, true]) {
     const files = new Map([["in.gif", new Uint8Array(Buffer.from(fixture, "base64"))]]);
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.gif", files.get("in.gif")!);
-    const context = retained ? { filesystem, cwd: "/" } : files;
+    const context = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     expect(await runConvertCli(["in.gif", "-set", "dispose", String(disposal), "-layers", "dIsPoSe", "out.gif"], context)).toMatchObject({ exitCode: 0 });
     const output = retained ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
     expect(decodeImage(output, { animated: true })).toMatchObject({ pages: 2, delay: [80, 80], loop: 4 });

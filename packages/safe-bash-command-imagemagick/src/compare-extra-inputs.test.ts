@@ -18,7 +18,7 @@ for (const mode of ["sync", "async", "magick", "retained"] as const) {
             const args = ["a.png", "b.png", extra, "o.png"];
             const result = mode === "sync" ? runCompareCliSync(args, files)
                 : mode === "magick" ? await runMagickCli(["compare", ...args], files)
-                : await runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(extra === "c.png" ? 1 : 2);
             expect(result.stdout).toBe("");
             if (extra === "absent.png") expect(result.stderr).toContain("unable to open image 'absent.png'");

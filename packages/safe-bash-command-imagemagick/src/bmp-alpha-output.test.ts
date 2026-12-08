@@ -14,7 +14,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             if (variant === "bmp3-alpha" || variant === "reset") defines.push("-define", "bmp3:alpha=true");
             if (variant === "bmp3-opaque") defines.push("-define", "bmp3:alpha=false");
             if (variant === "reset") defines.push("+define", "bmp:format", "+define", "bmp3:alpha");
-            const result = mode === "sync" ? runConvertCliSync(["/in.png", ...defines, "-write", "/copy.bmp", "/out.bmp"], files) : await runConvertCli(["/in.png", ...defines, "-write", "/copy.bmp", "/out.bmp"], mode === "retained" ? { filesystem, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(["/in.png", ...defines, "-write", "/copy.bmp", "/out.bmp"], files) : await runConvertCli(["/in.png", ...defines, "-write", "/copy.bmp", "/out.bmp"], mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             for (const path of ["/copy.bmp", "/out.bmp"]) {
                 const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
@@ -38,7 +38,7 @@ for (const transparent of [false, true]) {
         const input = sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBufferSync();
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
-        expect(await runConvertCli(["/in.png", "/out.bmp"], { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(await runConvertCli(["/in.png", "/out.bmp"], { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
         const bytes = await filesystem.readFile("/out.bmp");
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         expect(view.getUint16(28, true)).toBe(32);

@@ -22,10 +22,10 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         for (const [path, bytes] of files) await filesystem.writeFile("/" + path, bytes);
         async function run(args: string[]) {
             if (mode === "sync") return runMagickCliSync(args, files);
-            if (mode !== "command") return runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            if (mode !== "command") return runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             let stdout = "", stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -45,7 +45,7 @@ it("rejects an invalid palette index without replacing the destination", async (
     await fs.writeFile("/out.gif", new TextEncoder().encode("KEEP"));
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: ["bad.miff", "out.gif"], cwd: "/", env: {}, fs,
+        command: "magick", args: ["bad.miff", "out.gif"], cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });

@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output";
+import type { CommandContext } from "safe-bash-contracts";
+import { toByteSource } from "safe-bash-contracts";
+import { createTarCommand } from "./index.js";
+
+test("tar creates and reads an archive through the inode filesystem", async () => {
+  const backing = createMemoryFileSystem();
+  await backing.writeFile("/note", new TextEncoder().encode("archive bytes"));
+  const run = async (args: string[]) => {
+    let stdout = "", stderr = "";
+    const result = await createTarCommand().execute({ command: "tar", args, fs: backing.fuse!, cwd: "/", env: {},
+      stdin: toByteSource(""), signal: new AbortController().signal,
+      inputBudget: { maxBytes: Infinity, check() {} },
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    return stdout;
+  };
+  await run(["cf", "archive.tar", "note"]);
+  assert.equal(await run(["xOf", "archive.tar"]), "archive bytes");
+  await backing.mkdir("/out");
+  await run(["xf", "archive.tar", "-C", "/out"]);
+  assert.equal(new TextDecoder().decode(await backing.readFile("/out/note")), "archive bytes");
+  await backing.writeFile("/next", new TextEncoder().encode("more"));
+  await run(["rf", "archive.tar", "next"]);
+  assert.equal(await run(["tf", "archive.tar"]), "note\nnext\n");
+});
+
+test("tar refuses publication after an extraction ancestor is moved", async () => {
+  const backing = createMemoryFileSystem();
+  await backing.writeFile("/note", new TextEncoder().encode("new bytes"));
+  await backing.mkdir("/out");
+  await backing.writeFile("/out/note", new TextEncoder().encode("original bytes"));
+  const core = backing.fuse!;
+  let move = false;
+  const view = new Proxy(core, { get(target, property) {
+    if (property === "publish") return async (...args: Parameters<NonNullable<typeof core.publish>>) => {
+      const [parent, name, source, options] = args;
+      const input = async function* () {
+        for await (const bytes of source) {
+          if (move) {
+            move = false;
+            await backing.rename("/out", "/moved");
+            await backing.mkdir("/out");
+          }
+          yield bytes;
+        }
+      };
+      return core.publish!(parent, name, input(), options);
+    };
+    const value: unknown = Reflect.get(target, property);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
+  const run = async (args: string[]) => {
+    let stderr = "";
+    const result = await createTarCommand().execute({ command: "tar", args, fs: view, cwd: "/", env: {},
+      stdin: toByteSource(""), signal: new AbortController().signal,
+      stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    return { ...result, stderr };
+  };
+  assert.equal((await run(["cf", "archive.tar", "note"])).exitCode, 0);
+  move = true;
+  const result = await run(["xf", "archive.tar", "-C", "/out"]);
+  assert.equal(result.exitCode, 2, result.stderr);
+  assert.match(result.stderr, /EAGAIN/u);
+  assert.equal(new TextDecoder().decode(await backing.readFile("/moved/note")), "original bytes");
+  assert.deepEqual(await backing.readdir("/out"), []);
+});
+
+for (const operation of ["create", "extract", "append"] as const) {
+  test(`tar ${operation} rejects file output over budget without changing its destination`, async () => {
+    const backing = createMemoryFileSystem();
+    await backing.writeFile("/note", new TextEncoder().encode("archive bytes"));
+    await backing.mkdir("/out");
+    await backing.writeFile("/out/note", new TextEncoder().encode("original bytes"));
+    const run = async (args: string[], registerCleanup?: CommandContext["registerCleanup"]) => {
+      let stderr = "";
+      const result = await createTarCommand().execute({ command: "tar", args, fs: backing.fuse!, cwd: "/", env: {},
+        stdin: toByteSource(""), signal: new AbortController().signal,
+        ...(registerCleanup === undefined ? {} : { registerCleanup }),
+        stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      });
+      return { ...result, stderr };
+    };
+    assert.equal((await run(["cf", "archive.tar", "note"])).exitCode, 0);
+    const original = await backing.readFile("/archive.tar");
+    const registerCleanup: NonNullable<CommandContext["registerCleanup"]> = () => {};
+    bindFileOutputBudget({ registerCleanup }, () => ({ async write() { throw undefined; } }));
+    const args = operation === "extract" ? ["xf", "archive.tar", "-C", "/out"]
+      : [operation === "create" ? "cf" : "rf", "archive.tar", "note"];
+    const result = await run(args, registerCleanup);
+    assert.equal(result.exitCode, 2, result.stderr);
+    assert.deepEqual(await backing.readFile("/archive.tar"), original);
+    assert.equal(new TextDecoder().decode(await backing.readFile("/out/note")), "original bytes");
+  });
+}

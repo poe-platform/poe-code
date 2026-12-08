@@ -47,7 +47,7 @@ for (const scenario of [
       options?.signal?.throwIfAborted();
       yield new Uint8Array(volume.readFileSync(path) as Buffer);
     };
-    const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({
       engine: createPptxCommandEngine({ context, maxArgumentBytes: 16384, maxOutputBytes: 524288 })
     }));
     const updates = JSON.stringify([{ target: "valueAxis", ...scenario.update }]);

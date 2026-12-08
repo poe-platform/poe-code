@@ -14,7 +14,7 @@ it.each(["0,0 2,1", "0,0 2,1 9,0 11,1", "0,0 2,1 9,0 11,1 0,7 2,8"])("matches na
     await fs.writeFile("/out.png", new TextEncoder().encode("KEEP"));
     const argumentValues = createCommandArguments(["/input.png", "-filter", "point", "-distort", "Perspective", points, "/out.png"]);
     const context = {
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
     } as unknown as CommandContext;
@@ -37,7 +37,7 @@ it.each([
         const files = new Map([["/input.png", input], ["/out.png", original]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", input);
         await filesystem.writeFile("/out.png", original);
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         for (const [method, args, path] of [["Perspective", points!, "/out.png"], ["PerspectiveProjection", projection!, "/reference.png"]]) {
             expect((await runMagickCli(["/input.png", "-filter", "point", operator, method!, args!, path!], backend)).exitCode).toBe(0);
         }
@@ -63,7 +63,7 @@ it.each([
     for (const retained of [false, true]) for (const operator of ["-distort", "+distort"]) {
         const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", input);
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         expect((await runMagickCli(["/input.png", "-filter", "point", operator, "Perspective", points, "/out.png"], backend)).exitCode).toBe(0);
         const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         const bestFit = operator === "+distort";

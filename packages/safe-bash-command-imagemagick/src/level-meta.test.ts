@@ -21,11 +21,11 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) for (co
             "-separate", "+channel", "-depth", "16", "-endian", "MSB", "gray:out"];
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: { MAGICK_THREAD_LIMIT: "1" }, fs,
+            command: "magick", args, cwd: "/", env: { MAGICK_THREAD_LIMIT: "1" }, fs:fs.fuse!,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
             signal: new AbortController().signal,
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const bytes = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("out")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(expected);

@@ -45,7 +45,7 @@ async function setup(replaceDuringRead: boolean, forbidIFS: boolean) {
       });
     } })) };
   } };
-  const shell = new published.Shell({ fs: createMemoryFileSystem(), extensions: [extension, optional.arraysExtension()] }).use(published.agentCommands());
+  const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension, optional.arraysExtension()] }).use(published.agentCommands());
   return { shell, events };
 }
 

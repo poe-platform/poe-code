@@ -6,7 +6,7 @@ Run `tac` against your Safe Bash virtual filesystem, with streaming I/O and conf
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { tacCommands } from "@poe-platform/safe-bash/commands/tac";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(tacCommands());
 const result = await shell.exec("tac --help");
 ```

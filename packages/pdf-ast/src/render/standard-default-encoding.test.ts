@@ -19,8 +19,8 @@ it.each(["Helvetica", "Times-Roman", "Courier"])("uses built-in StandardEncoding
   const pixels = page.renderToBitmap({ scale: 1 });
   const fs = createMemoryFileSystem();
   await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
-  const backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal });
+  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+  const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal });
   const retained = await PdfRetainedDocument.open(source, storage);
   try {
     const retainedPage = (await retained.pages().next()).value!;

@@ -36,7 +36,7 @@ for (const [command, create, asyncRun, syncRun, options, output] of [
       await fs.writeFile("/input.pdf", bytes);
       const argumentValues = createCommandArguments(args);
       const result = await create().execute({
-        command, args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        command, args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
       });
@@ -66,7 +66,7 @@ it("pdftotext bbox uses zero default leading across retained and buffered APIs",
     await fs.writeFile("/input.pdf", bytes);
     const argumentValues = createCommandArguments(args);
     const result = await createPdftotextCommand().execute({
-      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write() {} },
     });

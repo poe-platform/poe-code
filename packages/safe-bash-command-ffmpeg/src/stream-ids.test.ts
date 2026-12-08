@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -20,18 +21,14 @@ for (const [options, ids] of [
     })) };
     const volume = Volume.fromJSON({ "/in.mp4": Buffer.from(serializeMp4({ ...doc, tracks: [first, second] })) });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-i", "/in.mp4", "-map", "0:1", "-map", "0:0", ...options, "-c", "copy", "/out.mp4",
         "-map", "0:1", "-map", "0:0", "-c", "copy", "/next.mp4"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     for (const [path, expected] of [["/out.mp4", ids], ["/next.mp4", [1, 2]]] as const) {
       const output = parseMp4(volume.readFileSync(path) as Buffer);

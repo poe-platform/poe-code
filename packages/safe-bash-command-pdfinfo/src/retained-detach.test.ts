@@ -1,3 +1,4 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -21,18 +22,21 @@ async function fixture(attachments: readonly (readonly [string, string, string?]
   const fs = createMemoryFileSystem(); await fs.mkdir("/work"); await fs.mkdir("/tmp");
   const bytes = pdf(attachments); await fs.writeFile("/work/in.pdf", bytes);
   const published: string[] = []; let reads = 0; let peakRead = 0;
-  const injected = new Proxy(fs, { get(target, key) {
+  const injected = new Proxy(fs.fuse!, { get(target, key) {
     if (key === "readFile" || key === "writeFile") return async () => { throw new Error("payload-wide I/O forbidden"); };
-    if (key === "publishStagedFile") return async (...args: Parameters<typeof fs.publishStagedFile>) => { published.push(args[1]); return target.publishStagedFile(...args); };
-    if (key === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-      const handle = await target.openReadFile(...args);
-      return { ...handle, async read(...range: Parameters<typeof handle.read>) { reads++; peakRead = Math.max(peakRead, range[1]); return handle.read(...range); } };
+    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
+      const result = await target.publish!(...args);
+      const directory = new TextDecoder().decode((await target.getpath!(args[0])).bytes());
+      published.push((directory === "/" ? "" : directory) + "/" + new TextDecoder().decode(args[1])); return result;
+    };
+    if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
+      reads++; peakRead = Math.max(peakRead, args[3]); return target.read(...args);
     };
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
   } });
   const carrier = createCommandArguments(args); const controller = new AbortController();
   let errors = "", stdout = "";
-  const context = { command: "pdfdetach", args: carrier.args, argumentValues: carrier, cwd: "/work", env: {}, fs: injected,
+  const context = { command: "pdfdetach", args: carrier.args, argumentValues: carrier, cwd: "/work", env: {}, fs:injected,
     signal: controller.signal, registerCleanup() {}, stdin: { async *[Symbol.asyncIterator]() { for (let at = 0; at < bytes.length; at += 32) yield bytes.subarray(at, at + 32); } },
     stdout: { async write(data: Uint8Array) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data: Uint8Array) { errors += new TextDecoder().decode(data); } },
   } as unknown as CommandContext;

@@ -27,7 +27,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
           const bytes = Uint8Array.from([...header, ...payload]);
           const files = new Map([["/input.tga", bytes]]), filesystem = new MemoryFileSystem();
           await filesystem.writeFile("/input.tga", bytes);
-          const input = mode === "retained" ? { filesystem, cwd: "/" } : files;
+          const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
           const args = ["/input.tga", "-format", "%[orientation]", "info:"];
           const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, input);
           expect(result).toEqual({ exitCode: 0, stdout: "TopLeft", stderr: "" });

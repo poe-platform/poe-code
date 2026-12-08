@@ -10,7 +10,7 @@ for (const args of [["--show-npages", "in.pdf"], ["--check", "in.pdf"], ["in.pdf
     if (path === "retained") {
       const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
       const stderr: Uint8Array[] = [], stdout: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
       assert.equal(result.exitCode, 2);
       assert.ok(Buffer.concat(stderr).toString().includes("unable to find page tree"));

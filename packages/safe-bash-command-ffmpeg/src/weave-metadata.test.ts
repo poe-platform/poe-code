@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,20 +16,17 @@ for (const [filter, pixels, values, selected] of [
       const volume = Volume.fromJSON({ "/in.raw": Buffer.from(input, "hex") });
       const stdout: Buffer[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-hide_banner", "-nostats", "-v", mode === "print" ? "info" : "error",
           "-f", "rawvideo", "-pixel_format", "yuv420p", "-video_size", "2x2", "-framerate", "4", "-i", "/in.raw",
           "-vf", `signalstats,${filter},metadata=${mode}:key=lavfi.signalstats.YAVG${mode === "select" ? ":value=64" : ""}`,
           "-fps_mode", "passthrough", "-pix_fmt", "yuv420p", "-f", "rawvideo", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(Buffer.concat(stdout).toString("hex"), mode === "print" ? pixels : selected);
       if (mode === "print") {

@@ -26,7 +26,7 @@ for (const mode of modes) {
       "-size", "1x1", `xc:${source}`, "-define", "compose:args=50", "-compose", mode, "-composite", "-depth", "8"];
     const result = route === "command"
       ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments([...args, "/out.png"]).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments([...args, "/out.png"]).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
       })

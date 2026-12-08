@@ -14,7 +14,7 @@ for (const mode of ["command", "map"] as const) {
             const args = ["-size", "7x5", "xc:white", "-fill", fill,
                 ...(fill === "none" ? ["-stroke", "blue"] : []), "-draw", draw, "/out.png"];
             const result = mode === "map" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async () => {} },
             });

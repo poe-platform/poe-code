@@ -29,11 +29,11 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const args = ["/input.png", ...options, "PNG64:/output.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} }
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     const output = mode === "buffered" || mode === "sync" ? files.get("/output.png")! : await fs.readFile("/output.png");
     expect(result.exitCode).toBe(orientation === undefined ? 1 : 0);
     if (orientation === undefined) {
@@ -51,11 +51,11 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const args = ["/right.png", "/left.png", "-orient", "%[orientation]", "/left.png", "PNG64:/out-%d.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} }
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     for (let index = 0; index < 3; index++) {
       const path = `/out-${index}.png`;

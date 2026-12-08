@@ -3,7 +3,7 @@ import * as native from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { ACCESS_MODES, collectBytes, isFsError, toByteSource } from "../../../src/contracts/index.js";
-import type { FileSystem } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { RealFileSystem, createRealFileSystem } from "../../../src/fs/real/index.js";
 import { bytes, errno, fixture, text } from "./helpers.js";
 

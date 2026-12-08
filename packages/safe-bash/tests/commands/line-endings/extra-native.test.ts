@@ -10,7 +10,7 @@ for (const fixture of extraNativeCases) test(`extra native ${fixture.command}: $
   for (const [name, hex] of Object.entries(fixture.files)) { await fs.writeFile(`/${name}`, Buffer.from(hex, "hex")); await fs.chmod!(`/${name}`, 0o644); }
   if ("directories" in fixture) for (const name of fixture.directories) await fs.mkdir(`/${name}`);
   if ("links" in fixture) for (const [name, target] of Object.entries(fixture.links)) await fs.symlink!(target, `/${name}`);
-  const shell = new Shell({ fs, env: { LC_ALL: "C.UTF-8" } }).use(lineEndingCommands());
+  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C.UTF-8" } }).use(lineEndingCommands());
   try {
     const result = await shell.exec(`${fixture.command} ${fixture.args.map(argument => `'${argument}'`).join(" ")}`);
     assert.deepEqual({ status: result.exitCode, stdoutHex: Buffer.from(result.stdoutBytes).toString("hex"), stderrHex: Buffer.from(result.stderrBytes).toString("hex") }, {

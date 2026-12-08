@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -14,20 +15,16 @@ async function select(rates: readonly number[], samples: number[][], selected: n
       channels: stereo ? [channel, channel.map(sample => -sample)] : [channel] }));
   }
   let stderr = "";
-  const result = await createFfmpegCommand(options).execute({
+  const result = await executeWithVolume(createFfmpegCommand(options), {
     args: ["-y", "-v", "error", ...samples.flatMap((_, index) => ["-i", `/${index}.wav`]),
       "-filter_complex", samples.map((_, index) => `[${index}:a]`).join("") +
         `astreamselect=inputs=${samples.length}:map=${selected}${following}[out]`,
       "-map", "[out]", "-c:a", "pcm_s16le", "/out.wav"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   return { result, volume, stderr };
 }
 

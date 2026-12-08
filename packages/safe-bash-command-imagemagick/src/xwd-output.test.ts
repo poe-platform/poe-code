@@ -39,7 +39,7 @@ for (const [name, base64] of Object.entries(inputs)) {
           const input = Buffer.from(base64, "base64"), files = new Map<string, Uint8Array>([["/in.png", input]]);
           const filesystem = new MemoryFileSystem();
           await filesystem.writeFile("/in.png", input);
-          const result = await runConvertCli(["/in.png", ...(write ? ["-write", output, "/final.png"] : [output])], retained ? { filesystem, cwd: "/" } : files);
+          const result = await runConvertCli(["/in.png", ...(write ? ["-write", output, "/final.png"] : [output])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
           expect(result.exitCode, result.stderr).toBe(0);
           const path = output.startsWith("XWD:") ? output.slice(4) : output;
           checkXwd(retained ? await filesystem.readFile(path) : files.get(path)!);
@@ -52,7 +52,7 @@ for (const [name, base64] of Object.entries(inputs)) {
     await fs.writeFile("/in.png", Buffer.from(base64, "base64"));
     const argumentValues = createCommandArguments(["/in.png", "-write", "/out.xwd", "/out.png"]);
     const result = await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs,
+      command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write() {} }
     });

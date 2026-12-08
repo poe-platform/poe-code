@@ -13,7 +13,7 @@ async function run(command: CommandDefinition, args: string[], input = "", files
   }
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs, stdin: toByteSource(input),
+    fs: fs.fuse!, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -37,7 +37,7 @@ test("forced text side-by-side preserves UTF-8 column boundaries", async () => {
  const render = async (text: boolean) => {
   const output: Uint8Array[] = [];
   const result = await createDiffCommand().execute({
-   command: "diff", args: [...(text ? ["-a"] : []), "-y", "-W", "15", "/left", "/right"], cwd: "/", env: {}, fs,
+   command: "diff", args: [...(text ? ["-a"] : []), "-y", "-W", "15", "/left", "/right"], cwd: "/", env: {}, fs: fs.fuse!,
    stdin: toByteSource(""), signal: new AbortController().signal,
    stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write() {} },
   });
@@ -65,7 +65,7 @@ for (const [name, args, left, right] of [
     try {
       await assert.rejects(async () => createDiffCommand({ maxWork: 100_000_000 }).execute({
         command: "diff", args: values.args, argumentValues: values, cwd: "/", env: {},
-        fs, stdin: toByteSource(""), signal: controller.signal,
+        fs: fs.fuse!, stdin: toByteSource(""), signal: controller.signal,
         stdout: { async write() { stdoutWrites++; } },
         stderr: { async write() { stderrWrites++; } },
       }), error => error === reason);

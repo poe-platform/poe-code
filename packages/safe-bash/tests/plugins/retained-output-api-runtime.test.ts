@@ -10,7 +10,7 @@ describe("compiled workspace retained output API", { skip: selected === undefine
     const { createMemoryFileSystem } = await import("@poe-code/safe-fs/core");
     const { openFileOutput } = await import("@poe-platform/safe-bash/contracts/filesystem-output");
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     context.after(() => shell.dispose());
     shell.register({ name: "retained", async execute(invocation) {
       const output = await openFileOutput(invocation, "/out", { flag: "w", descriptor: true });

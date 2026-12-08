@@ -1,5 +1,6 @@
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
-import { CommandRegistry, toByteSource, type CommandContext, type FileSystem } from "../../src/contracts/index.js";
+import { CommandRegistry, toByteSource, type CommandContext } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { settings, type ArchiveCommandsOptions } from "../../src/commands/archive/internal.js";
 import { makeZipEntry, writeZipArchive, type ZipEntry } from "../../src/commands/archive/zip-format.js";
 import { createZipCommand } from "../../src/commands/archive/zip.js";

@@ -19,7 +19,7 @@ test("ssconvert bounds empty provider chunks before import and namespace acquisi
       yield new Uint8Array([1, 2]);
     } finally { await Promise.resolve(); retired = true; }
   })();
-  const shell = new Shell({ fs }).use(ssconvertCommands({ codecs: [{ ...codec,
+  const shell = new Shell({ fs: fs.fuse! }).use(ssconvertCommands({ codecs: [{ ...codec,
     async read() { imports++; return { sheets: [] }; } }],
     limits: { inputBytes: 100, outputBytes: 100, cells: 10, sheets: 2, operations: 10, workbookWork: 4 },
     environment: { env: {}, locale: "C", timezone: "UTC" } }));
@@ -51,7 +51,7 @@ test("ssconvert consumes supplied byte streams and preserves reused chunks and p
     assert.equal(options?.flag, "wx"); assert.equal(bytes.length, 0);
     await writeFile(path, bytes, options);
   };
-  const shell = new Shell({ fs, env: { KEEP: "parent" } }).use(ssconvertCommands({ codecs: [codec],
+  const shell = new Shell({ fs: fs.fuse!, env: { KEEP: "parent" } }).use(ssconvertCommands({ codecs: [codec],
     limits: { inputBytes: 100, outputBytes: 100, cells: 10, sheets: 2, operations: 10 },
     environment: { env: {}, locale: "C", timezone: "UTC" } }));
   for (const command of basicCommands()) shell.register(command);
@@ -74,7 +74,7 @@ test("ssconvert input refusal closes streaming producers before import or public
     }; } };
   };
   fs.writeStream = async () => { writes++; };
-  const shell = new Shell({ fs }).use(ssconvertCommands({ codecs: [{ ...codec,
+  const shell = new Shell({ fs: fs.fuse! }).use(ssconvertCommands({ codecs: [{ ...codec,
     async read() { imports++; return { sheets: [] }; } }],
     limits: { inputBytes: 1, outputBytes: 100, cells: 10, sheets: 2, operations: 10 },
     environment: { env: {}, locale: "C", timezone: "UTC" } }));
@@ -102,7 +102,7 @@ test("ssconvert root abort drains cooperative provider read cleanup", async () =
         await Promise.resolve(); events.push("settled"); return { done: true, value: undefined }; }
     }; } };
   };
-  const shell = new Shell({ fs }).use(ssconvertCommands({ codecs: [codec],
+  const shell = new Shell({ fs: fs.fuse! }).use(ssconvertCommands({ codecs: [codec],
     limits: { inputBytes: 100, outputBytes: 100, cells: 10, sheets: 2, operations: 10 },
     environment: { env: {}, locale: "C", timezone: "UTC" } }));
   try {
@@ -137,7 +137,7 @@ test("ssconvert refuses argument copies before materializing owned argv bytes", 
 });
 
 test("ssconvert streaming read failures retain native I/O diagnostics", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(ssconvertCommands({ codecs: [codec],
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(ssconvertCommands({ codecs: [codec],
     limits: { inputBytes: 100, outputBytes: 100, cells: 10, sheets: 2, operations: 10 },
     environment: { env: {}, locale: "C", timezone: "UTC" } }));
   try {

@@ -40,7 +40,7 @@ for (const kind of ["physical", "logical", "xls"]) for (const format of ["pdf", 
     assert.equal(buffered.exitCode, 0, buffered.stderr);
     assert.equal(buffered.stderr, "");
     let stderr = "";
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(command.exitCode, 0, stderr);
     assert.equal(stderr, "");

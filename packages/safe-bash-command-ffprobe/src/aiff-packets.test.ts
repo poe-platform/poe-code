@@ -29,7 +29,7 @@ for (const frames of [5, 2048, 2049, 5000]) {
       expect(JSON.parse(evalSyncFfprobe(bytes, [...args, "pipe:0"])!)).toEqual(expected);
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments([...args, "/in.aiff"]), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments([...args, "/in.aiff"]), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }

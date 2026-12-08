@@ -27,7 +27,7 @@ for (const tail of ["input", "repaired", Buffer.from("a56f6374616cc76368617273",
       await fs.writeFile("/in.pdf", bytes);
       const chunks: Uint8Array[] = [];
       const result = await createPdfinfoCommand().execute({
-        command: "pdfinfo", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        command: "pdfinfo", args, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },

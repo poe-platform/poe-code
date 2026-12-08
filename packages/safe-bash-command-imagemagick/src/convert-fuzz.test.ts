@@ -20,13 +20,13 @@ for (const execution of ["sync", "buffered", "retained", "command"]) {
         const result = execution === "command"
             ? await createMagickCommand().execute({
                 command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {},
-                signal: new AbortController().signal, fs: filesystem,
+                signal: new AbortController().signal, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
                 registerCleanup() {},
             } as unknown as CommandContext)
             : execution === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, execution === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         const valid = ["0", "0%", "1e0%"].includes(fuzz);
         const output = execution === "retained" || execution === "command"
             ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;

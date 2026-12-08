@@ -51,7 +51,7 @@ test("unconfigured shell accepts pipelines beyond the old default", async () => 
   const { MemoryFileSystem } = await import("@poe-code/safe-fs");
   const fs = new MemoryFileSystem();
   await fs.writeFile("/script", new TextEncoder().encode(":"));
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   try {
     assert.equal((await shell.exec("sh /script; source /script")).exitCode, 0);
     const source = Array(65).fill(":").join(" | ");
@@ -89,14 +89,20 @@ test("job quotas are opt-in and accept limits above former defaults", async () =
 });
 
 
-test("unlimited redirected input omits the filesystem read quota", async () => {
+test("unlimited redirected input uses bounded native read requests", async context => {
   const { MemoryFileSystem } = await import("@poe-code/safe-fs");
-  const { fileInput } = await import("../../src/shell/input.js");
+  const { prepareFileInput } = await import("../../src/shell/input.js");
+  const { Budget, defaultLimits } = await import("../../src/shell/runtime.js");
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input", new Uint8Array([65]));
-  Object.defineProperty(fs, "readStream", { value: undefined });
-  const input = await fileInput(fs, "/input", Infinity, new AbortController().signal);
-  const bytes: number[] = [];
-  for await (const chunk of input) bytes.push(...chunk);
-  assert.deepEqual(bytes, [65]);
+  const read = context.mock.method(fs.fuse!, "read");
+  const budget = new Budget(defaultLimits);
+  const input = await prepareFileInput({ fs: fs.fuse!, signal: budget.signal, registerCleanup() {} }, "/input", budget);
+  try {
+    const bytes: number[] = [];
+    for await (const chunk of input.source) bytes.push(...chunk);
+    assert.deepEqual(bytes, [65]);
+    assert.ok(read.mock.callCount() > 0);
+    for (const call of read.mock.calls) assert.equal(call.arguments[3], 65536);
+  } finally { await input.close(); budget.close(); budget.values.close(); }
 });

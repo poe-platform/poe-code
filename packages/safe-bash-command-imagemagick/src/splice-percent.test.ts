@@ -16,13 +16,13 @@ for (const mode of ["buffered", "retained", "command"]) {
         const bytes = await sharp(pixels, { raw: { width: 4, height: 3, channels: 4 } }).png().toBuffer();
         const files = new Map([["input.png", bytes]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", bytes);
-        const input = retained ? { filesystem, cwd: "/" } : files;
+        const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         for (const [geometry, destination] of [["25x33%", "percent.png"], ["1x1", "literal.png"]] as const) {
             const args = ["input.png", "-gravity", gravity, "-splice", geometry, destination];
             if (mode === "command") {
                 const command = createMagickCommand(), argumentValues = createCommandArguments(args);
                 const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
                 expect(result.exitCode).toBe(0);
             } else {

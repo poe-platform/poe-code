@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CommandRegistry, FsError, toByteSource, type ByteSink, type CommandContext, type FileStat, type FileSystem } from "../../src/contracts/index.js";
+import { CommandRegistry, FsError, toByteSource, type ByteSink, type CommandContext } from "../../src/contracts/index.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
@@ -168,7 +169,7 @@ test("standard and agent command factories forward recursive depth quotas", asyn
   ]) {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/source/n", { recursive: true });
-    const shell = new Shell({ fs, commands: new CommandRegistry(commands) });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(commands) });
     try {
       const result = await shell.exec("ls -R /source");
       assert.equal(result.exitCode, 1);
@@ -195,7 +196,7 @@ for (const maxDepth of [0, 1, Infinity]) {
       await fs.mkdir("/source/n", { recursive: true });
       await fs.writeFile("/source/n/file", encoder.encode("retained"));
       await fs.writeFile("/input", new Uint8Array());
-      const shell = new Shell({ fs, commands: new CommandRegistry(createStandardCommands({ maxRecursiveDirectoryDepth: maxDepth })) });
+      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands({ maxRecursiveDirectoryDepth: maxDepth })) });
       if (path === "middleware") shell.use(async (_context, next) => next());
       try {
         const result = source === undefined
@@ -243,7 +244,7 @@ for (const command of ["ls", "cp"] as const) {
     await fs.writeFile("/shared/file", bytes);
     await fs.symlink("/shared", "/source/a");
     await fs.symlink("/shared", "/source/b");
-    const shell = new Shell({ fs, commands: new CommandRegistry(filesystemCommands(8)) });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(filesystemCommands(8)) });
     context.after(() => shell.dispose());
     const result = await shell.exec(command === "ls" ? "ls -RL /source /source" : "cp -rL /source /target");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -265,7 +266,7 @@ for (const command of ["ls", "cp"] as const) {
     const read = fs.readdir.bind(fs);
     let reads = 0;
     fs.readdir = async (path, options) => { reads++; return read(path, options); };
-    const shell = new Shell({ fs, commands: new CommandRegistry(filesystemCommands(8)) });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(filesystemCommands(8)) });
     context.after(() => shell.dispose());
     const result = await shell.exec(command === "ls" ? "ls -RL /source" : "cp -rvL /source /target");
     assert.equal(result.exitCode, 1);
@@ -396,7 +397,7 @@ test("cp preserves top-level/default nested symlink policy, -L, -P, and -H", asy
   await fs.writeFile("/source/deep/file", encoder.encode("payload"));
   await fs.symlink("deep", "/source/link");
   await fs.symlink("source", "/alias");
-  const shell = new Shell({ fs, commands: new CommandRegistry(filesystemCommands(8)) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(filesystemCommands(8)) });
   context.after(() => shell.dispose());
   for (const source of ["cp -r /alias /default", "cp -r /source /default-nested", "cp -rL /alias /followed", "cp -rP /alias /preserved"]) {
     const result = await shell.exec(source);
@@ -420,7 +421,7 @@ test("cp verbose output stays postorder and ls recursive output keeps reverse si
   await fs.mkdir("/source/z");
   await fs.writeFile("/source/a/file", encoder.encode("a"));
   await fs.writeFile("/source/z/file", encoder.encode("z"));
-  const shell = new Shell({ fs, commands: new CommandRegistry(filesystemCommands(8)) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(filesystemCommands(8)) });
   context.after(() => shell.dispose());
   const copied = await shell.exec("cp -rv /source /target");
   assert.equal(copied.exitCode, 0, copied.stderr);

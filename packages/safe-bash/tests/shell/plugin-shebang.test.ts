@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { setup } from './helpers.js';
 import { writeBytes, writeText } from '../../src/contracts/io.js';
 
@@ -13,7 +14,7 @@ for (const header of ['#!/usr/bin/python3 -u', '#!/bin/python3 -u', '#!/usr/bin/
       assert.deepEqual(context.args, ['-u', './program', 'two words']);
       assert.equal(context.cwd, '/');
       assert.equal(context.env.VALUE, 'yes');
-      assert.deepEqual(await context.fs.readFile('/program'), new Uint8Array(content));
+      assert.deepEqual(await readFuseFile(context.fs, '/program'), new Uint8Array(content));
       await writeBytes(context.stdout, new Uint8Array([0, 255]), context.signal);
       await writeText(context.stderr, 'diagnostic');
       return { exitCode: 23 };

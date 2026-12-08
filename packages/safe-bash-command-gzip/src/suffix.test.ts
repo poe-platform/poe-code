@@ -9,13 +9,13 @@ test("gzip skips an already compressed operand and compresses the remaining file
   await fs.mkdir("/work");
   await fs.writeFile("/work/a", Buffer.from("hi\n"));
   await fs.writeFile("/work/b", Buffer.from("yo\n"));
-  const first = await run("gzip", ["a"], undefined, { fs, cwd: "/work" });
+  const first = await run("gzip", ["a"], undefined, { fs: fs.fuse!, cwd: "/work" });
   assert.equal(first.exitCode, 0, first.stderr);
   assert.equal(first.stderr, "");
   const compressed = await fs.readFile("/work/a.gz");
   const stat = await fs.stat("/work/a.gz");
 
-  const result = await run("gzip", ["a.gz", "b"], undefined, { fs, cwd: "/work" });
+  const result = await run("gzip", ["a.gz", "b"], undefined, { fs: fs.fuse!, cwd: "/work" });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.length, 0);
   assert.equal(result.stderr, "gzip: a.gz already has .gz suffix -- unchanged\n");
@@ -31,7 +31,7 @@ for (const [suffix, flags] of [[".gz", []], [".GZ", []], [".tgz", []], [".custom
     for (const quiet of [[], ["-q"], ["-qq"]]) {
       const fs = createMemoryFileSystem();
       await fs.writeFile(`/a${suffix}`, helloMember);
-      const result = await run("gzip", [...flags, ...quiet, `a${suffix}`], undefined, { fs });
+      const result = await run("gzip", [...flags, ...quiet, `a${suffix}`], undefined, { fs: fs.fuse! });
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout.length, 0);
       assert.equal(result.stderr, quiet.length ? "" : `gzip: a${suffix} already has ${suffix} suffix -- unchanged\n`);
@@ -46,7 +46,7 @@ test("recursive gzip skips compressed files and continues through the directory"
   await fs.mkdir("/dir");
   await fs.writeFile("/dir/a.gz", helloMember);
   await fs.writeFile("/dir/b", Buffer.from("yo\n"));
-  const result = await run("gzip", ["-r", "dir"], undefined, { fs });
+  const result = await run("gzip", ["-r", "dir"], undefined, { fs: fs.fuse! });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(result.stderr.endsWith("a.gz already has .gz suffix -- unchanged\n"), result.stderr);
   assert.deepEqual(await fs.readFile("/dir/a.gz"), new Uint8Array(helloMember));
@@ -57,7 +57,7 @@ test("recursive gzip skips compressed files and continues through the directory"
 test("gzip suffix warnings do not suppress missing-file errors", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/a.gz", helloMember);
-  const result = await run("gzip", ["a.gz", "missing.gz"], undefined, { fs });
+  const result = await run("gzip", ["a.gz", "missing.gz"], undefined, { fs: fs.fuse! });
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.startsWith("gzip: a.gz already has .gz suffix -- unchanged\n"), result.stderr);
   assert.ok(result.stderr.includes("missing.gz"), result.stderr);
@@ -68,7 +68,7 @@ test("gzip force and stdout still compress already suffixed files", async () => 
   for (const flag of ["-f", "-c"]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/a.gz", helloMember);
-    const result = await run("gzip", [flag, "a.gz"], undefined, { fs });
+    const result = await run("gzip", [flag, "a.gz"], undefined, { fs: fs.fuse! });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.deepEqual(gunzipSync(flag === "-c" ? result.stdout : await fs.readFile("/a.gz.gz")), helloMember);

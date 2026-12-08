@@ -89,7 +89,7 @@ for (const { kind, bytes: pdf, count, first, last } of [
         argumentValues: args,
         cwd: "/",
         env: { TMPDIR: "/scratch" },
-        fs,
+        fs:fs.fuse!,
         stdin: (async function* () {})(),
         signal: new AbortController().signal,
         stdout: { write: async () => {} },

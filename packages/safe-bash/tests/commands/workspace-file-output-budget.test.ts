@@ -179,7 +179,7 @@ for (const source of ["yq -i '.a = 2' /input", "yq --split-exp '\"out\"' '.a = 2
     for (const maxOutputBytes of [4, 5]) {
       const fs = createMemoryFileSystem();
       await fs.writeFile("/input", encoder.encode("a: 1\n"));
-      const shell = new Shell({ fs, limits: { maxOutputBytes } }).use(mikeYqCommands());
+      const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes } }).use(mikeYqCommands());
       try {
         if (maxOutputBytes === 4) {
           await assert.rejects(shell.exec(source), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
@@ -202,7 +202,7 @@ for (const descriptors of [true, false]) {
     const fs = createMemoryFileSystem();
     if (!descriptors) Object.defineProperty(fs, "open", { value: undefined });
     await fs.writeFile("/book.xlsx", Uint8Array.from(Buffer.from(workbook.binary.relocated, "base64")));
-    const shell = new Shell({ fs, limits: { maxOutputBytes: 0 } }).use(csvkitCommands());
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 0 } }).use(csvkitCommands());
     try {
       await assert.rejects(shell.exec("in2csv -f xlsx --write-sheets - /book.xlsx"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
       for (const entry of await fs.readdir("/")) {

@@ -33,23 +33,23 @@ test("input budget yields under frozen clocks and observes timer aborts", async 
 });
 
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { retainFileSystemCleanup, scopeFileSystem } from "@poe-code/safe-fs/core";
+import { scopeFuseFileSystem, readFuseFile, openFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments } from "./command.js";
 
 test("command input budgeting never overrides methods on a scoped filesystem proxy", async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/in", new Uint8Array([65]));
-  const fs = new Proxy(memory, {
+  const fs = new Proxy(memory.fuse!, {
     set(target, property, value) { return Reflect.set(target, property, value, target); },
   });
-  const originalRead = fs.readFile;
+  const originalRead = fs.read;
   await new InputByteBudget(1).run({
     command: "probe", args: createCommandArguments([]).args, cwd: "/", env: {}, fs,
     stdin: (async function* () {})(), stdout: { write: async () => {} }, stderr: { write: async () => {} },
     signal: new AbortController().signal,
   }, async limited => {
-    assert.equal(fs.readFile, originalRead);
-    assert.deepEqual(await limited.fs.readFile("/in"), new Uint8Array([65]));
+    assert.equal(fs.read, originalRead);
+    assert.deepEqual(await readFuseFile(limited.fs, "/in"), new Uint8Array([65]));
     return { exitCode: 0 };
   });
 });
@@ -64,19 +64,19 @@ test("host input ceilings account retained reads together with buffered files an
     if (total > 5) throw new Error("host input exceeded");
   } });
   await assert.rejects(budget.run({
-    command: "probe", args: createCommandArguments([]).args, cwd: "/", env: {}, fs,
+    command: "probe", args: createCommandArguments([]).args, cwd: "/", env: {}, fs: fs.fuse!,
     stdin: (async function* () { yield Uint8Array.of(67, 68); })(),
     stdout: { write: async () => {} }, stderr: { write: async () => {} },
     signal: new AbortController().signal,
   }, async limited => {
-    const handle = await limited.fs.openReadFile!("/in");
-    try { assert.deepEqual(await handle.read(0, 2), Uint8Array.of(65, 66)); }
-    finally { await handle.close(); }
-    assert.deepEqual(await limited.fs.readFile("/in"), Uint8Array.of(65, 66));
+    const handle = await openFuseFile(limited.fs, "/in", { flag: "r" });
+    try { assert.deepEqual(await limited.fs.read(handle.ino, handle.fh, 0n, 2), Uint8Array.of(65, 66)); }
+    finally { await handle.release(); }
+    assert.deepEqual(await readFuseFile(limited.fs, "/in"), Uint8Array.of(65, 66));
     for await (const chunk of limited.stdin) void chunk;
     return { exitCode: 0 };
   }), /host input exceeded/);
-  assert.deepEqual(observed, [2, 4, 6]);
+  assert.deepEqual(observed, [2, 4, 4, 6]);
 });
 
 test("host budget failures survive command error handlers", async () => {
@@ -89,26 +89,23 @@ test("host budget failures survive command error handlers", async () => {
 for (const reason of [false, null, new Error("cancelled")]) {
   test(`input budget preserves retained filesystem cleanup after abort: ${String(reason)}`, async () => {
     const memory = createMemoryFileSystem();
-    await memory.writeFile("/stage", Uint8Array.of(65));
     const controller = new AbortController();
-    let cleanupCharges = 0;
-    const fs = scopeFileSystem(memory, () => {}, controller.signal, () => { cleanupCharges++; });
-    const originalBinding = Reflect.get(fs, Symbol.for("safe-fs.retainedCleanup"));
+    const fs = scopeFuseFileSystem(memory.fuse!, () => {}, controller.signal);
     let cleanupError: unknown;
     await assert.rejects(new InputByteBudget(1).run({
       command: "probe", args: createCommandArguments([]).args, cwd: "/", env: {}, fs,
       stdin: (async function* () {})(), stdout: { write: async () => {} }, stderr: { write: async () => {} },
       signal: controller.signal,
     }, async limited => {
-      const cleanup = retainFileSystemCleanup(limited.fs, view => view.rm("/stage"), { maxOperations: 1 });
-      assert.equal(Reflect.get(fs, Symbol.for("safe-fs.retainedCleanup")), originalBinding);
+      const created = await limited.fs.create!(limited.fs.root, new TextEncoder().encode("stage"), { flag: "wx", ownCleanup: true });
+      assert.ok(created.cleanup);
       controller.abort(reason);
-      try { await cleanup(); } catch (error) { cleanupError = error; }
+      try { await created.cleanup.remove(); } catch (error) { cleanupError = error; }
       return { exitCode: 0 };
     }), error => error === reason);
     assert.equal(cleanupError, undefined);
     await assert.rejects(memory.lstat("/stage"), { code: "ENOENT" });
-    assert.equal(cleanupCharges, 1);
+    await fs.destroy();
   });
 }
 
@@ -127,10 +124,10 @@ for (const explicit of [false, true]) {
     const other = await backing.lookup(backing.root, new TextEncoder().encode("in"));
     let savedRead: (() => Promise<Uint8Array>) | undefined;
     await new InputByteBudget(1).run({
-      command: "probe", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      command: "probe", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
     }, async limited => {
-      const core = limited.fs.fuse!;
+      const core = limited.fs;
       const entry = await core.lookup(core.root, new TextEncoder().encode("in"));
       const fh = await core.open(entry.ino);
       savedRead = () => core.read(entry.ino, fh, 0n, 1);
@@ -150,10 +147,10 @@ test("native input budgeting preserves an unmodified backend receiver", async ()
   const fs = createMemoryFileSystem();
   await fs.writeFile("/in", Uint8Array.of(65));
   await new InputByteBudget(1).run({
-    command: "probe", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "probe", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
   }, async limited => {
-    const core = limited.fs.fuse!;
+    const core = limited.fs;
     assert.ok(core);
     const entry = await core.lookup(core.root, new TextEncoder().encode("in"));
     const fh = await core.open(entry.ino);
@@ -172,10 +169,10 @@ test("native input cleanup preserves a falsy initiating failure", async () => {
     async release(...args: Parameters<typeof backing.release>) { await backing.release(...args); throw cleanupFailure; },
   } });
   await assert.rejects(new InputByteBudget().run({
-    command: "probe", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "probe", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
   }, async limited => {
-    const core = limited.fs.fuse!;
+    const core = limited.fs;
     const entry = await core.lookup(core.root, new TextEncoder().encode("in"));
     await core.open(entry.ino);
     throw false;

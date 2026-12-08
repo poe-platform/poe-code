@@ -17,12 +17,12 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick", "magick
         for (const [name, data] of files) await filesystem.writeFile(`/${name}`, data);
         if (mode === "sync") return runCompareCliSync(args, files);
         if (mode === "magick-cli") return runMagickCli(["compare", ...args], files);
-        if (mode === "buffered" || mode === "retained") return runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        if (mode === "buffered" || mode === "retained") return runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
         const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
         let stdout = "", stderr = "";
         const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(),
+            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         return { ...result, stdout, stderr };

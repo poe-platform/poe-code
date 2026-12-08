@@ -10,7 +10,7 @@ import { PdfDocument, rgb } from "@poe-code/pdf-ast";
 describe("safe-bash sips & identify integration", () => {
   it("runs sips and identify pipelines inside virtual Shell with pdftoppm interoperability", async () => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs })
+    const shell = new Shell({ fs: fs.fuse! })
       .use(sipsCommands())
       .use(imagemagickCommands())
       .use(pdftoppmCommands());
@@ -48,7 +48,7 @@ it("rejects HEIF-family exports through the caller filesystem", async () => {
   const fs = createMemoryFileSystem();
   const input = sharp({create: {width: 37, height: 29, channels: 4, background: "red"}}).png().toBufferSync();
   await fs.writeFile("/input.png", input);
-  const shell = new Shell({fs}).use(sipsCommands()).use(imagemagickCommands());
+  const shell = new Shell({fs: fs.fuse!}).use(sipsCommands()).use(imagemagickCommands());
   try {
     for (const format of ["heic", "heif", "avif"]) {
       const path = `/output.${format}`;

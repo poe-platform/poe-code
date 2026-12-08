@@ -24,12 +24,12 @@ describe.each(["command", "sync", "buffered", "retained"] as const)("gray statis
     const argumentValues = createCommandArguments(args);
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, new Map())
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+      : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
     expect("stdout" in result ? result : { ...result, stdout, stderr })
       .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
   });
@@ -38,7 +38,7 @@ describe.each(["command", "sync", "buffered", "retained"] as const)("gray statis
 it.each([false, true])("identifies encoded GrayAlpha (retained=%s)", async retained => {
   const fs = new MemoryFileSystem();
   const files = new Map<string, Uint8Array>();
-  const input = retained ? { filesystem: fs, cwd: "/" } : files;
+  const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
   expect(await runMagickCli(["xc:#40404080", "-colorspace", "Gray", "/gray.png"], input))
     .toMatchObject({ exitCode: 0, stderr: "" });
   expect(await runIdentifyCli(["-format", format + "|%[fx:mean.g]|%[fx:mean.b]|%[fx:median]", "/gray.png"], input))

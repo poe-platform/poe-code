@@ -19,7 +19,7 @@ for (const [name, input, args, expected] of [
   test(`yq preserves ${name} in direct commands, substitutions and pipelines`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", new TextEncoder().encode(input));
-    const shell = new Shell({ fs, commands: new CommandRegistry([...createStandardCommands(), ...createYqCommands()]) });
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createYqCommands()]) });
     try {
       for (const command of [`yq ${args} /input`, `cat /input | yq ${args}`]) {
         const direct = await shell.exec(command);

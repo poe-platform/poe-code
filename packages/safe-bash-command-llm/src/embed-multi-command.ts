@@ -1,3 +1,4 @@
+import { statFusePath, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import {pathOf} from 'safe-bash-contracts/path';
 import {FsError} from 'safe-bash-contracts';
 import type {LlmCollectionCommands} from './collections-command-types.js';
@@ -54,7 +55,7 @@ export async function embedMultiCommand(invocation:Parameters<LlmCollectionComma
  if(!operands.length)return fail("Missing argument 'COLLECTION'.");
  if(operands.length>2)return fail(`Got unexpected extra argument${operands.length===3?'':'s'} (${operands.slice(2).join(' ')})`);
  for(const input of attachments){
-  try{if((await context.fs.stat(input.path,{signal:context.signal})).type==='directory')return fail(`Invalid value for '--attach': File '${input.originalPath}' is a directory.`);}
+  try{if((await statFusePath(context.fs, input.path,{signal:context.signal})).type==='directory')return fail(`Invalid value for '--attach': File '${input.originalPath}' is a directory.`);}
   catch(error){if(!(error instanceof FsError)||error.code!=='ENOENT')throw error;}
  }
  if(binary&&!files.length)return fail('--binary must be used with --files');
@@ -62,7 +63,7 @@ export async function embedMultiCommand(invocation:Parameters<LlmCollectionComma
  if(!operands[1]&&!files.length&&!values.sql)return fail('Either --sql or input path or --files is required');
  if(files.length&&(operands[1]||values.sql||values.format))return fail('Cannot use --files with --sql, input path or --format');
  if(operands[1]&&operands[1]!=='-'){
-  try{const stat=await context.fs.stat(pathOf(context,operands[1]),{signal:context.signal});if(stat.type==='directory')return fail(`Invalid value for '[INPUT_PATH]': File '${operands[1]}' is a directory.`);}
+  try{const stat=await statFusePath(context.fs, pathOf(context,operands[1]),{signal:context.signal});if(stat.type==='directory')return fail(`Invalid value for '[INPUT_PATH]': File '${operands[1]}' is a directory.`);}
   catch(error){if(error instanceof FsError&&error.code==='ENOENT')return fail(`Invalid value for '[INPUT_PATH]': File '${operands[1]}' does not exist.`);throw error;}
  }
  if(values.format!==undefined&&values.format!=='csv'&&values.format!=='tsv'&&values.format!=='json'&&values.format!=='nl')return fail('This import requires CSV or TSV data');
@@ -71,7 +72,7 @@ export async function embedMultiCommand(invocation:Parameters<LlmCollectionComma
  const requested=Number(integer)||100;
  if(!Number.isSafeInteger(requested)||requested<1)throw new RangeError('Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.');
  const config=createLlmConfiguration(context,maxConfigurationBytes),database=values.database||context.env.LLM_EMBEDDINGS_DB;
- if(!database)await context.fs.mkdir(config.directory,{recursive:true,signal:context.signal});
+ if(!database)await mkdirFusePath(context.fs, config.directory,{recursive:true,signal:context.signal});
  const options={...limits,fs:context.fs,path:pathOf(context,database||config.directory+'/embeddings.db'),signal:context.signal};
  await prepareSqliteAttachments({...options,directory:context.cwd,attachments});
  const name=operands[0]!;let model='';
@@ -114,7 +115,7 @@ export async function embedMultiCommand(invocation:Parameters<LlmCollectionComma
   await invocation.write(new TextEncoder().encode('Embedding\n'));
   const sources={async *[Symbol.asyncIterator](){for(const file of files){
    let valid=false;
-   try{valid=(await context.fs.stat(file.directory,{signal:context.signal})).type==='directory';}
+   try{valid=(await statFusePath(context.fs, file.directory,{signal:context.signal})).type==='directory';}
    catch(error){context.signal.throwIfAborted();if(!(error instanceof FsError)||!['ENOENT','ENOTDIR'].includes(error.code))throw error;}
    if(!valid)throw new InvalidFileDirectory(file.originalDirectory);yield file;
   }}};

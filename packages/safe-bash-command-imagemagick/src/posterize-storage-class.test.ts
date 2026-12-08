@@ -22,7 +22,7 @@ for (const mode of ["public", "memory", "sync"] as const) {
             "-write", "PNG32:/out.png", "-format", "%r", "info:"];
         let stdout = "";
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
@@ -39,7 +39,7 @@ for (const mode of ["public", "memory", "sync"] as const) {
         const args = ["/rgb.png", "-depth", "1", "-format", "%r", "info:"];
         let stdout = "";
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);

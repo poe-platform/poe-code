@@ -249,7 +249,7 @@ test("idle retirement and executor dispose keep expr sessions bounded", async ()
 
 test("actual Shell abort settles after regex retirement and leaves siblings usable", async () => {
   const from = workers.length;
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(exprCommands({ regexExecutor: createNodeRegexProvider() }));
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(exprCommands({ regexExecutor: createNodeRegexProvider() }));
   const controller = new AbortController();
   let held = false;
   intercept = () => { held = true; return true; };

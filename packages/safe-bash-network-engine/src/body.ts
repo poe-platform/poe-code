@@ -1,4 +1,4 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { readBytes,type ByteSource,type CommandContext } from "safe-bash-contracts";
 import { posixPath as posix } from "safe-bash-contracts/path";
 import { inheritYieldCheckpoint,yieldTurn } from "safe-bash-contracts/yield";
@@ -283,7 +283,7 @@ export function createBody(context: CommandContext, args: CurlArguments, limits:
     try {
       const path = pathOf(context, part.file!);
       signal.throwIfAborted();
-      yield* readBytes(readFileStream(context.fs, path, { signal, chunkSize: Math.max(1, Math.min(65536, limits.maxBufferBytes, limits.maxUploadBytes)) }), signal);
+      yield* readBytes(readFuseFileStream(context.fs, path, { signal, chunkSize: Math.max(1, Math.min(65536, limits.maxBufferBytes, limits.maxUploadBytes)) }), signal);
     } catch (error) {
       signal.throwIfAborted();
       if (error instanceof CurlError) throw error;

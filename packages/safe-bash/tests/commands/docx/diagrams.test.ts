@@ -14,7 +14,7 @@ test("actual Shell retains native and unknown physical records and precisely ref
   const fs = new MemoryFileSystem(); await fs.mkdir("/work"); await fs.writeFile("/work/input.docx", input);
   const destination = new Uint8Array([4, 8, 2]); await fs.writeFile("/work/output.docx", destination);
   await fs.writeFile("/work/edit.xml", new TextEncoder().encode('<d:dataModel xmlns:d="http://schemas.openxmlformats.org/drawingml/2006/diagram"><d:ptLst/></d:dataModel>'));
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: diagramContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: diagramContext.limits }) }));
   try {
     const listed = await shell.exec("docx diagrams list input.docx --json"); assert.equal(listed.exitCode, 0, listed.stderr);
     const inventory = JSON.parse(listed.stdout), sdk = await inspectDocumentDiagrams(input, {}, diagramContext);
@@ -33,7 +33,7 @@ test("actual Shell retains native and unknown physical records and precisely ref
 test("explicit diagram plugin reads an empty physical inventory and refuses scoped options", async () => {
   const input = await textFixture(paragraph("Original bounded passage")), fs = new MemoryFileSystem();
   await fs.mkdir("/work"); await fs.writeFile("/work/input.docx", input);
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try {
     const result = await shell.exec("docx diagrams list input.docx --json");
     assert.equal(result.exitCode, 0, result.stderr);

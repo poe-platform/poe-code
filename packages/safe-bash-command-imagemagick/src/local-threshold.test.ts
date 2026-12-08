@@ -21,11 +21,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             const argumentValues = createCommandArguments(args);
             const context = {
                 command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
-                stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs: filesystem,
+                stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs: filesystem.fuse!,
             } as unknown as CommandContext;
             expect(await createMagickCommand().execute(context)).toMatchObject({ exitCode: 0 });
         } else {
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         }
         const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
@@ -47,7 +47,7 @@ for (const mode of ["sync", "retained"] as const) {
         const bytes = new TextEncoder().encode(input), files = new Map([["input.pnm", bytes]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.pnm", bytes);
         const args = ["input.pnm", ...options, "-lat", geometry, "out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const output = mode === "sync" ? files.get("out.png")! : await filesystem.readFile("/out.png");
         expect([...decodeImage(output).data].filter((_, i) => i % 4 !== 3)).toEqual(expected);

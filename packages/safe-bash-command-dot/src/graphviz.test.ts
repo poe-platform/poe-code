@@ -14,7 +14,7 @@ async function run(command: CommandDefinition, args: string[], input = "digraph 
     args: createCommandArguments(args).args,
     cwd: "/",
     env: {},
-    fs,
+    fs: fs.fuse!,
     stdin: toByteSource(input),
     stdout: {
       async write(b) {
@@ -125,7 +125,7 @@ test("Graphviz family registers all commands and works in shell pipelines", asyn
   expect(parseDot("digraph { a }").directed).toBe(true);
   const fs = createMemoryFileSystem();
   await fs.writeFile("/graph.dot", new TextEncoder().encode("digraph { a -> b }"));
-  const shell = new Shell({ fs, cwd: "/" }).use(graphvizCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(graphvizCommands());
   try {
     expect(await shell.exec("dot -Tsvg graph.dot | svgo - -o graph.svg --multipass")).toMatchObject(
       { exitCode: 0, stdout: "", stderr: "" }

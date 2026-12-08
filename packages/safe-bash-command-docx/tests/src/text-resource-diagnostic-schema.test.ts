@@ -20,7 +20,7 @@ it(`${route} ${resource} list admission exposes the closed Diagnostic contract`,
     }); expect(result.exitCode).toBe(1);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", new TextEncoder().encode("Keep destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(`docx ${resource} list /input --json`); expect(result.exitCode).toBe(1); stdout = result.stdout; expect(await fs.readFile("/input")).toEqual(input); expect(new TextDecoder().decode(await fs.readFile("/sentinel"))).toBe("Keep destination"); } finally { await shell.dispose(); }
   }
   expect(JSON.parse(stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-container" }] });

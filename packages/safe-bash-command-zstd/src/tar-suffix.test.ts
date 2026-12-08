@@ -8,7 +8,7 @@ for (const existing of [false, true]) {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
     await fs.writeFile("/work/a", Buffer.from("hi\n"));
-    const context = { fs, cwd: "/work" };
+    const context = { fs: fs.fuse!, cwd: "/work" };
     const encoded = await run("zstd", ["-q", "--rm", "a"], chunks(), context);
     assert.equal(encoded.exitCode, 0, encoded.stderr);
     await fs.rename("/work/a.zst", "/work/a.tzst");

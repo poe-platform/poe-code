@@ -1,3 +1,4 @@
+import { writeFuseFile, scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import { editInPlace,prepareInPlace } from "./inplace.js";
 import { FsError,writeBytes,writeText,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
@@ -48,7 +49,7 @@ async function flushFile(context: CommandContext, path: string, file: SedFile): 
   file.length = 0;
   // Preserve the output budget and partial writes at record boundaries.
   for (const text of pending) {
-    await writeFileOutput(context, bytes(text), chunk => context.fs.appendFile(path, chunk, { signal: context.signal }));
+    await writeFileOutput(context, bytes(text), chunk => writeFuseFile(context.fs, path, chunk, { flag: "a", signal: context.signal }));
   }
 }
 
@@ -629,7 +630,7 @@ async function execute(program: readonly Instruction[], context: CommandContext,
     if (state.length + text.length > tail) {
       if (state.length) await flushFile(context, path, state);
       const visible = text.length - tail;
-      if (visible) await writeFileOutput(context, bytes(text.slice(0, visible)), chunk => context.fs.appendFile(path, chunk, { signal: context.signal }));
+      if (visible) await writeFileOutput(context, bytes(text.slice(0, visible)), chunk => writeFuseFile(context.fs, path, chunk, { flag: "a", signal: context.signal }));
       if (tail) state.pending.push(text.slice(visible));
     } else state.pending.push(text);
     state.length = tail;
@@ -1064,7 +1065,10 @@ export function sedCommand(options: TextProgramOptions = {}): CommandDefinition 
       const stdinRes = tryExecuteSimpleSedStdinSync(rawProg, context, options);
       if (stdinRes !== undefined) return stdinRes;
     }
-    return executeSedGeneral(context, options, maxProgramInstructions);
+    const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+    context.registerCleanup?.(() => fs.destroy());
+    const work = Object.create(context, { fs: { value: fs } }) as CommandContext;
+    return executeSedGeneral(work, options, maxProgramInstructions).finally(() => fs.destroy());
   });
   return { ...definition, filesystemRequirements: sedRequirements };
 }
@@ -1209,7 +1213,7 @@ async function executeSedGeneral(
       for (const file of outputFiles) {
         const path = virtualPath(context, file);
         if (outputState.files.has(path)) continue;
-        await writeFileOutput(context, new Uint8Array(), chunk => context.fs.writeFile(path, chunk, { signal: context.signal }));
+        await writeFileOutput(context, new Uint8Array(), chunk => writeFuseFile(context.fs, path, chunk, { signal: context.signal }));
         outputState.files.set(path, { pending: [], length: 0, unterminated: false });
       }
     };

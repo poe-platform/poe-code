@@ -16,7 +16,7 @@ it(`retains ${operation.join(" ")} via ${magick ? "magick" : "convert"}`, async 
         const bytes = await sharp(Uint8Array.from({ length: width * height * 4 }, (_, index) => (index * 73 + frame * 31) % 256), { raw: { width, height, channels: 4 } }).png().toBuffer();
         files.set("f" + frame, bytes); await fs.writeFile("/f" + frame, bytes);
     }
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file sequence I/O forbidden"); };
         const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
     } });
@@ -34,7 +34,7 @@ it("preserves stable median ordering after frame metadata eviction", async () =>
         const bytes = await sharp(Uint8Array.of(frame, 255 - frame, 0, 19), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
         await fs.writeFile("/f" + frame, bytes); args.push("f" + frame);
     }
-    const result = await runConvertCli([...args, "-evaluate-sequence", "Median", "out.png"], { filesystem: fs, cwd: "/" });
+    const result = await runConvertCli([...args, "-evaluate-sequence", "Median", "out.png"], { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect(decodeImage(await fs.readFile("/out.png")).data).toEqual(Uint8Array.of(70, 185, 0, 19));
     expect((await fs.readdir("/")).length).toBe(142);
@@ -44,14 +44,8 @@ it.each([["-evaluate-sequence", "Median"], ["-poly", "0.5,1,0.5,2"]])("cancels %
     const fs = new MemoryFileSystem(), bytes = await sharp({ create: { width: 271, height: 277, channels: 3, background: "red" } }).png().toBuffer(), controller = new AbortController(), failure = new Error("cancel sequence");
     await fs.writeFile("/input", bytes); await fs.writeFile("/output.png", new TextEncoder().encode("previous"));
     let writes = 0;
-    const filesystem = new Proxy(fs, { get(target, key) {
-        if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-            const handle = await fs.open(...args);
-            return new Proxy(handle, { get(target, key) {
-                if (key === "write") return async (...args: Parameters<typeof handle.write>) => { const written = await handle.write(...args); if (++writes === 8) controller.abort(failure); return written; };
-                const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-            } });
-        };
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        if (key === "write") return async (...args: Parameters<NonNullable<typeof target.write>>) => { const written = await target.write!(...args); if (++writes === 8) controller.abort(failure); return written; };
         const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
     } });
     await expect(runConvertCli(["input", "+clone", "-morph", "3", operation, argument, "output.png"], { filesystem, cwd: "/" }, undefined, controller.signal)).rejects.toBe(failure);

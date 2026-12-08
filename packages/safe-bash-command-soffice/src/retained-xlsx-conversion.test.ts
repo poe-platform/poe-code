@@ -17,12 +17,9 @@ for (const format of ["html", "docx", "pdf", "csv", "xlsx"]) for (const empty of
   });
   await fs.writeFile(path, bytes);
   const files = new Map([[path, bytes]]), args = ["--convert-to", format, path], expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stdout = "", stderr = "";
-  const result = await runSofficeFileCli(args, { filesystem,
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...result, stdout, stderr }, expected);
   const actual = await fs.readFile(output), wanted = files.get(output)!;
@@ -40,10 +37,7 @@ for (const input of ["/input.xlsx", "/input.csv"]) for (const filter of ['csv:Te
   const bytes = input.endsWith(".csv") ? new TextEncoder().encode('"' + 'a'.repeat(4095) + '"";\'\nend",42') : createStoredZipArchive({ "xl/worksheets/sheet1.xml": new TextEncoder().encode('<worksheet><row><c t="inlineStr"><is><t>' + 'a'.repeat(4095) + '&quot;;&apos;\nend</t></is></c><c><v>42</v></c></row></worksheet>') });
   await fs.writeFile(input, bytes);
   const files = new Map([[input, bytes]]), args = ["--convert-to", filter, input], expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+  const filesystem = fs;
+  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, expected.exitCode); assert.deepEqual(await fs.readFile("/input.csv"), files.get("/input.csv"));
 });

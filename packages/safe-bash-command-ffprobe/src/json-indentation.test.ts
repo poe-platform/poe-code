@@ -21,17 +21,11 @@ const expected = `{
 `;
 
 for (const writer of ["json", "json=c=0", "json=compact=0"]) {
-  for (const route of ["automatic", "explicit", "stdin", "readFile"]) {
+  for (const route of ["automatic", "explicit", "stdin"]) {
     it(`matches native interleaved JSON indentation via ${route}, ${writer}`, async () => {
       const base = new MemoryFileSystem();
       await base.writeFile("/input.wav", bytes);
-      const fs = route === "readFile" ? new Proxy(base, {
-        get(target, key) {
-          if (key === "openReadFile" || key === "readStream") return undefined;
-          const value = Reflect.get(target, key, target);
-          return typeof value === "function" ? value.bind(target) : value;
-        }
-      }) : base;
+      const fs = base.fuse!;
       const args = ["-v", "error", ...(route === "explicit" ? ["-f", "wav"] : []), "-of", writer,
         "-show_entries", "packet=size:frame=nb_samples", route === "stdin" ? "-" : "/input.wav"];
       let stdout = "", stderr = "";

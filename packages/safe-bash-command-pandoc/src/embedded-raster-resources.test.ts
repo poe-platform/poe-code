@@ -31,9 +31,9 @@ it.each(cases)("embeds $mime data URLs through $route in $to without host retrie
     const context = {yield: async () => {}, ...(mode === "memory" ? {} : {resourceFiles})};
     let bytes: Uint8Array;
     if (mode === "retained") {
-      const fs = new MemoryFileSystem(), chunks: Uint8Array[] = [];
+      const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, chunks: Uint8Array[] = [];
       await convertToOutput([input], options, {...context,
-        workingFiles: {fs, directory: "/", cacheBytes: 16384},
+        workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
         output: {async write(chunk) {chunks.push(chunk.slice());}, async close() {}, async abort() {}},
       });
       bytes = new Uint8Array(Buffer.concat(chunks));

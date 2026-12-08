@@ -50,7 +50,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     if (rejected) await expect(result).rejects.toMatchObject({ code: 'unsupported-edit' }); else expect((await result).changes).toHaveLength(1);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile('/input', input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const result = await shell.exec(`docx lists set /input --paragraph 1 ${action === 'restart' ? '--restart true --start 5' : '--level 1'} --output - > /out`);
     expect(result.exitCode, result.stderr).toBe(rejected ? 1 : 0); if (rejected) expect(result.stderr).toContain('unsupported-edit'); expect(result.stdout).toBe(''); expect(await fs.readFile('/input')).toEqual(input); memory.writeFileSync('/out', await fs.readFile('/out'));
   }

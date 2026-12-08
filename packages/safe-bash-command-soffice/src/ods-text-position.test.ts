@@ -29,7 +29,7 @@ for (const route of ["command", "async"] as const) for (const format of ["pdf", 
       const args = ["--headless", "--convert-to", format, "/input.ods"];
       let stderr = "";
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });
       const output = route === "async" ? files.get(destination)! : await fs.readFile(destination);

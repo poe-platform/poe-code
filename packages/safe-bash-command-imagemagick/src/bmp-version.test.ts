@@ -21,7 +21,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       const filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/in.png", input);
       const argv = ["/in.png", ...args];
-      const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+      const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       const output = mode === "retained" ? await filesystem.readFile("/out.bmp") : files.get("/out.bmp")!;
       expect(output).toBeDefined();
@@ -49,7 +49,7 @@ for (const [name, data, colorType] of [
     const source = encodeImage({ width: 3, height: 1, data: new Uint8Array(data), format: "png", space: "srgb", channels: 3, depth: "uchar", density: 150, hasAlpha: false }, { format: "png", pngColorType: colorType }).data;
     await filesystem.writeFile("/in.png", source);
     for (const [version, size] of [["bmp2",12], ["bmp3",40], ["bmp4",124]] as const) {
-      const result = await runConvertCli(["/in.png", "-define", `bmp:format=${version}`, "/out.bmp"], { filesystem, cwd: "/" });
+      const result = await runConvertCli(["/in.png", "-define", `bmp:format=${version}`, "/out.bmp"], { filesystem:filesystem.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       const output = await filesystem.readFile("/out.bmp");
       expect(new DataView(output.buffer, output.byteOffset, output.byteLength).getUint32(14, true)).toBe(size);

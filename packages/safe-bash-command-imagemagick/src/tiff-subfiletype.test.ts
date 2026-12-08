@@ -52,9 +52,9 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const input = fixture(flag), files = new Map([["/input.tif", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/input.tif", input);
         const run = async (args: string[]) => {
-            if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-            const result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs,
+            const result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
             return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };

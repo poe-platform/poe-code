@@ -1,3 +1,5 @@
+import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { reachableFormFields, checkPageWidgets } from "./check-widgets.js";
 import { encryptionReport } from "./encryption-report.js";
 import { applyJsonInput } from "./json-input.js";
@@ -109,7 +111,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     } finally { await inspection.close(); }
   }
   try {
-    await context.fs.mkdir(storage.directory, { recursive: true, signal });
+    await mkdirFusePath(context.fs, storage.directory, { recursive: true, signal });
     const maximum = Math.min(limits.maxInputBytes, context.inputBudget?.maxBytes ?? Infinity);
     const acquire = async (candidate: string): Promise<PdfFileSource | undefined> => {
       if (inputs.has(candidate)) return inputs.get(candidate);
@@ -361,7 +363,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       let wroteJson = false;
       async function writeOutput(name: string, chunks: AsyncIterable<Uint8Array>) {
         if (name === "-") { for await (const bytes of chunks) await writeBytes(context.stdout, bytes, signal); return; }
-        const path = resolvePath(context.cwd, name); await context.fs.mkdir(resolvePath(path, ".."), { recursive: true, signal }); await publish(context, path, chunks, signal);
+        const path = resolvePath(context.cwd, name); await mkdirFusePath(context.fs, resolvePath(path, ".."), { recursive: true, signal }); await publish(context, path, chunks, signal);
       }
       let publishing = destination;
       try {
@@ -530,7 +532,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       splitOutputs = await PdfStagedOutputs.create(storage, entries(), { signal, maxNameChars: Infinity });
       for await (const entry of splitOutputs.entries()) {
         if (!entry.size) continue;
-        try { const path = resolvePath(context.cwd, entry.name); await context.fs.mkdir(resolvePath(path, ".."), { recursive: true, signal }); await publish(context, path, entry.contents(), signal); }
+        try { const path = resolvePath(context.cwd, entry.name); await mkdirFusePath(context.fs, resolvePath(path, ".."), { recursive: true, signal }); await publish(context, path, entry.contents(), signal); }
         catch (error) {
           signal.throwIfAborted(); if (!(error instanceof Error) || !("code" in error)) throw error;
           return await diagnostic(`qpdf: open ${entry.name}: ${error.code === "ENOENT" ? "No such file or directory" : error.code}\n`);
@@ -550,7 +552,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     }
     if (destination === "-") { for await (const bytes of output.stream(0, output.size, signal)) await writeBytes(context.stdout, bytes, signal); }
     else {
-      try { const path = resolvePath(context.cwd, destination); await context.fs.mkdir(resolvePath(path, ".."), { recursive: true, signal }); await publish(context, path, output.stream(0, output.size, signal), signal); }
+      try { const path = resolvePath(context.cwd, destination); await mkdirFusePath(context.fs, resolvePath(path, ".."), { recursive: true, signal }); await publish(context, path, output.stream(0, output.size, signal), signal); }
       catch (error) {
         signal.throwIfAborted(); if (!(error instanceof Error) || !("code" in error)) throw error;
         return await diagnostic(`qpdf: open ${destination}: ${error.code === "ENOENT" ? "No such file or directory" : error.code}\n`);
@@ -567,30 +569,6 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
   finally {
     const results = await Promise.allSettled([jsonDocument?.close(), jsonOutput?.close(), splitOutputs?.close(), editedGraph?.close(), document?.close(), unrepairedDocument?.close(), repairedPages?.close(), selectionGraph?.close(), ...[...new Set([...inputs.values(), ...rebuilt, source, output])].map(input => input?.close())]);
     if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
-  }
-}
-
-async function publish(context: CommandContext, path: string, chunks: AsyncIterable<Uint8Array>, signal: AbortSignal): Promise<void> {
-  const fs = context.fs;
-  const capabilities = await fs.capabilitiesFor?.(path, { signal, create: true, stagingAncestry: true }) ?? fs.capabilities;
-  if (!capabilities.atomicFileStaging || !capabilities.retainedStagingWrite || !capabilities.retainedStagingCleanup || !capabilities.atomicStagingAncestry ||
-      !fs.prepareStagingResolution || !fs.createStagedFile || !fs.publishStagedFile) {
-    throw new FsError("ENOTSUP", { path, message: "PDF output requires retained atomic staging" });
-  }
-  const resolution = await fs.prepareStagingResolution(path, { signal });
-  const directory = resolvePath(resolution.path, "..");
-  const staging = await fs.createStagedFile(`${directory}/.pdf-${crypto.randomUUID()}`, "output", { type: "file", data: new Uint8Array() },
-    { parent: resolution.parent, retainCleanup: true, signal });
-  let failed = false;
-  try {
-    if (!staging.writer || !staging.cleanup) throw new FsError("ENOTSUP", { path, message: "PDF backend omitted retained staging handles" });
-    for await (const bytes of chunks) await writeFileOutput({ ...context, signal }, bytes, data => staging.writer!.write(data, { signal }));
-    const stat = await staging.writer.finish({ signal });
-    await fs.publishStagedFile({ ...staging, file: { ...staging.file, stat } }, resolution.path,
-      { parent: resolution.parent, destination: resolution.destination, ancestors: resolution.ancestors, commitGuard: resolution.validate, signal });
-  } catch (failure) { failed = true; throw failure; } finally {
-    const cleanup = async () => { try { await staging.cleanup?.remove(); } finally { await staging.cleanup?.close(); } };
-    await cleanup().catch(failure => { if (!failed) throw failure; });
   }
 }
 

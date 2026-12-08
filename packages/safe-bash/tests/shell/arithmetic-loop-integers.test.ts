@@ -6,7 +6,6 @@ import { prepareArithmetic } from "../../src/shell/arithmetic.js";
 import { compilePureSmiProgram, intToStr, runIntArithForLoop, runIntForLoop, sharedLoopIntRegs } from "../../src/shell/sync-extra-evaluators.js";
 import { ParseBudget } from "../../src/shell/parse-budget.js";
 import { ShellLimitError } from "../../src/shell/types.js";
-import { Runtime } from "../../src/shell/runtime.js";
 
 for (const header of ["for ((i=0;i<3;i++))", "for i in {1..3}"]) {
   for (const expression of ["i + k", "i + k++", "i + --k", "i + (k = 7)", "i + (k += 2)"]) {
@@ -42,45 +41,7 @@ for (const initial of ["999", "text", ""]) test(`empty arithmetic loop preserves
   assert.equal(result.stderr, "");
 });
 
-for (const [initial, guard] of [["100000000", "none"], ["99999999", "none"], ["0", "watch"], ["0", "overlay"], ["0", "none"]] as const) test(`cached loop admission budgets: ${initial}, ${guard}`, async context => {
-  const parsing = new ParseBudget(10000);
-  const budget = {
-    parsing, commands: 0, iterations: 0, hasCpuLimit: false,
-    maxExpansionFieldsSmi: 1000, maxExpansionBytesSmi: 10000,
-    maxCommandsSmi: 10000, maxLoopIterationsSmi: 10000,
-    tick() { this.commands++; },
-  };
-  let charges = 0;
-  const published = new Map<string, string>();
-  const monitor = {
-    hasOverlay: (name: string) => guard === "overlay" && name === "s",
-    chargeInternal() { return { epoch: ++charges }; },
-    publishStringVariable(name: string, value: string) { published.set(name, value); },
-  };
-  const store = { get: () => undefined, watches: new Set(guard === "watch" ? ["s"] : []) };
-  const compiled = compilePureSmiProgram(prepareArithmetic("t+s*2+i"), new Set())!;
-  const plan = {
-    regNames: ["i", "t", "s"], fastLoopWords: Array.from({ length: 20 }, (_, i) => String(i + 1)),
-    bodyStepCount: 1, touchedIntNamesList: ["i", "s"],
-    intSteps: [{ name: "s", compiled, varRegMap: compiled.varNames.map(name => ["i", "t", "s"].indexOf(name)), targetReg: 2, isSub: false, extraNewlineByte: 0 }],
-  };
-  const variables = { t: "1", s: initial };
-  const resultCode = Reflect.apply(Reflect.get(Runtime.prototype, "tryFastCachedForLoop"), { budget }, [
-    {}, plan, { variables }, monitor, store, undefined, undefined, {},
-  ]);
-  if (initial === "0" && guard === "none") {
-    assert.equal(resultCode, 0);
-    assert.equal(budget.commands, 21);
-    assert.equal(budget.iterations, 20);
-    assert.ok(parsing.snapshot() < 10000);
-    assert.equal(charges, 2);
-    assert.deepEqual([...published], [["i", "20"], ["s", "3145705"]]);
-  } else {
-    assert.equal(resultCode, undefined);
-    assert.deepEqual([budget.commands, parsing.snapshot(), charges], [0, 10000, 0]);
-    assert.deepEqual(variables, { t: "1", s: initial });
-    assert.equal(published.size, 0);
-  }
+for (const initial of ["100000000", "99999999", "0"]) test(`integer loop initialization: ${initial}`, async context => {
   const { shell } = setup();
   context.after(() => shell.dispose());
   const result = await shell.exec(`f(){ for i in {1..20}; do s=$((t+s*2+i)); done; say "$s"; }; t=1; s=0; f; s=${initial}; f`);

@@ -21,7 +21,7 @@ it("preserves XLSX per-side borders and color-only changes through CLI and SDK",
       const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
       const stderr = { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } };
       const stdout = { async write() {} };
-      const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, { filesystem: fs, stdout, stderr }) : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr });
+      const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout, stderr }) : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr });
       assert.equal(result.exitCode, 0);
       const output = ["file", "command"].includes(route) ? await fs.readFile("/input.html") : files.get("/input.html")!;
       const html = new TextDecoder().decode(output);

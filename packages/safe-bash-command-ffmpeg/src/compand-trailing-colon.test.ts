@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -16,16 +17,16 @@ for (const graph of [false, true]) {
         const filter = `compand=${options}${suffix}`;
         const stdout: Uint8Array[] = [];
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-i", "/in.wav", ...(graph
             ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"]
             : ["-af", filter]), "-f", "s32le", "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: { async readFile(p: string) { return fs.readFileSync(p); }, async stat(p: string) { return fs.statSync(p); } },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, fs);
         assert.equal(result.exitCode, 0, stderr);
         assert.equal(stderr, "");
         outputs.push(Buffer.concat(stdout));
@@ -46,16 +47,16 @@ for (const graph of [false, true]) {
       const stdout: Uint8Array[] = [];
       let stderr = "";
       const filter = `compand=${options}`;
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-i", "/in.wav", ...(graph
           ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"]
           : ["-af", filter]), "-f", "s32le", "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: { async readFile(p: string) { return fs.readFileSync(p); }, async stat(p: string) { return fs.statSync(p); } },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 234, stderr);
       assert.equal(Buffer.concat(stdout).length, 0);
       assert.ok(stderr.includes("compand: attacks and decays must have matching channel counts"), stderr);

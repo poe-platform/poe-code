@@ -25,7 +25,7 @@ it.each([true, false])(`renders montage texture and foreground via ${mode}, ${ge
     const argumentValues = createCommandArguments(["montage", ...args]);
     const stderr: unknown[] = [];
     const context: CommandContext = {
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
     };
@@ -34,7 +34,7 @@ it.each([true, false])(`renders montage texture and foreground via ${mode}, ${ge
     output = await fs.readFile("/out.png");
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!;
   }
@@ -69,7 +69,7 @@ it.each(["missing.png", "bad.png"])(`preserves output on texture failure via ${m
   for (const [path, bytes] of files) await fs.writeFile("/" + path, bytes);
   const args = ["tile.png", "-texture", texture, "out.png"];
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain(texture);
   expect(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")).toEqual(keep);

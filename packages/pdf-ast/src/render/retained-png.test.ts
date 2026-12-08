@@ -1,3 +1,5 @@
+import { anonymousFileSystem, trackAnonymousFiles } from "../../testing/fuse.js";
+import type { FuseFileHandle } from "@poe-code/safe-fs/contracts";
 import { expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { decodePng, encodePng, encodeRgbaToPng } from "./raster.js";
@@ -35,34 +37,34 @@ it.each([true, false])("preserves PNG bytes with opaque=%s and reusable small in
   const expected = encodePng({ width, height, data: data.slice() });
   async function* input() { const bytes = new Uint8Array(7); for (let at = 0; at < data.length; at += bytes.length) { bytes.set(data.subarray(at, at + bytes.length)); yield bytes.subarray(0, Math.min(bytes.length, data.length - at)); } }
   const actual = [];
-  for await (const chunk of encodeRetainedPng(width, height, input(), { fs, directory: "/scratch" }, { chunkBytes: 32 })) { expect(chunk.buffer.byteLength).toBeLessThanOrEqual(32); actual.push(...chunk); }
+  for await (const chunk of encodeRetainedPng(width, height, input(), { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 32 })) { expect(chunk.buffer.byteLength).toBeLessThanOrEqual(32); actual.push(...chunk); }
   expect(new Uint8Array(actual)).toEqual(expected); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
 it("can preserve RGBA encoding and pads truncated pixels like the buffered encoder", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const data = new Uint8Array([1, 2, 3, 255, 5]);
   async function* input() { yield data; }
-  const actual = []; for await (const bytes of encodeRetainedPng(2, 2, input(), { fs, directory: "/scratch" }, { alpha: "rgba" })) actual.push(...bytes);
+  const actual = []; for await (const bytes of encodeRetainedPng(2, 2, input(), { fs: fs.fuse!, directory: "/scratch" }, { alpha: "rgba" })) actual.push(...bytes);
   expect(new Uint8Array(actual)).toEqual(encodeRgbaToPng(2, 2, data)); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
 it("cleans pixel and compressed staging after consumer return", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const live = trackAnonymousFiles(fs.fuse!);
   async function* input() { yield new Uint8Array(400); }
-  const output = encodeRetainedPng(10, 10, input(), { fs, directory: "/scratch" });
-  expect((await output.next()).done).toBe(false); expect(await fs.readdir("/scratch")).not.toEqual([]);
-  await output.return(); expect(await fs.readdir("/scratch")).toEqual([]);
+  const output = encodeRetainedPng(10, 10, input(), { fs: fs.fuse!, directory: "/scratch" });
+  expect((await output.next()).done).toBe(false); expect(live.size).toBeGreaterThan(0);
+  await output.return(); expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
 it("admits impossible output budgets before reading pixels", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const read = vi.fn();
   async function* input() { read(); yield new Uint8Array(4); }
-  await expect(async () => { for await (const ignored of encodeRetainedPng(1, 1, input(), { fs, directory: "/scratch" }, { maxOutputBytes: 56 })) { /* drain */ } }).rejects.toThrow("limit");
+  await expect(async () => { for await (const ignored of encodeRetainedPng(1, 1, input(), { fs: fs.fuse!, directory: "/scratch" }, { maxOutputBytes: 56 })) { /* drain */ } }).rejects.toThrow("limit");
   expect(read).not.toHaveBeenCalled(); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
 it("cleans staging on late producer failure and stalled-producer cancellation", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs, directory: "/scratch" };
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" };
   async function* failure() { yield new Uint8Array(32); throw new Error("pixel failure"); }
   await expect(async () => { for await (const ignored of encodeRetainedPng(4, 4, failure(), storage)) { /* drain */ } }).rejects.toThrow("pixel failure");
   expect(await fs.readdir("/scratch")).toEqual([]);
@@ -75,15 +77,16 @@ it("cleans staging on late producer failure and stalled-producer cancellation", 
 
 it("charges simultaneous pixel and compressed staging and output limits before writes", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const maximum = 410; let live = 0; const create = fs.createStagedFile.bind(fs);
-  vi.spyOn(fs, "createStagedFile").mockImplementation(async (...args) => {
-    const staged = await create(...args); let size = 0;
-    return { ...staged, writer: { finish: options => staged.writer!.finish(options), async write(bytes, options) {
-      expect(live + bytes.length).toBeLessThanOrEqual(maximum); await staged.writer!.write(bytes, options); size += bytes.length; live += bytes.length;
-    } }, cleanup: { async remove(options) { await staged.cleanup!.remove(options); live -= size; size = 0; }, close: () => staged.cleanup!.close() } };
+  const maximum = 410; let live = 0; const native = fs.fuse!, write = native.write!.bind(native), release = native.release.bind(native);
+  const sizes = new Map<FuseFileHandle,number>();
+  vi.spyOn(native,"write").mockImplementation(async (...args) => {
+    const before = sizes.get(args[1]) ?? 0, after = Math.max(before,Number(args[2])+args[3].length);
+    expect(live + after - before).toBeLessThanOrEqual(maximum); const count = await write(...args);
+    sizes.set(args[1],after); live += after-before; return count;
   });
+  vi.spyOn(native,"release").mockImplementation(async (...args) => { await release(...args); live -= sizes.get(args[1]) ?? 0; sizes.delete(args[1]); });
   async function* input() { yield new Uint8Array(400); }
-  await expect(async () => { for await (const ignored of encodeRetainedPng(10, 10, input(), { fs, directory: "/scratch" }, { maxStagingBytes: maximum })) { /* drain */ } }).rejects.toThrow("limit");
+  await expect(async () => { for await (const ignored of encodeRetainedPng(10, 10, input(), { fs: fs.fuse!, directory: "/scratch" }, { maxStagingBytes: maximum })) { /* drain */ } }).rejects.toThrow("limit");
   expect(live).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
@@ -92,7 +95,7 @@ it("preserves automatic alpha decisions with truncated and trailing input", asyn
   for (const length of [0, 2, 7, 8, 9, 12]) {
     const data = new Uint8Array(length); for (let i = 3; i < length; i += 4) data[i] = 255;
     async function* input() { yield data; }
-    const actual = []; for await (const bytes of encodeRetainedPng(1, 2, input(), { fs, directory: "/scratch" })) actual.push(...bytes);
+    const actual = []; for await (const bytes of encodeRetainedPng(1, 2, input(), { fs: fs.fuse!, directory: "/scratch" })) actual.push(...bytes);
     expect(new Uint8Array(actual)).toEqual(encodePng({ width: 1, height: 2, data: data.slice() }));
     expect(await fs.readdir("/scratch")).toEqual([]);
   }
@@ -100,8 +103,8 @@ it("preserves automatic alpha decisions with truncated and trailing input", asyn
 
 it.each([16, 1024])("encodes %i generated rows using external storage with no retained payload", async height => {
   const { createByteCodec } = await import("@poe-code/compression");
-  const width = 64, chunkBytes = 1024; const scope = {}; let created = 0; let pending = 0; let peak = 0;
-  type Run = { pixels: boolean; size: number; revision: number; identity: string };
+  const width = 64, chunkBytes = 1024; let created = 0; let pending = 0; let peak = 0;
+  type Run = { pixels: boolean; size: number; identity: string };
   const live = new Map<string, Run>();
   function* compressed() {
     const codec = createByteCodec({ direction: "encode", format: "zlib", chunkSize: chunkBytes }); const zero = new Uint8Array(chunkBytes);
@@ -123,29 +126,16 @@ it.each([16, 1024])("encodes %i generated rows using external storage with no re
     }
     return result;
   };
-  const stat = (run: Run) => ({ type: "file" as const, size: run.size, identityScope: scope, opaqueIdentity: run.identity,
-    revision: run.revision, mode: 0o600, mtimeMs: run.revision, ctimeMs: run.revision, atimeMs: 0 });
-  const fs = {
-    capabilities: { retainedRead: true, retainedStagingWrite: true, retainedStagingCleanup: true },
-    stat: async () => ({ type: "directory", size: 0 }),
-    async createStagedFile(path: string) {
-      const run: Run = { pixels: created++ === 0, size: 0, revision: 0, identity: path }; live.set(path, run);
-      return { file: { path, stat: stat(run) }, cleanup: { remove: async () => { live.delete(path); }, close: async () => {} }, writer: {
-        async write(bytes: Uint8Array) {
-          pending += bytes.length; peak = Math.max(peak, pending);
-          expect(bytes.buffer.byteLength).toBeLessThanOrEqual(chunkBytes); expect(bytes).toEqual(expected(run.pixels, run.size, bytes.length));
-          await Promise.resolve(); run.size += bytes.length; run.revision++; pending -= bytes.length;
-        }, finish: async () => stat(run),
-      } };
+  const fs = anonymousFileSystem({
+    create() { const run = {pixels:created++ === 0,size:0,identity:String(created)}; live.set(run.identity,run); return run; }, size: run => run.size,
+    async write(run,position,bytes) {
+      expect(position).toBe(run.size); pending += bytes.length; peak = Math.max(peak,pending);
+      expect(bytes.buffer.byteLength).toBeLessThanOrEqual(chunkBytes); expect(bytes).toEqual(expected(run.pixels,position,bytes.length));
+      await Promise.resolve(); run.size += bytes.length; pending -= bytes.length;
     },
-    async openReadFile(path: string) {
-      const run = live.get(path)!;
-      return { stat: async () => stat(run), close: async () => {}, async read(position: number, length: number) {
-        expect(length).toBeLessThanOrEqual(chunkBytes); return expected(run.pixels, position, Math.min(length, run.size - position));
-      } };
-    },
-    readFile() { throw new Error("whole read forbidden"); }, writeFile() { throw new Error("whole write forbidden"); },
-  } as unknown as import("@poe-code/safe-fs/contracts").FileSystem;
+    async read(run,position,length) { expect(length).toBeLessThanOrEqual(chunkBytes); return expected(run.pixels,position,Math.min(length,run.size-position)); },
+    async release(run) { live.delete(run.identity); }
+  });
   async function* input() {
     const bytes = expected(true, 0, chunkBytes);
     for (let at = 0; at < width * height * 4; at += bytes.length) { expect(pending).toBe(0); yield bytes; }
@@ -159,7 +149,7 @@ it.each([16, 1024])("encodes %i generated rows using external storage with no re
 it("cancels between output chunks and removes sealed staging", async () => {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const controller = new AbortController();
   async function* input() { yield new Uint8Array([1, 2, 3, 255]); }
-  const output = encodeRetainedPng(1, 1, input(), { fs, directory: "/scratch" }, { chunkBytes: 1, signal: controller.signal });
+  const output = encodeRetainedPng(1, 1, input(), { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 1, signal: controller.signal });
   expect((await output.next()).value).toEqual(new Uint8Array([137]));
   const reason = new Error("cancel PNG output"); controller.abort(reason);
   await expect(output.next()).rejects.toBe(reason); expect(await fs.readdir("/scratch")).toEqual([]);
@@ -173,7 +163,7 @@ it("includes resolution framing in the output budget", async () => {
   for (const limit of [expected.length - 1, expected.length]) {
     const collect = async () => {
       const result: number[] = [];
-      for await (const chunk of encodeRetainedPng(1, 1, input(), { fs, directory: "/scratch" }, { dpi: 24, dpiY: 48, chunkBytes: 7, maxOutputBytes: limit })) {
+      for await (const chunk of encodeRetainedPng(1, 1, input(), { fs: fs.fuse!, directory: "/scratch" }, { dpi: 24, dpiY: 48, chunkBytes: 7, maxOutputBytes: limit })) {
         expect(chunk.length).toBeLessThanOrEqual(7);
         result.push(...chunk);
       }
@@ -192,7 +182,7 @@ for (const colorMode of ["gray", "mono"] as const) {
     const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
     async function* input() { for (let at = 0; at < data.length; at += 7) yield data.subarray(at, at + 7); }
     const actual: number[] = [];
-    for await (const chunk of encodeRetainedPng(width, height, input(), { fs, directory: "/scratch" }, { colorMode, chunkBytes })) {
+    for await (const chunk of encodeRetainedPng(width, height, input(), { fs: fs.fuse!, directory: "/scratch" }, { colorMode, chunkBytes })) {
       expect(chunk.length).toBeLessThanOrEqual(chunkBytes);
       actual.push(...chunk);
     }

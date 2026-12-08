@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -27,19 +28,15 @@ for (const [layout, map, expected, mask] of [
         channels: samples.map(sample => new Float64Array(index === 0 ? 4096 : 2048).fill(sample / 32768)) }));
     }
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-v", "error", "-i", "/0.wav", "-i", "/1.wav", "-filter_complex",
         `[0:a][1:a]join=channel_layout=${layout}${map ? `:map=${map}` : ""}[out]`,
         "-map", "[out]", "-c:a", "pcm_s16le", "/out.wav"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     const bytes = volume.readFileSync("/out.wav") as Buffer;
     if (!expected) {
       assert.notEqual(result.exitCode, 0);

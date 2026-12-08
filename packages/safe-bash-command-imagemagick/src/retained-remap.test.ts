@@ -26,7 +26,7 @@ it.each([false, true])("uses palette RGBA with dithering %s", async (dither) => 
             expect(Array.from(pixels)).toEqual(palette.startsWith("gradient:") ? [255, 0, 0, expectedAlpha] : [0, 0, 255, expectedAlpha]);
             const filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/input", input);
-            expect((await runConvertCli(argv, { filesystem, cwd: "/" })).exitCode).toBe(0);
+            expect((await runConvertCli(argv, { filesystem:filesystem.fuse!, cwd: "/" })).exitCode).toBe(0);
             expect(decodeImage(await filesystem.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
         }
     }
@@ -42,7 +42,7 @@ it.each([false, true])("distinguishes palette colors differing only in alpha wit
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input", input);
     await filesystem.writeFile("/palette", palette);
-    expect((await runConvertCli(argv, { filesystem, cwd: "/" })).exitCode).toBe(0);
+    expect((await runConvertCli(argv, { filesystem:filesystem.fuse!, cwd: "/" })).exitCode).toBe(0);
     expect(decodeImage(await filesystem.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });
 it("preserves native remap pixel vectors", async () => {
@@ -70,7 +70,7 @@ it.each(operators.flatMap(args => [[53, 37], [1031, 3], [1, 1], ...(args === ope
     const bytes = await fixture(width, height), fs = new MemoryFileSystem(), files = new Map([["input", bytes], ["palette", await paletteFixture()]]);
     await fs.writeFile("/input", bytes);
     await fs.writeFile("/palette", await paletteFixture());
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file remap I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -97,10 +97,10 @@ for (const execution of ["buffered", "retained", "sync", "command"] as const) {
                 command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-                fs: filesystem,
+                fs: filesystem.fuse!,
             })
             : execution === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, execution === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(argv, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         const output = execution === "command" || execution === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         if (palette === "missing.png") {
             expect(output).toEqual(sentinel);

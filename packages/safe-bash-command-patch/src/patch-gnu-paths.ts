@@ -1,6 +1,8 @@
+import { readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { PatchPublication } from "./patch-publication.js";
 import { safeTarget } from "./patch-path.js";
 import type { FilePatch, Hunk, PatchLine } from "./unified.js";
-import { FsError,basename,dirname,isFsError,resolvePath,type FileStat } from "safe-bash-contracts";
+import { basename,dirname,isFsError,resolvePath,type FuseStat } from "safe-bash-contracts";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { Budget,ToolError,host,inspect } from "safe-bash-diff-engine/shared";
 import { byteLength } from "safe-bash-io-engine/byte-encoding";
@@ -29,9 +31,9 @@ interface SelectionState<Lines, Hunks> {
   readonly advance: (patch: AuthorizedPatch<Lines, Hunks>) => Promise<void>;
 }
 
-export function regular(stat: FileStat | undefined, path: string): void {
+export function regular(stat: FuseStat | undefined, path: string): void {
   if (stat && stat.type !== "file") throw new ToolError(`patch target is not a regular file: ${path}`);
-  if (stat && (stat.nlink ?? 1) > 1) throw new ToolError(`hard-linked patch targets are unsupported: ${path}`);
+  if (stat && (stat.nlink ?? 1n) > 1n) throw new ToolError(`hard-linked patch targets are unsupported: ${path}`);
 }
 
 function headerName(path: string, options: PathOptions): string | undefined {
@@ -111,9 +113,10 @@ export async function backupName(path: string, budget: Budget, options: BackupOp
   const parent = dirname(path);
   if (!await inspect(budget, parent)) return options.versionControl === "numbered" ? `${path}.~1~` : simple;
   const prefix = `${basename(path)}.~`;
-  const entries = await host(budget.context, () => budget.context.fs.readdir(parent, { signal: budget.context.signal }));
+  const entries = await host(budget.context, () => readFuseDirectory(budget.context.fs, parent, { signal: budget.context.signal }));
   let maximum = "0";
-  for (const entry of entries) {
+  for (const rawEntry of entries) {
+    const entry = { name: new TextDecoder("utf-8", { fatal: true }).decode(rawEntry.name) };
     budget.file();
     { const c = budget.checkpoint(); if (c) await c; }
     if (!entry.name || /[/\0]/u.test(entry.name) || entry.name === "." || entry.name === "..") throw new ToolError("unsafe directory entry in backup directory");
@@ -148,10 +151,10 @@ function rank(name: string): readonly number[] {
   return [name.split("/").length, byteLength(name.split("/").at(-1)!), byteLength(name)];
 }
 
-export async function candidateStat(path: string, budget: Budget): Promise<FileStat | undefined> {
+export async function candidateStat(path: string, budget: Budget): Promise<FuseStat | undefined> {
   budget.step();
   { const c = budget.checkpoint(); if (c) await c; }
-  try { return await host(budget.context, () => budget.context.fs.stat(path, { signal: budget.context.signal })); }
+  try { return await host(budget.context, () => statFusePath(budget.context.fs, path, { signal: budget.context.signal })); }
   catch (error) { if (isFsError(error, "ENOENT") || isFsError(error, "ENOTDIR") || isFsError(error, "ELOOP")) return undefined; throw error; }
 }
 
@@ -186,7 +189,7 @@ export async function selectTarget(authorized: AuthorizedPatch<unknown, unknown>
   return candidates[0]!;
 }
 
-export async function ensureParents(path: string, budget: Budget): Promise<void> {
+export async function ensureParents(path: string, budget: Budget, publication: PatchPublication): Promise<void> {
   const missing: string[] = [];
   for (let parent = dirname(path); ; parent = dirname(parent)) {
     const stat = await inspect(budget, parent);
@@ -201,11 +204,11 @@ export async function ensureParents(path: string, budget: Budget): Promise<void>
     budget.step();
     { const c = budget.checkpoint(); if (c) await c; }
     await inspect(budget, parent);
-    await host(budget.context, () => budget.context.fs.mkdir(parent, { signal: budget.context.signal }));
+    await host(budget.context, () => publication.mkdir(parent));
   }
 }
 
-export async function pruneDirectories(parents: ReadonlySet<string>, budget: Budget): Promise<void> {
+export async function pruneDirectories(parents: ReadonlySet<string>, budget: Budget, publication: PatchPublication): Promise<void> {
   for (const parent of [...parents].sort((left, right) => right.split("/").length - left.split("/").length)) {
     budget.step();
     { const c = budget.checkpoint(); if (c) await c; }
@@ -214,12 +217,10 @@ export async function pruneDirectories(parents: ReadonlySet<string>, budget: Bud
     if (!stat) continue;
     if (stat.type !== "directory") throw new ToolError(`pruning path changed type: ${parent}`);
     try {
-      const entries = await host(budget.context, () => budget.context.fs.readdir(parent, { signal: budget.context.signal }));
+      const entries = await host(budget.context, () => readFuseDirectory(budget.context.fs, parent, { signal: budget.context.signal }));
       budget.step(entries.length);
       if (entries.length) continue;
-      const rmdir = budget.context.fs.rmdir;
-      if (!rmdir) throw new FsError("ENOTSUP", { syscall: "rmdir", path: parent });
-      try { await host(budget.context, () => rmdir.call(budget.context.fs, parent, { signal: budget.context.signal })); }
+      try { await publication.prune(parent); }
       catch (error) {
         budget.context.signal.throwIfAborted();
         if (!isFsError(error, "ENOTEMPTY")) throw error;

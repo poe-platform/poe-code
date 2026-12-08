@@ -55,7 +55,7 @@ for (const command of ["pdftoppm", "pdftohtml"] as const) {
         const instance = command === "pdftoppm" ? createPdftoppmCommand() : createPdftohtmlCommand();
         let stderr = "";
         const result = await instance.execute({ command, args: argumentValues.args, argumentValues,
-          cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+          cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { write: async () => {} }, stderr: { write: async text => { stderr += text; } }
         });
         expect(result.exitCode, stderr).toBe(0);

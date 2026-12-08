@@ -7,7 +7,7 @@ import { Budget, type DiffPatchOptions } from "./shared.js";
 function budgetFor(signal: AbortSignal, options: DiffPatchOptions = {}) {
   return new Budget({
     command: "diff", args: [], cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(""), signal,
+    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""), signal,
     stdout: { async write() { assert.fail("unexpected stdout"); } },
     stderr: { async write() { assert.fail("unexpected stderr"); } },
   }, options);

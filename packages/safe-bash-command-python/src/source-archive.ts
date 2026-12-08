@@ -1,5 +1,7 @@
+import {resolveFusePath,mkdirFusePath,removeFusePath,symlinkFusePath,setattrFusePath} from '@poe-code/safe-fs/runtime-core';
+import {writePythonSourceFile} from './source-file.js';
 import {splitPythonSourcePath} from './source-archive-path.js';
-import type {ByteSource,CommandContext} from 'safe-bash-contracts';
+import type {ByteSource} from 'safe-bash-contracts';
 import {resolvePath,dirname} from 'safe-bash-contracts/path';
 import {readArchive} from 'safe-bash-command-tar/extract';
 import type {ReadEntry} from 'safe-bash-command-tar/format';
@@ -7,23 +9,25 @@ import {parseOptions} from 'safe-bash-command-tar/options';
 import {autodetected} from 'safe-bash-command-tar/stream';
 import {Budget,DEFAULT_ARCHIVE_LIMITS} from 'safe-bash-io-engine/commands/archive/internal';
 import {openPythonPackageFile} from './package-file.js';
-import {extractPythonSourceZip,type PythonSourceArchiveMetadata} from './source-zip.js';
+import {extractPythonSourceZip,type PythonSourceArchiveMetadata,type PythonSourceArchiveContext} from './source-zip.js';
 import {extractPythonSourceZipFile,pythonSourceZipSize} from './source-zip-extract.js';
 
 /** Optional source-archive host capability, using the existing ZIP and tar engines. */
-export async function extractPythonSourceArchive(source:string,directory:string,maxBytes:number,context:CommandContext,metadata?:PythonSourceArchiveMetadata):Promise<void>{
+export async function extractPythonSourceArchive(source:string,directory:string,maxBytes:number,context:PythonSourceArchiveContext,metadata?:PythonSourceArchiveMetadata):Promise<void>{
  const filename=metadata?.filename??source;
  if(metadata?.contentType==='application/zip'||['.zip','.whl'].some(suffix=>filename.toLowerCase().endsWith(suffix)))return extractPythonSourceZip(source,directory,maxBytes,context,metadata);
- const {fs,signal}=context,settings={signal};
+ const {fs,signal}=context;
  if(maxBytes!==Infinity&&(!Number.isSafeInteger(maxBytes)||maxBytes<0))throw new RangeError('Invalid Python source archive size limit');
- if(!fs.confineExtraction||!fs.writeStream)throw new Error('Python tar sources require confined streaming writes');
  const input=await openPythonPackageFile(context,source,maxBytes);
  if(!input)throw new Error('Python tar sources require retained reads');
  let failed=false,primary:unknown,zipSize:number|undefined;
  try{
   zipSize=await pythonSourceZipSize(input);
   if(zipSize===undefined){
-   const destination=await fs.confineExtraction([directory],settings);
+   const root=await resolveFusePath(fs,context.destinationRoot?'/':directory,{signal,...context.destinationRoot?{root:context.destinationRoot}:{}});
+   const settings={root:root.ino,signal};
+   const relative=(path:string)=>path.slice(directory.length)||'/';
+   try{
    const limits=DEFAULT_ARCHIVE_LIMITS;
    const command={...context,args:['-tf','-'],cwd:directory};
    const options=await parseOptions(command,limits);
@@ -44,9 +48,8 @@ export async function extractPythonSourceArchive(source:string,directory:string,
    const write=async(path:string,bytes:ByteSource,mode:number)=>{
     let finished=false;
     const observed=(async function*(){yield* bytes;finished=true;})();
-    try{await destination.writeStream!(path,observed,{flag:'w',mode:0o644,signal});if(!finished)throw new Error('Source tar write ended before consuming its member');}
+    try{await writePythonSourceFile(fs,root.ino,relative(path),observed,mode&0o111?0o755:0o644,signal);if(!finished)throw new Error('Source tar write ended before consuming its member');}
     finally{await observed.return(undefined);}
-    if(mode&0o111){if(!destination.chmod)throw new Error('Source tar executables require permissions support');await destination.chmod(path,0o755,settings);}
    };
    const copyLink=async(name:string,before:number,path:string,mode:number)=>{
     for(let step=0;step<=members;step++){
@@ -70,18 +73,18 @@ export async function extractPythonSourceArchive(source:string,directory:string,
    };
    await readArchive(command,autodetected(stream(),signal,limits),options,new Budget(command,limits),{async member(entry,reader,_selected,_root,start){
     const path=target(entry.name);
-    if(entry.type==='5'){await destination.mkdir(path,{recursive:true,mode:0o755,signal});return;}
-    await destination.mkdir(dirname(path),{recursive:true,mode:0o755,signal});
+    if(entry.type==='5'){await mkdirFusePath(fs,relative(path),{...settings,recursive:true,mode:0o755});return;}
+    await mkdirFusePath(fs,relative(dirname(path)),{...settings,recursive:true,mode:0o755});
     if(entry.type==='2'){
      const link=resolvePath(dirname(path),entry.linkname);
      if(link!==directory&&!link.startsWith(directory+'/'))throw new Error('Source tar symlink escapes the build directory');
-     if(!destination.symlink)throw new Error('Source tar links require symlink support');
-     await destination.rm(path,{force:true,signal});await destination.symlink(entry.linkname,path,settings);return;
+     await removeFusePath(fs,relative(path),{...settings,force:true});await symlinkFusePath(fs,entry.linkname,relative(path),settings);return;
     }
     if(entry.type==='1')await copyLink(entry.linkname,start,path,entry.mode);
     else await write(path,reader.body(entry.size),entry.mode);
-    if(entry.mtime!==undefined){if(!destination.utimes)throw new Error('Source tar files require timestamp support');await destination.utimes(path,entry.mtime*1000,entry.mtime*1000,settings);}
+    if(entry.mtime!==undefined)await setattrFusePath(fs,relative(path),{atimeNs:BigInt(Math.trunc(entry.mtime*1e9)),mtimeNs:BigInt(Math.trunc(entry.mtime*1e9))},settings);
    }});
+   }finally{await root.forget();}
   }
  }catch(error){primary=error;failed=true;}
  if(!failed&&zipSize!==undefined)return extractPythonSourceZipFile(input,directory,maxBytes,context,zipSize,!filename.endsWith('.whl'));

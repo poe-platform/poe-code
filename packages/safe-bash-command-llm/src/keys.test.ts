@@ -26,7 +26,7 @@ test("llm keys CLI and configuration store manage keys.json and resolve --key fo
     const result = await command.execute({
       command: "llm",
       args,
-      fs,
+      fs: fs.fuse!,
       cwd: "/work",
       env: { LLM_USER_PATH: "/settings" },
       signal: new AbortController().signal,
@@ -92,7 +92,7 @@ test("llm keys CLI and configuration store manage keys.json and resolve --key fo
   assert.deepEqual(receivedKeys, ["sk-stored-123", "sk-literal-789"]);
 
   const config = createLlmConfiguration({
-    fs,
+    fs: fs.fuse!,
     cwd: "/work",
     env: { LLM_USER_PATH: "/settings" },
     signal: new AbortController().signal,

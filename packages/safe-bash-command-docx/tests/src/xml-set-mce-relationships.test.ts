@@ -39,7 +39,7 @@ it(`${route} replaces active relationship attribute in ${owner}/${carrier}; ${en
     expect(await replaceDocumentXmlPart(input, replacement, {part: "/" + name, output: "-"}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: {async write(bytes) {volume.appendFileSync("/output", bytes);}}})).toMatchObject({changed: true});
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement);
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx xml set /input --part /${name} --file /replacement --output /output --json`);
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx xml set /input --part /${name} --file /replacement --output /output --json`);
     expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout)).toMatchObject({ok: true, affected: 1});
     volume.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }

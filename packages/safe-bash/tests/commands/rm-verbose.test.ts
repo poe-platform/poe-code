@@ -7,7 +7,7 @@ import { fixture, run } from "./helpers.js";
 
 test("rm -rv reports removed children before their directory", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("mkdir d; touch d/f; rm -rv d");
   assert.equal(result.exitCode, 0, result.stderr);

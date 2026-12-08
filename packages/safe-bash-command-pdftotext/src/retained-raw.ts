@@ -1,3 +1,4 @@
+import { mkdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { textPageGeometry } from "./text-geometry.js";
 import { publishPdfOutput } from "./retained-output.js";
 import { streamTextGeometryPage, type RawTextGeometry } from "./retained-bbox.js";
@@ -57,7 +58,7 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
   const storage = new PdfStagingStorage({ fs: context.fs, directory });
   let source: PdfFileSource | undefined, document: PdfRetainedDocument | undefined, result: PdfFileSource | undefined, failed = false;
   try {
-    await context.fs.mkdir(directory, { recursive: true, signal });
+    await mkdirFusePath(context.fs, directory, { recursive: true, signal });
     const maximum = Math.min(maxInputBytes, context.inputBudget?.maxBytes ?? Infinity);
     try {
       if (inputPath === "-") {
@@ -71,7 +72,7 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
         source = await PdfFileSource.fromStream(storage.fs, directory, input(), { maxInputBytes: maximum, signal });
       } else {
         const path = resolvePath(context.cwd, inputPath);
-        context.inputBudget?.check((await context.fs.stat(path, { signal })).size);
+
         source = await PdfFileSource.open(context.fs, path, { maxInputBytes: maximum, signal });
         context.inputBudget?.check(source.size);
       }

@@ -14,8 +14,8 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
             const argv = ["in.png", "-bordercolor", "black", "-fill", operation === "alpha" ? "none" : "red", ...(operation === "plus" ? ["+floodfill", "+0+0", "black"] : ["-draw", `${operation === "alpha" ? "alpha" : "color"} ${operation === "border-seed" ? 2 : 0},0 ${operation === "ordinary" ? "floodfill" : "filltoborder"}`]), "PNG32:out.png"];
             const args = createCommandArguments(argv);
-            const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
-                : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
+                : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!;
             expect([...decodeImage(output).data]).toEqual(pixels.flatMap((pixel, i) => {
@@ -41,8 +41,8 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const argv = [`xc:#${seed}`, `xc:#${divider}`, `xc:#${seed}`, "+append", "-bordercolor", border, "-fill", "#ff003040",
             ...(primitive === "plus" ? ["+floodfill", "+0+0", border] : ["-draw", `${primitive} 0,0 filltoborder`]), "-depth", "8", "rgba:out"];
         const args = createCommandArguments(argv);
-        const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
-            : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
+            : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);

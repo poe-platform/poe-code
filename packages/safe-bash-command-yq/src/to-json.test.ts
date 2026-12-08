@@ -12,7 +12,7 @@ for (const item of [...cases.map(item => ({env: {}, warning: false, ...item})), 
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(item.args),
-    cwd: "/", env: item.env, fs: createMemoryFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: item.env, fs: createMemoryFileSystem().fuse, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -31,7 +31,7 @@ for (const inplace of [false, true]) test(`yq to_json bounds collection strings$
   const args = inplace ? ["-i", ".a |= to_json", "/input.yaml"] : [".a | to_json"];
   const result = await createYqCommand({limits: {maxScalarBytes: 3}}).execute({
     command: "yq", ...createCommandArguments(args),
-    cwd: "/", env: {}, fs, stdin: toByteSource(input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs.fuse, stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -43,7 +43,7 @@ for (const expression of ["to_json(1000000)", "to_json(10)", "@json"]) test(`yq 
   let stdout = "", stderr = "";
   const result = await createYqCommand({limits: {maxOutputBytes: 16}}).execute({
     command: "yq", ...createCommandArguments([expression]),
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource("a: [1, 2, 3, 4, 5]\n"), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, stdin: toByteSource("a: [1, 2, 3, 4, 5]\n"), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -59,7 +59,7 @@ for (const item of errors) for (const environment of [false, true]) test(`yq JSO
   }
   const result = await createYqCommand({limits: {maxOutputBytes: item.maxOutputBytes ?? Infinity}}).execute({
     command: "yq", ...createCommandArguments(args),
-    cwd: "/", env: {DOC: item.input}, fs: createMemoryFileSystem(), stdin: toByteSource(environment ? "" : item.input), signal: new AbortController().signal,
+    cwd: "/", env: {DOC: item.input}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(environment ? "" : item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

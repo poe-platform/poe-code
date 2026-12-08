@@ -102,7 +102,8 @@ classes include both ASCII cases before complementing. Non-ASCII fixed literals
 still compare exactly; for example, `é` and `É` are distinct.
 Plain grep also accepts escaped basic metacharacters such as `\.` and `\*`,
 and treats unescaped `+?(){}|` as literals. Bracket members retain bracket
-semantics. Escaped BRE groups, intervals, extended operators and backreferences
+semantics. Escaped BRE groups, intervals and extended operators use the same
+bounded compiler as ERE. Backreferences and character-class escape extensions
 remain unsupported; `grep -E` retains its separate extended grammar.
 A different host provider may implement more descriptors
 while respecting the existing bounded request/reply and retirement contracts.

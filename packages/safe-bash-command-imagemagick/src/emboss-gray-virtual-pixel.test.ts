@@ -25,12 +25,12 @@ it.each(cases)(`${mode}: matches native $space emboss with $background $method b
         "-emboss", "1x1", "-colorspace", "sRGB", "-depth", "8", command ? "rgb:-" : "rgb:/out.raw"];
     let stdout = "", stderr = "";
     const result = command ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-        command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }), stderr } : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     const output = command ? stdout

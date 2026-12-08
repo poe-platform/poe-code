@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { CommandRegistry, createCommandArguments, toByteSource, type ByteSource, type CommandContext, type FileSystem, type InvocationCleanup } from "../../src/contracts/index.js";
+import { CommandRegistry, createCommandArguments, toByteSource, type ByteSource, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { fmtCommand } from "../../src/commands/fmt.js";
 import type { FmtProfile } from "../../src/commands/fmt/index.js";
@@ -78,7 +79,7 @@ for (const entry of snapshot.cases) test(`fmt independent GNU 8.30 bytes: ${entr
 for (const [profile, entries] of [["apostrophe-question-mark", quotingSnapshot.cases], ["ASCII apostrophe", asciiQuotingSnapshot.cases]] as const) for (const entry of entries) test(`fmt GNU ${profile} quoting: ${entry.name}`, async () => {
   const argumentValues = createCommandArguments([shellValueFromBytes(Buffer.from("--")), ...entry.argv.map(argument => shellValueFromBytes(Buffer.from(argument, "base64")))]);
   const expected = { status: entry.status, stdout: Buffer.from(entry.stdout, "base64"), stderr: Buffer.from(entry.stderr, "base64") };
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: entry.locale, FILE: argumentValues.args[1]! } }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: entry.locale, FILE: argumentValues.args[1]! } }).use(agentCommands());
   try {
     const direct = await format(toByteSource(""), { args: argumentValues.args, argumentValues, env: { LC_ALL: entry.locale } });
     const result = await shell.exec('fmt -- "$FILE"');
@@ -113,7 +114,7 @@ for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt Shell cance
     fs.readFile = async () => { acquisitions++; return Buffer.from("not admitted"); };
     const definition = fmtCommand();
     let handler: Promise<unknown> | undefined;
-    const shell = new Shell({ fs, commands: new CommandRegistry([{ ...definition, execute(context) {
+    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([{ ...definition, execute(context) {
       const pending = definition.execute({
         ...context,
         registerCleanup(callback) {
@@ -221,7 +222,7 @@ test("fmt Shell cancellation and disposal drain acquired reader retirement", asy
     },
     async return() { returns++; retirement.resolve(); await release.promise; return { done: true, value: undefined }; },
   }; } });
-  const shell = new Shell({ fs, commands: new CommandRegistry([fmtCommand()]) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([fmtCommand()]) });
   const pending = shell.exec("fmt /file", { signal: controller.signal }).then(
     result => { settled = true; return { result }; },
     (error: unknown) => { settled = true; return { error }; },
@@ -363,7 +364,7 @@ for (const script of ["{ read -n1 ignored; fmt -w12 - -; cat; }", "{ fmt -w12 fi
     for await (const bytes of context.stdin) await context.stdout.write(bytes);
     return { exitCode: 0 };
   } }]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
   try {
     const result = await shell.exec(script, { stdin: "Xone two three four" });
     assert.deepEqual({ status: result.exitCode, stdout: Buffer.from(result.stdoutBytes), stderr: Buffer.from(result.stderrBytes) }, {

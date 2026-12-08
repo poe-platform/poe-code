@@ -23,7 +23,7 @@ for (const mode of ["public", "sync"] as const) {
         for (const [path, bytes] of files) await fs.writeFile("/" + path, bytes);
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync([...args], files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments([...args]).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments([...args]).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} },
             stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } }

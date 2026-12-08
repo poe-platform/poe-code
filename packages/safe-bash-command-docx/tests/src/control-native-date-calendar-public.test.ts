@@ -39,7 +39,7 @@ it(`native date control calendar; strict=${strict}; kind=${kind}; operation=${op
     if (refusal) await expect(pending).rejects.toMatchObject({ code: "usage" }); else await pending;
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = enc("Retained destination"); await fs.writeFile("/destination", retained);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const flags = operation === "controls.set" ? `--control 1 --date ${date}` : operation === "controls.repeat" ? `--control 1 --data-json '${JSON.stringify([record])}'` : operation === "controls.bind" ? `--all --binding day --value-json '"${date}"'` : `--data-json '${JSON.stringify(record)}'`;
       const result = await shell.exec((route === "cli" ? `docx ${operation.split(".").join(" ")} /input ${flags}` : `docx batch /input --ops-json '${JSON.stringify(ops)}'`) + " --output /destination --force --json");

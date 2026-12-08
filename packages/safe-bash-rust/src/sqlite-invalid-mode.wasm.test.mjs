@@ -7,7 +7,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite rejects un
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
     const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem()}).use(agentCommands());
+    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
   }
   try {
     for (const [setup, expected] of [["", "1|2\n"], [".mode csv\n.headers on\n", "a,b\r\n1,2\r\n"], [".separator :\n", "1:2\n"], [".mode quote\n", "1,2\n"]]) {

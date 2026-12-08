@@ -21,7 +21,7 @@ it(`honors the morph resize filter: ${filter}, ${mode}`, async () => {
     const files = new Map([["/small.png", small], ["/big.png", big]]), fs = new MemoryFileSystem();
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
     const args = ["/small.png", "-repage", "20x20+4+8", "/big.png", "-repage", "30x30+8+6", ...(filter === "default" ? [] : ["-filter", filter]), "-morph", "1", "-delete", "0,2", "/out.png"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "filesystem" ? await fs.readFile("/out.png") : files.get("/out.png")!);
     expect([output.width, output.height]).toEqual([4, 3]);

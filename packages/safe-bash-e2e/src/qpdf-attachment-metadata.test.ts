@@ -37,7 +37,7 @@ it("native qpdf confirms attachment MIME type and explicit creation and modifica
         await fs.mkdir(directory, { recursive: true });
         for (const [path, content] of files) await fs.writeFile(path, content);
         const carrier = createCommandArguments(args);
-        const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: directory, env: { TMPDIR: directory }, fs, signal: new AbortController().signal,
+        const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: directory, env: { TMPDIR: directory }, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(Buffer.from(bytes).toString()); } } });
         assert.equal(result.exitCode, 0);
         bytes = await fs.readFile(actual);

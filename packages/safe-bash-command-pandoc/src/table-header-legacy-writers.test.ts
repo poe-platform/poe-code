@@ -27,9 +27,9 @@ it.each(["gfm", "markdown", "rst"])("preserves HTML table header emphasis throug
     expect(expected.text).not.toContain("**Value**");
     const wire = await writeDocument(document, {to: "json"}, {});
     if (wire.kind !== "text") throw new Error("Expected JSON");
-    const fs = new MemoryFileSystem(); let actual = "";
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let actual = "";
     const result = await convertToOutput([{chunks: [encode(wire.text)]}], {from: "json", to}, {
-      workingFiles: {fs, directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
       output: {write: async bytes => {actual += new TextDecoder().decode(bytes);}, close: async () => {}, abort: async () => {}}
     });
     expect(actual, name).toBe(expected.text);
@@ -49,8 +49,8 @@ it.each(["gfm", "markdown", "rst"])("keeps unrelated strict table restrictions i
     if (wire.kind !== "text") throw new Error("Expected JSON");
     const input = {bytes: encode(wire.text)};
     await expect(convert([input], {from: "json", to}, {})).rejects.toMatchObject({code: to === "rst" ? "E_UNSUPPORTED_FEATURE" : "E_CAPABILITY"});
-    const fs = new MemoryFileSystem(); let wrote = false;
-    await expect(convertToOutput([input], {from: "json", to}, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {write: async () => {wrote = true;}, close: async () => {}, abort: async () => {}}})).rejects.toMatchObject({code: to === "rst" ? "E_UNSUPPORTED_FEATURE" : "E_CAPABILITY"});
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let wrote = false;
+    await expect(convertToOutput([input], {from: "json", to}, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {write: async () => {wrote = true;}, close: async () => {}, abort: async () => {}}})).rejects.toMatchObject({code: to === "rst" ? "E_UNSUPPORTED_FEATURE" : "E_CAPABILITY"});
     expect(wrote).toBe(false); expect(await fs.readdir("/")).toEqual([]);
   }
 });

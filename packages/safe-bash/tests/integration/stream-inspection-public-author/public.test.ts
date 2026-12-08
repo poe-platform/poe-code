@@ -44,8 +44,8 @@ for (const mode of ["factory", "plugin"] as const) {
     test(`${mode} actual Shell dispatch: ${fixture.name}`, async () => {
       const fs = createMemoryFileSystem();
       const shell = mode === "factory"
-        ? new Shell({ fs, commands: new CommandRegistry(createAgentCommands()) })
-        : new Shell({ fs }).use(agentCommands());
+        ? new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createAgentCommands()) })
+        : new Shell({ fs: fs.fuse! }).use(agentCommands());
       const seen: string[] = [];
       shell.use(async (context, next) => { seen.push(context.command); return next(); });
       try {
@@ -95,7 +95,7 @@ test("aggregate validates stream limits before registration", () => {
 });
 
 test("stream family limits reach all four defaults without restricting other families", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands({ streamInspection: { limits: { maxInputBytes: 3 } } }));
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ streamInspection: { limits: { maxInputBytes: 3 } } }));
   try {
     for (const name of names) {
       const result = await shell.exec(name, { stdin: "abcd" });
@@ -112,7 +112,7 @@ for (const backend of ["memory", "real"] as const) {
   test(`${backend} defaults preserve byte pipes and VFS publication`, async () => {
     const directory = backend === "real" ? await mkdtemp(fileURLToPath(new URL("./author-real-", import.meta.url))) : undefined;
     const fs = directory ? await createRealFileSystem({ root: directory }) : createMemoryFileSystem();
-    const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
     try {
       const report = await shell.exec("printf 'old\\tline\\nnew\\tline\\n' > log; tac log | expand -4 | fold -bw8 > report; cat report");
       assert.equal(report.exitCode, 0, report.stderr);
@@ -161,7 +161,7 @@ test("actual invoke retains literal argv, middleware, VFS and shared output budg
     assert.ok(context.invoke);
     return context.invoke("tac", ["/literal; echo BAD"]);
   } });
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
   const seen: string[] = [];
   shell.use(async (context, next) => { seen.push(context.command); return next(); });
   try {
@@ -174,7 +174,7 @@ test("actual invoke retains literal argv, middleware, VFS and shared output budg
 });
 
 test("default bundle leaves optional curl and SafeJS unavailable", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     for (const name of ["curl", "safejs"]) {
       const result = await shell.exec(name);

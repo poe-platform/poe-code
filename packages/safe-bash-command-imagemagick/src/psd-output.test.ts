@@ -11,7 +11,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
             await filesystem.writeFile("/in.ppm", input);
             const args = ["/in.ppm", "-units", "PixelsPerInch", "-density", "36x72", destination];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const path = destination.startsWith("PSD:") ? destination.slice(4) : destination;
             const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
@@ -38,7 +38,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.ppm", input);
         const args = ["/in.ppm", "-units", "PixelsPerInch", "-density", "36x72", "/out.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const bytes = mode === "retained" ? await filesystem.readFile("/out.tif") : files.get("/out.tif")!;
         expect(decodeImage(bytes).format).toBe("tiff");

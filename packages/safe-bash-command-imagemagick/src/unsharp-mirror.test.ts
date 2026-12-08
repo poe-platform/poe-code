@@ -18,7 +18,7 @@ it.each([
     const args = [...before, "/image.ppm", ...after, "-unsharp", "2x1+1+0.05", "-depth", "8", "rgb:/out.rgb"];
     const argumentValues = createCommandArguments(args);
     const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
     } as unknown as CommandContext);
@@ -46,7 +46,7 @@ it.each([
     const args = ["xc:#504060", "xc:#a08090", "+append", "-virtual-pixel", method, "-unsharp", "0x1", "-depth", "8", "rgba:/out.rgba"];
     const argumentValues = createCommandArguments(args);
     const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
     } as unknown as CommandContext);
@@ -74,7 +74,7 @@ it.each([
     const args = ["/image.ppm", "-background", "#204080", "-virtual-pixel", method, "-unsharp", "0x1", "-depth", "8", "rgb:/out.rgb"];
     const argumentValues = createCommandArguments(args);
     const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
     } as unknown as CommandContext);

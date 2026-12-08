@@ -1,3 +1,4 @@
+import { statFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import type { CommandDefinition, CommandHandler } from "safe-bash-contracts";
 import { FsError, getCommandArguments } from "safe-bash-contracts";
@@ -49,8 +50,8 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
         if (directory !== undefined) {
           if (debug) await writeDiagnostic(context.stderr, `chdir:    '${directory}'\n`, context.signal);
           cwd = pathOf(context, directory);
-          if ((await context.fs.stat(cwd, { signal: context.signal })).type !== "directory") throw new FsError("ENOTDIR", { path: cwd });
-          cwd = await context.fs.realpath(cwd, { signal: context.signal });
+          if ((await statFusePath(context.fs, cwd, { signal: context.signal })).type !== "directory") throw new FsError("ENOTDIR", { path: cwd });
+          cwd = await realpathFusePath(context.fs, cwd, { signal: context.signal });
         }
         argv0 = value(parsed, "a");
         if (argv0?.includes("\0")) throw new UsageError("argv0 cannot contain NUL");

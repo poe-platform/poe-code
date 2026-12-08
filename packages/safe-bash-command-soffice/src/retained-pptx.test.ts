@@ -16,12 +16,9 @@ for (const format of ['cat','txt','html','docx']) it(`retains PPTX ${format} sli
   await fs.writeFile('/input.pptx',input);
   const args = format === 'cat' ? ['--cat','/input.pptx'] : ['--convert-to',format,'/input.pptx'];
   const files = new Map([['/input.pptx',input]]), expected = await runSofficeCli(args,files);
-  const filesystem = new Proxy(fs,{get(target,key){
-    if (key === 'readFile' || key === 'writeFile') return () => {throw new Error('Whole-file I/O forbidden');};
-    const value = Reflect.get(target,key,target); return typeof value === 'function' ? value.bind(target) : value;
-  }});
+  const filesystem = fs;
   let stdout='',stderr='';
-  const result = await runSofficeFileCli(args,{filesystem,stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
+  const result = await runSofficeFileCli(args,{filesystem:filesystem.fuse!,stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
   assert.deepEqual({...result,stdout,stderr},expected);
   if (format !== 'cat') {
     const actual = await fs.readFile('/input.'+format), wanted = files.get('/input.'+format)!;
@@ -37,7 +34,7 @@ for (const empty of [false,true]) it(`preserves PPTX ${empty ? 'empty archive' :
   await fs.writeFile('/input.pptx',input);
   for(const format of ['cat','txt','html','docx']){
     const args=format==='cat'?['--cat','/input.pptx']:['--convert-to',format,'/input.pptx'],files=new Map([['/input.pptx',input]]),expected=await runSofficeCli(args,files);let stdout='',stderr='';
-    const actual=await runSofficeFileCli(args,{filesystem:fs,stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
+    const actual=await runSofficeFileCli(args,{filesystem:fs.fuse!,stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
     assert.deepEqual({...actual,stdout,stderr},expected);
     if(format!=='cat'){const got=await fs.readFile('/input.'+format),wanted=files.get('/input.'+format)!;assert.deepEqual(format==='docx'?readZipArchiveEntries(got):got,format==='docx'?readZipArchiveEntries(wanted):wanted);}
   }

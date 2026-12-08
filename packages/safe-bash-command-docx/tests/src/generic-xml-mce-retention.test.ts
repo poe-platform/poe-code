@@ -30,7 +30,7 @@ it(`${route} retains generic XML ${label} parameterized=${parameterized}; ${kind
   if (route === "model") {const model = await Document(input, textContext); model.paragraphs[0]!.text = "Changed coast"; await model.save(sink);}
   else if (route === "sdk") {expect((await inspectDocument(input, textContext)).kind).toBe(kind); await editDocumentParagraphs(input, {operation: "paragraphs.set", options: {paragraph: 1, text: "Changed coast", output: "-"}}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: sink});}
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const read = await shell.exec("docx inspect /input --json"); expect(read.exitCode, read.stderr).toBe(0);
     const edit = await shell.exec("docx paragraphs set /input --paragraph 1 --text 'Changed coast' --output - > /output"); expect(edit.exitCode, edit.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }

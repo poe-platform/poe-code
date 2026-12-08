@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { Shell } from "../../../../src/shell/shell.js";
 import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
-import type { FileSystem } from "../../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";
 import { createJobState } from "../../../../src/shell/extensions/jobs/state.js";
@@ -107,7 +107,7 @@ async function control(context: TestContext, scenario: Scenario) {
       }
     });
   }
-  owner.shell = new Shell({ fs, extensions: [jobsExtension(), trapExtension({ signalNames: { SIGUSR1: 30, SIGUSR2: 31 }, signalHost: {
+  owner.shell = new Shell({ fs: fs.fuse!, extensions: [jobsExtension(), trapExtension({ signalNames: { SIGUSR1: 30, SIGUSR2: 31 }, signalHost: {
     subscribe(deliver) { const entry = { deliver, closed: 0 }; subscriptions.push(entry); return () => { entry.closed++; }; },
   } })] });
   for (const command of basicCommands()) owner.shell.register(command);
@@ -184,7 +184,7 @@ function signalFixture(context: TestContext, options: { readonly extensions?: re
   const owner: { shell?: Shell } = {};
   context.after(async () => { await owner.shell?.dispose().catch(() => undefined); });
   const subscriptions: { deliver(signal: string): boolean; closes: number }[] = [];
-  owner.shell = new Shell({ fs: new MemoryFileSystem(), extensions: [trapExtension({
+  owner.shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [trapExtension({
     signalNames: { SIGUSR1: 30, SIGUSR2: 31 },
     signalHost: { subscribe(deliver) {
       const entry = { deliver, closes: 0 };

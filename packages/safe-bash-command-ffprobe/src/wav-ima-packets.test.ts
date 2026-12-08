@@ -15,7 +15,7 @@ it("groups three complete IMA WAV blocks into a native demuxer packet", async ()
     expect(JSON.parse(evalSyncFfprobe(target === "pipe:0" ? bytes : undefined, args, () => bytes)!).packets).toEqual(expected);
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: (async function* () { yield bytes; })(),
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

@@ -33,7 +33,7 @@ it.each([false, true])("reports row-major maxima with an independent per-channel
     const argumentValues = createCommandArguments(["identify", ...args]);
     let stdout = "", stderr = "";
     const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues,
-      fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+      fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     expect({ ...result, stdout, stderr }).toEqual({ exitCode: 0, stdout: expected, stderr: "" });

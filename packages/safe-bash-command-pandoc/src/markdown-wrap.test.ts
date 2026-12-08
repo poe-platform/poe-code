@@ -13,7 +13,7 @@ it.each(["gfm", "commonmark"])("honors %s wrapping through the public command an
     expect(await writeDocument(document, {to, wrap, columns: 5}, {})).toMatchObject({kind: "text", text: expected});
     let stdout = "", stderr = "";
     const result = await createPandocCommand().execute({
-      command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem(),
+      command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
       args: ["-f", "markdown", "-t", to, `--wrap=${wrap}`, "--columns=5"],
       stdin: (async function* () {yield bytes;})(),
       signal: new AbortController().signal,

@@ -4,7 +4,7 @@ import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import type { FileSystem } from "@poe-code/safe-fs/core";
+import { ReadOnlyFileSystem, statFusePath } from "@poe-code/safe-fs/core";
 
 const exported = api as unknown as Record<string, new (message?: string, options?: ErrorOptions) => Error>;
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -46,9 +46,13 @@ for (const command of ["inspect", "diff", "batch", "template", "create", "pack",
 it(`actual opt-in Shell classifies ${code} from ${command} source acquisition`, async () => {
   const input = await textFixture('<w:p><w:r><w:t>Original coast</w:t></w:r></w:p>'), volume = Volume.fromJSON({ "/input": Buffer.from(input), "/denied": "Private input", "/sentinel": "Retained" });
   const fs = new MemoryFileSystem(); for (const path of ["/input", "/denied", "/sentinel"]) await fs.writeFile(path, new Uint8Array(volume.readFileSync(path) as Buffer));
-  const read = fs.readStream.bind(fs), cause = denied(code), opened: string[] = [];
-  vi.spyOn(fs, "readStream").mockImplementation((path, options) => { opened.push(path); if (path === "/denied") throw cause; return read(path, options); });
-  const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const core = fs.fuse!, open = core.open.bind(core), cause = denied(code), opened: string[] = [];
+  const identity = await statFusePath(core, "/denied");
+  vi.spyOn(core, "open").mockImplementation(async (...args) => {
+    if ((await core.getattr(args[0])).ino === identity.ino) { opened.push("/denied"); throw cause; }
+    return open(...args);
+  });
+  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   const select = command === "equation" ? (await api.openDocumentLocations(input, textContext)).at("paragraph", 1).token : "";
   const commandText = { inspect: "inspect /denied", diff: "diff /input /denied", batch: "batch /input --ops-file /denied --dry-run", template: "template apply /input --data-file /denied --dry-run", create: "create --template /denied --dry-run", pack: "pack /denied --dry-run", xml: "xml set /input --part /word/document.xml --file /denied --dry-run", equation: `equations add /input --select ${select} --file /denied --dry-run` }[command];
   try {
@@ -61,26 +65,29 @@ it(`actual opt-in Shell classifies ${code} from ${command} source acquisition`, 
 });
 
 for (const code of ["EACCES", "EPERM", "EROFS", "permission"])
-for (const stage of ["preflight", "payload", "destination", "parent", "alias"] as const) for (const route of ["sdk", "shell"] as const)
+for (const stage of ["preflight", "payload", "destination", "parent"] as const) for (const route of ["sdk", "shell"] as const)
 it(`${route} keeps packing ${code} classification at ${stage} without output`, async () => {
   const input = await textFixture('<w:p><w:r><w:t>Original coast</w:t></w:r></w:p>'), volume = Volume.fromJSON({ "/input": Buffer.from(input), "/output": "Retained" }), fs = new MemoryFileSystem(), cause = denied(code);
   await fs.mkdir("/destination"); await fs.writeFile("/destination/output", encode("Retained"));
-  await api.extractDocumentArchive(input, { outputDir: "/tree", allowPartialOutput: true }, { ...textContext, filesystem: fs });
+  await api.extractDocumentArchive(input, { outputDir: "/tree", allowPartialOutput: true }, { ...textContext, filesystem: fs.fuse! });
   const inventory = JSON.parse(new TextDecoder().decode(await fs.readFile("/tree/manifest.json"))), payload = await fs.readFile("/tree/word/document.xml");
-  const stat = fs.lstat.bind(fs), read = fs.readStream.bind(fs), compare = fs.compareEntry!.bind(fs), deniedPaths: string[] = [];
-  vi.spyOn(fs, "lstat").mockImplementation(async (path, options) => { if (stage === "preflight" && path === "/tree/word/document.xml" || stage === "destination" && path === "/destination/output" || stage === "parent" && path === "/destination") { deniedPaths.push(path); throw cause; } return stat(path, options); });
-  vi.spyOn(fs, "compareEntry").mockImplementation(async (path, peer, other, options) => { if (stage === "alias" && path === "/destination/output") { deniedPaths.push(path); throw cause; } return compare(path, peer, other, options); });
-  vi.spyOn(fs, "readStream").mockImplementation((path, options) => { if (stage === "payload" && path === "/tree/word/document.xml") { deniedPaths.push(path); throw cause; } return read(path, options); });
-  if (route === "sdk") await expectPermission(api.packDocumentArchive(inventory, { output: "/destination/output", force: true, json: true }, { ...textContext, filesystem: fs, inventoryDirectory: "/tree" }), cause);
+  const core = fs.fuse!, lookup = core.lookup.bind(core), open = core.open.bind(core), deniedPaths: string[] = [];
+  const payloadIdentity = await statFusePath(core, "/tree/word/document.xml");
+  vi.spyOn(core, "lookup").mockImplementation(async (parent, name, options) => {
+    const entry = new TextDecoder().decode(name);
+    if (stage === "preflight" && entry === "document.xml" || stage === "destination" && entry === "output" || stage === "parent" && entry === "destination") {
+      deniedPaths.push(entry); throw cause;
+    }
+    return lookup(parent, name, options);
+  });
+  vi.spyOn(core, "open").mockImplementation(async (...args) => {
+    if (stage === "payload" && (await core.getattr(args[0])).ino === payloadIdentity.ino) { deniedPaths.push("/tree/word/document.xml"); throw cause; }
+    return open(...args);
+  });
+  if (route === "sdk") await expectPermission(api.packDocumentArchive(inventory, { output: "/destination/output", force: true, json: true }, { ...textContext, filesystem: fs.fuse!, inventoryDirectory: "/tree" }), cause);
   else {
     const engine = api.createDocxInspectionCommandEngine({ limits: textContext.limits });
-    const shell = new Shell({ fs }).use(docxCommands({ engine: { execute(request: Parameters<typeof engine.execute>[0]) {
-      const filesystem = new Proxy(request.filesystem, { get(target, key, receiver) {
-        if (stage === "alias" && key === "compareEntry") return async (path: string) => { deniedPaths.push(path); throw cause; };
-        return Reflect.get(target, key, receiver);
-      } });
-      return engine.execute({ ...request, filesystem });
-    } } }));
+    const shell = new Shell({ fs: core }).use(docxCommands({ engine }));
     try { const result = await shell.exec("docx pack /tree/manifest.json --output /destination/output --force --json"); expect(result.exitCode).toBe(3); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "permission" }] }); expect(result.stdout + result.stderr).not.toContain("Private"); }
     finally { await shell.dispose(); }
   }
@@ -121,7 +128,8 @@ it(`${route} preserves typed ${code} from a borrowed byte sink`, async () => {
 
 it("preserves permission classification for a read-only granted output VFS", async () => {
   const volume = Volume.fromJSON({ "/output": "Retained" });
-  const filesystem = { capabilities: { readOnly: true, write: false } } as FileSystem;
+  const memory = new MemoryFileSystem(); await memory.writeFile("/output", encode("Retained"));
+  const filesystem = new ReadOnlyFileSystem(memory).fuse!;
   await expectPermission(api.publishDocumentArchive(await api.createDocumentArchive({}, textContext), { output: "/output", force: true }, { ...textContext, encoding, filesystem }));
   expect(volume.readFileSync("/output", "utf8")).toBe("Retained");
 });
@@ -136,10 +144,10 @@ it("retains permission cause and a separate cleanup failure after stage denial",
 it("retains completed file receipts and the denied destination during partial publication", async () => {
   const volume = Volume.fromJSON({ "/first": "Original first", "/second": "Retained second" }), fs = new MemoryFileSystem(), cause = denied("EPERM");
   for (const path of ["/first", "/second"]) await fs.writeFile(path, new Uint8Array(volume.readFileSync(path) as Buffer));
-  const publish = fs.publishStagedFile!.bind(fs);
-  vi.spyOn(fs, "publishStagedFile").mockImplementation(async (stage, path, options) => { if (path === "/second") throw cause; await publish(stage, path, options); });
+  const core = fs.fuse!, publish = core.publish!.bind(core);
+  vi.spyOn(core, "publish").mockImplementation(async (...args) => { if (new TextDecoder().decode(args[1]) === "second") throw cause; return publish(...args); });
   let failure: unknown;
-  try { await api.publishDocumentFiles([{ path: "/first", bytes: encode("Published first") }, { path: "/second", bytes: encode("Denied second") }], { force: true, allowPartialOutput: true }, { ...textContext, filesystem: fs }); }
+  try { await api.publishDocumentFiles([{ path: "/first", bytes: encode("Published first") }, { path: "/second", bytes: encode("Denied second") }], { force: true, allowPartialOutput: true }, { ...textContext, filesystem: fs.fuse! }); }
   catch (error) { failure = error; }
   expect(failure).toMatchObject({ code: "permission", published: [{ path: "/first", bytes: 15 }], stdoutMayBePartial: false, cause });
   expect(await fs.readFile("/first")).toEqual(encode("Published first")); expect(await fs.readFile("/second")).toEqual(encode("Retained second"));

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import type { FileSystem } from "../../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { InvocationScope } from "../../../../src/shell/cleanup.js";
@@ -27,7 +27,7 @@ function override<Value extends object>(target: Value, replacements: Partial<Val
 }
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, fs: FileSystem = createMemoryFileSystem()) {
-  const shell = new Shell({ fs, limits: { maxWallClockMs: 2000 }, extensions: [{ name: "observer-review", create: () => ({ builtins: [{ name: "observerreview", execute }] }) }] });
+  const shell = new Shell({ fs: fs.fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{ name: "observer-review", create: () => ({ builtins: [{ name: "observerreview", execute }] }) }] });
   return { shell, fs };
 }
 

@@ -42,7 +42,7 @@ async function execute({ fixture, options }: Request): Promise<Execution> {
       const [{ Shell }, { createStandardCommands }] = await Promise.all([
         import("../../../src/shell/index.js"), import("../../../src/commands/index.js"),
       ]);
-      const shell = new Shell({ fs, cwd: "/work", env: context.env, commands: new CommandRegistry([...createStandardCommands(), ...definitions]) });
+      const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: context.env, commands: new CommandRegistry([...createStandardCommands(), ...definitions]) });
       try { exitCode = (await shell.exec(fixture.script!, { stdin, stdout: context.stdout, stderr: context.stderr, limits: { maxOutputBytes: 1024 * 1024 } })).exitCode; }
       finally { await shell.dispose(); }
     } else exitCode = (await definition!.execute(context)).exitCode;

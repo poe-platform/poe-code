@@ -20,14 +20,14 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
             const argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const status = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
             });
             result = { ...status, stdout, stderr };
         } else result = mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect(result.stdout).toBe("COLORS=3");
         if (progress) {
@@ -39,7 +39,7 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
 
 for (const retained of [false, true]) {
     it(`preserves segment failures with monitoring (retained=${retained})`, async () => {
-        const input = () => retained ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map<string, Uint8Array>();
+        const input = () => retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map<string, Uint8Array>();
         const args = ["xc:red", "-segment", "invalid", "info:"];
         const baseline = await runMagickCli(args, input());
         expect(baseline.exitCode).not.toBe(0);

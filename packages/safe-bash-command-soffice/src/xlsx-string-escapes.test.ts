@@ -20,7 +20,7 @@ for (const route of ["async", "sync", "file"]) for (const format of route === "s
     await fs.writeFile("/notes.xlsx", bytes);
     const args = ["--headless", "--convert-to", format, "/notes.xlsx"];
     const result = await (route === "file"
-      ? runSofficeFileCli(args, { filesystem: fs, stdout: { async write() {} }, stderr: { async write() {} } })
+      ? runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } })
       : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "file");
     const output = route === "file" ? await fs.readFile(`/notes.${format}`) : files.get(`/notes.${format}`)!;
@@ -44,7 +44,7 @@ it("decodes escapes, protected underscores, CRLF and surrogate pairs across reta
     const expected = await runSofficeCli(["--cat", "/notes.xlsx"], new Map([["/notes.xlsx", bytes]]));
     let stdout = "";
     const decoder = new TextDecoder();
-    const result = await runSofficeFileCli(["--cat", "/notes.xlsx"], { filesystem: fs,
+    const result = await runSofficeFileCli(["--cat", "/notes.xlsx"], { filesystem:fs.fuse!,
       stdout: { async write(bytes) { stdout += decoder.decode(bytes, { stream: true }); } }, stderr: { async write() {} } });
     assert.equal(result.exitCode, 0);
     assert.equal(stdout + decoder.decode(), expected.stdout, `${value} at ${padding}`);

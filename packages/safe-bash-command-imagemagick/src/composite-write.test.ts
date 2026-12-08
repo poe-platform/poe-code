@@ -23,13 +23,13 @@ for (const route of ["sync", "buffered", "retained", "composite", "magick"] as c
         const argumentValues = createCommandArguments([...(route === "magick" ? ["composite"] : []), ...args]);
         let stdout = "", stderr = "";
         result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-          cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stdout, stderr };
       } else result = route === "sync" ? runCompositeCliSync(args, files)
-        : await runCompositeCli(args, route === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runCompositeCli(args, route === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       for (const [path, expected] of [["/out.raw", "0a6f79288d9746abb5"], ["/side.raw", position === "none" ? "4b454550"
         : position === "first" ? "0a141e28323c46505a" : "0a141e28323c46505a656f79838d97a1abb5"]] as const) {
@@ -44,7 +44,7 @@ for (const route of ["sync", "buffered", "retained"] as const) {
   it(`${route}: composite rejects -write without a destination`, async () => {
     const args = ["xc:red", "xc:blue", "-write"];
     const result = route === "sync" ? runCompositeCliSync(args, new Map())
-      : await runCompositeCli(args, route === "buffered" ? new Map() : { filesystem: new MemoryFileSystem(), cwd: "/" });
+      : await runCompositeCli(args, route === "buffered" ? new Map() : { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
     expect(result).toEqual({ exitCode: 1, stdout: "", stderr: "composite: missing argument '-write'\n" });
   });
 }

@@ -14,8 +14,8 @@ for(const [index,operation] of operations.entries()) it(`computes file statistic
  const bytes=await sharp(data,{raw:{width:53,height:37,channels:4}}).png().toBuffer();
  await fs.writeFile("/input.png",bytes);await fs.writeFile("/operand.png",bytes);
  await fs.writeFile("/overlay.png",await sharp({create:{width:11,height:7,channels:4,background:"red"}}).png().toBuffer());
- const expected=await operation(sharp(bytes,{filesystem:fs})).stats();
- const guarded=new Proxy(fs,{get(target,key){
+ const expected=await operation(sharp(bytes,{filesystem:fs.fuse!})).stats();
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
   if(key==="readFile" || key==="writeFile") return ()=>{throw new Error("whole-file I/O forbidden");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
@@ -32,29 +32,13 @@ for(const mode of ["success","write","read","cancel","close"] as const) it(`owns
  await fs.writeFile("/input.png",bytes);
  const expected=await sharp(bytes).stats();
  let sourceHandles=0,scratchHandles=0,opens=0,reads=0,writes=0;
- const guarded=new Proxy(fs,{get(target,key){
-  if(key==="readFile" || key==="writeFile") return ()=>{throw new Error("whole-file I/O forbidden");};
-  if(key==="openReadFile") return async(...args:Parameters<NonNullable<typeof fs.openReadFile>>)=>{
-   const handle=await fs.openReadFile(...args);sourceHandles++;
-   return {...handle,async close(){sourceHandles--;await handle.close();}};
-  };
-  if(key==="open") return async(...args:Parameters<typeof fs.open>)=>{
-   expect(args[0].startsWith("/scratch/.storage-")).toBe(true);
-   const handle=await fs.open(...args);scratchHandles++;opens++;
-   return new Proxy(handle,{get(retained,method){
-    if(method==="write") return async(...values:Parameters<typeof handle.write>)=>{
-     writes++;
-     if(writes===2 && mode==="write") throw failure;
-     if(writes===2 && mode==="cancel") controller.abort(failure);
-     return handle.write(...values);
-    };
-    if(method==="read") return async(...values:Parameters<typeof handle.read>)=>{
-     reads++;if(reads===2 && mode==="read") throw failure;return handle.read(...values);
-    };
-    if(method==="close") return async()=>{scratchHandles--;await handle.close();if(mode==="close") throw failure;};
-    const value=Reflect.get(retained,method,retained);return typeof value==="function"?value.bind(retained):value;
-   }});
-  };
+ const scratch=new Set<unknown>();
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
+  if(key==="open")return async(...args:Parameters<typeof target.open>)=>{const fh=await target.open(...args);sourceHandles++;return fh;};
+  if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const file=await target.createAnonymous!(...args);scratch.add(file.fh);scratchHandles++;opens++;return file;};
+  if(key==="write")return async(...args:Parameters<NonNullable<typeof target.write>>)=>{writes++;if(writes===2 && mode==="write")throw failure;if(writes===2 && mode==="cancel")controller.abort(failure);return target.write!(...args);};
+  if(key==="read")return async(...args:Parameters<typeof target.read>)=>{if(scratch.has(args[1]) && ++reads===2 && mode==="read")throw failure;return target.read(...args);};
+  if(key==="release")return async(...args:Parameters<typeof target.release>)=>{const isScratch=scratch.delete(args[1]);if(isScratch)scratchHandles--;else sourceHandles--;await target.release(...args);if(isScratch && mode==="close")throw failure;};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  let callbackCount=0;
@@ -70,7 +54,7 @@ for(const mode of ["success","write","read","cancel","close"] as const) it(`owns
 for(const kind of ["raw-file","raw-bytes","text","create"] as const) it(`uses bounded statistics for ${kind}`,async()=>{
  const fs=new MemoryFileSystem(),data=pixels(),raw={width:53,height:37,channels:4 as const};
  await fs.writeFile("/raw",data);
- const guarded=new Proxy(fs,{get(target,key){
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
   if(key==="readFile" || key==="writeFile")return ()=>{throw new Error("whole-file I/O forbidden");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
@@ -84,7 +68,7 @@ for(const kind of ["raw-file","raw-bytes","text","create"] as const) it(`uses bo
 it("preserves explicitly cached file and resource snapshots",async()=>{
  const fs=new MemoryFileSystem(),bytes=await sharp(pixels(),{raw:{width:53,height:37,channels:4}}).png().toBuffer();
  await fs.writeFile("/input.png",bytes);await fs.writeFile("/other.png",bytes);
- const image=sharp("/input.png",{filesystem:fs}).boolean("/other.png","or");
+ const image=sharp("/input.png",{filesystem:fs.fuse!}).boolean("/other.png","or");
  await image.toBuffer(); // This explicit buffering API retains its existing cache semantics.
  const expected=image.statsSync();
  await fs.writeFile("/input.png",new Uint8Array());await fs.writeFile("/other.png",new Uint8Array());
@@ -94,14 +78,10 @@ it("preserves explicitly cached file and resource snapshots",async()=>{
 it("rejects a changed retained source and closes it",async()=>{
  const fs=new MemoryFileSystem(),bytes=await sharp(pixels(),{raw:{width:53,height:37,channels:4}}).png().toBuffer();
  await fs.writeFile("/input.png",bytes);let closed=0;
- const guarded=new Proxy(fs,{get(target,key){
-  if(key==="readFile")return ()=>{throw new Error("whole-file I/O forbidden");};
-  if(key==="openReadFile")return async(...args:Parameters<NonNullable<typeof fs.openReadFile>>)=>{
-   const handle=await fs.openReadFile(...args);let calls=0;
-   return {...handle,async stat(...values:Parameters<typeof handle.stat>){
-    const result=await handle.stat(...values);return ++calls===2?{...result,size:result.size+1}:result;
-   },async close(){closed++;await handle.close();}};
-  };
+ let calls=0;
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
+  if(key==="getattr")return async(...args:Parameters<typeof target.getattr>)=>{const attr=await target.getattr(...args);return args[1] && ++calls>2?{...attr,size:attr.size+1n}:attr;};
+  if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await expect(sharp("/input.png",{filesystem:guarded}).stats()).rejects.toMatchObject({code:"EAGAIN"});
@@ -112,7 +92,7 @@ for(const format of ["png","jpeg","webp","gif","tiff","ppm","pgm","pbm","bmp"] a
  const fs=new MemoryFileSystem();
  const bytes=await sharp(pixels(),{raw:{width:53,height:37,channels:4}}).toFormat(format).toBuffer();
  const expected=await sharp(bytes).stats();await fs.writeFile("/input",bytes);
- const guarded=new Proxy(fs,{get(target,key){
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
   if(key==="readFile")return ()=>{throw new Error("whole-file I/O forbidden");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
@@ -121,9 +101,11 @@ for(const format of ["png","jpeg","webp","gif","tiff","ppm","pgm","pbm","bmp"] a
 
 it("honors the same scratch directory for retained file output",async()=>{
  const fs=new MemoryFileSystem();await fs.mkdir("/scratch");let opens=0;
- const guarded=new Proxy(fs,{get(target,key){
-  if(key==="open")return async(...args:Parameters<typeof fs.open>)=>{
-   expect(args[0].startsWith("/scratch/.storage-")).toBe(true);opens++;return fs.open(...args);
+ const guarded=new Proxy(fs.fuse!,{get(target,key){
+  if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{
+   const scratch=await fs.fuse!.lookup(fs.fuse!.root,new TextEncoder().encode("scratch"));
+   try {expect(args[0]).toBe(scratch.ino);}finally{await fs.fuse!.forget(scratch.ino,1);}
+   opens++;return target.createAnonymous!(...args);
   };
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});

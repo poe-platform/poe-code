@@ -56,7 +56,7 @@ it.each(cases)(`${route} executes XML $name with retained package ownership; ${k
     if (!mutates) memory.writeFileSync("/output", input);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-file /ops --json${mutates ? " --output /output" : ""}`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); returned = JSON.parse(result.stdout).data.results.at(-1).data;
       memory.writeFileSync("/output", mutates ? await fs.readFile("/output") : input); expect(await fs.readFile("/input")).toEqual(input);
@@ -108,7 +108,7 @@ it(`${route} retains ordered native ${owner} blocks; ${kind} strict=${strict}`, 
     const result = await api.executeDocumentBatch(input, { version: 1, operations }, {}, { ...textContext, encoding: { order: "input", compression: "store" } }); types = (result.results.at(-1)!.data as { type: string }[]).map(node => node.type);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec("docx batch /input --ops-file /ops --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); types = JSON.parse(result.stdout).data.results.at(-1).data.map((node: { type: string }) => node.type); expect(await fs.readFile("/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }

@@ -18,9 +18,9 @@ for (const mode of ["buffered", "retained", "command"]) {
       const args = ["xc:red", ...options, "-format", "%x|%y|%U", "info:/out"];
       const result = mode === "command"
         ? await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args,
-          cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+          cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0 });
       expect(new TextDecoder().decode(mode === "buffered" ? files.get("/out")! : await fs.readFile("/out"))).toBe(expected);
     });

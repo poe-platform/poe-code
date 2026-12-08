@@ -11,19 +11,19 @@ test('listing memory failures report the rounded requirement and configured limi
   for (const command of ['xz', 'unxz', 'xzcat']) {
     for (const args of [[], ['-q'], ['--robot'], ['-vv']]) {
       for (const [limit, display] of [['1', '1 B'], ['1025', '1025 B'], ['8KiB', '8192 B']]) {
-        const result = await run(command, ['-l', `--memlimit=${limit}`, ...args, 'one.xz'], chunks(), { fs });
+        const result = await run(command, ['-l', `--memlimit=${limit}`, ...args, 'one.xz'], chunks(), { fs: fs.fuse! });
         assert.equal(result.exitCode, 1);
         assert.ok(result.stderr.split('\n')[0]!.endsWith('Memory usage limit reached'));
         assert.equal(result.stderr.split('\n').slice(1).join('\n'), `${command}: 1 MiB of memory is required. The limit is ${display}.\n`);
       }
     }
   }
-  const quiet = await run('xz', ['-lqq', '--memlimit=1', 'one.xz'], chunks(), { fs });
+  const quiet = await run('xz', ['-lqq', '--memlimit=1', 'one.xz'], chunks(), { fs: fs.fuse! });
   assert.equal(quiet.exitCode, 1);
   assert.equal(quiet.stderr, '');
-  const unlimited = await run('xz', ['-l', 'one.xz'], chunks(), { fs });
+  const unlimited = await run('xz', ['-l', 'one.xz'], chunks(), { fs: fs.fuse! });
   for (const limit of ['16KiB', '32KiB', '1MiB']) {
-    const result = await run('xz', ['-l', `--memlimit=${limit}`, 'one.xz'], chunks(), { fs });
+    const result = await run('xz', ['-l', `--memlimit=${limit}`, 'one.xz'], chunks(), { fs: fs.fuse! });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, '');
     assert.deepEqual(result.stdout, unlimited.stdout);

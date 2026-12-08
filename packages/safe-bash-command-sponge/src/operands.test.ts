@@ -16,7 +16,7 @@ for (const options of [[], ["-a"], ["--"]]) {
     let stderr = "";
     const result = await createSpongeCommand().execute({
       command: "sponge", args: values.args, argumentValues: values, cwd: "/", env: {},
-      fs, stdin: toByteSource("abc"),
+      fs: fs.fuse!, stdin: toByteSource("abc"),
       stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },
       stderr: { async write(bytes) { stderr += decoder.decode(bytes); } },
       signal: new AbortController().signal,

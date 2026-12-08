@@ -9,7 +9,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const files = new Map([["/tile.xpm", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/tile.xpm", input);
     const args = ["/tile.xpm", "-depth", "16", "-endian", "MSB", "rgba:/pixel.raw"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/pixel.raw") : files.get("/pixel.raw")!;
     expect(output).toEqual(Uint8Array.from([255, 255, 0, 0, 0, 0, 255, 255]));
   });
@@ -23,7 +23,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const files = new Map([["/tile.xpm", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/tile.xpm", input);
     const args = ["/tile.xpm", "-depth", "16", "-endian", "MSB", "rgba:/pixel.raw"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/pixel.raw") : files.get("/pixel.raw")!;
     expect(output).toEqual(Uint8Array.from(pixels));
   });
@@ -42,7 +42,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const files = new Map([["/icon.xpm", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/icon.xpm", input);
     const args = ["/icon.xpm", "/out.png"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
     expect(decodeImage(output)).toMatchObject({ width, height, data: pixels });
   });

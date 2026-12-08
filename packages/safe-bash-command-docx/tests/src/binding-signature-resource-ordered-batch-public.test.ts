@@ -79,7 +79,7 @@ for (const route of ["sdk", "cli"] as const)
       else { data = await execution; expect(writes).toBe(scenario === "signed-read" ? 0 : 1); }
     } else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/operations", encode(JSON.stringify({ version: 1, operations }))); await fs.writeFile("/output", encode("Existing destination"));
-      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const result = await shell.exec(`docx batch /input --ops-file /operations ${scenario === "signed-read" ? "" : "--output /output --force"} --json`);
         expect(result.exitCode, result.stdout + result.stderr).toBe(failed ? 1 : 0);

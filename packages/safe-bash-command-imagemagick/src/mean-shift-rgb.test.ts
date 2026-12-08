@@ -20,11 +20,11 @@ it.each(fixture.cases)(`matches native ${fixture.name} mean shift with $virtual 
     const argumentValues = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "public" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-    }) : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    }) : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = mode === "buffered" ? files.get("/output")! : await fs.readFile("/output");

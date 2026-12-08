@@ -24,7 +24,7 @@ for (const name of ["tar", "zip", "unzip"]) {
 
 test("saved scripts create, update and extract binary ZIP data through the default plugin", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     await fs.mkdir("/work");
     const first = Uint8Array.from([0, 255, 128, 10, 13, 65]);

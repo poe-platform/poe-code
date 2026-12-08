@@ -16,12 +16,10 @@ if (scenario === "recursion") {
   await fs.writeFile("/program", new TextEncoder().encode("#!/bin/bash\nbytes | pass"));
   await assert.rejects(shell.exec("./program", { limits: { maxOutputBytes: 2, pipeHighWaterMark: 1 } }), (error) => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
 } else if (scenario === "source-limit") {
-  const readFile = fs.readFile.bind(fs);
-  fs.readFile = async (path, options) => {
+  fs.fuse!.read = async (_ino, _fh, _offset, maximum, options) => {
     assert.ok(options?.signal);
-    assert.equal(options.maxBytes, 21);
-    await readFile(path);
-    return new Uint8Array(100);
+    assert.equal(maximum, 22);
+    return new Uint8Array(maximum);
   };
   await assert.rejects(shell.exec("./program", { limits: { maxSourceBytes: 30 } }), (error) => error instanceof ShellLimitError && error.limit === "maxSourceBytes");
 } else {
@@ -38,8 +36,8 @@ if (scenario === "recursion") {
       return await new Promise<never>((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
     } finally { clearTimeout(timer); }
   };
-  if (scenario === "cancel-stat") fs.stat = async (_path, options) => block(options?.signal);
-  else if (scenario === "cancel-read" || scenario === "late-rejection") fs.readFile = async (_path, options) => block(options?.signal);
+  if (scenario === "cancel-stat") fs.fuse!.lookup = async (_parent, _name, options) => block(options?.signal);
+  else if (scenario === "cancel-read" || scenario === "late-rejection") fs.fuse!.read = async (_ino, _fh, _offset, _maximum, options) => block(options?.signal);
   else if (scenario === "cancel-command") commands.register({ name: "block", execute: async (context) => block(context.signal) });
   else throw new Error(`Unknown scenario: ${scenario}`);
   await assert.rejects(shell.exec("./program", { signal: controller.signal }), (error) => error === reason);

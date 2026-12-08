@@ -1,5 +1,6 @@
 import path from "node:path";
-import type { ByteSink, ByteSource, CommandContext, FileSystem, VirtualShellPlugin, ShellCapabilities } from "@poe-platform/safe-bash";
+import type { ByteSink, ByteSource, CommandContext, VirtualShellPlugin, ShellCapabilities } from "@poe-platform/safe-bash";
+import { readFuseFile, writeFuseFile, statFusePath, renameFusePath, removeFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
 import { cloneDefaultValue, toJsonSchema, validate, type AnySchema, type Static } from "toolcraft-schema";
 import type { Command, CommandNode, Group, HandlerFs } from "./index.js";
 import type { HumanInLoopRuntime } from "./human-in-loop/types.js";
@@ -13,7 +14,7 @@ export interface ToolcraftInvocation<TServices extends object = Record<string, n
   inputBudget?: CommandContext["inputBudget"];
   cwd: string;
   env: Readonly<Record<string, string>>;
-  fs: FileSystem;
+  fs: FuseFileSystem;
   stdin: ByteSource;
   stdout: ByteSink;
   stderr: ByteSink;
@@ -104,31 +105,30 @@ function handlerFileSystem(invocation: ToolcraftInvocation<object>): HandlerFs {
   const resolve = (value: string) => path.posix.resolve(cwd, value);
   return {
     async readFile(value, encoding = "utf8") {
-      return Buffer.from(await fs.readFile(resolve(value), { signal })).toString(encoding);
+      return Buffer.from(await readFuseFile(fs, resolve(value), { signal })).toString(encoding);
     },
     async writeFile(value, contents, options = {}) {
       const bytes = Buffer.from(contents, options.encoding ?? "utf8");
       const target = resolve(value);
       const flag = options.flag ?? "w";
-      if (flag === "a") await fs.appendFile(target, bytes, { signal, mode: options.mode });
-      else if (flag === "w" || flag === "wx") await fs.writeFile(target, bytes, { signal, mode: options.mode, flag });
+      if (flag === "a" || flag === "w" || flag === "wx") await writeFuseFile(fs, target, bytes, { signal, mode: options.mode, flag });
       else throw new Error(`Unsupported virtual write flag: ${flag}`);
     },
     async exists(value) {
-      try { await fs.stat(resolve(value), { signal }); return true; }
+      try { await statFusePath(fs, resolve(value), { signal }); return true; }
       catch (error) {
         if (error !== null && typeof error === "object" && "code" in error && error.code === "ENOENT") return false;
         throw error;
       }
     },
     async lstat(value) {
-      const stat = await fs.lstat(resolve(value), { signal });
+      const stat = await statFusePath(fs, resolve(value), { signal, followFinal: false });
       return { isSymbolicLink: () => stat.type === "symlink" };
     },
-    async rename(from, to) { await fs.rename(resolve(from), resolve(to), { signal }); },
+    async rename(from, to) { await renameFusePath(fs, resolve(from), resolve(to), { signal }); },
     async unlink(value) {
       if (!fs.unlink) throw new Error("Virtual filesystem does not support unlink");
-      await fs.unlink(resolve(value), { signal });
+      await removeFusePath(fs, resolve(value), { signal });
     }
   };
 }

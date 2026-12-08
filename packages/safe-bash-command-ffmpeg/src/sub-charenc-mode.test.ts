@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -22,16 +23,12 @@ for (const sync of [false, true]) {
             (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), rejected ? undefined : "");
         } else {
           let stderr = "";
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args, cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return volume.readFileSync(path); },
-              async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-          } as never);
+          } as never, volume);
           assert.equal(result.exitCode, rejected ? 69 : 0, stderr);
           if (rejected) assert.match(stderr, /Invalid UTF-8 in decoded subtitles text/);
           else assert.equal(stderr, "");
@@ -57,16 +54,12 @@ for (const [name, options, expectedCode, expected] of [
   it(`sub_charenc_mode ${name}`, async () => {
     const volume = Volume.fromJSON({ "/in.srt": srt(invalid), "/second.srt": srt(invalid), "/out.vtt": "KEEP" });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", ...options, "/out.vtt"], cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, expectedCode, stderr);
     assert.deepEqual(volume.readFileSync("/out.vtt"), expected);
   });
@@ -95,17 +88,13 @@ for (const [numeric, named] of [["-1", "do_nothing"], ["0", "auto"], ["1", "pre_
       assert.deepEqual(volume.readFileSync("/out.vtt"), preDecoder || ignore ? expected : Buffer.from("KEEP"));
       const stdout: Buffer[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: [...options, "-f", "webvtt", "pipe:1"], cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       assert.deepEqual(Buffer.concat(stdout), expected);
       if (preDecoder || ignore) assert.equal(stderr, "");

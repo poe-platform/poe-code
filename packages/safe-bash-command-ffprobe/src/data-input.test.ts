@@ -12,12 +12,12 @@ function context(args: string[] = []) {
   const fs = new MemoryFileSystem();
   let output = "", diagnostic = "";
   const command: CommandContext = {
-    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
   };
-  return { command, output: () => output, diagnostic: () => diagnostic };
+  return { fs, command, output: () => output, diagnostic: () => diagnostic };
 }
 
 for (const extra of [[], ["-f", "wav"], ["-show_packets"]]) {
@@ -43,7 +43,7 @@ for (const length of [12287, 12288, 12289, 24578]) {
 
 it("counts inline and file inputs against one cumulative limit", async () => {
   const run = context();
-  await run.command.fs.writeFile("/prefix", new Uint8Array(2));
+  await run.fs.writeFile("/prefix", new Uint8Array(2));
   const admitted: number[] = [];
   const reader = createInputReader({ ...run.command, inputBudget: { maxBytes: 4, check(total) { admitted.push(total); } } }, new MediaBudgetTracker({ maxInputBytes: 4 }));
   await reader("/prefix");

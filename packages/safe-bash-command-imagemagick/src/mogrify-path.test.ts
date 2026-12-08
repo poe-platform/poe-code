@@ -16,7 +16,7 @@ for (const mode of ["buffered", "retained", "retained-symlink", "sync"] as const
         const argv = ["mogrify", "-path", "/dest", "-negate", ...(format ? ["-format", format] : []), target];
         const retained = mode.startsWith("retained");
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, retained ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(argv, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = `${target.slice(1)}${format ? ".png" : ""}`;
         const names = retained ? (await filesystem.readdir("/dest")).map(entry => entry.name)

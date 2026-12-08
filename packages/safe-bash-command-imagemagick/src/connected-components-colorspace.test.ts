@@ -8,7 +8,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
  async function run(args: string[], bytes?: Uint8Array) {
   const files = new Map(bytes ? [["input.png", bytes]] : []), fs = new MemoryFileSystem();
   if (bytes) await fs.writeFile("/input.png", bytes);
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   return { result, files, fs };
  }
  for (const [space, colors, expected] of [

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -24,17 +25,16 @@ for (const name of ["adeclick", "adeclip"]) {
         const output: Uint8Array[] = [];
         const errors: Uint8Array[] = [];
         const filter = `${name}=${options}`;
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-i", "/in.wav", ...(graph
             ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"]
             : ["-af", filter]), "-f", "s16le", "pipe:1"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: { async readFile(p: string) { return fs.readFileSync(p); },
-            async stat(p: string) { return fs.statSync(p); } },
+
           stdin: (async function* () {})(),
           stdout: { async write(b: Uint8Array) { output.push(b); } },
           stderr: { async write(b: Uint8Array) { errors.push(b); } }
-        } as never);
+        } as never, fs);
         assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
         assert.equal(Buffer.concat(output).toString("hex"), expected);
       });

@@ -5,7 +5,7 @@ import {ExecutionContext} from "./execution.js";
 import {createJsonFilterCapability} from "./json-filters.js";
 
 it.each(["json", "rtf", "commonmark", "html", "csv"])('keeps zero-input %s conversions in caller storage', async from => {
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   const filters = createJsonFilterCapability({async runStream({stdin, stdout}) {
     for await (const bytes of stdin) await stdout.write(bytes);
     return 0;
@@ -16,7 +16,7 @@ it.each(["json", "rtf", "commonmark", "html", "csv"])('keeps zero-input %s conve
   const expected = await convert([], options, {filters, output: output(expectedBytes)});
   const acquire = vi.spyOn(ExecutionContext.prototype, "decodeUtf8").mockRejectedValue(new Error("Whole filter response forbidden"));
   try {
-    const actual = await convertToOutput([], options, {filters, output: output(actualBytes), workingFiles: {fs, directory: "/"}});
+    const actual = await convertToOutput([], options, {filters, output: output(actualBytes), workingFiles: {fs: nativeFs, directory: "/"}});
     expect(acquire).not.toHaveBeenCalled();
     expect(actualBytes).toEqual(expectedBytes);
     expect(actual.diagnostics).toEqual(expected.diagnostics);
@@ -39,10 +39,10 @@ it.each(["json", "plain", "html5", "rst", "commonmark", "gfm", "latex", "rtf", "
     try {await convert([], options, {limits: {[budget]: ceiling}, output: sink([])});} finally {trace.mockRestore();}
     for (const limit of boundaries) {
       if (limit < 0) continue;
-      const fs = new MemoryFileSystem(), expectedBytes: number[] = [], actualBytes: number[] = [];
+      const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, expectedBytes: number[] = [], actualBytes: number[] = [];
       const limits = {[budget]: limit};
       const expected = await convert([], options, {limits, output: sink(expectedBytes)}).catch(error => error);
-      const actual = await convertToOutput([], options, {limits, workingFiles: {fs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);
+      const actual = await convertToOutput([], options, {limits, workingFiles: {fs: nativeFs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);
       if (expected instanceof Error) expect(actual, `${budget}=${limit}`).toMatchObject({code: (expected as {code?: string}).code, message: expected.message});
       else {expect(actual, `${budget}=${limit}`).not.toBeInstanceOf(Error); expect(actual.diagnostics).toEqual(expected.diagnostics);}
       expect(actualBytes).toEqual(expectedBytes);

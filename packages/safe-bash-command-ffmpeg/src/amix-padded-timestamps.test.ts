@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -23,17 +24,16 @@ for (const [split, inputs, filter, samples, frames] of [
       channels: [Float64Array.from([1, 2, 3, 4, 5, 6, 7, 8], value => value / 32768)] }));
     const output: Uint8Array[] = [];
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-nostats", "-v", "info", "-i", "/in.wav", ...(split ? [] : ["-i", "/in.wav"]), "-filter_complex",
         `${split ? "[0:a]asplit[a][b]" : "[0:a]anull[a];[1:a]anull[b]"};[b]apad=pad_len=7:packet_size=3[p];${inputs}${filter},ashowinfo[out]`,
         "-map", "[out]", "-f", "s16le", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: { async readFile(path: string) { return fs.readFileSync(path); },
-        async stat(path: string) { return fs.statSync(path); } },
+
       stdin: (async function* () {})(),
       stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, 0, stderr);
     const pcm = Buffer.concat(output);
     assert.deepEqual(Array.from({ length: pcm.length / 2 }, (_, index) => pcm.readInt16LE(index * 2)), samples);

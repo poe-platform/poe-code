@@ -1,3 +1,4 @@
+import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
 import { afterEach, expect, expectTypeOf, it, vi } from "vitest";
 import { Ajv } from "ajv";
@@ -73,7 +74,7 @@ async function cli(input: Uint8Array, args: string[], signal = textContext.signa
     args: args.map((arg) => new TextEncoder().encode(arg)),
     cwd: "/",
     signal,
-    filesystem: { readStream, async readFile() { throw new Error("Whole-file input forbidden"); } },
+    filesystem: streamingFixture({ readStream, async readFile() { throw new Error("Whole-file input forbidden"); } }),
     stdin: { [Symbol.asyncIterator]: stdin },
     stdout: {
       async write(bytes) {

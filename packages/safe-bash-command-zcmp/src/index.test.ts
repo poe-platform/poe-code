@@ -13,7 +13,7 @@ for (const maxDecodedBytes of [100, 2]) test(`zcmp reads gzip files with a ${max
   const args = createCommandArguments(["a.gz", "a"]);
   let stdout = "", stderr = "";
   const result = await createZcmpCommand({ maxDecodedBytes }).execute({
-    command: "zcmp", args: args.args, argumentValues: args, fs, cwd: "/", env: {},
+    command: "zcmp", args: args.args, argumentValues: args, fs: fs.fuse!, cwd: "/", env: {},
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

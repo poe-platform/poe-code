@@ -33,7 +33,7 @@ for (const path of ["buffered", "retained"]) {
         const carrier = createCommandArguments(args);
         let errors = "";
         const result = await createPdftkCommand().execute({
-          command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+          command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() {} }, stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
         });

@@ -17,11 +17,11 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
         await fs.writeFile("/in.pgm", input);
         const args = [...(beforeInput ? [...setting, "/in.pgm"] : ["/in.pgm", ...setting]), ...operation, ...output];
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         const bytes = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
         expect(Buffer.from(bytes).toString(output.includes("gray:/out") ? "hex" : "utf8")).toBe(expected);

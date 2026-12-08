@@ -13,7 +13,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
             const argv = ["mogrify", "-negate", ...(format ? ["-format", format] : []), `/images/${pattern}`];
             const result = mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
             for (const name of ["a", "b"]) {
                 const output = `/images/${name}.${format ?? "png"}`;
@@ -27,7 +27,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const files = new Map<string, Uint8Array>();
         const argv = ["mogrify", "-negate", "[z].png"];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: new MemoryFileSystem(), cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("[z].png");
         expect(files.size).toBe(0);
@@ -42,7 +42,7 @@ it("expands relative symlink names and replaces links without editing their targ
     await filesystem.symlink("/original.png", "/images/a.png");
     await filesystem.writeFile("/images/.hidden.png", source);
     await filesystem.mkdir("/images/directory.png");
-    const result = await runMagickCli(["mogrify", "-negate", "*.png"], { filesystem, cwd: "/images" });
+    const result = await runMagickCli(["mogrify", "-negate", "*.png"], { filesystem:filesystem.fuse!, cwd: "/images" });
     expect(result.exitCode, result.stderr).toBe(0);
     expect((await filesystem.lstat("/images/a.png")).type).toBe("file");
     expect(Array.from(decodeImage(await filesystem.readFile("/images/a.png")).data)).toEqual([0, 255, 255, 255]);

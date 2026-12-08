@@ -20,7 +20,7 @@ for (const route of ["file", "stdin", "sync"]) {
         await fs.writeFile("/audio.mp4", bytes);
         const result = await createFfprobeCommand().execute({
           command: "ffprobe", ...createCommandArguments(args),
-          cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { if (route === "stdin") yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

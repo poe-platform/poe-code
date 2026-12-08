@@ -47,7 +47,7 @@ test("actual local SafeJS factories are structurally assignable without private 
 test("real SafeJS shares shell pipeline input, virtual files, argv, cwd and env", { skip: localSkip }, async () => {
   const runtime = await localRuntime();
   const fs = new MemoryFileSystem(); await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work", env: { KEY: "virtual" }, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(safeJsCommands({ runtime }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { KEY: "virtual" }, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(safeJsCommands({ runtime }));
   const source = 'import { readText, write } from "stdio"; import { writeFile } from "fs"; import { args, cwd, env } from "command"; const text = await readText(); await writeFile("shared", text + ":" + args[0]); await write(cwd + ":" + env.KEY + ":" + text);';
   const actual = await shell.exec(`printf 'é😀\\n' | node -e ${quote(source)} 'two words' | cat; cat shared`);
   assert.equal(actual.exitCode, 0, actual.stderr);
@@ -58,7 +58,7 @@ test("real SafeJS shares shell pipeline input, virtual files, argv, cwd and env"
 test("real SafeJS script files use the virtual cwd, not the script directory", { skip: localSkip }, async () => {
   const fs = new MemoryFileSystem(); await fs.mkdir("/work/scripts", { recursive: true });
   await fs.writeFile("/work/scripts/tool.ajs", Buffer.from('import { readText } from "stdio"; import { writeFile } from "fs"; import { args } from "command"; await writeFile("result", await readText()); return args;'));
-  const actual = await execute(["--print", "scripts/tool.ajs", "x", "--flag"], { runtime: await localRuntime() }, "input é", { fs });
+  const actual = await execute(["--print", "scripts/tool.ajs", "x", "--flag"], { runtime: await localRuntime() }, "input é", { fs: fs.fuse! });
   assert.equal(actual.exitCode, 0, actual.stderr);
   assert.equal(actual.stdout.toString(), '["x","--flag"]\n');
   assert.equal(Buffer.from(await fs.readFile("/work/result")).toString(), "input é");
@@ -113,7 +113,7 @@ test("real SafeJS parse, guest error, step budget, deadline and explicit status 
 
 test("real SafeJS session effects persist only in VFS; module/env/cwd mutations do not leak", { skip: localSkip }, async () => {
   const fs = new MemoryFileSystem(); await fs.mkdir("/work");
-  const shell = new Shell({ fs, cwd: "/work", env: { KEY: "original" } }).use(standardCommands()).use(safeJsCommands({ runtime: await localRuntime() }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { KEY: "original" } }).use(standardCommands()).use(safeJsCommands({ runtime: await localRuntime() }));
   const source = 'import { env, args } from "command"; import { writeFile } from "fs"; env.KEY = "guest"; args.push("local"); await writeFile("persist", "yes"); throw "after effect";';
   const actual = await shell.exec(`node -e ${quote(source)}; printf '%s\\n' "$KEY"; pwd; cat persist`);
   assert.equal(actual.exitCode, 0);
@@ -173,7 +173,7 @@ test("real SafeJS cancellation stops a pending guest read and later filesystem e
   const controller = new AbortController();
   const reason = new Error("host cancelled SafeJS");
   const task = execute(["-e", 'import { readText } from "stdio"; import { writeFile } from "fs"; const text = await readText(); await writeFile("must-not-exist", text);'],
-    { runtime: await localRuntime() }, input, { fs, signal: controller.signal });
+    { runtime: await localRuntime() }, input, { fs: fs.fuse!, signal: controller.signal });
   const rejected = assert.rejects(task, error => error === reason);
   await entered.promise;
   controller.abort(reason);
@@ -200,9 +200,9 @@ test("real SafeJS readonly fs denies mutations without reading host paths", { sk
   const backing = new MemoryFileSystem(); await backing.mkdir("/work"); await backing.writeFile("/work/input", Buffer.from("virtual"));
   const fs = new ReadOnlyFileSystem(backing);
   const runtime = await localRuntime();
-  const read = await execute(["-p", "-e", 'import { readFile } from "fs"; return await readFile("input", "utf8");'], { runtime }, "", { fs });
+  const read = await execute(["-p", "-e", 'import { readFile } from "fs"; return await readFile("input", "utf8");'], { runtime }, "", { fs: fs.fuse! });
   assert.equal(read.exitCode, 0, read.stderr); assert.equal(read.stdout.toString(), "virtual\n");
-  const write = await execute(["-e", 'import { writeFile } from "fs"; await writeFile("input", "corrupt");'], { runtime }, "", { fs });
+  const write = await execute(["-e", 'import { writeFile } from "fs"; await writeFile("input", "corrupt");'], { runtime }, "", { fs: fs.fuse! });
   assert.equal(write.exitCode, 1); assert.match(write.stderr, /EROFS/u);
   assert.equal(Buffer.from(await backing.readFile("/work/input")).toString(), "virtual");
   assert.deepEqual((await backing.readdir("/work")).map(entry => entry.name), ["input"]);
@@ -211,7 +211,7 @@ test("real SafeJS readonly fs denies mutations without reading host paths", { sk
 test("real SafeJS repeated guest chunks compose as a binary streaming pipeline", { skip: localSkip }, async () => {
   const input = Buffer.from(Array.from({ length: 65539 }, (_, index) => index & 255));
   const source = 'import { readBytes, writeBytes } from "stdio"; let chunk = await readBytes(4096); while (chunk !== null) { await writeBytes(chunk); chunk = await readBytes(4096); }';
-  const shell = new Shell({ fs: new MemoryFileSystem(), limits: { pipeHighWaterMark: 17 } }).use(standardCommands()).use(safeJsCommands({ runtime: await localRuntime() }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { pipeHighWaterMark: 17 } }).use(standardCommands()).use(safeJsCommands({ runtime: await localRuntime() }));
   const output: Uint8Array[] = [];
   const result = await shell.exec(`cat | node -e ${quote(source)} | cat`, { stdin: input, stdout: { async write(bytes) { output.push(bytes.slice()); } } });
   assert.equal(result.exitCode, 0, result.stderr);
@@ -227,7 +227,7 @@ test("real SafeJS modules and environment have no ambient env or time imports", 
 });
 
 test("real SafeJS respects enclosing shell output limits independently of its own budget", { skip: localSkip }, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(safeJsCommands({ runtime: await localRuntime() }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(safeJsCommands({ runtime: await localRuntime() }));
   await assert.rejects(shell.exec(`node -e ${quote('import { write } from "stdio"; await write("too much output");')}`,
     { limits: { maxOutputBytes: 4 } }), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
 });

@@ -12,7 +12,7 @@ for (const [name, second, expectedHex] of [
     const script = `first=$'\\200'; second=$'${second}'; eval "cat <<'$first'\n$second\n$first\n"\n`;
     const fs = new MemoryFileSystem();
     await fs.writeFile("/review.sh", Buffer.from(script));
-    const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
     try {
       const result = await shell.exec("sh /review.sh");
       assert.equal(result.exitCode, 0, result.stderr);

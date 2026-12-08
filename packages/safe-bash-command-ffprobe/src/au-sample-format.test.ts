@@ -25,7 +25,7 @@ for (const [encoding, codec, bits, sampleFormat] of [
     for (const input of ["/in.au", "pipe:0"]) {
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments([...args, input]), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments([...args, input]), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: (async function* () { if (input === "pipe:0") yield bytes; })(),
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

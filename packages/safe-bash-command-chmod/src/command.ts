@@ -1,8 +1,8 @@
 import { modeChange } from "safe-bash-io-engine/commands/mode-change";
 export { modeChange } from "safe-bash-io-engine/commands/mode-change";
-import { bindConditionalMutation } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, scopeFuseFileSystem, statFusePath, type FuseEntry } from "@poe-code/safe-fs/runtime-core";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
-import { FsError, type ChmodOptions } from "safe-bash-contracts";
+import { FsError } from "safe-bash-contracts";
 import { codeOf, diagnostic, options, pathOf, requireOperands, syncCommandEvaluators, UsageError, value } from "safe-bash-io-engine/internal";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { MetadataBudget, metadataCommand, permissionString, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
@@ -10,7 +10,11 @@ import { MetadataBudget, metadataCommand, permissionString, settings, type Metad
 export function createChmodCommand(configuration: MetadataCommandsOptions = {}) {
   const configured = settings(configuration);
   const configuredUmask = configuration.umask === undefined ? undefined : configured.umask;
-  return metadataCommand("chmod", async context => {
+  return metadataCommand("chmod", async original => {
+    const fs = scopeFuseFileSystem(original.fs, () => {}, original.signal);
+    original.registerCleanup?.(() => fs.destroy());
+    const context = { ...original, fs };
+    try {
     const budget = new MetadataBudget(context, configured.limits);
     const modeOptions: string[] = [];
     let ended = false, referenceValue = false;
@@ -35,65 +39,51 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
     if (reference !== undefined && modeOptions.length) throw new UsageError("cannot combine mode and --reference options");
     requireOperands(parsed.operands, reference === undefined && !modeOptions.length ? 2 : 1);
     const mode = modeOptions.length ? modeOptions.join(",") : reference === undefined ? parsed.operands.shift()! : undefined;
-    const mask: unknown = configuredUmask ?? Reflect.get(context.fs, creationUmask);
+    const mask: unknown = configuredUmask ?? Reflect.get(original.fs, creationUmask);
     const activeUmask = typeof mask === "number" ? mask : configured.umask;
     const change = mode === undefined ? undefined : modeChange(mode, activeUmask);
     const paths = parsed.operands;
-    if (context.fs.capabilities.readOnly) throw new FsError("EROFS", { syscall: "chmod" });
-    if (!context.fs.chmod || context.fs.capabilities.permissions === false) throw new FsError("ENOTSUP", { syscall: "chmod" });
-    const referenceMode = reference === undefined ? undefined : (await context.fs.stat(pathOf(context, reference), { signal: context.signal })).mode & 0o7777;
+    if (!fs.setattr) throw new FsError("ENOTSUP", { syscall: "chmod" });
+    const referenceStat = reference === undefined ? undefined : await statFusePath(fs, pathOf(context, reference), { signal: context.signal });
+    if (referenceStat && referenceStat.mode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", message: "reference mode unavailable" });
+    const referenceMode = referenceStat?.mode === undefined ? undefined : referenceStat.mode & 0o7777;
     let exitCode = 0;
-    const visit = async (path: string, display: string, depth: number, top: boolean): Promise<void> => {
+    const visit = async (path: string, display: string, depth: number, top: boolean, retained?: FuseEntry): Promise<void> => {
       await budget.step(depth);
-      const link = await context.fs.lstat(path, { signal: context.signal });
-      if (link.type === "symlink" && !top) return;
-      const target = link.type === "symlink" ? await context.fs.realpath(path, { signal: context.signal }) : path;
-      const stat = link.type === "symlink" ? await context.fs.stat(target, { signal: context.signal }) : link;
+      const link = retained ?? await resolveFusePath(fs, path, { followFinal: false, signal: context.signal });
+      if (link.attr.type === "symlink" && !top) return;
+      const entry = link.attr.type === "symlink" ? await resolveFusePath(fs, path, { signal: context.signal }) : link;
+      const stat = entry.attr;
+      if (stat.mode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", path, message: "file mode unavailable" });
+      const oldMode = stat.mode;
       const mode = referenceMode ?? change!(stat);
-      if (preserveRoot && parsed.flags.has("R") && stat.type === "directory" && await context.fs.realpath(target, { signal: context.signal }) === "/") throw new FsError("EBUSY", { syscall: "chmod", path, message: "refusing recursive mode changes at virtual root" });
-      const canonicalTarget = await context.fs.realpath(target, { signal: context.signal });
+      if (preserveRoot && parsed.flags.has("R") && entry.ino === fs.root) throw new FsError("EBUSY", { syscall: "chmod", path, message: "refusing recursive mode changes at virtual root" });
       const apply = async () => {
-        context.signal.throwIfAborted();
-        const currentCanonical = await context.fs.realpath(target, { signal: context.signal });
-        if (currentCanonical !== canonicalTarget) throw new FsError("EIO", { syscall: "chmod", path, message: "path changed during permission update" });
-        const fresh = await context.fs.lstat(canonicalTarget, { signal: context.signal });
-        if (fresh.type === "symlink" || fresh.type !== stat.type || stat.ino !== undefined && fresh.ino !== stat.ino || stat.dev !== undefined && fresh.dev !== stat.dev) throw new FsError("EIO", { syscall: "chmod", path, message: "path changed during permission update" });
-        const capabilities = await context.fs.capabilitiesFor?.(canonicalTarget, { signal: context.signal, conditionalChmod: true }) ?? context.fs.capabilities;
-        context.signal.throwIfAborted();
-        if (capabilities.conditionalChmod !== true) throw new FsError("ENOTSUP", { syscall: "chmod", path, message: "conditional permission updates are not supported" });
-        const parentPath = canonicalTarget.slice(0, canonicalTarget.lastIndexOf("/")) || "/";
-        const ancestorPaths: string[] = ["/"];
-        if (parentPath !== "/") {
-          let prefix = "";
-          for (const part of parentPath.split("/").filter(Boolean)) {
-            prefix += `/${part}`;
-            ancestorPaths.push(prefix);
-          }
-        }
-        const ancestors = await Promise.all(ancestorPaths.map(async entryPath => ({
-          path: entryPath,
-          stat: await context.fs.lstat(entryPath, { signal: context.signal }),
-        })));
-        const parentStat = ancestors.at(-1)!.stat;
-        const mutation: ChmodOptions = { signal: context.signal, parent: parentStat, expected: fresh, ancestors };
-        await bindConditionalMutation(fresh.identityScope, { path: canonicalTarget, parent: parentStat, expected: fresh, ancestors }, () =>
-          context.fs.chmod!(canonicalTarget, mode, mutation),
-        );
-        if (parsed.flags.has("v") || parsed.flags.has("c") && mode !== (stat.mode & 0o7777)) {
-          await budget.output(`mode of '${display}' ${mode === (stat.mode & 0o7777) ? "retained as" : "changed from " + (stat.mode & 0o7777).toString(8).padStart(4, "0") + " (" + permissionString(stat.mode, stat.type).slice(1) + ") to"} ${mode.toString(8).padStart(4, "0")} (${permissionString(mode, stat.type).slice(1)})\n`);
+        await fs.setattr!(entry.ino, { mode }, undefined, { signal: context.signal });
+        if (parsed.flags.has("v") || parsed.flags.has("c") && mode !== (oldMode & 0o7777)) {
+          await budget.output(`mode of '${display}' ${mode === (oldMode & 0o7777) ? "retained as" : "changed from " + (oldMode & 0o7777).toString(8).padStart(4, "0") + " (" + permissionString(oldMode, stat.type).slice(1) + ") to"} ${mode.toString(8).padStart(4, "0")} (${permissionString(mode, stat.type).slice(1)})\n`);
         }
       };
-      const deferred = stat.type === "directory" && parsed.flags.has("R") && (stat.mode & 0o777 & ~mode) !== 0;
+      const deferred = stat.type === "directory" && parsed.flags.has("R") && (oldMode & 0o777 & ~mode) !== 0;
       if (!deferred) await apply();
       if (stat.type === "directory" && parsed.flags.has("R")) {
-        const entries = await context.fs.readdir(target, { signal: context.signal,
-          ...(Number.isFinite(budget.remainingEntries) ? { maxEntries: budget.remainingEntries } : {}) });
-        if (entries.length > budget.remainingEntries) throw new FsError("EFBIG", { message: "metadata traversal limit exceeded" });
-        for (const entry of entries) {
-          if (!entry.name || entry.name === "." || entry.name === ".." || entry.name.includes("/") || entry.name.includes("\0")) throw new FsError("EIO", { message: "invalid directory entry" });
-          try { await visit(`${target.replace(/\/$/u, "")}/${entry.name}`, `${display.replace(/\/$/u, "")}/${entry.name}`, depth + 1, false); }
-          catch (error) { context.signal.throwIfAborted(); if (codeOf(error) === "EFBIG") throw error; exitCode = 1; if (!parsed.flags.has("f")) await diagnostic(context, error); }
-        }
+        const handle = await fs.opendir(entry.ino, { signal: context.signal });
+        try {
+          let offset = 0n;
+          while (true) {
+            const page = await fs.readdir(entry.ino, handle, offset, Math.min(128, budget.remainingEntries + 1), { signal: context.signal });
+            if (page.entries.length > budget.remainingEntries) throw new FsError("EFBIG", { message: "metadata traversal limit exceeded" });
+            for (const child of page.entries) {
+              const name = new TextDecoder("utf-8", { fatal: true }).decode(child.name);
+              try {
+                const retained = await fs.lookup(entry.ino, child.name, { signal: context.signal });
+                await visit(`${path.endsWith("/") ? path.slice(0, -1) : path}/${name}`, `${display.endsWith("/") ? display.slice(0, -1) : display}/${name}`, depth + 1, false, retained);
+              } catch (error) { context.signal.throwIfAborted(); if (codeOf(error) === "EFBIG") throw error; exitCode = 1; if (!parsed.flags.has("f")) await diagnostic(context, error); }
+              offset = child.nextOffset;
+            }
+            if (page.eof) break;
+          }
+        } finally { await fs.releasedir(entry.ino, handle); }
       }
       if (deferred) await apply();
     };
@@ -102,6 +92,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
       catch (error) { context.signal.throwIfAborted(); if (codeOf(error) === "EFBIG") throw error; exitCode = 1; if (!parsed.flags.has("f")) await diagnostic(context, error); }
     }
     return { exitCode };
+    } finally { await fs.destroy(); }
   });
 }
 
@@ -157,7 +148,7 @@ export function evalSyncChmod(
         const oldMode = stat.mode & 0o7777;
         const nextMode = (referenceMode ?? change!(stat)) & 0o7777;
         if (parsed.flags.has("v") || (parsed.flags.has("c") && nextMode !== oldMode)) {
-          line = `mode of '${op}' ${nextMode === oldMode ? "retained as" : "changed from " + oldMode.toString(8).padStart(4, "0") + " (" + permissionString(oldMode, stat.type).slice(1) + ") to"} ${nextMode.toString(8).padStart(4, "0")} (${permissionString(nextMode, stat.type).slice(1)})\n`;
+          line = `mode of '${op}' ${nextMode === oldMode ? "retained as" : "changed from " + oldMode.toString(8).padStart(4, "0") + " (" + permissionString(stat.mode, stat.type).slice(1) + ") to"} ${nextMode.toString(8).padStart(4, "0")} (${permissionString(nextMode, stat.type).slice(1)})\n`;
         }
         return nextMode;
       });

@@ -29,7 +29,7 @@ for (const retained of [false, true]) {
         const files = new Map([["/in.tga", input]]);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.tga", input);
-        const result = await runConvertCli(["/in.tga", "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["/in.tga", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
         const image = decodeImage(output);
@@ -51,7 +51,7 @@ for (const retained of [false, true]) {
       const files = new Map([["/in.tga", input]]);
       const filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/in.tga", input);
-      const result = await runConvertCli(["/in.tga", "-depth", "8", "rgba:/out.raw"], retained ? { filesystem, cwd: "/" } : files);
+      const result = await runConvertCli(["/in.tga", "-depth", "8", "rgba:/out.raw"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
       const output = retained ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
       expect(output).toEqual(Uint8Array.from([76, 150, 29, 216, 69, 75].flatMap(gray => [gray, gray, gray, 255])));
@@ -69,7 +69,7 @@ for (const retained of [false, true]) {
       const files = new Map([["/in.tga", input]]);
       const filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/in.tga", input);
-      const result = await runConvertCli(["/in.tga", "-depth", "8", "rgba:/out.raw"], retained ? { filesystem, cwd: "/" } : files);
+      const result = await runConvertCli(["/in.tga", "-depth", "8", "rgba:/out.raw"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
       const output = retained ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
       expect(output).toEqual(Uint8Array.from(Buffer.from(rgba!, "hex")));
@@ -88,7 +88,7 @@ for (const retained of [false, true]) {
       const files = new Map([["/in.tga", new Uint8Array(input)]]);
       const filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/in.tga", input);
-      const result = await runConvertCli(["/in.tga", "-depth", "8", "rgba:/out.raw"], retained ? { filesystem, cwd: "/" } : files);
+      const result = await runConvertCli(["/in.tga", "-depth", "8", "rgba:/out.raw"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
       const output = retained ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
       expect(Buffer.from(output).toString("hex")).toBe("ff0000ff00ff00ff0000ffffffee00ff991177ff245384ff");

@@ -24,7 +24,7 @@ for (const entry of ["map", "sync", "filesystem", "magick"] as const) {
     const args = ["-compose", "DivideSrc", "/overlay.png", "/base.png", "/out.png"];
     const result = entry === "sync" ? runCompositeCliSync(args, files)
       : entry === "magick" ? await runMagickCli(["/base.png", "/overlay.png", "-compose", "DivideSrc", "-composite", "/out.png"], files)
-      : await runCompositeCli(args, entry === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
+      : await runCompositeCli(args, entry === "filesystem" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = decodeImage(entry === "filesystem" ? await fs.readFile("/out.png") : files.get("/out.png")!);
     expect(Array.from(output.data)).toEqual(expected);

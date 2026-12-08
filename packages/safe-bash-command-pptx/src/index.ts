@@ -3,9 +3,8 @@ import { sameRetainedIdentity, createPptxInputSession, type PptxStreamingIO, typ
 export type { PptxStreamingIO, PptxRetainedInput } from "./streaming-inputs.js";
 import { verifyOriginalInput } from "./original-input.js";
 import { shellValueByteLength } from "safe-bash-contracts/value";
-import { collectBytes, FsError, getCommandArguments, writeBytes, type ByteSource, type CommandDefinition, type FileStat, type VirtualShellPlugin } from "safe-bash-contracts";
-import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
-import { compareObservedEntries } from "safe-bash-contracts/filesystem-identity";
+import { collectBytes, FsError, getCommandArguments, writeBytes, type ByteSource, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { scopeFuseFileSystem, resolveFuseParent, resolveFusePath, mkdirFusePath, type FuseEntry } from "@poe-code/safe-fs/runtime-core";
 import { pathOf } from "safe-bash-io-engine/internal";
 import { inputRequirements } from "safe-bash-io-engine/portable-requirements";
 
@@ -58,7 +57,9 @@ export function createPptxCommand(options: PptxCommandsOptions = {}): CommandDef
         if (bytes > maxArgumentBytes - argumentBytes) throw new FsError("EFBIG", { message: "document argument limit exceeded" });
         argumentBytes += bytes;
       }
-    const snapshots = new Map<string, FileStat>();
+    const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+    context = { ...context, fs };
+    context.registerCleanup?.(() => fs.destroy());
     engine ??= (await import("./engine.js")).createPptxCommandEngine();
     const inputs = createPptxInputSession(context);
     let result: Awaited<ReturnType<PptxCommandEngine["execute"]>> | undefined;
@@ -69,40 +70,8 @@ export function createPptxCommand(options: PptxCommandsOptions = {}): CommandDef
         args: arguments_.args.map((_, index) => arguments_.bytes(index)!),
         signal: context.signal,
         async readInput(path, maxBytes) {
-          try {
-            context.signal.throwIfAborted();
-            if (path === "-") return await collectBytes(context.stdin, { maxBytes, signal: context.signal });
-            const resolved = pathOf(context, path);
-            if (!snapshots.has(resolved)) {
-              try { snapshots.set(resolved, await context.fs.lstat(resolved, { signal: context.signal })); }
-              catch { context.signal.throwIfAborted(); }
-            }
-            const capabilities = await context.fs.capabilitiesFor?.(resolved, { signal: context.signal }) ?? context.fs.capabilities;
-            context.signal.throwIfAborted();
-            if (context.fs.readStream && capabilities.streamingRead !== false) {
-              let emitted = false;
-              try {
-                const stream = context.fs.readStream(resolved, { signal: context.signal });
-                return await collectBytes((async function* () {
-                  for await (const chunk of stream) {
-                    if (chunk.byteLength) emitted = true;
-                    yield chunk;
-                  }
-                })(), { maxBytes, signal: context.signal });
-              } catch (error) {
-                context.signal.throwIfAborted();
-                if (emitted || !(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
-              }
-            }
-            if (capabilities.read === false) throw new FsError("ENOTSUP");
-            const bytes = await context.fs.readFile(resolved, { maxBytes, signal: context.signal });
-            context.signal.throwIfAborted();
-            if (bytes.byteLength > maxBytes) throw new FsError("EFBIG");
-            return bytes;
-          } catch (error) {
-            context.signal.throwIfAborted();
-            throw Object.assign(new Error("Input could not be read."), { code: error instanceof FsError && error.code === "EFBIG" ? "resource-limit" : "io-failure" });
-          }
+          const source = await inputs.io.openInput(path, maxBytes);
+          return collectBytes(source.stream(), { maxBytes, signal: context.signal });
         },
         async publishOutput(publication) {
           try {
@@ -111,87 +80,63 @@ export function createPptxCommand(options: PptxCommandsOptions = {}): CommandDef
             const input = publication.inputPath === undefined || publication.inputPath === "-" ? undefined : pathOf(context, publication.inputPath);
             const output = pathOf(context, publication.outputPath);
             if (publication.inPlace ? !input || input !== output : input === output) throw new FsError("EINVAL");
-            const capabilities = await fs.capabilitiesFor?.(output, { signal }) ?? fs.capabilities;
-            signal.throwIfAborted();
-            if (capabilities.readOnly === true || capabilities.write === false) throw new FsError("ENOTSUP");
-            if (publication.bytes instanceof Uint8Array && ((!capabilities.atomicFileMutation && !capabilities.trustedOwnedStaging) || !fs.writeFileConditional)) throw new FsError("ENOTSUP");
-            if (!(publication.bytes instanceof Uint8Array)) await assertPptxStreamPublication(context, output);
-            let destination: FileStat | null;
-            try { destination = await fs.lstat(output, { signal }); }
+            await assertPptxStreamPublication(context, output);
+            const parentPath = output.slice(0, output.lastIndexOf("/")) || "/";
+            let parent;
+            try { parent = await resolveFuseParent(fs, output, { signal }); }
+            catch (error) {
+              if (!(error instanceof FsError) || error.code !== "ENOENT" || !arguments_.args.includes("--output-dir")) throw error;
+              if (publication.dryRun) {
+                let ancestorPath = parentPath;
+                for (;;) {
+                  ancestorPath = ancestorPath.slice(0, ancestorPath.lastIndexOf("/")) || "/";
+                  try {
+                    const ancestor = await resolveFusePath(fs, ancestorPath, { signal });
+                    if (ancestor.attr.type !== "directory") throw new FsError("ENOTDIR");
+                    return;
+                  } catch (ancestorError) {
+                    if (!(ancestorError instanceof FsError) || ancestorError.code !== "ENOENT" || ancestorPath === "/") throw ancestorError;
+                  }
+                }
+              }
+              await mkdirFusePath(fs, parentPath, { recursive: true, signal });
+              parent = await resolveFuseParent(fs, output, { signal });
+            }
+            let destination: FuseEntry | null;
+            try { destination = await fs.lookup(parent.ino, parent.name, { signal }); }
             catch (error) {
               signal.throwIfAborted();
               if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
               destination = null;
             }
-            if (destination && destination.type !== "file") throw new FsError("EINVAL");
+            if (destination && destination.attr.type !== "file") throw new FsError("EINVAL");
             if (destination) {
               let protectInput = false;
-              for await (const path of publication.protectedInputPaths ?? []) { signal.throwIfAborted(); if (path !== "-" && pathOf(context, path) === input) protectInput = true; }
-              for (const [source, observed] of snapshots) {
-                if (source === input && !protectInput) continue;
-                const identity = observed.type === "symlink" ? await fs.stat(source, { signal }) : observed;
-                if (source === output || await compareObservedEntries(fs, source, identity, fs, output, destination, { signal }) !== "distinct") throw new FsError("EINVAL");
+              for await (const path of publication.protectedInputPaths ?? []) {
+                signal.throwIfAborted();
+                if (path !== "-" && pathOf(context, path) === input) protectInput = true;
               }
-              for await (const observed of inputs.observations(destination)) {
+              for (const observed of inputs.observations()) {
                 if (observed.path === input && !protectInput) continue;
-                const identity = observed.identity ?? (observed.entry.type === "symlink" ? await fs.stat(observed.path, { signal }) : observed.entry);
-                if (observed.path === output || await compareObservedEntries(fs, observed.path, identity, fs, output, destination, { signal }) !== "distinct") throw new FsError("EINVAL");
+                if (observed.path === output || sameRetainedIdentity(observed.identity, destination)) throw new FsError("EINVAL");
+              }
+              if (!publication.inPlace) {
+                if (!publication.force) throw new FsError("EEXIST");
+                if (input && sameRetainedIdentity(await resolveFusePath(fs, input, { signal }), destination)) throw new FsError("EINVAL");
               }
             }
-            if (destination && !publication.inPlace) {
-              if (!publication.force) throw new FsError("EEXIST");
-              if (input && await compareObservedEntries(fs, input, await fs.stat(input, { signal }), fs, output, destination, { signal }) !== "distinct") throw new FsError("EINVAL");
-            }
-            const parentPath = output.slice(0, output.lastIndexOf("/")) || "/";
-            let parent: FileStat;
-            try {
-              parent = await fs.stat(parentPath, { signal });
-            } catch (error) {
-              signal.throwIfAborted();
-              if (!(error instanceof FsError) || error.code !== "ENOENT" || !arguments_.args.includes("--output-dir")) throw error;
-              let ancestorPath = parentPath;
-              let ancestor: FileStat | undefined;
-              while (ancestorPath && ancestorPath !== "/") {
-                ancestorPath = ancestorPath.slice(0, ancestorPath.lastIndexOf("/")) || "/";
-                try {
-                  ancestor = await fs.stat(ancestorPath, { signal });
-                  break;
-                } catch (ancestorError) {
-                  signal.throwIfAborted();
-                  if (!(ancestorError instanceof FsError) || ancestorError.code !== "ENOENT") throw ancestorError;
-                }
-              }
-              if (!ancestor) throw error;
-              if (ancestor.type !== "directory") throw new FsError("ENOTDIR");
-              if (!publication.dryRun) {
-                await fs.mkdir(parentPath, { recursive: true, signal });
-                parent = await fs.stat(parentPath, { signal });
-              } else {
-                parent = ancestor;
-              }
-            }
-            if (parent.type !== "directory") throw new FsError("ENOTDIR");
             if (publication.inPlace) {
-              const original = snapshots.get(input!) ?? (destination ? await inputs.snapshot(input!, destination) : undefined);
-              if (!original || original.type !== "file" || !destination || (original.revision === undefined && original.opaqueVersion === undefined)
-                || original.revision !== destination.revision || original.opaqueVersion !== destination.opaqueVersion || original.size !== destination.size
-                || original.mode !== destination.mode || original.nlink !== destination.nlink
-                || original.mtimeMs !== destination.mtimeMs || original.ctimeMs !== destination.ctimeMs
-                || (original.opaqueIdentity !== undefined || destination.opaqueIdentity !== undefined
-                  ? !sameRetainedIdentity(original, destination)
-                  : await compareObservedEntries(fs, input!, original, fs, output, destination, { signal }) !== "same")) throw new FsError("EAGAIN");
+              const original = inputs.snapshot(input!);
+              if (!original || original.attr.type !== "file" || !destination || original.attr.revision === undefined
+                || original.attr.revision !== destination.attr.revision || !sameRetainedIdentity(original, destination)) throw new FsError("EAGAIN");
               await verifyOriginalInput(fs, input!, publication.originalBytes, signal);
               destination = original;
             }
             signal.throwIfAborted();
-            if (!publication.dryRun) {
-              if (publication.bytes instanceof Uint8Array) await writeFileOutput(context, publication.bytes, async bytes => {
-                await fs.writeFileConditional!(output, bytes, { parent, expected: destination, signal });
-              });
-              else await publishPptxSource(context, output, publication.bytes, destination, parent, async () => {
+            if (!publication.dryRun) await publishPptxSource(context, output,
+              publication.bytes instanceof Uint8Array ? [publication.bytes] : publication.bytes, destination, parent, async () => {
                 if (publication.inPlace) await verifyOriginalInput(fs, input!, publication.originalBytes, signal);
               });
-            }
           } catch (error) {
             context.signal.throwIfAborted();
             const code = error instanceof FsError && error.code === "EAGAIN" ? "stale-input"
@@ -204,6 +149,7 @@ export function createPptxCommand(options: PptxCommandsOptions = {}): CommandDef
       if (result.stderr?.length) await writeBytes(context.stderr, result.stderr, context.signal);
     } catch (error) { failure = { error }; }
     try { await inputs.close(); } catch (error) { failure ??= { error }; }
+    try { await fs.destroy(); } catch (error) { failure ??= { error }; }
     if (failure) { context.signal.throwIfAborted(); throw failure.error; }
     return { exitCode: result!.exitCode };
   } };

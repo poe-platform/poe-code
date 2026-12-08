@@ -23,7 +23,7 @@ for (const html of [false, true]) for (const mode of ["async", "sync", "command"
       const argumentValues = createCommandArguments(args);
       const command = html ? createPdftohtmlCommand() : createPdftoppmCommand();
       let stderr = "";
-      const result = await command.execute({command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {TMPDIR: "/scratch"}, fs, stdin: (async function*(){})(), signal: new AbortController().signal, stdout: {write: async()=>{}}, stderr: {write: async s=>{stderr+=s;}}});
+      const result = await command.execute({command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs.fuse!, stdin: (async function*(){})(), signal: new AbortController().signal, stdout: {write: async()=>{}}, stderr: {write: async s=>{stderr+=s;}}});
       expect(result.exitCode, stderr).toBe(0);
       expect(stderr).toBe("");
       bytes = await fs.readFile("/" + output);

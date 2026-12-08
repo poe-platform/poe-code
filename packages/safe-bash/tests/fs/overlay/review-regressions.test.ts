@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, toByteSource } from "../../../src/contracts/index.js";
-import type { FileStat } from "../../../src/contracts/index.js";
+import type { FileStat } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { OverlayFileSystem } from "../../../src/fs/overlay/index.js";
 import { decode, encode, errno, immutable, snapshot, wrapped } from "./helpers.js";

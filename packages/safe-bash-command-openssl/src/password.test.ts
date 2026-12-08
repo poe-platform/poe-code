@@ -13,7 +13,7 @@ test("password hashes preserve native salt bytes and literal dollar signs", asyn
       const chunks: Buffer[] = [];
       let stderr = "";
       const result = await createOpensslCommand().execute({
-        args, cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+        args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: {async write(bytes: Uint8Array) { chunks.push(Buffer.from(bytes)); }},
         stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }},

@@ -12,12 +12,12 @@ describe.each(["command", "retained", "buffered", "sync"] as const)("attenuate (
     let stderr = "";
     const argumentValues = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(argv, new Map())
-      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
     const output = mode === "command" ? Buffer.concat(chunks)
       : Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : "stdout" in result && typeof result.stdout === "string" ? result.stdout : "");
     return { exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr, output };
@@ -67,7 +67,7 @@ it.each(["retained", "buffered", "sync"] as const)("accepts attenuation in mogri
   await filesystem.writeFile("/input.ppm", input);
   const argv = ["-attenuate", "0", "+attenuate", "/input.ppm"];
   const result = mode === "sync" ? runMogrifyCliSync(argv, files)
-    : await runMogrifyCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    : await runMogrifyCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
   expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   const output = mode === "retained" ? await filesystem.readFile("/input.ppm") : files.get("/input.ppm")!;
   expect(Buffer.from(decodeImage(output).data).toString("hex")).toBe("808080ff808080ff");

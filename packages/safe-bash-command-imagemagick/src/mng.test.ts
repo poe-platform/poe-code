@@ -12,7 +12,7 @@ it.each(["sync", "buffered", "retained"] as const)("writes one MNG with ordered 
             expect(source.exitCode).toBe(0);
             await fs.writeFile("/input.gif", files.get("input.gif")!);
             const args = ["input.gif", ...(intermediate ? ["-write", destination, "null:"] : [destination])];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
             expect(result.stderr).toBe("");
             expect(result.exitCode).toBe(0);
             const path = destination === "out.mng" ? "out.mng" : "out.png";
@@ -45,7 +45,7 @@ it.each(["sync", "buffered", "retained"] as const)("keeps explicit scene splitti
     const fs = new MemoryFileSystem();
     for (const output of [["+adjoin", "split.mng"], ["scene-%d.mng"], ["single.mng"]]) {
         const args = ["-size", "1x1", "xc:red", ...(output[0] === "single.mng" ? [] : ["xc:blue"]), ...output];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const paths = output[0] === "single.mng" ? ["single.mng"] : output[0] === "+adjoin" ? ["split-0.mng", "split-1.mng"] : ["scene-0.mng", "scene-1.mng"];
         for (const path of paths) {

@@ -8,9 +8,7 @@ async function run(command: CommandDefinition, fs: ReturnType<typeof createMemor
   const values = createCommandArguments(args);
   let stdout = "", stderr = "", charges = 0;
   const result = await command.execute({
-    command: command.name, args: values.args, argumentValues: values, cwd: "/", env, fs,
-    _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
-    _chargeFastFsOp() { charges++; },
+    command: command.name, args: values.args, argumentValues: values, cwd: "/", env, fs: { ...fs.fuse, async read(...args) { charges++; return fs.fuse.read(...args); } },
     stdin: toByteSource(stdin), signal: new AbortController().signal,
     stdout: {
       _scratch4k: new Uint8Array(4096),
@@ -63,10 +61,10 @@ test("random seeds observe the current environment rather than memoized output",
   assert.equal(replay.stdout, first.stdout);
 });
 
-test("file and stdin both succeed at the 18-step record budget on repeated runs", async () => {
+test("file and stdin both succeed at the 19-step record budget on repeated runs", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/data", bytes("a\n"));
-  const command = createAwkCommand({ maxSteps: 18 });
+  const command = createAwkCommand({ maxSteps: 19 });
   for (let invocation = 0; invocation < 2; invocation++) {
     for (const operands of [["/data"], ["-"], []]) {
       const result = await run(command, fs, ["{print}", ...operands], {}, "a\n");

@@ -21,11 +21,11 @@ it('verifies receipts, streamed files and symlinks in workerd without Node compa
    const unlimited=createMediaBuildReceipt({...inventory,maxFiles:Infinity,maxRecordBytes:Infinity});
    if(unlimited.build.digest!==receipt.build.digest)throw new Error('Limit-dependent receipt');
    for(const bound of [undefined,Infinity,3]){
-    await verifyMediaExecutableAssets({fs,executablePaths,expectedExecutableDigests,maxExecutableBytes:bound});
-    await verifyMediaDeploymentAssets({fs,build:receipt.build,inventory,maxAssetBytes:bound});
+    await verifyMediaExecutableAssets({fs:fs.fuse,executablePaths,expectedExecutableDigests,maxExecutableBytes:bound});
+    await verifyMediaDeploymentAssets({fs:fs.fuse,build:receipt.build,inventory,maxAssetBytes:bound});
    }
    await fs.writeFile('/assets/tool',new TextEncoder().encode('abd'));
-   let drift=false;try{await verifyMediaDeploymentAssets({fs,build:receipt.build,inventory,maxAssetBytes:3});}catch(error){drift=error.message.includes('digest mismatch');}
+   let drift=false;try{await verifyMediaDeploymentAssets({fs:fs.fuse,build:receipt.build,inventory,maxAssetBytes:3});}catch(error){drift=error.message.includes('digest mismatch');}
    return Response.json({drift,digest:receipt.build.digest});
   }};
  `},platform:'browser',conditions:['workerd'],format:'esm',bundle:true,write:false,
@@ -33,7 +33,7 @@ it('verifies receipts, streamed files and symlinks in workerd without Node compa
  const worker=new Miniflare({...workerdBundle(bundle,'export default api.default;'),compatibilityDate:'2026-07-01',cf:false});
  try {
   const response=await worker.dispatchFetch('https://verification.test');
-  expect(response.status).toBe(200);
+  expect(response.status, await response.clone().text()).toBe(200);
   expect(await response.json()).toEqual({drift:true,digest:expect.stringMatching(/^[a-f0-9]{64}$/)});
  }finally{await worker.dispose();}
 });

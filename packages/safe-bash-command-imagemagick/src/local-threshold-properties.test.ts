@@ -12,11 +12,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             "-set", "option:win", "3x1", "-set", "option:invalid", "bad", "-lat", geometry, "-depth", "8", "rgba:out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         const invalid = geometry === "bad" || geometry === "%[option:invalid]";
         expect(result.exitCode, String("stderr" in result ? result.stderr : stderr)).toBe(invalid ? 1 : 0);
         const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("out")!;

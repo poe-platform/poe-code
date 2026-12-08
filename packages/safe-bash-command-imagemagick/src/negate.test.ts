@@ -8,7 +8,7 @@ for (const filesystem of [false, true]) {
   it(`keeps opaque canvases opaque after negation (filesystem=${filesystem})`, async () => {
     const files = new Map<string, Uint8Array>();
     const fs = new MemoryFileSystem();
-    const result = await runConvertCli(["-size", "1x1", "xc:red", "xc:rgb(100,100,100)", "+append", "+negate", "/output.png"], filesystem ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["-size", "1x1", "xc:red", "xc:rgb(100,100,100)", "+append", "+negate", "/output.png"], filesystem ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = filesystem ? await fs.readFile("/output.png") : files.get("/output.png")!;
     expect(Array.from(decodeImage(output).data)).toEqual([255, 0, 0, 255, 155, 155, 155, 255]);
@@ -26,7 +26,7 @@ for (const filesystem of [false, true]) {
     const files = new Map([["/input.png", bytes]]);
     const fs = new MemoryFileSystem();
     if (filesystem) await fs.writeFile("/input.png", bytes);
-    const result = await runConvertCli(["/input.png", ...args, "/output.png"], filesystem ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/input.png", ...args, "/output.png"], filesystem ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const output = filesystem ? await fs.readFile("/output.png") : files.get("/output.png")!;
     expect(Array.from(decodeImage(output).data)).toEqual(expected);

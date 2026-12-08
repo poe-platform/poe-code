@@ -1,3 +1,4 @@
+import { executeWithFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -18,19 +19,12 @@ for (const sync of [false, true]) {
             (path, bytes) => { files.set(path, bytes); return true; }), "");
         } else {
           const errors: Uint8Array[] = [];
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithFiles(createFfmpegCommand(), {
             args, cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return files.get(path)!; },
-              async writeFile(path: string, bytes: Uint8Array) { files.set(path, bytes); },
-              async stat(path: string) {
-                if (!files.has(path)) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-                return { type: "file", size: files.get(path)!.length, mode: 0o644, mtimeMs: 0 };
-              }
-            },
+
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-          } as never);
+          } as never, files);
           assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
         }
         const bytes = Buffer.from(files.get("/out.avi")!);

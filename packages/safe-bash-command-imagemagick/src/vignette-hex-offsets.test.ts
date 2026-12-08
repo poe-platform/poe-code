@@ -9,7 +9,7 @@ it.each(["buffered", "retained", "sync"] as const)("reads hexadecimal vignette o
     for (const geometry of ["0x0+0x2+0x2", "0x0+2+2"]) {
         const args = ["-size", "9x9", "xc:#b4326480", "-background", "#20304080", "-compose", "Over", "-vignette", geometry, "/output.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!);
         expect([output.width, output.height]).toEqual([9, 9]);

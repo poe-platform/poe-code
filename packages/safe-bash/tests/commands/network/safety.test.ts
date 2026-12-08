@@ -31,7 +31,7 @@ test("native curl and the Node transport agree on agent and request header overr
 
 test("curl accepts native finite timeout spellings and preserves host caps", async () => {
   const host = await server();
-  const shell = new Shell({ fs: await fixture(), cwd: "/work" }).use(networkCommands({ authorize: () => true }));
+  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(networkCommands({ authorize: () => true }));
   try {
     for (const option of ["--max-time", "--connect-timeout"]) {
       for (const [value, seconds] of [[".1e2", 10], ["10.", 10], ["+10.0", 10], ["1E+1", 10],
@@ -104,7 +104,7 @@ test("Shell multipart charset grammar agrees with native curl and form-string st
   const host = await server();
   try {
     const fs = await fixture();
-    const shell = new Shell({ fs, cwd: "/work" }).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
     for (const option of ["-F", "--form"]) {
       for (const type of ['text/plain;charset=UTF-8', 'application/json; charset="UTF-8"', 'text/plain;note="a;b";charset=UTF-8']) {
         const field = `field=inline;type=${type};filename=chosen`;

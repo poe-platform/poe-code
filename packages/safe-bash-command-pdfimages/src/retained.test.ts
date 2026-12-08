@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { cosNumber, decodeJpegToRgba, decodePng, dictSet, encodePng, encodeJpeg, PdfDocument } from "@poe-code/pdf-ast";
@@ -34,7 +35,7 @@ it.each([false, true])("streams retained image extraction without whole-file I/O
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
   } });
   const args = createCommandArguments(["-png",stdin ? "-" : "in.pdf","out"]);
-  const result = await createPdfimagesCommand({limits:{maxInputBytes:input.length}}).execute({command:"pdfimages",args:args.args,argumentValues:args,cwd:"/",env:{},fs:injected,stdin:(async function*(){if(stdin)for(let at=0;at<input.length;at+=37)yield input.slice(at,at+37);})(),signal:new AbortController().signal,stdout:{write:async()=>{}},stderr:{write:async()=>{}}});
+  const result = await createPdfimagesCommand({limits:{maxInputBytes:input.length}}).execute({command:"pdfimages",args:args.args,argumentValues:args,cwd:"/",env:{},fs:injected.fuse!,stdin:(async function*(){if(stdin)for(let at=0;at<input.length;at+=37)yield input.slice(at,at+37);})(),signal:new AbortController().signal,stdout:{write:async()=>{}},stderr:{write:async()=>{}}});
   expect(result.exitCode).toBe(0); expect(read).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled();
   expect(await fs.readFile("/out-000.png")).toEqual(expected.get("out-000.png"));expect(await fs.readdir("/tmp")).toEqual([]);
 });
@@ -49,7 +50,7 @@ async function compareCommand(input: Uint8Array, flags: string[]) {
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
   } });await fs.mkdir("/tmp");await fs.writeFile("/in.pdf",input);
   const args = createCommandArguments(argv);let stdout="",stderr="";
-  const result = await createPdfimagesCommand().execute({command:"pdfimages",args:args.args,argumentValues:args,cwd:"/",env:{},fs,stdin:(async function*(){})(),signal:new AbortController().signal,stdout:{write:async bytes=>{await Promise.resolve();stdout+=new TextDecoder().decode(bytes);}},stderr:{write:async bytes=>{stderr+=new TextDecoder().decode(bytes);}}});
+  const result = await createPdfimagesCommand().execute({command:"pdfimages",args:args.args,argumentValues:args,cwd:"/",env:{},fs:fs.fuse!,stdin:(async function*(){})(),signal:new AbortController().signal,stdout:{write:async bytes=>{await Promise.resolve();stdout+=new TextDecoder().decode(bytes);}},stderr:{write:async bytes=>{stderr+=new TextDecoder().decode(bytes);}}});
   expect({...result,stdout,stderr}).toEqual(reference);
   for(const [path,bytes] of expected)expect(await fs.readFile(`/${path}`),path).toEqual(bytes);
   expect(await fs.readdir("/tmp")).toEqual([]);
@@ -120,7 +121,7 @@ it.each(["cancel","budget"])("keeps the original destination and cleans staging 
   const doc=PdfDocument.create();const page=doc.addPage([256,256]);page.drawImage(doc.embedRgbImage(256,256,new Uint8Array(256*256*3).fill(37)),{x:0,y:0,width:256,height:256});
   const fs=createMemoryFileSystem();await fs.mkdir("/tmp");await fs.writeFile("/in.pdf",doc.save());await fs.writeFile("/out-000.ppm",new TextEncoder().encode("original"));
   const args=createCommandArguments(["in.pdf","out"]),controller=new AbortController(),failure=new Error("stop output");let pending=0,peak=0;const publish=vi.fn();
-  const injected=new Proxy(fs,{get(target,key){if(key==="publishStagedFile")return async(...args:Parameters<typeof fs.publishStagedFile>)=>{publish();return target.publishStagedFile(...args);};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+  const injected=new Proxy(fs.fuse!,{get(target,key){if(key==="publish")return async(...args:Parameters<NonNullable<FuseFileSystem["publish"]>>)=>{const result=await target.publish!(...args);publish();return result;};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
   const context={command:"pdfimages",args:args.args,argumentValues:args,cwd:"/",env:{},fs:injected,stdin:(async function*(){})(),signal:controller.signal,registerCleanup(){},stdout:{write:async()=>{}},stderr:{write:async()=>{}}};
   bindFileOutputBudget(context,sink=>({async write(bytes){pending+=bytes.length;peak=Math.max(peak,pending);await Promise.resolve();if(mode==="budget")throw failure;await sink.write(bytes);pending-=bytes.length;controller.abort(failure);}}));
   await expect(createPdfimagesCommand().execute(context)).rejects.toBe(failure);
@@ -131,7 +132,7 @@ it("validates later image decoders before publishing earlier outputs",async()=>{
   const doc=PdfDocument.create();const page=doc.addPage([8,8]);page.drawImage(doc.embedRgbImage(1,1,new Uint8Array([255,0,0])),{x:0,y:0,width:8,height:8});
   const bad=doc.addPage([8,8]);dictSet(bad.pageDict,"Resources",cosDict({XObject:cosDict({I:doc.cos.allocateObject(cosStream(cosDict({Subtype:cosName("Image"),Width:cosNumber(1),Height:cosNumber(1),Filter:cosName("JPXDecode")}),new Uint8Array([0])))})}));dictSet(bad.pageDict,"Contents",doc.cos.allocateObject(cosStream(new TextEncoder().encode("/I Do"))));
   const fs=createMemoryFileSystem();await fs.mkdir("/tmp");await fs.writeFile("/in.pdf",doc.save());const args=createCommandArguments(["in.pdf","out"]);
-  await expect(createPdfimagesCommand().execute({command:"pdfimages",args:args.args,argumentValues:args,cwd:"/",env:{},fs,stdin:(async function*(){})(),signal:new AbortController().signal,stdout:{write:async()=>{}},stderr:{write:async()=>{}}})).rejects.toThrow();
+  await expect(createPdfimagesCommand().execute({command:"pdfimages",args:args.args,argumentValues:args,cwd:"/",env:{},fs:fs.fuse!,stdin:(async function*(){})(),signal:new AbortController().signal,stdout:{write:async()=>{}},stderr:{write:async()=>{}}})).rejects.toThrow();
   expect((await fs.readdir("/")).map(entry=>entry.name).sort()).toEqual(["in.pdf","tmp"]);expect(await fs.readdir("/tmp")).toEqual([]);
 });
 it("writes the inline fax data and decode parameters reported by Poppler", async () => {

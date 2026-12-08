@@ -17,7 +17,7 @@ it.each([
   await fs.writeFile("/output.png", new TextEncoder().encode("keep"));
   const result = await createMagickCommand().execute({
     command: "magick", args: createCommandArguments(["/input.png", "/output.png"]).args,
-    fs, cwd: "/", env: {}, stdin: (async function* () {})(),
+    fs:fs.fuse!, cwd: "/", env: {}, stdin: (async function* () {})(),
     signal: new AbortController().signal,
     stdout: {write: async () => {}}, stderr: {write: async () => {}}
   });

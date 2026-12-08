@@ -44,7 +44,7 @@ for (const registration of ["factory", "plugin"]) {
         let stderr = "";
         const context: CommandContext = {
           command: name, ...createCommandArguments(["-dc"]), cwd: "/", env: {},
-          fs: createMemoryFileSystem(), signal: new AbortController().signal,
+          fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
           stdin: toByteSource(helloXz),
           stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

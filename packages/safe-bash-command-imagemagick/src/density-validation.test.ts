@@ -20,14 +20,14 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                     if (mode === "command") {
                         let stdout = "", stderr = "";
                         const status = await createMagickCommand().execute({
-                            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                             stdin: (async function* () {})(), signal: new AbortController().signal,
                             stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("latin1"); } },
                             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                         });
                         result = { ...status, stdout, stderr };
                     } else result = mode === "sync" ? runMagickCliSync(args, files)
-                        : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+                        : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
                     const saved = mode === "buffered" || mode === "sync" ? files.get("/saved.png")! : await filesystem.readFile("/saved.png");
                     const valid = density.startsWith("100");
                     expect(result.exitCode, result.stderr).toBe(valid ? 0 : 1);
@@ -60,7 +60,7 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
         await filesystem.writeFile("/saved.png", keep);
         const args = ["xc:red", "xc:red", "-density", "xyz", "/saved.png"];
         const result = mode === "sync" ? runCompareCliSync(args, files)
-            : await runCompareCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(2);
         expect(result.stdout).toBe("");
         expect(result.stderr).toContain("invalid argument");
@@ -74,7 +74,7 @@ for (const retained of [false, true]) {
         const input = new TextEncoder().encode("P3\n1 1\n255\n255 0 0\n");
         const files = new Map([["/input.ppm", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.ppm", input);
-        const result = await runMogrifyCli(["-density", "xyz", "/input.ppm"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMogrifyCli(["-density", "xyz", "/input.ppm"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stdout).toBe("");
         expect(result.stderr).toContain("-density");

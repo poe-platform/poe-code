@@ -23,7 +23,7 @@ for (const mode of ["command", "stream", "buffered", "sync"] as const) {
             const args = createCommandArguments(argv);
             let stdout = "", stderr = "";
             const status = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal,
                 stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
@@ -44,7 +44,7 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
         const files = new Map([[path, bytes]]);
         const argv = ["-size", "1x1", "-depth", "8", path, "-flop", "-format", "%m|%[magick]\n", "info:"];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stdout: `${coder.toUpperCase()}|${coder.toUpperCase()}\n`.repeat(2), stderr: "" });
     });
 
@@ -55,7 +55,7 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
         const files = new Map([["/in.bin", bytes]]);
         const argv = ["-size", "2x1", "-depth", "8", "gray:/in.bin", "-format", "%m|%[magick]", "-write", "info:", "rgba:/out"];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stdout: "GRAY|GRAY", stderr: "" });
         expect(Buffer.from(mode === "retained" ? await fs.readFile("/out") : files.get("/out")!).toString("hex")).toBe("404040ffc0c0c0ff");
     });

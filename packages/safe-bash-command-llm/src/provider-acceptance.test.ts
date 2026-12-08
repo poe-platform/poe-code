@@ -21,7 +21,7 @@ async function execute(provider: LlmProvider, args: readonly string[]) {
   const command = createLlmCommands({ providers: [provider], defaultModel: "configured" })[0]!;
   try {
     const result = await command.execute({
-      command: "llm", args, fs, cwd: "/", env: {}, signal: new AbortController().signal,
+      command: "llm", args, fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: toByteSource(""),
       stdout: { async write(chunk) { stdout.push(Uint8Array.from(chunk)); } },
       stderr: { async write(chunk) { stderr.push(Uint8Array.from(chunk)); } },

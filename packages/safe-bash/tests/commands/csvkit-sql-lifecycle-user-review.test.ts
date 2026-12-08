@@ -44,7 +44,7 @@ test("SQL caller cancellation waits for cooperative pending row return before re
       };
     }
   };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   let settled = false;
   const execution = shell.exec("sql2csv --db review://owned --query 'SELECT value'", { signal: controller.signal });
   const rejected = assert.rejects(execution, caught => caught === reason).then(() => { settled = true; });
@@ -74,7 +74,7 @@ test("SQL successful output followed by result cleanup failure still rolls back 
       };
     }
   };
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   try {
     // A trusted host cleanup failure escapes Shell.exec; it must never become
     // a successful command status just because all rows were already written.

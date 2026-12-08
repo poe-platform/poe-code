@@ -30,7 +30,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             await filesystem.writeFile("/in.png", input);
             const args = ["/in.png", ...(setting === "white" ? ["-background", "white"] : []), "-alpha", setting === "extract" ? "extract" : "remove", ...(setting === "later" ? ["-background", "white"] : []), "/out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
             const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
             const expected = setting === "white" ? fixture.white : setting === "extract" ? fixture.mask : fixture.removed;

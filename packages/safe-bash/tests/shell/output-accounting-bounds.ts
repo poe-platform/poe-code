@@ -61,7 +61,7 @@ for (const abortChild of [false, true]) {
 }
 {
   const controller = new AbortController(); const reason = new FsError("ENOENT", { path: "actual-shell" });
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands()); let entered = 0;
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands()); let entered = 0;
   try {
     await assert.rejects(shell.exec("env -i printf 1234", { limits: { maxOutputBytes: 4 }, signal: controller.signal, stdout: { async write() {
       entered++; setTimeout(() => controller.abort(reason), 0);

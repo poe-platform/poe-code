@@ -16,7 +16,7 @@ async function invoke(args: string[], fixture: keyof typeof fixtures = "complete
   const argv = sdk ? createExiftoolArguments({ files: [file], tags: args.slice(1, -1).map(tag => tag.slice(1)), format: "json" }, { signal }) : createCommandArguments(args);
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createExiftoolCommand().execute({
-    command: "exiftool", args: argv.args, argumentValues: argv, fs, cwd: "/", env: {}, signal,
+    command: "exiftool", args: argv.args, argumentValues: argv, fs: fs.fuse!, cwd: "/", env: {}, signal,
     stdin: (async function* () {})(),
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },

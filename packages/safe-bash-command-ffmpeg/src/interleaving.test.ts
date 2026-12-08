@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -13,17 +14,13 @@ it("stream-copies two video tracks in physical decode-time order", async () => {
   const input = serializeMp4({ ...doc, tracks });
   const volume = Volume.fromJSON({ "/in.mp4": Buffer.from(input) });
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-y", "-i", "/in.mp4", "-map", "0:v", "-c", "copy", "/out.mp4"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, stderr);
   const output = parseMp4(new Uint8Array(volume.readFileSync("/out.mp4") as Buffer));
   const packets = output.tracks.flatMap((track, index) => track.samples.map(sample => ({

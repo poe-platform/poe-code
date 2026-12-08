@@ -1,4 +1,5 @@
 import { gzipSync } from "node:zlib";
+import { readFuseDirectory } from "../src/runtime-core.js";
 import { expect, it, vi } from "vitest";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { decodedContext } from "../../safe-bash-compression-engine/src/decoded-input.js";
@@ -8,7 +9,7 @@ import { createCommandArguments } from "../../safe-bash-contracts/src/command.js
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 function operation(fs: MemoryFileSystem) {
-  return new FileOperation({ command: "probe", args: createCommandArguments([]).args, fs, cwd: "/", env: {},
+  return new FileOperation({ command: "probe", args: createCommandArguments([]).args, fs: fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} },
   });
@@ -18,7 +19,7 @@ it("rejects cached native operations after compression retirement has cleaned up
   const memory = new MemoryFileSystem();
   await memory.writeFile("/file", bytes("native"));
   Object.defineProperty(memory, "fuse", { value: memory.fuse, configurable: false });
-  const work = operation(memory), core = work.fs.fuse!;
+  const work = operation(memory), core = work.fs;
   const entry = await core.lookup(core.root, bytes("file"));
   const fh = await core.open(entry.ino);
   await work.close();
@@ -38,7 +39,7 @@ it("waits for a late native acquisition and cleans it before compression retirem
   Object.defineProperty(memory, "fuse", { value: { ...raw, forget,
     async lookup(...args: Parameters<typeof raw.lookup>) { const entry = await raw.lookup(...args); entered(); await gate; return entry; },
   } });
-  const work = operation(memory), core = work.fs.fuse!;
+  const work = operation(memory), core = work.fs;
   const lookup = core.lookup(core.root, bytes("file"));
   const outcome = lookup.then(value => ({ value }), error => ({ error }));
   await ready;
@@ -68,7 +69,7 @@ it("retirement waits for cleanup of a native open acquired after cancellation", 
   Object.defineProperty(memory, "fuse", { value: { ...raw, release,
     async open(...args: Parameters<typeof raw.open>) { const fh = await raw.open(...args); entered(); await gate; return fh; },
   } });
-  const work = operation(memory), core = work.fs.fuse!;
+  const work = operation(memory), core = work.fs;
   const entry = await core.lookup(core.root, bytes("file"));
   const opened = core.open(entry.ino).then(value => ({ value }), error => ({ error }));
   await ready;
@@ -87,7 +88,7 @@ it("retirement waits for cleanup of a native open acquired after cancellation", 
 it("owns a Buffer lookup name before deferring the compression operation", async () => {
   const memory = new MemoryFileSystem();
   await memory.writeFile("/file", bytes("native"));
-  const work = operation(memory), core = work.fs.fuse!;
+  const work = operation(memory), core = work.fs;
   const name = Buffer.from("file");
   const lookup = core.lookup(core.root, name);
   name.fill(120);
@@ -100,7 +101,7 @@ it("owns a Buffer lookup name before deferring the compression operation", async
 it("snapshots native compression options before deferring admission", async () => {
   const memory = new MemoryFileSystem();
   await memory.writeFile("/file", bytes("native"));
-  const work = operation(memory), core = work.fs.fuse!;
+  const work = operation(memory), core = work.fs;
   const controls = { signal: new AbortController().signal };
   const lookup = core.lookup(core.root, bytes("file"), controls);
   controls.signal = AbortSignal.abort(new Error("late signal"));
@@ -119,11 +120,32 @@ it("decoded command input cannot bypass decompression through the backing native
   const memory = new MemoryFileSystem();
   await memory.writeFile("/file.gz", gzipSync(bytes("needle\n")));
   const context = decodedContext({
-    command: "probe", args: createCommandArguments([]).args, fs: memory, cwd: "/", env: {},
+    command: "probe", args: createCommandArguments([]).args, fs: memory.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} },
   }, {});
   expect(await collect(input(context, "/file.gz"), context.signal)).toEqual(bytes("needle\n"));
+});
+
+it("decoded directory listing retains native pages without decoding unopened files", async () => {
+  const memory = new MemoryFileSystem();
+  await memory.mkdir("/directory");
+  await memory.writeFile("/directory/first.gz", gzipSync(bytes("first")));
+  await memory.writeFile("/directory/second.gz", gzipSync(bytes("second")));
+  const raw = memory.fuse!;
+  const release = vi.spyOn(raw, "releasedir"), destroy = vi.spyOn(raw, "destroy");
+  const context = decodedContext({
+    command: "probe", args: createCommandArguments([]).args, fs: raw, cwd: "/", env: {},
+    signal: new AbortController().signal, stdin: (async function* () {})(),
+    stdout: { async write() {} }, stderr: { async write() {} },
+  }, { maxDecodedBytes: 5 });
+  try {
+    expect((await readFuseDirectory(context.fs, "/directory")).map(entry => new TextDecoder().decode(entry.name)).sort())
+      .toEqual(["first.gz", "second.gz"]);
+    expect(await collect(input(context, "/directory/first.gz"), context.signal)).toEqual(bytes("first"));
+    expect(release).toHaveBeenCalledOnce();
+  } finally { await context.fs.destroy(); }
+  expect(destroy).not.toHaveBeenCalled();
 });
 
 it("native compression destruction releases owned pins but preserves its shared backend", async () => {
@@ -132,7 +154,7 @@ it("native compression destruction releases owned pins but preserves its shared 
   const raw = memory.fuse!, destroy = vi.spyOn(raw, "destroy");
   const release = vi.spyOn(raw, "release"), forget = vi.spyOn(raw, "forget");
   const independent = await raw.lookup(raw.root, bytes("file"));
-  const work = operation(memory), core = work.fs.fuse!;
+  const work = operation(memory), core = work.fs;
   const entry = await core.lookup(core.root, bytes("file"));
   await core.open(entry.ino);
   await memory.unlink("/file");
@@ -151,7 +173,7 @@ it("compression owns directory handles and retires only its own native authority
   await memory.writeFile("/file", bytes("native"));
   const raw = memory.fuse!, releasedir = vi.spyOn(raw, "releasedir");
   const independent = await raw.opendir(raw.root);
-  const work = operation(memory), core = work.fs.fuse!;
+  const work = operation(memory), core = work.fs;
   const dh = await core.opendir(core.root);
   expect(await core.readdir(core.root, dh, 0n, 0)).toEqual({ entries: [], eof: false });
   expect(await core.readdir(core.root, dh, 0n, 1)).toMatchObject({ entries: [{ name: bytes("file"), type: "file" }] });
@@ -177,7 +199,7 @@ it("compression retirement drains a directory acquisition and its delayed cleanu
   Object.defineProperty(memory, "fuse", { value: { ...raw, releasedir,
     async opendir(...args: Parameters<typeof raw.opendir>) { const dh = await raw.opendir(...args); entered(); await gate; return dh; },
   } });
-  const work = operation(memory), core = work.fs.fuse!;
+  const work = operation(memory), core = work.fs;
   const opened = core.opendir(core.root).then(value => ({ value }), error => ({ error }));
   await ready;
   let settled = false;
@@ -202,7 +224,7 @@ it("compression snapshots directory options and drains a pending directory page"
   Object.defineProperty(memory, "fuse", { value: { ...raw, releasedir,
     async readdir(...args: Parameters<typeof raw.readdir>) { const page = await raw.readdir(...args); entered(); await gate; return page; },
   } });
-  const work = operation(memory), core = work.fs.fuse!;
+  const work = operation(memory), core = work.fs;
   const options = { signal: new AbortController().signal };
   const opening = core.opendir(core.root, options);
   options.signal = AbortSignal.abort(new Error("mutated options"));

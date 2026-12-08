@@ -26,7 +26,7 @@ for (const mode of ["map", "sync", "filesystem"] as const) {
             const args = command === "identify" ? ["identify", "-format", format, "/input.gif"]
                 : ["/input.gif", "-format", format, "info:"];
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+                : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             expect(result).toEqual({ exitCode: 0, stderr: "", stdout: expected });
         });
     }
@@ -54,7 +54,7 @@ for (const mode of ["map", "sync", "filesystem"] as const) {
                 const args = command === "identify" ? ["identify", "-format", format, path]
                     : [path, "-format", format, "info:"];
                 const result = mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+                    : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
                 expect(result).toEqual({ exitCode: 0, stderr: "", stdout });
             }
         });

@@ -5,54 +5,43 @@ import { readBinary } from "./bytes.js";
 it("reads PPTX inputs through the shared filesystem contract", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/deck", Uint8Array.of(1, 2, 3));
-  expect(await readBinary({ path: "/deck", fs })).toEqual(Uint8Array.of(1, 2, 3));
+  expect(await readBinary({ path: "/deck", fs: fs.fuse! })).toEqual(Uint8Array.of(1, 2, 3));
 });
 
-it("passes byte admission and cancellation to buffered filesystems", async () => {
+it("passes cancellation to native reads and enforces byte admission", async () => {
+  const volume = createMemoryFileSystem();
+  await volume.writeFile("/deck", Uint8Array.of(1, 2, 3));
+  const fs = volume.fuse!;
   const controller = new AbortController();
-  const readFile = vi.fn(async () => Uint8Array.of(1, 2, 3));
-  expect(
-    await readBinary(
-      { fs: { readFile }, path: "/deck" },
-      { signal: controller.signal },
-      { maxBytes: 3 }
-    )
-  ).toEqual(Uint8Array.of(1, 2, 3));
-  expect(readFile).toHaveBeenCalledWith("/deck", { maxBytes: 3, signal: controller.signal });
-  await expect(
-    readBinary({ fs: { readFile }, path: "/deck" }, {}, { maxBytes: 2 })
-  ).rejects.toMatchObject({ code: "resource-limit" });
+  const read = vi.spyOn(fs, "read");
+  expect(await readBinary({ fs, path: "/deck" }, { signal: controller.signal }, { maxBytes: 3 }))
+    .toEqual(Uint8Array.of(1, 2, 3));
+  expect(read).toHaveBeenCalledWith(expect.anything(), expect.anything(), 0n, expect.any(Number), { signal: controller.signal });
+  await expect(readBinary({ fs, path: "/deck" }, {}, { maxBytes: 2 })).rejects.toMatchObject({ code: "resource-limit" });
 });
 
-it("falls back from unsupported streams only before any payload was emitted", async () => {
-  const readFile = vi.fn(async () => Uint8Array.of(7));
-  const source = (emitted: boolean) => ({
-    readFile,
-    async *readStream() {
-      if (emitted) yield Uint8Array.of(1);
-      throw new FsError("ENOTSUP");
-    }
+it.each([false, true])("reports unsupported native reads after emitted=%s and releases the handle", async emitted => {
+  const volume = createMemoryFileSystem();
+  await volume.writeFile("/deck", Uint8Array.of(1, 2));
+  const fs = volume.fuse!;
+  vi.spyOn(fs, "read").mockImplementation(async (_ino, _fh, offset) => {
+    if (emitted && offset === 0n) return Uint8Array.of(1);
+    throw new FsError("ENOTSUP");
   });
-  expect(await readBinary({ fs: source(false), path: "/deck" })).toEqual(Uint8Array.of(7));
-  readFile.mockClear();
-  await expect(readBinary({ fs: source(true), path: "/deck" })).rejects.toMatchObject({
-    code: "io-failure"
-  });
-  expect(readFile).not.toHaveBeenCalled();
+  const release = vi.spyOn(fs, "release");
+  await expect(readBinary({ fs, path: "/deck" })).rejects.toMatchObject({ code: "io-failure" });
+  expect(release).toHaveBeenCalledOnce();
 });
 
 it("keeps missing files and filesystem byte limits typed without exposing paths", async () => {
-  const fs = createMemoryFileSystem();
+  const volume = createMemoryFileSystem();
+  const fs = volume.fuse!;
   await expect(readBinary({ fs, path: "/private/missing" })).rejects.toMatchObject({
-    name: "PackageNotFoundError",
-    code: "io-failure"
+    name: "PackageNotFoundError", code: "io-failure"
   });
-  const readFile = async (): Promise<Uint8Array> => {
-    throw new FsError("EFBIG");
-  };
-  await expect(readBinary({ fs: { readFile }, path: "/private/large" })).rejects.toMatchObject({
-    code: "resource-limit"
-  });
+  await volume.writeFile("/large", new Uint8Array());
+  vi.spyOn(fs, "read").mockRejectedValue(new FsError("EFBIG"));
+  await expect(readBinary({ fs, path: "/large" })).rejects.toMatchObject({ code: "resource-limit" });
 });
 
 it("sanitizes iterator acquisition failures", async () => {

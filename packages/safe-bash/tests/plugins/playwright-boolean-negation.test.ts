@@ -63,7 +63,7 @@ for (const [prefix, json] of [
 ] as const) {
   test(`public parse errors honor final JSON selection: ${prefix}`, async context => {
     const cli = createPlaywrightCli();
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(cli.plugin);
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
     context.after(() => shell.dispose());
     const result = await shell.exec(`playwright-cli ${prefix} unknown`);
     assert.equal(result.exitCode, 1);

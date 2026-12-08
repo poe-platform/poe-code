@@ -19,7 +19,7 @@ const exact = (result: { stdoutBytes: Uint8Array; stderr: string; exitCode: numb
 };
 
 test("csvformat user Unicode dialect counts codepoints and preserves independent input dialect", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(settings));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(settings));
   try {
     exact(await shell.exec("csvformat -D '😀' -Q '🪶' -U 1", { stdin: 'a,b\n"x,y",🪶\n' }), "🪶a🪶😀🪶b🪶\n🪶x,y🪶😀🪶🪶🪶🪶\n");
     exact(await shell.exec("csvformat -D '😀😀'", { stdin: "" }), "", 'TypeError: "delimiter" must be a unicode character, not a string of length 2\n', 1);
@@ -27,7 +27,7 @@ test("csvformat user Unicode dialect counts codepoints and preserves independent
 });
 
 test("csvformat user byte-sized input chunks preserve BOM, multibyte cells and multiline CRLF", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(settings));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(settings));
   const input = bytes('\uFEFFa,b\r\n"é\r\n😀",z\r\n');
   let closed = 0;
   try {
@@ -41,7 +41,7 @@ test("csvformat user byte-sized input chunks preserve BOM, multibyte cells and m
 
 test("csvformat user explicit filename leaves borrowed stdin untouched and changes only redirected VFS output", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands(settings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(settings));
   const input = bytes('a,b\n001,NULL\n');
   await fs.writeFile("/-leading.csv", input);
   let reads = 0;
@@ -56,7 +56,7 @@ test("csvformat user explicit filename leaves borrowed stdin untouched and chang
 });
 
 test("csvformat user typed rows pad missing values and reject excess values before output", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(settings));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(settings));
   try {
     exact(await shell.exec("csvformat -U 2", { stdin: "n,t\n1\n2,word\n" }), '"n","t"\n1,""\n2,"word"\n');
     exact(await shell.exec("csvformat -U 2", { stdin: "n,t\n1,word,extra\n" }), "", "ValueError: Row 0 has 3 values, but Table only has 2 columns.\n", 1);
@@ -65,7 +65,7 @@ test("csvformat user typed rows pad missing values and reject excess values befo
 });
 
 test("csvformat user QUOTE_NOTNULL and QUOTE_STRINGS retain literal raw empty strings", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(settings));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(settings));
   try {
     for (const mode of [4, 5]) {
       exact(await shell.exec(`csvformat -U ${mode}`, { stdin: "n,t\n001,NULL\n,\n" }), '"n","t"\n"001","NULL"\n"",""\n');
@@ -74,7 +74,7 @@ test("csvformat user QUOTE_NOTNULL and QUOTE_STRINGS retain literal raw empty st
 });
 
 test("csvformat user frozen number and text inference retains Decimal spelling and null semantics", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(settings));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(settings));
   // Exact observations from csvkit 2.2.0 / CPython 3.14.2 / Agate 1.14.2.
   const cases = [
     ["001", "1"], ["-0.00", "-0.00"], ["1e3", "1E+3"],
@@ -91,7 +91,7 @@ test("csvformat user frozen number and text inference retains Decimal spelling a
 });
 
 test("csvformat user arbitrary terminator escaping and blank single-field errors preserve completed rows", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(settings));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(settings));
   try {
     exact(await shell.exec("csvformat -U 3 -P '#' -M END", { stdin: "h\nEND\n" }), "hEND#E#N#DEND");
     exact(await shell.exec("csvformat -U 3", { stdin: 'h\n""\n' }), "h\n", "Error: single empty field record must be quoted\n", 1);

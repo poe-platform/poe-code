@@ -1,16 +1,17 @@
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import "../shell/sync-extra-evaluators.js";
-import { compareByteArrays, decodeBytes, encodeBytes, indexOfBytes } from "../byte-encoding.js";
+import { compareByteArrays, encodeBytes, indexOfBytes } from "../byte-encoding.js";
 import { PublicDiagnostic } from "../diagnostics.js";
 import { createBufferedOutput, FsError, type ByteSource, type CommandContext, type CommandDefinition } from "../contracts/index.js";
-import { RETURN_EXIT_ONE, RETURN_EXIT_ZERO, assertInputRequirements, bufferLimit, codeOf, concatenate, define, diagnostic, encoder, input, options, output, outputRange, pathOf, RESOLVED_EXIT_ZERO, UsageError, value } from "./internal.js";
+import { RETURN_EXIT_ONE, RETURN_EXIT_ZERO, assertInputRequirements, bufferLimit, codeOf, define, diagnostic, encoder, input, options, output, outputRange, pathOf, RESOLVED_EXIT_ZERO, UsageError, value } from "./internal.js";
 import { assertCommandRequirements } from "../contracts/command-requirements.js";
 import { inputRequirements, textOutputRequirements } from "./portable-requirements.js";
 import { hasYieldCheckpoint, runYieldCheckpoint } from "../contracts/yield.js";
 import { RecordBuffer } from "./record-buffer.js";
 import { createSortCommand } from "./sort/index.js";
 import { SortWork, sortRecords } from "safe-bash-command-sort/work";
-import { compareObservedEntries } from "./copy-identity.js";
-import { openFileOutput, writeFileOutput } from "../contracts/filesystem-output.js";
+import { compareCopyIdentity } from "./copy-identity.js";
+import { openFileOutput } from "../contracts/filesystem-output.js";
 import { gnuInformationSync } from "./gnu-information.js";
 import { utf8Locale } from "../shell/locale.js";
 
@@ -196,8 +197,6 @@ const EMPTY_OPERANDS: readonly string[] = Object.freeze([]);
 async function admitTextOutput(context: CommandContext, destination: string | undefined): Promise<void> {
   if (destination === undefined) return;
   assertCommandRequirements(context, textOutputRequirements, ["output"]);
-  if (context.fs.capabilitiesFor) assertCommandRequirements(context, textOutputRequirements, ["output"],
-    await context.fs.capabilitiesFor(pathOf(context, destination), { signal: context.signal }));
 }
 
 async function emitRecords(context: CommandContext, records: ByteSource, destination?: string): Promise<void> {
@@ -214,28 +213,13 @@ async function emitRecords(context: CommandContext, records: ByteSource, destina
   }
   void context.registerCleanup;
   await admitTextOutput(context, destination);
-  const capabilities = await context.fs.capabilitiesFor?.(pathOf(context, destination), { signal: context.signal }) ?? context.fs.capabilities;
-  if (context.fs.writeStream && capabilities.streamingWrite !== false) {
-    const destinationOutput = await openFileOutput(context, pathOf(context, destination), "w");
-    try {
-      for await (const bytes of records) await destinationOutput.sink.write(bytes);
-      await destinationOutput.finish();
-    } catch (error) {
-      await destinationOutput.abort(error);
-      throw error;
-    }
-  }
-  else {
-    if (capabilities.write === false) throw new FsError("ENOTSUP", { syscall: "writeFile", path: pathOf(context, destination) });
-    let size = 0;
-    const chunks: Uint8Array[] = [];
-    for await (const bytes of records) {
-      await writeFileOutput(context, bytes, async chunk => {
-        size += chunk.length;
-        chunks.push(new Uint8Array(chunk));
-      });
-    }
-    await context.fs.writeFile(pathOf(context, destination), concatenate(chunks, size), { signal: context.signal });
+  const destinationOutput = await openFileOutput(context, pathOf(context, destination), {flag:"w"});
+  try {
+    for await (const bytes of records) await destinationOutput.sink.write(bytes);
+    await destinationOutput.finish();
+  } catch (error) {
+    await destinationOutput.abort(error);
+    throw error;
   }
 }
 
@@ -688,16 +672,15 @@ async function executeUniqGeneral(context: CommandContext, preReadSource?: ByteS
   if (outputFile !== undefined && parsed.operands[0] !== "-") {
     const source = pathOf(context, parsed.operands[0]!);
     const destination = pathOf(context, outputFile);
-    const sourceStat = await context.fs.stat(source, { signal: context.signal });
-    let destinationStat;
-    try { destinationStat = await context.fs.stat(destination, { signal: context.signal }); }
-    catch (error) { context.signal.throwIfAborted(); if (codeOf(error) !== "ENOENT") throw error; }
-    if (destinationStat) {
-      const samePath = await context.fs.realpath(source, { signal: context.signal }) === await context.fs.realpath(destination, { signal: context.signal });
-      const identity = samePath ? "same" : await compareObservedEntries(context.fs, source, sourceStat, context.fs, destination, destinationStat, { signal: context.signal });
-      if (identity === "same") throw new UsageError("input and output must be different files");
-      if (identity === "unknown") throw new FsError("ENOTSUP", { syscall: "uniq", path: source, dest: destination, message: "cannot determine whether input and output are distinct files" });
-    }
+    const sourceEntry=await resolveFusePath(context.fs,source,{signal:context.signal});
+    try {
+      let destinationEntry;
+      try {destinationEntry=await resolveFusePath(context.fs,destination,{signal:context.signal});}
+      catch(error){context.signal.throwIfAborted();if(codeOf(error)!=="ENOENT")throw error;}
+      if(destinationEntry)try {
+        if(compareCopyIdentity(sourceEntry,destinationEntry)==="same")throw new UsageError("input and output must be different files");
+      }finally{await destinationEntry.forget();}
+    }finally{await sourceEntry.forget();}
   }
   const delimiter = parsed.flags.has("z") ? 0 : 10;
   const ignoreCase = parsed.flags.has("i");
@@ -901,7 +884,8 @@ export function textCommands(): CommandDefinition[] {
           }
           if (!canFast) break;
         }
-        if (canFast && !assertInputRequirements(context, EMPTY_OPERANDS)) {
+        if (canFast) {
+          assertInputRequirements(context, EMPTY_OPERANDS);
           const srcIter = input(context, "-")[Symbol.asyncIterator]() as AsyncIterator<Uint8Array> & {
             tryNextSync?: () => IteratorResult<Uint8Array> | undefined;
           };
@@ -1087,13 +1071,13 @@ export function textCommands(): CommandDefinition[] {
           }
         }
         if (canFast && sepByte !== 10 && (targetField >= 1 || (fieldMask !== 0 && typeof (context.stdin as { tryReadAllSync?: unknown }).tryReadAllSync === "function"))) {
-          const req = assertInputRequirements(context, operand !== undefined ? [operand] : EMPTY_OPERANDS);
+          assertInputRequirements(context, operand !== undefined ? [operand] : EMPTY_OPERANDS);
           // Process each single-field chunk before requesting the next one so read
           // failures cannot discard completed records or bypass iterator cleanup.
           if (targetField >= 1) {
-            return executeCutFastAsync(context, operand, sepByte, targetField, req, undefined, undefined, undefined);
+            return executeCutFastAsync(context, operand, sepByte, targetField, undefined, undefined, undefined);
           }
-          if (!req && operand === undefined) {
+          if (operand === undefined) {
             const srcIter = input(context, "-")[Symbol.asyncIterator]() as AsyncIterator<Uint8Array> & {
               tryNextSync?: () => IteratorResult<Uint8Array> | undefined;
             };
@@ -1176,12 +1160,12 @@ export function textCommands(): CommandDefinition[] {
                   if (isSyncResolved(p)) return RESOLVED_EXIT_ZERO;
                   return p.then(RETURN_EXIT_ZERO);
                 }
-                return executeCutFastAsync(context, operand, sepByte, targetField, req, srcIter, chunk, res2);
+                return executeCutFastAsync(context, operand, sepByte, targetField, srcIter, chunk, res2);
               }
-              return executeCutFastAsync(context, operand, sepByte, targetField, req, srcIter, undefined, undefined);
+              return executeCutFastAsync(context, operand, sepByte, targetField, srcIter, undefined, undefined);
             }
           }
-          return executeCutFastAsync(context, operand, sepByte, targetField, req, undefined, undefined, undefined);
+          return executeCutFastAsync(context, operand, sepByte, targetField, undefined, undefined, undefined);
         }
       }
       return executeCutGeneral(context);
@@ -1194,12 +1178,10 @@ async function executeCutFastAsync(
   operand: string | undefined,
   sepByte: number,
   targetField: number,
-  req: void | Promise<void> | undefined,
   existingIter: (AsyncIterator<Uint8Array> & { tryNextSync?: () => IteratorResult<Uint8Array> | undefined }) | undefined,
   initialFirstChunk: Uint8Array | undefined,
   initialSecondRes: IteratorResult<Uint8Array> | undefined,
 ): Promise<{ exitCode: number }> {
-          if (req) await req;
           const outBuf = new Uint8Array(65536);
           let outUsed = 0;
           const flush = (): Promise<void> | undefined => {

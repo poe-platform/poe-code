@@ -1,3 +1,4 @@
+import { statFusePath } from '@poe-code/safe-fs/core';
 import { expect, it } from "vitest";
 import {
   Document,
@@ -77,9 +78,10 @@ async function command(
   input: Uint8Array,
   items: readonly DocxBatchOperation[],
   flags: string[],
-  env = publication(input)
+  env?: Awaited<ReturnType<typeof publication>>
 ) {
-  env.volume.writeFileSync("/stdout", "");
+  env ??= await publication(input);
+  await env.volume.writeFile("/stdout", new TextEncoder().encode(""));
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: [
       "batch",
@@ -94,13 +96,13 @@ async function command(
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: {
       async write(bytes) {
-        env.volume.appendFileSync("/stdout", bytes);
+        await env.volume.appendFile("/stdout", bytes);
       }
     },
     stderr: { async write() {} }
   });
-  expect(env.volume.readFileSync("/input.docx")).toEqual(Buffer.from(input));
-  return { result, stdout: new Uint8Array(env.volume.readFileSync("/stdout") as Buffer), ...env };
+  expect(Buffer.from(await env.volume.readFile("/input.docx"))).toEqual(Buffer.from(input));
+  return { result, stdout: new Uint8Array(Buffer.from(await env.volume.readFile("/stdout")) as Buffer), ...env };
 }
 
 it.each(["sdk", "cli"])(
@@ -109,14 +111,14 @@ it.each(["sdk", "cli"])(
     const input = await textFixture(paragraph("Existing empty numbering"), {
       numbering: { kind: "numbering", xml: `<w:numbering xmlns:w="${w}"/>` }
     });
-    const env = publication(input);
+    const env = (await publication(input));
     if (route === "sdk") {
       const model = await applyStyleModelBatch(input, { version: 1, operations }, textContext);
       expect(model.affected).toBe(0);
       const result = await model.publish(
         {
           output: "/out/copied.docx",
-          input: { path: "/input.docx", stat: await env.fs.lstat("/input.docx") }
+          input: { path: "/input.docx", stat: await statFusePath(env.fs,"/input.docx") }
         },
         {
           ...textContext,
@@ -141,10 +143,10 @@ it.each(["sdk", "cli"])(
     }
     preserved(
       readPackage(input),
-      readPackage(new Uint8Array(env.volume.readFileSync("/out/copied.docx") as Buffer)),
+      readPackage(new Uint8Array(Buffer.from(await env.volume.readFile("/out/copied.docx")) as Buffer)),
       []
     );
-    expect(env.volume.readdirSync("/out")).toEqual(["copied.docx"]);
+    expect((await env.volume.readdir("/out")).map(entry => entry.name)).toEqual(["copied.docx"]);
   }
 );
 
@@ -154,18 +156,14 @@ it.each(["conflict", "failure", "dry-run", "force"])(
     const input = await textFixture(paragraph("Keep source"), {
       numbering: { kind: "numbering", xml: `<w:numbering xmlns:w="${w}"/>` }
     });
-    const env = publication(input);
-    env.volume.writeFileSync("/out/copied.docx", "Keep destination");
-    env.fs.compareEntry = async (left, other, right) => {
-      if (other !== env.fs) return "unknown";
-      return env.volume.statSync(left).ino === env.volume.statSync(right).ino ? "same" : "distinct";
-    };
+    const env = (await publication(input));
+    await env.volume.writeFile("/out/copied.docx", new TextEncoder().encode("Keep destination"));
     let published = 0;
-    const publish = env.fs.publishStagedFile!.bind(env.fs);
-    env.fs.publishStagedFile = async (...args) => {
+    const publish = env.fs.publish!.bind(env.fs);
+    env.fs.publish = async (...args) => {
       published++;
       if (mode === "failure") throw new Error("Original publication failure");
-      await publish(...args);
+      return publish(...args);
     };
     const flags = [
       "--output",
@@ -177,14 +175,14 @@ it.each(["conflict", "failure", "dry-run", "force"])(
     const result = await command(input, operations, flags, env);
     expect(result.result.exitCode).toBe(mode === "conflict" ? 1 : mode === "failure" ? 3 : 0);
     expect(published).toBe(mode === "force" || mode === "failure" ? 1 : 0);
-    expect(env.volume.readdirSync("/out")).toEqual(["copied.docx"]);
+    expect((await env.volume.readdir("/out")).map(entry => entry.name)).toEqual(["copied.docx"]);
     if (mode === "force")
       preserved(
         readPackage(input),
-        readPackage(new Uint8Array(env.volume.readFileSync("/out/copied.docx") as Buffer)),
+        readPackage(new Uint8Array(Buffer.from(await env.volume.readFile("/out/copied.docx")) as Buffer)),
         []
       );
-    else expect(env.volume.readFileSync("/out/copied.docx", "utf8")).toBe("Keep destination");
+    else expect(new TextDecoder().decode(await env.volume.readFile("/out/copied.docx"))).toBe("Keep destination");
   }
 );
 

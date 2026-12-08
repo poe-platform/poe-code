@@ -1,8 +1,10 @@
-import { FsError, isFsError } from "../contracts/errors.js";
+import { FsError, isFsError, toFsError } from "../contracts/errors.js";
 import { finishCleanup } from "../contracts/cleanup.js";
 import type { ReadDirectoryOptions, ReadFileOptions, ReadStreamOptions, WriteFileOptions } from "../contracts/filesystem.js";
-import type { FuseCreatedEntry, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePath, ResolvedFusePath, ResolveFusePathOptions } from "../contracts/fuse.js";
+import type { FuseAncestorBinding, FuseCreatedEntry, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePath, FuseStat, ResolvedFusePath, ResolveFusePathOptions } from "../contracts/fuse.js";
 import { BytePath } from "../contracts/object.js";
+const arrayType = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)!.get!;
+const byteLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), "byteLength")!.get!;
 
 function fail(code: "EINVAL" | "ENOENT" | "ENOTDIR" | "ENAMETOOLONG" | "ELOOP" | "EFBIG" | "EIO" | "EACCES", syscall: string): never {
   throw new FsError(code, { syscall });
@@ -37,14 +39,88 @@ function admitPath(fs: FuseFileSystem, bytes: number, count: number): void {
 /** Resolve relative to a retained root. Symlinks expand before dotdot. */
 export async function resolveFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions = {}): Promise<ResolvedFusePath> {
   options.signal?.throwIfAborted();
+  try {
+    const bytes = pathBytes(path);
+    if (!bytes.length) fail("ENOENT", "resolve");
+    if (bytes.includes(0)) fail("EINVAL", "resolve");
+    return await walkFusePath(fs, bytes, options);
+  } catch (error) {
+    options.signal?.throwIfAborted();
+    if (typeof path === "string" && isFsError(error) && error.path === undefined) {
+      const annotated = toFsError(error, { path });
+      annotated.message = `${error.message} '${path}'`;
+      throw annotated;
+    }
+    throw error;
+  }
+}
+
+export async function statFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions = {}): Promise<FuseStat> {
+  const entry = await resolveFusePath(fs, path, options);
+  try { return entry.attr; }
+  finally { await entry.forget(); }
+}
+
+export async function realpathFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions = {}): Promise<string> {
+  const entry = await resolveFusePath(fs, path, options);
+  let failed = false;
+  try {
+    try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.canonicalPath.bytes()); }
+    catch (cause) { throw new FsError("ENOTSUP", { syscall: "realpath", cause, message: "path cannot be represented as UTF-8" }); }
+  } catch (error) { failed = true; throw error; }
+  finally { await finishCleanup(entry.forget, failed); }
+}
+
+export async function readlinkFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions = {}): Promise<string> {
+  const entry = await resolveFusePath(fs, path, { ...options, followFinal: false });
+  let failed = false;
+  try {
+    const readlink = fs.readlink;
+    options.signal?.throwIfAborted();
+    const target = await readlink.call(fs, entry.ino, options);
+    try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(target); }
+    catch (cause) { throw new FsError("ENOTSUP", { syscall: "readlink", cause, message: "link target cannot be represented as UTF-8" }); }
+  } catch (error) { failed = true; throw error; }
+  finally { await finishCleanup(entry.forget, failed); }
+}
+
+export async function accessFusePath(fs: FuseFileSystem, path: FusePath, mask = 0, options: ResolveFusePathOptions = {}): Promise<void> {
+  const entry = await resolveFusePath(fs, path, options);
+  let failed = false;
+  try {
+    const access = fs.access;
+    options.signal?.throwIfAborted();
+    await access.call(fs, entry.ino, mask, options);
+  }
+  catch (error) { failed = true; throw error; }
+  finally { await finishCleanup(entry.forget, failed); }
+}
+
+export interface FusePublicationTarget {
+  readonly parent: FuseInode;
+  readonly name: Uint8Array;
+  readonly entry?: FuseEntry;
+  readonly ancestors: readonly FuseAncestorBinding[];
+  forget(): Promise<void>;
+}
+
+/** Follow output aliases without creating the final entry. Both existing and
+ * absent targets retain every observed binding until publication completes. */
+export async function resolveFusePublicationTarget(fs: FuseFileSystem, path: FusePath,
+  options: ResolveFusePathOptions = {}): Promise<FusePublicationTarget> {
+  options.signal?.throwIfAborted();
   const bytes = pathBytes(path);
   if (!bytes.length) fail("ENOENT", "resolve");
   if (bytes.includes(0)) fail("EINVAL", "resolve");
-  return walkFusePath(fs, bytes, options);
+  return walkFusePath(fs, bytes, options, "target");
 }
 
 async function walkFusePath(fs: FuseFileSystem, bytes: Uint8Array, options: ResolveFusePathOptions,
-  missing?: (parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>): Promise<ResolvedFusePath> {
+  missing: "target"): Promise<FusePublicationTarget>;
+async function walkFusePath(fs: FuseFileSystem, bytes: Uint8Array, options: ResolveFusePathOptions,
+  missing?: (parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>): Promise<ResolvedFusePath>;
+async function walkFusePath(fs: FuseFileSystem, bytes: Uint8Array, options: ResolveFusePathOptions,
+  missing?: "target" | ((parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>)): Promise<ResolvedFusePath | FusePublicationTarget> {
   const { signal, followFinal, root: retainedRoot } = options;
   const controls = signal === undefined ? {} : { signal };
   let pending = components(bytes);
@@ -52,13 +128,16 @@ async function walkFusePath(fs: FuseFileSystem, bytes: Uint8Array, options: Reso
   admitPath(fs, pathUnits, pathComponents);
   let requireDirectory = bytes[bytes.length - 1] === 47;
   const root = retainedRoot ?? fs.root;
-  const rootEntry = { ino: root, attr: await fs.getattr(root, undefined, controls) };
+  const getattr = fs.getattr;
+  signal?.throwIfAborted();
+  const rootEntry = { ino: root, attr: await getattr.call(fs, root, undefined, controls) };
   signal?.throwIfAborted();
   const chain: FuseEntry[] = [rootEntry];
   const names: Uint8Array[] = [];
   let boundary: FuseInode | undefined;
   let boundaryIndex = -1;
   const owned: FuseInode[] = [];
+  const ancestors: FuseAncestorBinding[] = [];
   let forgotten: Promise<void> | undefined;
   const forget = () => forgotten ??= (async () => {
     const results = await Promise.allSettled(owned.reverse().map(ino => {
@@ -69,37 +148,56 @@ async function walkFusePath(fs: FuseFileSystem, bytes: Uint8Array, options: Reso
     if (failure?.status === "rejected") throw failure.reason;
   })();
   let followed = 0;
+  const expansions: { ino: FuseInode; parent: FuseInode; remaining: number }[] = [];
   try {
     while (pending.length) {
+      while (expansions.length && pending.length <= expansions[expansions.length - 1]!.remaining) expansions.pop();
       signal?.throwIfAborted();
       const parent = chain[chain.length - 1]!;
       if (parent.attr.type !== "directory") fail("ENOTDIR", "resolve");
       const name = pending.shift()!;
       if (name[0] === 46 && (name.length === 1 || (name.length === 2 && name[1] === 46))) {
-        await fs.access(parent.ino, 1, controls);
+        const access = fs.access;
+        signal?.throwIfAborted();
+        await access.call(fs, parent.ino, 1, controls);
         signal?.throwIfAborted();
         if (name.length === 2) {
+          if (retainedRoot !== undefined && chain.length === 1) fail("EACCES", "resolve");
           if (boundary !== undefined && chain.length - 1 === boundaryIndex) fail("EACCES", "resolve");
           if (chain.length > 1) { chain.pop(); names.pop(); }
         }
         continue;
       }
       let entry: FuseEntry;
-      try { entry = await fs.lookup(parent.ino, name, controls); }
+      try {
+        const lookup = fs.lookup;
+        signal?.throwIfAborted();
+        entry = await lookup.call(fs, parent.ino, name, controls);
+      }
       catch (error) {
         if (!missing || pending.length || requireDirectory || !isFsError(error, "ENOENT")) throw error;
+        if (missing === "target") {
+          signal?.throwIfAborted();
+          return { parent: parent.ino, name, ancestors, forget };
+        }
+        signal?.throwIfAborted();
         entry = await missing(parent.ino, name);
       }
       owned.push(entry.ino);
+      ancestors.push({ parent: parent.ino, name: name.slice(), ino: entry.ino });
       signal?.throwIfAborted();
       if (boundary !== undefined && entry.boundary !== boundary) fail("EACCES", "resolve");
       if (entry.attr.type === "symlink" && (pending.length > 0 || requireDirectory || followFinal !== false)) {
-        if (++followed > 40) fail("ELOOP", "resolve");
+        if (++followed > (options.maxSymlinks ?? 40)) fail("ELOOP", "resolve");
+        if (expansions.some(active => active.ino === entry.ino && active.parent === parent.ino)) fail("ELOOP", "resolve");
+        expansions.push({ ino: entry.ino, parent: parent.ino, remaining: pending.length });
         if (boundary === undefined && entry.boundary !== undefined) {
           boundary = entry.boundary;
           boundaryIndex = chain.findIndex(ancestor => ancestor.ino === boundary);
         }
-        const target = await fs.readlink(entry.ino, controls);
+        const readlink = fs.readlink;
+        signal?.throwIfAborted();
+        const target = await readlink.call(fs, entry.ino, controls);
         signal?.throwIfAborted();
         if (!(target instanceof Uint8Array) || target.includes(0)) fail("EIO", "readlink");
         if (!target.length) fail("ENOENT", "resolve");
@@ -120,14 +218,20 @@ async function walkFusePath(fs: FuseFileSystem, bytes: Uint8Array, options: Reso
     const entry = chain[chain.length - 1]!;
     if (requireDirectory) {
       if (entry.attr.type !== "directory") fail("ENOTDIR", "resolve");
-      await fs.access(entry.ino, 1, controls);
+      const access = fs.access;
+      signal?.throwIfAborted();
+      await access.call(fs, entry.ino, 1, controls);
     }
     signal?.throwIfAborted();
+    if (missing === "target") {
+      if (chain.length < 2) throw new FsError("EBUSY", { syscall: "resolve" });
+      return { parent: chain[chain.length - 2]!.ino, name: names[names.length - 1]!, entry, ancestors, forget };
+    }
     const canonical = new Uint8Array(names.reduce((length, name) => length + name.length + 1, 0) || 1);
     canonical[0] = 47;
     let offset = 0;
     for (const name of names) { canonical[offset++] = 47; canonical.set(name, offset); offset += name.length; }
-    return { ...entry, canonicalPath: new BytePath(canonical), forget };
+    return { ...entry, canonicalPath: new BytePath(canonical), ancestors, forget };
   } catch (error) {
     await finishCleanup(forget, true);
     throw error;
@@ -136,42 +240,79 @@ async function walkFusePath(fs: FuseFileSystem, bytes: Uint8Array, options: Reso
 
 /** Create/open through the same retained symlink walk used by reads. Cleanup
  * owns the entire walk and the independently acquired file handle. */
+export interface OpenFuseFileOptions extends Omit<WriteFileOptions, "flag"> {
+  readonly flag: "r" | NonNullable<WriteFileOptions["flag"]>;
+  readonly access?: "read" | "write" | "readwrite";
+  readonly root?: FuseInode;
+  readonly noFollow?: boolean;
+}
+
 export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
-  options: WriteFileOptions & { readonly root?: FuseInode } = {}): Promise<FuseCreatedEntry & { release(): Promise<void> }> {
-  const { signal, root, mode, flag = "w" } = options;
+  options: OpenFuseFileOptions): Promise<FuseCreatedEntry & Pick<ResolvedFusePath, "canonicalPath" | "ancestors"> & { release(): Promise<void> }> {
+  const { signal, root, mode, flag, access = flag === "r" ? "read" : "write", noFollow } = options;
   signal?.throwIfAborted();
-  if (!["w", "wx", "a", "ax"].includes(flag)) throw new FsError("EINVAL");
-  if (!fs.create || flag === "w" && !fs.setattr) throw new FsError("ENOTSUP");
+  if (!["r", "w", "wx", "a", "ax"].includes(flag) || !["read", "write", "readwrite"].includes(access)
+    || flag === "w" && access === "read") throw new FsError("EINVAL");
+  if (flag !== "r" && !fs.create || flag === "w" && !fs.setattr) throw new FsError("ENOTSUP");
   const bytes = pathBytes(path);
   if (!bytes.length) fail("ENOENT", "open");
   if (bytes.includes(0)) fail("EINVAL", "open");
   const exclusive = flag === "wx" || flag === "ax";
   let created: FuseCreatedEntry | undefined;
   let resolved: ResolvedFusePath | undefined;
+  let openedIno: FuseInode | undefined;
+  let unclaimedIno: FuseInode | undefined;
   let fh: FuseFileHandle | undefined;
   let releasing: Promise<void> | undefined;
   const release = () => releasing ??= (async () => {
     const results = await Promise.allSettled([
-      ...(fh === undefined ? [] : [Promise.resolve().then(() => fs.release(created?.ino ?? resolved!.ino, fh!))]),
+      ...(fh === undefined ? [] : [Promise.resolve().then(() => fs.release(openedIno!, fh!))]),
+      ...(unclaimedIno === undefined ? [] : [Promise.resolve().then(() => fs.forget(unclaimedIno!, 1))]),
       ...(resolved === undefined ? [] : [Promise.resolve().then(() => resolved!.forget())]),
     ]);
-    const failure = results.find(result => result.status === "rejected");
-    if (failure?.status === "rejected") throw failure.reason;
+    const failures = results.filter(result => result.status === "rejected").map(result => result.reason);
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, "file cleanup failed");
   })();
   try {
     resolved = await walkFusePath(fs, bytes, { ...(signal === undefined ? {} : { signal }),
-      ...(root === undefined ? {} : { root }), followFinal: !exclusive }, async (parent, name) => {
-      created = await fs.create!(parent, name, { flag, access: "write", ...(mode === undefined ? {} : { mode }), ...(signal === undefined ? {} : { signal }) });
-      fh = created.fh;
+      ...(root === undefined ? {} : { root }), followFinal: !exclusive && !noFollow }, flag === "r" ? undefined : async (parent, name) => {
+      const create = fs.create!;
+      signal?.throwIfAborted();
+      const receipt = await create.call(fs, parent, name, { flag, access, ...(mode === undefined ? {} : { mode }), ...(signal === undefined ? {} : { signal }) });
+      openedIno = receipt.ino;
+      unclaimedIno = openedIno;
+      fh = receipt.fh;
+      const { attr, creation, boundary, cleanup } = receipt;
+      created = { ino: openedIno, fh, attr, creation,
+        ...(boundary === undefined ? {} : { boundary }), ...(cleanup === undefined ? {} : { cleanup }) };
+      unclaimedIno = undefined;
       return created;
     });
-    if (created) return { ...created, release };
+    if (created) return { ...created, canonicalPath: resolved.canonicalPath, ancestors: resolved.ancestors, release };
     if (exclusive) throw new FsError("EEXIST");
-    fh = await fs.open(resolved.ino, { access: "write", ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...(signal === undefined ? {} : { signal }) });
-    const attr = flag === "w" && resolved.attr.type === "file"
-      ? await fs.setattr!(resolved.ino, { size: 0n }, fh, options) : await fs.getattr(resolved.ino, fh, options);
+    if (resolved.attr.type === "symlink") throw new FsError("ELOOP");
+    const open = fs.open;
+    signal?.throwIfAborted();
+    openedIno = resolved.ino;
+    fh = await open.call(fs, resolved.ino, { access, ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...(signal === undefined ? {} : { signal }) });
+    let attr: FuseStat;
+    if (flag === "w" && resolved.attr.type === "file") {
+      const setattr = fs.setattr!;
+      signal?.throwIfAborted();
+      attr = await setattr.call(fs, resolved.ino, { size: 0n }, fh, options);
+    } else {
+      const getattr = fs.getattr;
+      signal?.throwIfAborted();
+      attr = await getattr.call(fs, resolved.ino, fh, options);
+    }
+    signal?.throwIfAborted();
     return { ...resolved, attr, fh, creation: flag === "w" && attr.type === "file" ? "truncated" : "opened", release };
-  } catch (error) { await finishCleanup(release, true); throw error; }
+  } catch (error) {
+    await finishCleanup(release, true);
+    signal?.throwIfAborted();
+    throw error;
+  }
 }
 
 /** Whole-file writes may expose settled prefixes, just like POSIX writeFile.
@@ -182,20 +323,40 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, bytes: U
   const owned = new Uint8Array(bytes), controls = { ...options };
   const append = controls.flag === "a" || controls.flag === "ax";
   if (append ? !fs.append : !fs.write) throw new FsError("ENOTSUP");
-  const file = await openFuseFile(fs, path, controls);
+  const file = await openFuseFile(fs, path, { ...controls, flag: controls.flag ?? "w" });
   let failed = false;
+  let offset = 0;
   try {
-    let offset = 0;
     while (offset < owned.length) {
       controls.signal?.throwIfAborted();
       const chunk = owned.subarray(offset, Math.min(owned.length, offset + 65536));
-      const count = append ? await fs.append!(file.ino, file.fh, chunk, controls)
-        : await fs.write!(file.ino, file.fh, BigInt(offset), chunk, controls);
+      let count: number;
+      if (append) {
+        const append = fs.append!;
+        controls.signal?.throwIfAborted();
+        count = (await append.call(fs, file.ino, file.fh, chunk, controls)).count;
+      } else {
+        const write = fs.write!;
+        controls.signal?.throwIfAborted();
+        count = await write.call(fs, file.ino, file.fh, BigInt(offset), chunk, controls);
+      }
       if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new FsError("EIO");
       offset += count;
     }
-    if (fs.flush) await fs.flush(file.ino, file.fh, controls);
-  } catch (error) { failed = true; throw error; }
+    const flush = fs.flush;
+    controls.signal?.throwIfAborted();
+    if (flush) await flush.call(fs, file.ino, file.fh, controls);
+  } catch (error) {
+    failed = true;
+    const binding = file.ancestors.at(-1);
+    if (offset === 0 && error instanceof Error && "code" in error && error.code === "ENOSPC"
+      && file.creation === "created" && file.attr.revision !== undefined && binding && fs.unlink) {
+      // A refused first write owns only this still-empty creation. A concurrent
+      // write or replacement invalidates the receipt and must survive cleanup.
+      await finishCleanup(() => fs.unlink!(binding.parent, binding.name, { expected: file.attr.revision! }).then(() => {}), true);
+    }
+    throw error;
+  }
   finally { await finishCleanup(file.release, failed); }
 }
 
@@ -214,25 +375,45 @@ async function* readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStre
   let failed = false;
   try {
     signal?.throwIfAborted();
-    fh = await fs.open(resolved.ino, { access: "read", ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...(signal === undefined ? {} : { signal }) });
+    const open = fs.open;
     signal?.throwIfAborted();
-    const attr = await fs.getattr(resolved.ino, fh, controls);
+    fh = await open.call(fs, resolved.ino, { access: "read", ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...(signal === undefined ? {} : { signal }) });
     signal?.throwIfAborted();
-    if (maxBytes !== Infinity && attr.size > BigInt(maxBytes)) fail("EFBIG", "readFile");
-    const needsCharacterBound = wholeFile && maxBytes === Infinity && attr.type === "character";
+    const getattr = fs.getattr;
+    signal?.throwIfAborted();
+    const attr = await getattr.call(fs, resolved.ino, fh, controls);
+    signal?.throwIfAborted();
+    let info;
+    try {
+      const fileInfo = fs.fileInfo;
+      signal?.throwIfAborted();
+      info = await fileInfo?.call(fs, resolved.ino, fh, controls);
+    }
+    catch (error) {
+      signal?.throwIfAborted();
+      if (!isFsError(error, "ENOTSUP")) throw error;
+    }
+    signal?.throwIfAborted();
+    if (start && info?.seekable !== true) throw new FsError("ESPIPE", { syscall: "readStream" });
+    if (info?.seekable === true && maxBytes !== Infinity && attr.size > BigInt(maxBytes)) fail("EFBIG", "readFile");
+    const needsStreamBound = wholeFile && maxBytes === Infinity && (info?.seekable !== true || attr.type !== "file");
     let position = BigInt(start), total = 0;
     while (position < BigInt(end)) {
       signal?.throwIfAborted();
-      const maximum = Math.min(needsCharacterBound ? 1 : chunkSize, Number(BigInt(end) - position), maxBytes === Infinity ? Infinity : maxBytes - total + 1);
-      const chunk = await fs.read(resolved.ino, fh, position, maximum, controls);
+      const maximum = Math.min(needsStreamBound ? 1 : chunkSize, Number(BigInt(end) - position), maxBytes === Infinity ? Infinity : maxBytes - total + 1);
+      const read = fs.read;
       signal?.throwIfAborted();
-      if (!(chunk instanceof Uint8Array) || chunk.byteLength > maximum) fail("EIO", "read");
-      if (!chunk.byteLength) break;
-      if (needsCharacterBound) throw new FsError("EFBIG", { syscall: "readFile",
-        message: "whole-file character input requires a finite maxBytes; use readFuseFileStream for streaming input" });
-      if (chunk.byteLength > maxBytes - total) fail("EFBIG", "readFile");
-      total += chunk.byteLength;
-      position += BigInt(chunk.byteLength);
+      const chunk = await read.call(fs, resolved.ino, fh, position, maximum, controls);
+      signal?.throwIfAborted();
+      if (arrayType.call(chunk) !== "Uint8Array") fail("EIO", "read");
+      const length = byteLength.call(chunk) as number;
+      if (length > maximum) fail("EIO", "read");
+      if (!length) break;
+      if (needsStreamBound) throw new FsError("EFBIG", { syscall: "readFile",
+        message: "whole-stream input requires a finite maxBytes; use readFuseFileStream for streaming input" });
+      if (length > maxBytes - total) fail("EFBIG", "readFile");
+      total += length;
+      position += BigInt(length);
       yield chunk;
     }
   } catch (error) {
@@ -249,8 +430,10 @@ async function* readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStre
 }
 
 /** Bounded positioned reads; early iterator return releases handles and lookups. */
-export function readFuseFileStream(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptions = {}): AsyncGenerator<Uint8Array> {
-  return readChunks(fs, path, { ...options }, Infinity, false);
+export function readFuseFileStream(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptions & Pick<ReadFileOptions, "maxBytes"> = {}): AsyncGenerator<Uint8Array> {
+  const maximum = options.maxBytes ?? Infinity;
+  if (maximum !== Infinity && !nonnegative(maximum)) fail("EINVAL", "readFile");
+  return readChunks(fs, path, { ...options }, maximum, false);
 }
 
 export async function readFuseFile(fs: FuseFileSystem, path: FusePath, options: ReadFileOptions = {}): Promise<Uint8Array> {
@@ -274,40 +457,50 @@ export async function readFuseFile(fs: FuseFileSystem, path: FusePath, options: 
 }
 
 
-async function* directoryEntries(fs: FuseFileSystem, path: FusePath, options: ReadDirectoryOptions): AsyncGenerator<FuseDirectoryEntry> {
+async function* directoryEntries(fs: FuseFileSystem, path: FusePath, options: ReadDirectoryOptions & ResolveFusePathOptions & { readonly maxBytes?: number }): AsyncGenerator<FuseDirectoryEntry> {
   const { signal } = options;
   const controls = signal === undefined ? {} : { signal };
   signal?.throwIfAborted();
   const limit = options.maxEntries ?? Infinity;
+  const byteLimit = options.maxBytes ?? Infinity;
+  if (byteLimit !== Infinity && !nonnegative(byteLimit)) fail("EINVAL", "readdir");
   if (limit !== Infinity && !nonnegative(limit)) fail("EINVAL", "readdir");
-  const resolved = await resolveFusePath(fs, path, controls);
+  const resolved = await resolveFusePath(fs, path, options);
   let dh: FuseDirectoryHandle | undefined;
   let failed = false;
   try {
     signal?.throwIfAborted();
-    dh = await fs.opendir(resolved.ino, controls);
+    const opendir = fs.opendir;
     signal?.throwIfAborted();
-    let offset = 0n, count = 0;
+    dh = await opendir.call(fs, resolved.ino, controls);
+    signal?.throwIfAborted();
+    let offset = 0n, count = 0, bytes = 0;
     // Brent's cycle detector retains one cookie, independent of directory size.
     let anchor = 0n, distance = 0n, power = 1n;
     while (true) {
       const maximum = Math.min(128, limit === Infinity ? Infinity : limit - count + 1);
       signal?.throwIfAborted();
-      const page = await fs.readdir(resolved.ino, dh, offset, maximum, controls);
+      const readdir = fs.readdir;
+      signal?.throwIfAborted();
+      const page = await readdir.call(fs, resolved.ino, dh, offset, maximum, controls);
       signal?.throwIfAborted();
       if (!page || !Array.isArray(page.entries) || typeof page.eof !== "boolean"
         || page.entries.length > maximum || page.entries.length === 0 && !page.eof) fail("EIO", "readdir");
       const eof = page.eof;
-      for (const entry of page.entries) {
+      for (let index = 0; index < page.entries.length; index++) {
+        const entry = page.entries[index];
         signal?.throwIfAborted();
         if (entry === null || typeof entry !== "object") fail("EIO", "readdir");
         const { name, type, nextOffset } = entry;
-        if (!(name instanceof Uint8Array) || !name.length || name.includes(0) || name.includes(47)
-          || name[0] === 46 && (name.length === 1 || name.length === 2 && name[1] === 46)
+        if (arrayType.call(name) !== "Uint8Array") fail("EIO", "readdir");
+        const length = byteLength.call(name) as number;
+        if (!length || Uint8Array.prototype.includes.call(name, 0) || Uint8Array.prototype.includes.call(name, 47)
+          || name[0] === 46 && (length === 1 || length === 2 && name[1] === 46)
           || !["file", "directory", "symlink", "character", "fifo", "socket"].includes(type)
           || typeof nextOffset !== "bigint" || nextOffset <= 0n || nextOffset > 0xffffffffffffffffn
           || nextOffset === offset) fail("EIO", "readdir");
-        if (count === limit) fail("EFBIG", "readdir");
+        if (count === limit || length > byteLimit - bytes) fail("EFBIG", "readdir");
+        bytes += length;
         if (nextOffset === anchor) fail("EIO", "readdir");
         if (++distance === power) {
           anchor = nextOffset; distance = 0n;
@@ -333,12 +526,12 @@ async function* directoryEntries(fs: FuseFileSystem, path: FusePath, options: Re
 }
 
 /** Lazy bounded pages. The optional entry cap applies to the whole enumeration. */
-export function iterateFuseDirectory(fs: FuseFileSystem, path: FusePath, options: ReadDirectoryOptions = {}): AsyncGenerator<FuseDirectoryEntry> {
+export function iterateFuseDirectory(fs: FuseFileSystem, path: FusePath, options: ReadDirectoryOptions & ResolveFusePathOptions & { readonly maxBytes?: number } = {}): AsyncGenerator<FuseDirectoryEntry> {
   return directoryEntries(fs, path, { ...options });
 }
 
 /** Collect one native directory, refusing explicit cap overflow before growth. */
-export async function readFuseDirectory(fs: FuseFileSystem, path: FusePath, options: ReadDirectoryOptions = {}): Promise<FuseDirectoryEntry[]> {
+export async function readFuseDirectory(fs: FuseFileSystem, path: FusePath, options: ReadDirectoryOptions & ResolveFusePathOptions = {}): Promise<FuseDirectoryEntry[]> {
   const entries: FuseDirectoryEntry[] = [];
   for await (const entry of iterateFuseDirectory(fs, path, options)) entries.push(entry);
   return entries;

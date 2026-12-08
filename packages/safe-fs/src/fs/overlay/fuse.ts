@@ -1,0 +1,657 @@
+import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FusePublicationOptions, FuseRemovalReceipt, FuseRevision, FuseStat, FuseTreeCleanup } from "../../contracts/fuse.js";
+import type { ByteSource } from "../../contracts/io.js";
+import type { FsOptions } from "../../contracts/filesystem.js";
+import { FsError, isFsError } from "../../contracts/errors.js";
+import { isPathWithin } from "../../contracts/virtual-path.js";
+import { scopeFuseFileSystem } from "../fuse-scoped.js";
+import { resolveFusePath } from "../fuse-runtime.js";
+import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
+
+interface Side { core: FuseFileSystem; ino: FuseInode }
+interface Node {
+  ino: FuseInode;
+  parent?: Node;
+  name: Uint8Array;
+  path: string;
+  upper?: Side;
+  lower?: Side;
+  references: number;
+  dependents: number;
+  handles: number;
+  children: Map<string, Node>;
+  boundary?: Node;
+}
+interface File { node: Node; side: Side; fh: FuseFileHandle }
+interface DirectoryCursor { ordinal: bigint; phase: 0 | 1 | 2; offset: bigint }
+interface Directory { node: Node; upper?: { side: Side; dh: FuseDirectoryHandle }; lower?: { side: Side; dh: FuseDirectoryHandle }; cursor: DirectoryCursor; highWater: bigint; invalidated: boolean }
+interface Revision { node: Node; side: Side; revision: FuseRevision; generation?: number }
+
+/** Overlay authority consists of retained layer inodes. Paths are used only for
+ * whiteout bookkeeping shared with the existing overlay namespace. */
+export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFileSystem, state: {
+  whiteouts: Set<string>; opaque: Set<string>; hidden: Set<string>;
+  maxBufferBytes: number;
+  mutate<T>(options: FsOptions, operation: () => Promise<T>): Promise<T>;
+}): FuseFileSystem {
+  const nodes = new Map<FuseInode, Node>(), files = new Map<FuseFileHandle, File>(), directories = new Map<FuseDirectoryHandle, Directory>();
+  const revisions = new WeakMap<FuseRevision, Revision>();
+  const revisionCache = new WeakMap<Node, Map<Side, FuseRevision>>();
+  const cleanups = new WeakMap<FuseTreeCleanup, Node>();
+  let generation = 0;
+  let cleanupFailure: unknown;
+  const cleanupAfterFailure = async (operation: () => Promise<void>): Promise<void> => {
+    try { await operation(); } catch (error) { cleanupFailure ??= error; }
+  };
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const root: Node = { ino: {} as FuseInode, name: new Uint8Array(), path: "/", upper: { core: upper, ino: upper.root }, lower: { core: lower, ino: lower.root }, references: 0, dependents: 0, handles: 0, children: new Map() };
+  nodes.set(root.ino, root);
+  const fail = (code: ConstructorParameters<typeof FsError>[0]): never => { throw new FsError(code); };
+  const node = (ino: FuseInode): Node => nodes.get(ino) ?? fail("EBADF");
+  const selected = (entry: Node): Side => entry.upper ?? entry.lower ?? fail("EBADF");
+  const component = (input: Uint8Array): { bytes: Uint8Array; name: string } => {
+    if (!(input instanceof Uint8Array) || !input.length || input.includes(0) || input.includes(47)) fail("EINVAL");
+    const bytes = new Uint8Array(input);
+    let name: string;
+    try { name = decoder.decode(bytes); } catch { return fail("ENOTSUP"); }
+    if (name === "." || name === "..") fail("EINVAL");
+    if (bytes.length > 255) fail("ENAMETOOLONG");
+    return { bytes, name };
+  };
+  const childPath = (parent: Node, name: string): string => `${parent.path === "/" ? "" : parent.path}/${name}`;
+  const hidden = (path: string): boolean => [...state.hidden].some(root => isPathWithin(root, path));
+  const lowerVisible = (path: string): boolean => ![...state.whiteouts].some(root => isPathWithin(root, path))
+    && ![...state.opaque].some(root => root !== path && isPathWithin(root, path));
+  const guarded = <T extends FuseMutationOptions>(settings: T): T => {
+    if ("entries" in settings && settings.entries !== undefined) return fail("ENOTSUP");
+    const ancestors = settings.ancestors?.map(binding => ({ parent: node(binding.parent), target: node(binding.ino), ...component(binding.name) }));
+    if (!ancestors?.length) return { ...settings };
+    const high = fuseAtomicInspections.get(upper), low = fuseAtomicInspections.get(lower);
+    if (!high || !low) return fail("ENOTSUP");
+    const guard = () => {
+      for (const binding of ancestors) {
+        const path = childPath(binding.parent, binding.name);
+        if (hidden(path)) fail("EAGAIN");
+        if (binding.parent.lower && binding.target.lower
+          && !low.matches(binding.parent.lower.ino, binding.bytes, binding.target.lower.ino)) fail("EAGAIN");
+        const visibleUpper = binding.parent.upper && high.lookup(binding.parent.upper.ino, binding.bytes);
+        if (visibleUpper) {
+          if (!binding.target.upper || !high.matches(binding.parent.upper!.ino, binding.bytes, binding.target.upper.ino)) fail("EAGAIN");
+        } else if (!lowerVisible(path) || !binding.parent.lower || !binding.target.lower
+          || !low.matches(binding.parent.lower.ino, binding.bytes, binding.target.lower.ino)) fail("EAGAIN");
+      }
+    };
+    guard();
+    return { ...settings, ancestors: [], [fuseCommitGuard]: guard };
+  };
+  const maybe = async (side: Side | undefined, name: Uint8Array, options: FsOptions): Promise<FuseEntry | undefined> => {
+    if (!side) return undefined;
+    try { return await side.core.lookup(side.ino, name, options); }
+    catch (error) { if (isFsError(error, "ENOENT") || isFsError(error, "ENOTDIR")) return undefined; throw error; }
+  };
+  const qualify = (entry: Node, side: Side, stat: FuseStat): FuseStat => {
+    const upperStat = side.core === upper ? stat : fuseAtomicInspections.get(upper)?.getattr(upper.root);
+    const admission = { treeRemoval: false,
+      treeCleanup: stat.type === "directory" && upperStat?.treeCleanup === true && !!upper.prepareTreeCleanup,
+      anonymousFiles: stat.type === "directory" && upperStat?.anonymousFiles === true && !!upper.createAnonymous,
+      atomicPublication: stat.type === "directory" && upperStat?.atomicPublication === true
+        && (!entry.lower || fuseAtomicInspections.has(upper) && fuseAtomicInspections.has(lower)),
+      preserveIdentityPublication: side.core === upper && stat.preserveIdentityPublication === true,
+    };
+    if (!stat.revision) return { ...stat, ...admission };
+    let cached = revisionCache.get(entry);
+    if (!cached) revisionCache.set(entry, cached = new Map());
+    let revision = cached.get(side);
+    const prior = revision && revisions.get(revision);
+    if (!revision || prior?.revision !== stat.revision || stat.type === "directory" && prior.generation !== generation) {
+      revision = {} as FuseRevision;
+      revisions.set(revision, { node: entry, side, revision: stat.revision, ...(stat.type === "directory" ? { generation } : {}) });
+      cached.set(side, revision);
+    }
+    return { ...stat, revision, ...admission };
+  };
+  const attr = async (entry: Node, options: FsOptions = {}): Promise<FuseStat> => {
+    const side = selected(entry);
+    return qualify(entry, side, await side.core.getattr(side.ino, undefined, options));
+  };
+  const access = async (entry: Node, mask: number, options: FsOptions): Promise<void> => {
+    if (!Number.isInteger(mask) || mask < 0 || mask > 7) fail("EINVAL");
+    const side = selected(entry);
+    if (entry.upper || !(mask & 2)) return side.core.access(side.ino, mask, options);
+    await side.core.access(side.ino, mask & ~2, options);
+    const stat = await side.core.getattr(side.ino, undefined, options);
+    if (stat.permissions && ((stat.mode! >> 6) & mask) !== mask) fail("EACCES");
+  };
+  const describe = (entry: Node, stat: FuseStat): FuseEntry => ({ ino: entry.ino, attr: stat,
+    ...(entry.boundary ? { boundary: entry.boundary.ino } : {}) });
+  const retire = async (entry: Node): Promise<void> => {
+    if (entry === root || entry.references || entry.handles || entry.dependents) return;
+    nodes.delete(entry.ino);
+    if (entry.parent?.children.get(decoder.decode(entry.name)) === entry) entry.parent.children.delete(decoder.decode(entry.name));
+    let failed: unknown;
+    for (const side of [entry.upper, entry.lower]) if (side) {
+      try { await side.core.forget(side.ino, 1); } catch (error) { failed ??= error; }
+    }
+    if (entry.parent) {
+      entry.parent.dependents--;
+      try { await retire(entry.parent); } catch (error) { failed ??= error; }
+    }
+    if (failed) throw failed;
+  };
+  const acquire = async (parent: Node, input: Uint8Array, options: FsOptions = {}): Promise<Node> => {
+    const { bytes, name } = component(input), path = childPath(parent, name);
+    if (hidden(path)) fail("ENOENT");
+    const authority = selected(parent);
+    if ((await authority.core.getattr(authority.ino, undefined, options)).type !== "directory") fail("ENOTDIR");
+    await authority.core.access(authority.ino, 1, options);
+    let high: FuseEntry | undefined, low: FuseEntry | undefined;
+    try {
+      high = await maybe(parent.upper, bytes, options);
+      if (lowerVisible(path) && (!high || high.attr.type === "directory")) low = await maybe(parent.lower, bytes, options);
+      if (!high && !low) fail("ENOENT");
+      const prior = parent.children.get(name);
+      if (prior && (high ? prior.upper?.ino === high.ino : !prior.upper && prior.lower?.ino === low?.ino)) {
+        if (high) { const owned = high; high = undefined; await upper.forget(owned.ino, 1); }
+        if (low) { const owned = low; low = undefined; await lower.forget(owned.ino, 1); }
+        prior.references++;
+        return prior;
+      }
+      const entry: Node = { ino: {} as FuseInode, parent, name: bytes, path,
+        ...(high ? { upper: { core: upper, ino: high.ino } } : {}),
+        ...(low ? { lower: { core: lower, ino: low.ino } } : {}), references: 1, dependents: 0, handles: 0, children: new Map() };
+      const backingEntry = high ?? low!, backingSide = high ? "upper" : "lower";
+      if (parent.boundary) entry.boundary = parent.boundary;
+      if (backingEntry.boundary) {
+        if (backingEntry.boundary === backingEntry.ino) entry.boundary = entry;
+        else {
+          let ancestor: Node | undefined = parent;
+          while (ancestor && ancestor[backingSide]?.ino !== backingEntry.boundary) ancestor = ancestor.parent;
+          if (!ancestor) throw new FsError("ENOTSUP");
+          if (!entry.boundary || isPathWithin(entry.boundary.path, ancestor.path)) entry.boundary = ancestor;
+        }
+      }
+      nodes.set(entry.ino, entry); parent.children.set(name, entry); parent.dependents++;
+      return entry;
+    } catch (error) {
+      if (high) await cleanupAfterFailure(() => upper.forget(high!.ino, 1));
+      if (low) await cleanupAfterFailure(() => lower.forget(low!.ino, 1));
+      throw error;
+    }
+  };
+  const forget = async (entry: Node, count: number): Promise<void> => {
+    if (!Number.isSafeInteger(count) || count < 0 || count > entry.references) fail("EINVAL");
+    entry.references -= count; await retire(entry);
+  };
+  const adoptUpper = (parent: Node, bytes: Uint8Array, name: string, acquired: FuseEntry): Node => {
+    const entry: Node = { ino: {} as FuseInode, parent, name: bytes, path: childPath(parent, name),
+      upper: { core: upper, ino: acquired.ino }, references: 1, dependents: 0, handles: 0, children: new Map() };
+    if (parent.boundary) entry.boundary = parent.boundary;
+    nodes.set(entry.ino, entry); parent.children.set(name, entry); parent.dependents++;
+    return entry;
+  };
+  const ensureUpper = async (entry: Node, options: FsOptions): Promise<Side> => {
+    if (entry.upper) return entry.upper;
+    if (!entry.parent || !entry.lower) return fail("EBADF");
+    const guard = (options as FsOptions & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
+    options = { ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.pathLimits ? { pathLimits: options.pathLimits } : {}),
+      ...(guard ? { [fuseCommitGuard]: guard } : {}) };
+    const source = entry.lower;
+    const before = await source.core.getattr(source.ino, undefined, options);
+    const times = { ...(before.atimeNs === undefined ? {} : { atimeNs: before.atimeNs }),
+      ...(before.mtimeNs === undefined ? {} : { mtimeNs: before.mtimeNs }) };
+    const parent = await ensureUpper(entry.parent, options);
+    await access(entry.parent, 3, options);
+    let copied: FuseEntry;
+    if (before.type === "directory") {
+      if (!upper.mkdir) return fail("ENOTSUP");
+      copied = await upper.mkdir(parent.ino, entry.name, (before.mode ?? 0o755) & 0o7777, options);
+    } else if (before.type === "symlink") {
+      if (!upper.symlink) return fail("ENOTSUP");
+      copied = await upper.symlink(parent.ino, entry.name, await source.core.readlink(source.ino, options), options);
+    } else if (before.type === "file") {
+      if (!upper.publish) return fail("ENOTSUP");
+      const fh = await source.core.open(source.ino, { ...options, access: "read" });
+      try {
+        copied = await upper.publish(parent.ino, entry.name, (async function* () {
+          let offset = 0n;
+          for (;;) {
+            const bytes = await source.core.read(source.ino, fh, offset, 65536, options);
+            if (!bytes.length) break;
+            offset += BigInt(bytes.length);
+            if (state.maxBufferBytes !== Infinity && offset > BigInt(state.maxBufferBytes)) fail("EFBIG");
+            yield bytes;
+          }
+          const after = await source.core.getattr(source.ino, fh, options);
+          if (!before.revision || before.revision !== after.revision) fail("EAGAIN");
+        })(), { ...options, expected: null, maxBytes: state.maxBufferBytes, mode: (before.mode ?? 0o666) & 0o7777,
+          ...times });
+      } finally { await source.core.release(source.ino, fh); }
+    } else return fail("ENOTSUP");
+    entry.upper = { core: upper, ino: copied.ino };
+    if (before.type !== "file" && upper.setattr) {
+      await upper.setattr(copied.ino, times, undefined, options);
+    }
+    return entry.upper;
+  };
+  const file = (ino: FuseInode, fh: FuseFileHandle): File => {
+    const held = files.get(fh);
+    if (!held || held.node.ino !== ino) return fail("EBADF");
+    return held;
+  };
+  const directory = (ino: FuseInode, dh: FuseDirectoryHandle): Directory => {
+    const held = directories.get(dh);
+    if (!held || held.node.ino !== ino) return fail("EBADF");
+    return held;
+  };
+  const keepFile = (entry: Node, side: Side, fh: FuseFileHandle): FuseFileHandle => {
+    const token = {} as FuseFileHandle;
+    files.set(token, { node: entry, side, fh }); entry.handles++;
+    return token;
+  };
+  const readDirectory = async (held: Directory, cursor: DirectoryCursor, maximum: number, options: FsOptions): Promise<FuseDirectoryEntry[]> => {
+    const result: FuseDirectoryEntry[] = [];
+    while (cursor.phase < 2 && result.length < maximum) {
+      const layer = cursor.phase === 0 ? held.upper : held.lower;
+      if (!layer) { cursor.phase++; cursor.offset = 0n; continue; }
+      const page = await layer.side.core.readdir(layer.side.ino, layer.dh, cursor.offset, 1, options);
+      for (const entry of page.entries) {
+        cursor.offset = entry.nextOffset;
+        const { bytes, name } = component(entry.name), path = childPath(held.node, name);
+        if (hidden(path) || cursor.phase === 1 && !lowerVisible(path)) continue;
+        if (cursor.phase === 1) {
+          const high = await maybe(held.node.upper, bytes, options);
+          if (high) { await upper.forget(high.ino, 1); continue; }
+        }
+        cursor.ordinal++;
+        result.push({ ...entry, name: bytes, nextOffset: cursor.ordinal });
+      }
+      if (page.eof) { cursor.phase++; cursor.offset = 0n; }
+    }
+    return result;
+  };
+  const invalidate = (): void => { generation++; for (const held of directories.values()) held.invalidated = true; };
+  const keepCleanup = (entry: Node, backing: FuseTreeCleanup): FuseTreeCleanup => {
+    entry.handles++;
+    let completion: Promise<void> | undefined;
+    const finish = (remove: boolean, options: FsOptions): Promise<void> => completion ??= state.mutate({}, async () => {
+      cleanups.delete(cleanup);
+      let failed: unknown;
+      try {
+        if (remove) {
+          await backing.remove(options);
+          state.whiteouts.add(entry.path); state.opaque.delete(entry.path); invalidate();
+        } else await backing.close();
+      } catch (error) { failed = error; }
+      finally {
+        entry.handles--;
+        try { await retire(entry); } catch (error) { failed ??= error; }
+      }
+      if (failed) throw failed;
+    });
+    const cleanup: FuseTreeCleanup = { remove: (options = {}) => finish(true, options), close: () => finish(false, {}) };
+    cleanups.set(cleanup, entry); return cleanup;
+  };
+  const materialize = async (entry: Node, options: FsOptions): Promise<void> => {
+    await ensureUpper(entry, options);
+    if ((await attr(entry, options)).type !== "directory") return;
+    const dh = await core.opendir(entry.ino, options);
+    const children: FuseDirectoryEntry[] = [];
+    try {
+      const held = directory(entry.ino, dh), cursor: DirectoryCursor = { ordinal: 0n, phase: 0, offset: 0n };
+      let retainedBytes = 0;
+      while (cursor.phase < 2) {
+        const page = await readDirectory(held, cursor, 128, options);
+        for (const child of page) {
+          retainedBytes += child.name.byteLength + 64;
+          if (retainedBytes > state.maxBufferBytes) fail("EFBIG");
+          children.push(child);
+        }
+      }
+    }
+    finally { await core.releasedir(entry.ino, dh); }
+    for (const item of children) {
+      const child = await acquire(entry, item.name, options);
+      try { await materialize(child, options); }
+      finally { await forget(child, 1); }
+    }
+  };
+  const publishEntry = (parent: FuseInode, input: Uint8Array, content: { source: ByteSource } | { target: Uint8Array }, options: FusePublicationOptions): Promise<FuseEntry> => {
+      if (options.ownCleanup || options.backup !== undefined || "remove" in options && options.remove !== undefined) return Promise.reject(new FsError("ENOTSUP"));
+      options = guarded(options);
+      const parentNode = node(parent), { bytes, name } = component(input);
+      return state.mutate(options, async () => {
+        let existing: Node | undefined;
+        try {
+          try { existing = await acquire(parentNode, bytes, options); } catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
+          const observed = existing && await attr(existing, options);
+          if (options.preserveIdentity && (!existing?.upper || "target" in content)) fail("ENOTSUP");
+          if (options.expected === null) { if (existing) fail("EEXIST"); }
+          else {
+            const receipt = revisions.get(options.expected);
+            if (!existing || !receipt || receipt.node !== existing || receipt.side !== selected(existing)
+              || !observed?.revision || revisions.get(observed.revision)?.revision !== receipt.revision) fail("EAGAIN");
+          }
+          if (observed && observed.type !== "file" && (!("target" in content) || observed.type !== "symlink")) fail("EINVAL");
+          const destination = await ensureUpper(parentNode, options);
+          if ("target" in content ? !upper.publishSymlink : !upper.publish) return fail("ENOTSUP");
+          const high = existing?.upper;
+          const expected = high && observed?.revision ? revisions.get(observed.revision)!.revision : null;
+          const ancestorGuard = (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
+          let guard = ancestorGuard;
+          if (!high && parentNode.lower && lowerVisible(childPath(parentNode, name))) {
+            const inspection = fuseAtomicInspections.get(lower);
+            if (!inspection || !fuseAtomicInspections.has(upper)) return fail("ENOTSUP");
+            const lowParent = parentNode.lower.ino, lowRevision = existing?.lower && observed?.revision ? revisions.get(observed.revision)?.revision : undefined;
+            guard = () => {
+              ancestorGuard?.();
+              const current = inspection.lookup(lowParent, bytes);
+              if (current?.revision !== lowRevision) fail("EAGAIN");
+            };
+          }
+          const controls = {
+            ...options, expected,
+            maxBytes: Math.min(options.maxBytes ?? Infinity, state.maxBufferBytes),
+            ...(guard ? { [fuseCommitGuard]: guard } : {}),
+          };
+          const published = "target" in content
+            ? await upper.publishSymlink!(destination.ino, bytes, content.target, controls)
+            : await upper.publish!(destination.ino, bytes, content.source, controls);
+          if (options.preserveIdentity) {
+            const result = existing!;
+            result.references++;
+            await cleanupAfterFailure(() => upper.forget(published.ino, 1));
+            return describe(result, qualify(result, result.upper!, published.attr));
+          }
+          const result = adoptUpper(parentNode, bytes, name, published);
+          invalidate(); return describe(result, qualify(result, result.upper!, published.attr));
+        } finally { if (existing) await forget(existing, 1); }
+      });
+  };
+  const core: FuseFileSystem = {
+    root: root.ino,
+    async destroy() { /* Owned layer acquisitions are retired by the scoped view. */ },
+    async lookup(parent, name, options = {}) {
+      const entry = await acquire(node(parent), name, options);
+      try { return describe(entry, await attr(entry, options)); }
+      catch (error) { await cleanupAfterFailure(() => forget(entry, 1)); throw error; }
+    },
+    forget(ino, count) { return forget(node(ino), count); },
+    async access(ino, mask, options = {}) { await access(node(ino), mask, options); },
+    async getattr(ino, fh, options = {}) {
+      if (fh !== undefined) { const held = file(ino, fh); return qualify(held.node, held.side, await held.side.core.getattr(held.side.ino, held.fh, options)); }
+      return attr(node(ino), options);
+    },
+    async getpath(ino, options = {}) {
+      const side = selected(node(ino));
+      if (!side.core.getpath) return fail("ENOTSUP");
+      const path = await side.core.getpath(side.ino, options);
+      const resolved = await resolveFusePath(core, path, options);
+      try {
+        const visible = selected(node(resolved.ino));
+        if (visible.core !== side.core || visible.ino !== side.ino) fail("ENOENT");
+        return path;
+      } finally { await resolved.forget(); }
+    },
+    async open(ino, options = {}) {
+      const entry = node(ino), requested = options.access ?? "read";
+      const operation = async () => {
+        const current = selected(entry);
+        await access(entry, requested === "read" ? 4 : requested === "write" ? 2 : 6, options);
+        const side = requested === "read" ? current : await ensureUpper(entry, options);
+        return keepFile(entry, side, await side.core.open(side.ino, options));
+      };
+      return requested === "read" ? operation() : state.mutate(options, operation);
+    },
+    async fileInfo(ino, fh, options) { const held = file(ino, fh); if (!held.side.core.fileInfo) return fail("ENOTSUP"); return held.side.core.fileInfo(held.side.ino, held.fh, options); },
+    async probeRead(ino, fh, options) { const held = file(ino, fh); return held.side.core.probeRead?.(held.side.ino, held.fh, options) ?? "unknown"; },
+    read(ino, fh, offset, size, options) { const held = file(ino, fh); return held.side.core.read(held.side.ino, held.fh, offset, size, options); },
+    async write(ino, fh, offset, bytes, options) { const held = file(ino, fh); if (!held.side.core.write) return fail("ENOTSUP"); return held.side.core.write(held.side.ino, held.fh, offset, bytes, options); },
+    async append(ino, fh, bytes, options) { const held = file(ino, fh); if (!held.side.core.append) return fail("ENOTSUP"); return held.side.core.append(held.side.ino, held.fh, bytes, options); },
+    async setattr(ino, changes, fh, options = {}) {
+      options = guarded(options);
+      const operation = async () => {
+        const entry = node(ino), held = fh === undefined ? undefined : file(ino, fh);
+        if (held?.side.core === lower && changes.size !== undefined) fail("EBADF");
+        const expected = options.expected === undefined ? undefined : revisions.get(options.expected);
+        if (options.expected !== undefined && (!expected || expected.node !== entry || expected.side !== selected(entry)
+          || (await expected.side.core.getattr(expected.side.ino, undefined, options)).revision !== expected.revision
+          || expected.generation !== undefined && expected.generation !== generation)) fail("EAGAIN");
+        const lowInspection = expected?.side.core === lower ? fuseAtomicInspections.get(lower) : undefined;
+        if (expected?.side.core === lower && (!lowInspection || !fuseAtomicInspections.has(upper))) fail("ENOTSUP");
+        const side = held?.side.core === upper ? held.side : await ensureUpper(entry, options);
+        if (!side.core.setattr) return fail("ENOTSUP");
+        const ancestorGuard = (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
+        const controls = { ...options, ...(expected ? { expected: expected.side === side ? expected.revision : (await side.core.getattr(side.ino, undefined, options)).revision! } : {}),
+          ...(lowInspection ? { [fuseCommitGuard]: () => {
+            ancestorGuard?.();
+            if (lowInspection.getattr(expected!.side.ino).revision !== expected!.revision) fail("EAGAIN");
+          } } : {}) };
+        return qualify(entry, side, await side.core.setattr(side.ino, changes, held?.side === side ? held.fh : undefined, controls));
+      };
+      return state.mutate(options, operation);
+    },
+    async flush(ino, fh, options) { const held = file(ino, fh); if (!held.side.core.flush) return fail("ENOTSUP"); await held.side.core.flush(held.side.ino, held.fh, options); },
+    async fsync(ino, fh, dataOnly, options) { const held = file(ino, fh); if (!held.side.core.fsync) return fail("ENOTSUP"); await held.side.core.fsync(held.side.ino, held.fh, dataOnly, options); },
+    async release(ino, fh) { const held = file(ino, fh); files.delete(fh); try { await held.side.core.release(held.side.ino, held.fh); } finally { held.node.handles--; await retire(held.node); } },
+    async readlink(ino, options = {}) { const side = selected(node(ino)); return side.core.readlink(side.ino, options); },
+    async opendir(ino, options = {}) {
+      const entry = node(ino), held: Directory = { node: entry, cursor: { ordinal: 0n, phase: 0, offset: 0n }, highWater: 0n, invalidated: false };
+      try {
+        if (entry.upper) held.upper = { side: entry.upper, dh: await upper.opendir(entry.upper.ino, options) };
+        if (entry.lower && !state.opaque.has(entry.path)) held.lower = { side: entry.lower, dh: await lower.opendir(entry.lower.ino, options) };
+      } catch (error) { if (held.upper) await cleanupAfterFailure(() => upper.releasedir(held.upper!.side.ino, held.upper!.dh)); throw error; }
+      const dh = {} as FuseDirectoryHandle; directories.set(dh, held); entry.handles++; return dh;
+    },
+    async readdir(ino, dh, offset, maximum, options = {}) {
+      const held = directory(ino, dh);
+      if (typeof offset !== "bigint" || offset < 0n || offset >= 2n ** 64n || !Number.isSafeInteger(maximum) || maximum < 0) fail("EINVAL");
+      if (held.invalidated) fail("EAGAIN");
+      for (const layer of [held.upper, held.lower]) if (layer) await layer.side.core.readdir(layer.side.ino, layer.dh, 0n, 0, options);
+      if (offset > held.highWater) fail("EINVAL");
+      if (!maximum) return { entries: [], eof: false };
+      const cursor = offset === held.cursor.ordinal ? { ...held.cursor } : { ordinal: 0n, phase: 0 as const, offset: 0n };
+      while (cursor.ordinal < offset && cursor.phase < 2) await readDirectory(held, cursor, Number(offset - cursor.ordinal > 128n ? 128n : offset - cursor.ordinal), options);
+      if (cursor.ordinal !== offset) fail("EAGAIN");
+      const entries = await readDirectory(held, cursor, maximum, options);
+      held.cursor = cursor; if (cursor.ordinal > held.highWater) held.highWater = cursor.ordinal;
+      return { entries, eof: cursor.phase === 2 };
+    },
+    async releasedir(ino, dh) {
+      const held = directory(ino, dh); directories.delete(dh);
+      let failed: unknown;
+      for (const layer of [held.upper, held.lower]) if (layer) try { await layer.side.core.releasedir(layer.side.ino, layer.dh); } catch (error) { failed ??= error; }
+      held.node.handles--; await retire(held.node); if (failed) throw failed;
+    },
+    create(parent, input, options) {
+      if (options.ownCleanup || options.expected !== undefined) return Promise.reject(new FsError("ENOTSUP"));
+      options = guarded(options);
+      const { bytes, name } = component(input), entry = node(parent);
+      return state.mutate(options, async () => {
+        let existing: Node | undefined;
+        try { existing = await acquire(entry, bytes, options); } catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
+        try {
+          if (existing && (options.flag === "wx" || options.flag === "ax")) fail("EEXIST");
+          if (existing) await ensureUpper(existing, options);
+          const side = await ensureUpper(entry, options);
+          if (!upper.create) return fail("ENOTSUP");
+          const created = await upper.create(side.ino, bytes, options);
+          let target = existing;
+          if (!target) {
+            target = adoptUpper(entry, bytes, name, created);
+          } else { await upper.forget(created.ino, 1); existing = undefined; }
+          const fh = keepFile(target, target.upper!, created.fh);
+          invalidate(); return { ...describe(target, qualify(target, target.upper!, created.attr)), fh, creation: created.creation };
+        } finally { if (existing) await forget(existing, 1); }
+      });
+    },
+    createAnonymous(parent, mode, options = {}) {
+      return state.mutate(options, async () => {
+        const side = await ensureUpper(node(parent), options);
+        if (!upper.createAnonymous) return fail("ENOTSUP");
+        const created = await upper.createAnonymous(side.ino, mode, options);
+        const entry: Node = { ino: {} as FuseInode, path: "", name: new Uint8Array(), upper: { core: upper, ino: created.ino }, references: 1, dependents: 0, handles: 0, children: new Map() };
+        nodes.set(entry.ino, entry);
+        return { ino: entry.ino, attr: qualify(entry, entry.upper!, created.attr), fh: keepFile(entry, entry.upper!, created.fh), creation: created.creation };
+      });
+    },
+    publish(parent, input, source, options) { return publishEntry(parent, input, { source }, options); },
+    publishSymlink(parent, input, target, options) { return publishEntry(parent, input, { target: new Uint8Array(target) }, options); },
+    mkdir(parent, input, mode, options = {}) {
+      options = guarded(options);
+      if (options.expected !== undefined && options.expected !== null) return Promise.reject(new FsError("EAGAIN"));
+      const entry = node(parent), { bytes, name } = component(input);
+      return state.mutate(options, async () => {
+        try { const existing = await acquire(entry, bytes, options); await forget(existing, 1); return fail("EEXIST"); } catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
+        const side = await ensureUpper(entry, options); if (!upper.mkdir) return fail("ENOTSUP");
+        const created = await upper.mkdir(side.ino, bytes, mode, options);
+        const path = childPath(entry, name); if (state.whiteouts.has(path)) state.opaque.add(path);
+        const result = adoptUpper(entry, bytes, name, created); invalidate();
+        return { ...describe(result, qualify(result, result.upper!, created.attr)), ...(created.cleanup ? { cleanup: keepCleanup(result, created.cleanup) } : {}) };
+      });
+    },
+    prepareTreeCleanup(parent, input, ino, options = {}) {
+      options = guarded(options);
+      const parentNode = node(parent), entry = node(ino), { bytes } = component(input);
+      if (!upper.prepareTreeCleanup) return Promise.reject(new FsError("ENOTSUP"));
+      return state.mutate(options, async () => {
+        const current = await acquire(parentNode, bytes, options);
+        try {
+          if (current !== entry) fail("EAGAIN");
+          if ((await attr(entry, options)).type !== "directory") fail("ENOTDIR");
+          const side = await ensureUpper(entry, options), destination = await ensureUpper(parentNode, options);
+          const cleanup = await upper.prepareTreeCleanup!(destination.ino, bytes, side.ino, options);
+          return keepCleanup(entry, cleanup);
+        } finally { await forget(current, 1); }
+      });
+    },
+    async checkTreeCleanup(cleanup, ino) { if (cleanups.get(cleanup) !== node(ino)) fail("EAGAIN"); },
+    unlink(parent, input, options = {}) {
+      const parentNode = node(parent), { bytes } = component(input);
+      options = guarded(options);
+      return state.mutate(options, async () => {
+        const entry = await acquire(parentNode, bytes, options);
+        try {
+          const observed = await attr(entry, options), receipt = options.expected === undefined ? undefined : revisions.get(options.expected);
+          if (observed.type === "directory") fail("EISDIR");
+          if (options.expected !== undefined && (!receipt || receipt.node !== entry || receipt.side !== selected(entry)
+            || revisions.get(observed.revision!)?.revision !== receipt.revision)) fail("EAGAIN");
+          await access(parentNode, 3, options);
+          const parentSide = selected(parentNode), parentInspection = fuseAtomicInspections.get(parentSide.core);
+          if (options.returnReceipt && !entry.upper && !parentInspection) return fail("ENOTSUP");
+          let remaining: FuseRemovalReceipt | void = undefined;
+          if (entry.upper) {
+            if (!upper.unlink) return fail("ENOTSUP");
+            remaining = await upper.unlink((await ensureUpper(parentNode, options)).ino, entry.name, {
+              ...options, ...(receipt ? { expected: receipt.revision } : {}),
+            });
+          } else if (receipt) {
+            const inspection = fuseAtomicInspections.get(lower);
+            if (!inspection || !parentNode.lower) return fail("ENOTSUP");
+            if (inspection.lookup(parentNode.lower.ino, bytes)?.revision !== receipt.revision) fail("EAGAIN");
+          }
+          if (!entry.upper) (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard]?.();
+          const parentStat = options.returnReceipt ? remaining?.parent ?? parentInspection!.getattr(parentSide.ino) : undefined;
+          state.whiteouts.add(entry.path); invalidate();
+          if (parentStat) return {
+            entry: remaining ? qualify(entry, entry.upper!, remaining.entry) : { ...observed, nlink: 0n },
+            parent: qualify(parentNode, parentSide, parentStat),
+          };
+        } finally { await forget(entry, 1); }
+      });
+    },
+    rmdir(parent, input, options = {}) {
+      const parentNode = node(parent), { bytes } = component(input);
+      options = guarded(options);
+      return state.mutate(options, async () => {
+        const entry = await acquire(parentNode, bytes, options);
+        try {
+          const observed = await attr(entry, options), receipt = options.expected === undefined ? undefined : revisions.get(options.expected);
+          if (observed.type !== "directory") fail("ENOTDIR");
+          if (options.expected !== undefined && (!receipt || receipt.node !== entry || receipt.side !== selected(entry) || receipt.generation !== generation
+            || revisions.get(observed.revision!)?.revision !== receipt.revision)) fail("EAGAIN");
+          const low = entry.lower && await lower.getattr(entry.lower.ino, undefined, options);
+          const dh = await core.opendir(entry.ino, options);
+          try { if ((await core.readdir(entry.ino, dh, 0n, 1, options)).entries.length) fail("ENOTEMPTY"); }
+          finally { await core.releasedir(entry.ino, dh); }
+          await access(parentNode, 3, options);
+          const inspection = low && fuseAtomicInspections.get(lower);
+          if (low && (!inspection || !low.revision)) return fail("ENOTSUP");
+          const guard = () => {
+            (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard]?.();
+            if (low && inspection!.getattr(entry.lower!.ino).revision !== low.revision) fail("EAGAIN");
+            if (!entry.upper && parentNode.lower && inspection!.lookup(parentNode.lower.ino, bytes)?.revision !== low?.revision) fail("EAGAIN");
+          };
+          const parentSide = selected(parentNode), parentInspection = fuseAtomicInspections.get(parentSide.core);
+          if (options.returnReceipt && !entry.upper && !parentInspection) return fail("ENOTSUP");
+          let remaining: FuseRemovalReceipt | void = undefined;
+          if (entry.upper) {
+            if (!upper.rmdir || low && !fuseAtomicInspections.has(upper)) return fail("ENOTSUP");
+            const controls = {
+              ...options, expected: revisions.get(observed.revision!)!.revision, [fuseCommitGuard]: guard,
+            };
+            remaining = await upper.rmdir((await ensureUpper(parentNode, options)).ino, entry.name, controls);
+          } else guard();
+          const parentStat = options.returnReceipt ? remaining?.parent ?? parentInspection!.getattr(parentSide.ino) : undefined;
+          state.whiteouts.add(entry.path); state.opaque.delete(entry.path); invalidate();
+          if (parentStat) return {
+            entry: remaining ? qualify(entry, entry.upper!, remaining.entry) : { ...observed, nlink: 0n },
+            parent: qualify(parentNode, parentSide, parentStat),
+          };
+        } finally { await forget(entry, 1); }
+      });
+    },
+    rename(parent, input, destination, newInput, options = {}) {
+      options = guarded(options);
+      const origin = node(parent), target = node(destination), { bytes, name } = component(newInput), sourceName = component(input).bytes;
+      return state.mutate(options, async () => {
+        const entry = await acquire(origin, sourceName, options);
+        let replaced: Node | undefined;
+        try {
+          const before = entry.path, after = childPath(target, name);
+          if (before === after) return;
+          if ((await attr(entry, options)).type === "directory" && isPathWithin(before, after)) fail("EINVAL");
+          try { replaced = await acquire(target, bytes, options); } catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
+          if (replaced && options.noReplace) fail("EEXIST");
+          if (replaced) {
+            const sourceType = (await attr(entry, options)).type, targetType = (await attr(replaced, options)).type;
+            if (sourceType === "directory" && targetType !== "directory") fail("ENOTDIR");
+            if (sourceType !== "directory" && targetType === "directory") fail("EISDIR");
+            if (targetType === "directory") {
+              const dh = await core.opendir(replaced.ino, options);
+              try { if ((await core.readdir(replaced.ino, dh, 0n, 1, options)).entries.length) fail("ENOTEMPTY"); }
+              finally { await core.releasedir(replaced.ino, dh); }
+            }
+          }
+          await materialize(entry, options);
+          const sourceParent = await ensureUpper(origin, options), destinationParent = await ensureUpper(target, options);
+          if (!upper.rename) return fail("ENOTSUP");
+          await upper.rename(sourceParent.ino, entry.name, destinationParent.ino, bytes, options);
+          state.whiteouts.add(before); state.whiteouts.add(after);
+          if ((await attr(entry, options)).type === "directory") state.opaque.add(after);
+          origin.children.delete(decoder.decode(entry.name)); origin.dependents--;
+          entry.parent = target; entry.name = bytes; target.children.set(name, entry); target.dependents++;
+          for (const retained of nodes.values()) if (isPathWithin(before, retained.path)) retained.path = after + retained.path.slice(before.length);
+          invalidate(); await retire(origin);
+        } finally {
+          if (replaced) await forget(replaced, 1);
+          await forget(entry, 1);
+        }
+      });
+    },
+    symlink(parent, input, target, options = {}) {
+      options = guarded(options);
+      const parentNode = node(parent), { bytes, name } = component(input), ownedTarget = new Uint8Array(target);
+      return state.mutate(options, async () => {
+        try { const existing = await acquire(parentNode, bytes, options); await forget(existing, 1); return fail("EEXIST"); }
+        catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
+        const side = await ensureUpper(parentNode, options); if (!upper.symlink) return fail("ENOTSUP");
+        const created = await upper.symlink(side.ino, bytes, ownedTarget, options);
+        const entry = adoptUpper(parentNode, bytes, name, created); invalidate(); return describe(entry, qualify(entry, entry.upper!, created.attr));
+      });
+    },
+  };
+  const scoped = scopeFuseFileSystem(core, () => {}, new AbortController().signal), destroy = scoped.destroy;
+  let destruction: Promise<void> | undefined;
+  scoped.destroy = () => destruction ??= destroy().then(() => { if (cleanupFailure) throw cleanupFailure; });
+  return scoped;
+}

@@ -5,7 +5,7 @@ import {RustWasmBash} from "./index.js";
 for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} Bash 5.3 readonly destination preserves earlier assignments and consumes the record`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem()}).use(agentCommands())
+    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands())
       : new RustWasmBash({cwd: "/", forceNative: true});
     try {
       const result = await shell.exec('readonly locked=old; read first "locked[0]" last; printf "continued:%s <%s> <%s> <%s>\\n" "$?" "$first" "$locked" "$last"; read tail; printf "tail:%s\\n" "$tail"', {stdin: "one two three\nTAIL\n"});
@@ -30,7 +30,7 @@ const cases = [
 for (const runtime of ["TypeScript", "Rust"]) for (const [name, source, stdout, stderr] of cases) {
   test(`${runtime} read ${name}`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem()}).use(agentCommands())
+    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands())
       : new RustWasmBash({cwd: "/", forceNative: true});
     try {
       const result = await shell.exec(source, {stdin: "one two three\nTAIL\n"});

@@ -51,7 +51,7 @@ it(`signature declarations inventory native Word targets but cannot strip docume
   } else {
     const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination");
     await fs.writeFile("/input", input); await fs.writeFile("/destination", destination); await fs.writeFile("/strip", new TextEncoder().encode(JSON.stringify(stripBatch))); await fs.writeFile("/list", new TextEncoder().encode(JSON.stringify(listBatch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const strip = await shell.exec((route === "cli" ? "docx signatures remove /input" : "docx batch /input --ops-file /strip") + " --output /destination --force --json");
       expect(strip.exitCode, strip.stdout + strip.stderr).toBe(1); expect(JSON.parse(strip.stdout)).toMatchObject({ ok: false, data: null, affected: 0, locations: [], errors: [{ code: "unsupported-edit" }] });

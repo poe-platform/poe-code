@@ -1,3 +1,4 @@
+import { recordFileReads } from "../tests/support.js";
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
@@ -13,7 +14,7 @@ test('zero-argument factories run Rust Git against safe-fs', async () => {
   const command = createGitCommand();
   const run = async (args: string[], cwd='/repo') => {
     let stdout='', stderr='';
-    const context = {command:'git', args, cwd, env:{}, fs, signal:new AbortController().signal,
+    const context = {command:'git', args, cwd, env:{}, fs: fs.fuse!, signal:new AbortController().signal,
       stdin: (async function*(){})(), stdout: {write(bytes: Uint8Array){stdout+=new TextDecoder().decode(bytes);}},
       stderr: {write(bytes: Uint8Array){stderr+=new TextDecoder().decode(bytes);}}} as CommandContext;
     const result=await command.execute(context);
@@ -38,7 +39,7 @@ test('resource exhaustion leaves safe-fs unchanged', async () => {
   const fs=new MemoryFileSystem();
   await fs.writeFile('/large',new Uint8Array(64));
   let stderr='';
-  const result=await createGitCommand({limits:{maxBytes:32}}).execute({command:'git',args:['init'],cwd:'/',env:{},fs,
+  const result=await createGitCommand({limits:{maxBytes:32}}).execute({command:'git',args:['init'],cwd:'/',env:{},fs:fs.fuse!,
     signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{write(){}},stderr:{write(bytes:Uint8Array){stderr+=new TextDecoder().decode(bytes);}}} as CommandContext);
   assert.equal(result.exitCode,128);
   assert.match(stderr,/limit/u);
@@ -52,7 +53,7 @@ test('HTTP is supplied explicitly by the host', async () => {
   await fs.writeFile('/repo/.git/HEAD',new TextEncoder().encode('ref: refs/heads/main\n'));
   await fs.writeFile('/repo/.git/config',new TextEncoder().encode('[remote "origin"]\nurl = https://git.example/repo.git\n'));
   let url='',stderr='';
-  const result=await createGitCommand({http:async request=>{url=request.url;throw new Error('host denied network');}}).execute({command:'git',args:['fetch','--prune','origin','main'],cwd:'/repo',env:{},fs,
+  const result=await createGitCommand({http:async request=>{url=request.url;throw new Error('host denied network');}}).execute({command:'git',args:['fetch','--prune','origin','main'],cwd:'/repo',env:{},fs:fs.fuse!,
     signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{write(){}},stderr:{write(bytes:Uint8Array){stderr+=new TextDecoder().decode(bytes);}}} as CommandContext);
   assert.equal(result.exitCode,128);
   assert.match(url,/^https:\/\/git\.example\/repo\.git\/info\/refs/u);
@@ -65,7 +66,7 @@ test('Git works with the Shell default device filesystem', async () => {
   await memory.mkdir('/repo',{recursive:true});
   const fs=createDeviceFileSystem(memory);
   let stderr='';
-  const result=await createGitCommand().execute({command:'git',args:['init'],cwd:'/repo',env:{},fs,signal:new AbortController().signal,
+  const result=await createGitCommand().execute({command:'git',args:['init'],cwd:'/repo',env:{},fs: fs.fuse!,signal:new AbortController().signal,
     stdin:(async function*(){})(),stdout:{write(){}},stderr:{write(bytes:Uint8Array){stderr+=new TextDecoder().decode(bytes);}}} as CommandContext);
   assert.equal(result.exitCode,0,stderr);
   assert.equal((await memory.stat('/repo/.git')).type,'directory');
@@ -78,7 +79,7 @@ test('cat-file and show preserve binary object bytes', async () => {
   const run = async (args: string[]) => {
     const chunks: Uint8Array[] = [];
     let stderr = '';
-    const result = await command.execute({command:'git',args,cwd:'/repo',env:{},fs,
+    const result = await command.execute({command:'git',args,cwd:'/repo',env:{},fs:fs.fuse!,
       signal:new AbortController().signal,stdin:(async function*(){})(),
       stdout:{write(bytes:Uint8Array){chunks.push(bytes.slice());}},
       stderr:{write(bytes:Uint8Array){stderr+=new TextDecoder().decode(bytes);}}} as CommandContext);
@@ -108,7 +109,7 @@ test("extended porcelain and plumbing commands work over safe-fs WASM", async ()
       args,
       cwd: "/repo",
       env: {},
-      fs,
+      fs: fs.fuse!,
       signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
@@ -160,7 +161,7 @@ test('archive bytes and linked worktree state survive the WASM filesystem bounda
   const run = async (args: string[], cwd = '/repo') => {
     const chunks: Uint8Array[] = [];
     let stderr = '';
-    const result = await command.execute({ command: 'git', args, cwd, env: {}, fs,
+    const result = await command.execute({ command: 'git', args, cwd, env: {}, fs: fs.fuse!,
       signal: new AbortController().signal, stdin: (async function*(){})(),
       stdout: { write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
       stderr: { write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
@@ -200,7 +201,7 @@ test('stdin reaches Git plumbing and commit messages without changing bytes', as
   const command=createGitCommand();
   const run=async(args:string[], input:Uint8Array=new Uint8Array())=>{
     let stdout='',stderr='';
-    const result=await command.execute({command:'git',args,cwd:'/repo',env:{},fs,signal:new AbortController().signal,
+    const result=await command.execute({command:'git',args,cwd:'/repo',env:{},fs: fs.fuse!,signal:new AbortController().signal,
       stdin:(async function*(){yield input.slice(0,1);yield input.slice(1);})(),
       stdout:{write(b:Uint8Array){stdout+=new TextDecoder().decode(b);}},stderr:{write(b:Uint8Array){stderr+=new TextDecoder().decode(b);}}} as CommandContext);
     assert.equal(result.exitCode,0,stderr); return stdout;
@@ -240,7 +241,7 @@ test("git integrates with ssh-keygen, gpg, openssl, SSH transport, and hooks in 
       args,
       cwd,
       env: {},
-      fs,
+      fs: fs.fuse!,
       signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { write(b: Uint8Array) { stdout += new TextDecoder().decode(b); } },
@@ -285,7 +286,7 @@ test('Rust WASM exposes corrected log, range, status and branch semantics', asyn
   const command = createGitCommand();
   const run = async (args: string[]) => {
     let stdout = '', stderr = '';
-    const result = await command.execute({ command: 'git', args, cwd: '/repo', env: {}, fs,
+    const result = await command.execute({ command: 'git', args, cwd: '/repo', env: {}, fs: fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
@@ -312,12 +313,7 @@ test("git log supports --decorate and repository-scoped snapshots skip sibling d
   await fs.mkdir("/repo", { recursive: true });
   await fs.mkdir("/sibling", { recursive: true });
   await fs.writeFile("/sibling/untouched.bin", new Uint8Array([1, 2, 3, 4]));
-  const readPaths: string[] = [];
-  const origReadFile = fs.readFile.bind(fs);
-  fs.readFile = async (path, options) => {
-    readPaths.push(path);
-    return origReadFile(path, options);
-  };
+  const readPaths = recordFileReads(fs.fuse!);
   const command = createGitCommand();
   const run = async (args: string[]) => {
     let stdout = "", stderr = "";
@@ -326,7 +322,7 @@ test("git log supports --decorate and repository-scoped snapshots skip sibling d
       args,
       cwd: "/repo",
       env: {},
-      fs,
+      fs: fs.fuse!,
       signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
@@ -357,7 +353,7 @@ test("git log supports --decorate and repository-scoped snapshots skip sibling d
   const formatD = await run(["log", "-1", "--format=%h%d %s"]);
   assert.equal(formatD.exitCode, 0, formatD.stderr);
   assert.match(formatD.stdout, /\(HEAD -> main.*\) init commit/);
-  assert.deepEqual(await origReadFile("/sibling/untouched.bin"), new Uint8Array([1, 2, 3, 4]));
+  assert.deepEqual(await fs.readFile("/sibling/untouched.bin"), new Uint8Array([1, 2, 3, 4]));
 });
 
 
@@ -371,8 +367,8 @@ test("git --version avoids reading working tree files and hex codec avoids per-b
   await fs.mkdir("/repo", { recursive: true });
   await fs.writeFile("/repo/large.bin", new Uint8Array(512 * 1024));
   let readCount = 0;
-  const origReaddir = fs.readdir.bind(fs);
-  fs.readdir = async (...args) => {
+  const origReaddir = fs.fuse!.readdir;
+  fs.fuse!.readdir = async (...args) => {
     readCount++;
     return origReaddir(...args);
   };
@@ -382,7 +378,7 @@ test("git --version avoids reading working tree files and hex codec avoids per-b
     args: ["--version"],
     cwd: "/repo",
     env: {},
-    fs,
+    fs: fs.fuse!,
     signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
@@ -397,12 +393,7 @@ test("git init scopes to target directory and git status skips nested git reposi
   const fs = new MemoryFileSystem();
   await fs.mkdir("/workspace/run-22", { recursive: true });
   await fs.mkdir("/workspace/run-23", { recursive: true });
-  const readPaths: string[] = [];
-  const origReadFile = fs.readFile.bind(fs);
-  fs.readFile = async (path, options) => {
-    readPaths.push(String(path));
-    return origReadFile(path, options);
-  };
+  const readPaths = recordFileReads(fs.fuse!);
   const cmd = createGitCommand();
   const run = async (cwd: string, args: string[]) => {
     let stdout = "";
@@ -411,7 +402,7 @@ test("git init scopes to target directory and git status skips nested git reposi
       args,
       cwd,
       env: {},
-      fs,
+      fs: fs.fuse!,
       signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { write(b: Uint8Array) { stdout += new TextDecoder().decode(b); } },
@@ -440,7 +431,7 @@ test("git init scopes to target directory and git status skips nested git reposi
     !readPaths.includes("/workspace/run-22/huge.bin"),
     "git status in parent /workspace must skip files inside nested repo /workspace/run-22",
   );
-  assert.deepEqual(await origReadFile("/workspace/run-22/huge.bin"), new Uint8Array([9, 8, 7, 6]));
+  assert.deepEqual(await fs.readFile("/workspace/run-22/huge.bin"), new Uint8Array([9, 8, 7, 6]));
 });
 
 
@@ -456,7 +447,7 @@ test("consecutive git commands reuse the compiled module and release their WASM 
       args,
       cwd: "/repo",
       env: {},
-      fs,
+      fs: fs.fuse!,
       signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { write(b: Uint8Array) { stdout += new TextDecoder().decode(b); } },

@@ -27,7 +27,7 @@ for (const mode of ["buffered", "retained", "sync"]) {
         await filesystem.writeFile("/tilt.pgm", input);
         const args = ["/tilt.pgm", ...options, "-deskew", "40%", "/out.miff"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = mode === "retained" ? await filesystem.readFile("/out.miff") : files.get("/out.miff")!;
         const actual = decodeImage(output);

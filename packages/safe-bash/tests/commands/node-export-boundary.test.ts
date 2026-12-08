@@ -55,7 +55,7 @@ test("zero-argument Node factories execute using the default SafeJS runtime", as
         assert.throws(() => Reflect.apply(factory, undefined, [invalid]), TypeError);
       }
     }
-    const shell = new root.Shell({ fs: new MemoryFileSystem() }).use(plugin());
+    const shell = new root.Shell({ fs: (new MemoryFileSystem()).fuse! }).use(plugin());
     try {
       assert.throws(() => plugin().setup({
         commands: new root.CommandRegistry(collection()),

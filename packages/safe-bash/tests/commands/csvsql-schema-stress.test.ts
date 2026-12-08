@@ -7,7 +7,7 @@ import { utf8Codec, databaseDialects, type DatabaseDialectDescriptor, type Datab
 
 function fixture(databases: readonly DatabaseProvider[] = [], sqlDialects: readonly DatabaseDialectDescriptor[] = []) {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands({
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({
     codecs: [utf8Codec], databases, sqlDialects,
     locale: { profile: "C", timezone: "UTC", formatNumber: () => { throw new Error("unqualified locale"); } },
     clock: { now: () => 0 },

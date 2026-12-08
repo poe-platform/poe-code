@@ -9,11 +9,12 @@ async function run(args: string[], input = document, options: XmllintCommandsOpt
   let output = "", errors = "";
   const files = new Map<string, Uint8Array>();
   const fs = createMemoryFileSystem();
+  const core = fs.fuse!;
   const carrier = createCommandArguments(args);
   const context = {
     args: carrier.args, arguments: carrier, command: "xmllint", cwd: "/", env: {},
     signal: new AbortController().signal, stdin: toByteSource(input),
-    fs,
+    fs: core,
     stdout: { async write(bytes: Uint8Array) { output += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes: Uint8Array) { errors += new TextDecoder().decode(bytes); } },
   } as unknown as CommandContext;

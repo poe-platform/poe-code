@@ -1,5 +1,6 @@
+import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { newQuickJSAsyncWASMModule, type QuickJSAsyncContext } from 'quickjs-emscripten';
-import { collectBytes, resolvePath, dirname, posixPath, type FileSystem } from '@poe-code/safe-fs/core';
+import { collectBytes, resolvePath, dirname, posixPath } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { bootstrap } from './runtime.js';
@@ -39,10 +40,10 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     const check = () => { signal.throwIfAborted(); if (closeRequested || Date.now() > deadline) throw new Error('Node execution deadline exceeded'); if (limitFailure) throw limitFailure; };
     const bound = (size: number, max: number, name: string) => { if (size > max) { limitFailure = new Error(`Node ${name} limit exceeded`); throw limitFailure; } };
     const path = (value: unknown) => { if (typeof value !== 'string' || value.includes('\0')) throw new TypeError('Expected a virtual path'); return resolvePath(context.cwd, value); };
-    const fs: FileSystem = context.fs;
+    const fs = context.fs;
     const read = async (name: unknown, source = false) => {
       check();
-      const bytes = await fs.readFile(path(name), { signal, maxBytes: source ? limits.sourceBytes - sourceBytes : limits.fileBytes });
+      const bytes = await readFuseFile(fs, path(name), { signal, maxBytes: source ? limits.sourceBytes - sourceBytes : limits.fileBytes });
       bound(bytes.length, source ? limits.sourceBytes - sourceBytes : limits.fileBytes, source ? 'source' : 'file');
       if (source) sourceBytes += bytes.length;
       return bytes;
@@ -90,10 +91,10 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             case 'write': {
               if (!Array.isArray(values[1]) || !values[1].every(n => Number.isInteger(n) && n >= 0 && n <= 255)) throw new TypeError('Expected bytes');
               bound(values[1].length, limits.fileBytes, 'file');
-              await fs.writeFile(path(values[0]), new Uint8Array(values[1]), { signal }); break;
+              await writeFuseFile(fs, path(values[0]), new Uint8Array(values[1]), { signal }); break;
             }
-            case 'stat': { const stat = await fs.stat(path(values[0]), { signal }); value = { type: stat.type, size: stat.size }; break; }
-            case 'mkdir': await fs.mkdir(path(values[0]), { signal, recursive: values[1] === true }); break;
+            case 'stat': { const stat = await statFusePath(fs, path(values[0]), { signal }); value = { type: stat.type, size: Number(stat.size) }; break; }
+            case 'mkdir': await mkdirFusePath(fs, path(values[0]), { signal, recursive: values[1] === true }); break;
             case 'output': await emit(String(values[0]), values[1] === true); break;
             case 'encode': value = Array.from(encoder.encode(String(values[0]))); break;
             case 'decode': value = decoder.decode(new Uint8Array(values[0] as number[])); break;

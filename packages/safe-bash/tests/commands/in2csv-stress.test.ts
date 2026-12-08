@@ -19,7 +19,7 @@ const usage = stdinFormatError.slice(0, stdinFormatError.lastIndexOf("in2csv: er
 // Source: released csvkit 2.2.0 utilities/in2csv.py and convert.guess_format.
 test("in2csv stress unknown extensions fail before consuming input or opening files", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     for (const path of ["/missing.geojson", "/missing.ndjson", "/missing.csv.gz", "/missing.ods", "/missing.xlsb"]) {
       const result = await shell.exec(`in2csv ${path}`, { stdin: { async *[Symbol.asyncIterator]() {
@@ -34,7 +34,7 @@ test("in2csv stress unknown extensions fail before consuming input or opening fi
 
 test("in2csv stress names means Excel sheet names and rejects non-Excel before input", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   const expected = reference.cases.find(item => item.command === "in2csv" && item.argv.includes("-n"))!;
   try {
     const result = await shell.exec("in2csv -f csv -n", { stdin: { async *[Symbol.asyncIterator]() {
@@ -49,7 +49,7 @@ test("in2csv stress names means Excel sheet names and rejects non-Excel before i
 test("in2csv stress explicit format wins over schema and key while schema wins over key", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/schema.csv", new TextEncoder().encode("column,start,length\nname,1,3\n"));
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     for (const [command, stdin, stdout] of [
       ["in2csv -f csv -I -y0 -s /schema.csv -k rows", "a,b\nx,y\n", "a,b\nx,y\n"],
@@ -65,7 +65,7 @@ test("in2csv stress explicit format wins over schema and key while schema wins o
 
 test("in2csv stress CSV fast path ignores sheet-only options and retains ragged rows", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("in2csv -f csv -I -y0 --sheet absent --reset-dimensions --encoding-xls invalid --use-sheet-names", { stdin: "a,b\nx,y,z\n" });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "a,b\nx,y,z\n", stderr: "", status: 0 });
@@ -77,7 +77,7 @@ test("in2csv stress CSV fast path ignores sheet-only options and retains ragged 
 // write-sheets-csv. Main stdout precedes the failing stdin workbook reopen.
 test("in2csv stress non-Excel write-sheets preserves stdout before closed stdin failure", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("in2csv -f csv --write-sheets Sheet1 -I -y0", { stdin: "a\nx\n" });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "a\nx\n", stderr: "ValueError: read of closed file\n", status: 1 });
@@ -90,7 +90,7 @@ test("in2csv stress extension inference preserves CSV named-file NUL filtering a
   const csv = new TextEncoder().encode("a,b\r\nx\u0000,y\r");
   await fs.writeFile("/data.CSV", csv);
   await fs.writeFile("/data.js", new TextEncoder().encode('[{"name":"alpha"}]'));
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const first = await shell.exec("in2csv -I -y0 /data.CSV");
     assert.deepEqual({ stdout: first.stdout, stderr: first.stderr, status: first.exitCode }, { stdout: "a,b\nx,y\n", stderr: "", status: 0 });
@@ -104,7 +104,7 @@ test("in2csv stress extension inference preserves CSV named-file NUL filtering a
 // Fresh pinned CPython 3.14.2 measurements; research subprocesses are not tests.
 test("in2csv stress GeoJSON preserves Python list repr and malformed-object diagnostics", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     for (const [features, stdout, stderr, status] of [
       [[{ properties: { x: ["é", true, null, { b: 1 }, ["a"]] }, geometry: null }], "id,x,geojson,type,longitude,latitude\n,\"['é', True, None, OrderedDict({'b': 1}), ['a']]\",null,,,\n", "", 0],
@@ -129,7 +129,7 @@ test("in2csv stress GeoJSON preserves Python list repr and malformed-object diag
 });
 
 test("in2csv stress GeoJSON normalizes JSON negative integer zero", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("in2csv -f geojson", { stdin: '{"type":"FeatureCollection","features":[{"id":-0,"properties":{"x":[-0]},"geometry":null}]}' });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "id,x,geojson,type,longitude,latitude\n0,[0],null,,,\n", stderr: "", status: 0 });
@@ -141,7 +141,7 @@ test("in2csv stress actual shell streams workbook CSV side files through VFS des
   const workbook = Uint8Array.from(Buffer.from(workbookReference.binary["book.xlsx"], "base64"));
   await fs.writeFile("/book.xlsx", workbook);
   await fs.writeFile("/book_0.csv", new TextEncoder().encode("previous contents that must be truncated"));
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("in2csv --write-sheets Other,First /book.xlsx");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "n,text\n3,second\n", stderr: "", status: 0 });

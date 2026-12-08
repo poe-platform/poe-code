@@ -14,7 +14,7 @@ import { binary, chunks, helloMember, run } from "./helpers.js";
 
 test("zstd writes and verifies native-default content checksums through Shell", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
   try {
     for (const input of [Buffer.from("x"), Buffer.concat([binary, binary, binary])]) {
       await fs.writeFile("/input", input);
@@ -43,7 +43,7 @@ test("gzip custom suffix replaces input and decodes through Shell", async () => 
   for (const option of ["--suffix=.gz2", "--suffix .gz2", "-S .gz2", "-S.gz2", "-kS.gz2"]) {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", Buffer.from("abc\n"));
-    const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
     try {
       const result = await shell.exec(`gzip ${option} input; gzip -dc input.gz2`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -64,7 +64,7 @@ test("gzip quiet and recursive aliases round trip through Shell pipelines", asyn
   const fs = createMemoryFileSystem();
   const input = new TextEncoder().encode("abc\n");
   await fs.writeFile("/input", input);
-  const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
   try {
     for (const flag of ["--quiet", "-q", "--recursive", "-r"]) {
       const result = await shell.exec(`gzip ${flag} -c input | gzip -dc`);
@@ -85,7 +85,7 @@ test("gzip recursion compresses and decompresses nested files without following 
     await fs.writeFile("/outside", Buffer.from("outside\n"));
     await fs.symlink("/outside", "/tree/link");
     await fs.symlink("/tree", "/tree/nested/cycle");
-    const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
     try {
       const compressed = await shell.exec(`gzip ${flag} tree`);
       assert.equal(compressed.exitCode, 0, compressed.stderr);
@@ -108,7 +108,7 @@ test("zstd quiet options preserve exact bytes through a Shell pipeline", async (
   const fs = createMemoryFileSystem();
   const input = new TextEncoder().encode("abc\n");
   await fs.writeFile("/input", input);
-  const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
   try {
     for (const options of ["-q -c", "--quiet -c", "-qc", "-qqc"]) {
       const result = await shell.exec(`zstd ${options} input | zstd -dc`);
@@ -144,7 +144,7 @@ test("zstdcat implicitly passes plaintext through Shell while other aliases reje
   const fs = createMemoryFileSystem();
   const input = new TextEncoder().encode("x\n");
   await fs.writeFile("/input", input);
-  const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
   try {
     for (const command of ["zstdcat input", "zstdcat -dc input", "zstdcat < input"]) {
       const result = await shell.exec(command);

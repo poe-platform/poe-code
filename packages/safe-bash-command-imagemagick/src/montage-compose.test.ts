@@ -31,14 +31,14 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
         const stdout: Uint8Array[] = [];
         let stderr = "";
         const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-          fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+          fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(chunk) { stdout.push(chunk); } },
           stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
         expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
         output = Buffer.concat(stdout);
       } else {
         const result = mode === "sync" ? runMontageCliSync(args, files)
-          : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+          : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         output = result.stdoutBytes!;
       }
@@ -60,13 +60,13 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       let stderr = "";
       const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-        fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+        fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() { throw new Error("Unexpected output"); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
       expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 1, stderr: `montage: ${error}\n` });
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: `montage: ${error}\n` });
     }
     expect(files.get("out.png")).toEqual(keep);
@@ -79,7 +79,7 @@ it(`${mode} clips Copy to each tile, preserving neighboring tiles and padding`, 
   const args = ["-geometry", "1x1+1+0", "-tile", "x1", "-background", "none", "-compose", "Copy", "xc:red", "xc:lime", "png:-"];
   const files = new Map<string, Uint8Array>();
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: new MemoryFileSystem(), cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const image = decodeImage(result.stdoutBytes!);
   expect([image.width, image.height]).toEqual([6, 1]);

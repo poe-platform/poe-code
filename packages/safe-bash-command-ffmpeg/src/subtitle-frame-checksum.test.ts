@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -14,18 +15,14 @@ for (const filtered of [false, true]) {
         volume.writeFileSync(`/in.${extension}`, extension === "srt" ? srt :
           readFileSync(new URL("./fixtures/subtitle-framecrc.mp4", import.meta.url)));
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", "error", "-i", `/in.${extension}`, "-map", "0:s", "-c:s", "copy", ...(filtered ? ["-bsf:s", extension === "srt" ? "null,text2movsub,null" : "null,mov2textsub,null"] : []), "-f", "framecrc", target],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
         const output = target === "-" ? Buffer.concat(stdout).toString() : volume.readFileSync(target, "utf8") as string;
         for (const header of [`#tb 0: 1/${extension === "srt" ? 1000 : 1000000}`, "#media_type 0: subtitle",

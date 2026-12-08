@@ -6,12 +6,12 @@ import { grepCommands } from "../../src/commands/grep.js";
 import { printfCommand } from "../../src/commands/basic.js";
 
 test("grep help teaches portable alternation and safe verification retries", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   for (const command of grepCommands()) shell.register(command);
   try {
     const result = await shell.exec("grep --help");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.ok(result.stdout.includes("BRE groups, intervals, backreferences and escape extensions"));
+    assert.ok(result.stdout.includes("BRE backreferences and character-class escape extensions remain unsupported"));
     assert.ok(result.stdout.includes("grep -E 'Remove upvote|Upvoted'"));
     assert.ok(result.stdout.includes("retry only the read-only verification"));
   } finally { await shell.dispose(); }
@@ -19,10 +19,10 @@ test("grep help teaches portable alternation and safe verification retries", asy
 
 test("failed context verification leaves a successful mutation applied exactly once", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   for (const command of [...grepCommands(), printfCommand]) shell.register(command);
   try {
-    const result = await shell.exec("printf 'clicked\\n' >> /actions && printf 'Upvoted\\n' | grep -A4 -B2 -m1 'Remove upvote\\|Upvoted'");
+    const result = await shell.exec("printf 'clicked\\n' >> /actions && printf 'Upvoted\\n' | grep -A4 -B2 -m1 '\\(Upvoted\\)\\1'");
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, "");
     assert.ok(result.stderr.includes("unsupported"));

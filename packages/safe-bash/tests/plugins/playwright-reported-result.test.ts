@@ -23,7 +23,7 @@ const failureResult = {
 for (const mode of ['', '--json', '--raw']) {
   test(`fully written ${mode || 'text'} error returns exit1 without duplicate stderr`, async context => {
     const cli = createPlaywrightCli({ abilities: { list: { scope: 'client', async execute() { return failureResult; } } } });
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(cli.plugin);
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
     context.after(() => shell.dispose());
     const result = await shell.exec(`playwright-cli ${mode} list`);
     assert.equal(result.exitCode, 1);
@@ -51,7 +51,7 @@ test('explicit error metadata survives controller response formatting', async co
   const cli = createPlaywrightCli({ abilities: { list: { scope: 'client', async execute() {
     return { isError: true, sections: [{ title: 'Result', content: 'request rejected' }] };
   } } } });
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(cli.plugin);
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
   context.after(() => shell.dispose());
   const result = await shell.exec('playwright-cli --json list');
   assert.equal(result.exitCode, 1);
@@ -62,7 +62,7 @@ test('explicit error metadata survives controller response formatting', async co
 test('explicit raw error header applies to target errors but not execution errors', async context => {
   for (const rawErrorHeader of [false, true]) {
     const cli = createPlaywrightCli({ abilities: { list: { scope: 'client', async execute() { return { ...failureResult, rawErrorHeader }; } } } });
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(cli.plugin);
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
     context.after(() => shell.dispose());
     const result = await shell.exec('playwright-cli --raw list');
     assert.equal(result.exitCode, 1);
@@ -124,7 +124,7 @@ test('a similarly named ordinary error is not suppressed by the public wrapper',
     failure.name = 'PlaywrightReportedError';
     throw failure;
   } } } });
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(cli.plugin);
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
   context.after(() => shell.dispose());
   const result = await shell.exec('playwright-cli list');
   assert.equal(result.exitCode, 1);
@@ -142,7 +142,7 @@ for (const [flags, expected] of [
     const cli = createPlaywrightCli({ abilities: { list: { scope: 'client', async execute() {
       throw new Error('command failed');
     } } } });
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(cli.plugin);
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
     context.after(() => shell.dispose());
     const result = await shell.exec(`playwright-cli ${flags} list`);
     assert.equal(result.exitCode, 1);

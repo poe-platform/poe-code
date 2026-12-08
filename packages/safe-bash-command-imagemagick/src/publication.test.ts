@@ -19,7 +19,7 @@ for (const overlay of [false, true]) {
         const argv = command.name === "mogrify" ? ["-path", "/output", "in.png"] : ["in.png", "/output/in.png"];
         let stderr = "";
         const context: CommandContext = {
-          command: command.name, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+          command: command.name, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
         };
@@ -39,21 +39,17 @@ for (const overlay of [false, true]) {
   }
 }
 
-for (const buffered of [false, true]) for (const args of [
+for (const args of [
   ["in.png", "missing/out.png"],
   ["in.png", "-write", "missing/dir/mid.png", "-negate", "out.png"],
 ]) {
-  test(`missing output parent returns a diagnostic (buffered=${buffered}): ${args.join(" ")}`, async () => {
+  test(`missing output parent returns a diagnostic: ${args.join(" ")}`, async () => {
     const fs = createMemoryFileSystem();
     const files = new Map<string, Uint8Array>();
     await runConvertCli(["-size", "1x1", "xc:red", "in.png"], files);
     await fs.writeFile("/in.png", files.get("in.png")!);
     let stderr = "", stdout = "";
-    const filesystem = buffered ? new Proxy(fs, { get(target, key) {
-      if (key === "capabilities") return undefined;
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } }) : fs;
+    const filesystem = fs.fuse!;
     const context: CommandContext = {
       command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
       stdin: (async function* () {})(), signal: new AbortController().signal,

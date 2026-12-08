@@ -23,6 +23,7 @@ async function execute(command: ReturnType<typeof createPdfimagesCommand>, args:
   volume.writeFileSync("/work/in.pdf", fixture(attachment));
   volume.writeFileSync("/work/-in.pdf", fixture(attachment));
   for (const name of ["out.pdf", "out.html", "out", "out-%d.pdf", "cat", "1", "output"]) volume.writeFileSync(`/work/${name}`, new Uint8Array(10000));
+  const paths=new Map<unknown,string>();
   const reads: string[] = [], errors: Uint8Array[] = [];
   const carrier = createCommandArguments(args);
   const fs = createMemoryFileSystem(); await fs.mkdir("/work"); await fs.mkdir("/tmp");
@@ -31,14 +32,11 @@ async function execute(command: ReturnType<typeof createPdfimagesCommand>, args:
     command: command.name, args: carrier.args, argumentValues: carrier, cwd: "/work", env: {},
     signal: new AbortController().signal, registerCleanup() {}, stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } },
-    fs: new Proxy(fs, { get(target, key) {
-      if (key === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-        if (!args[0].startsWith("/tmp/") && !args[0].includes("/.pdf-")) reads.push(args[0]);
-        return target.openReadFile(...args);
-      };
-      if (key === "readFile") return async () => { throw new Error("whole read forbidden"); };
-      const value = Reflect.get(target,key,target); return typeof value === "function" ? value.bind(target) : value;
-    } })
+    fs:new Proxy(fs.fuse!,{get(target,key){
+      if(key==='lookup')return async(...args:Parameters<typeof target.lookup>)=>{const entry=await target.lookup(...args),parent=new TextDecoder().decode((await target.getpath!(args[0])).bytes());paths.set(entry.ino,(parent==='/'?'':parent)+'/'+new TextDecoder().decode(args[1]));return entry;};
+      if(key==='open')return async(...args:Parameters<typeof target.open>)=>{const path=paths.get(args[0]);if(path?.startsWith('/work/'))reads.push(path);return target.open(...args);};
+      const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+    }})
   } as CommandContext;
   const result = await command.execute(context);
   for (const entry of await fs.readdir("/work")) if (entry.type === "file") volume.writeFileSync(`/work/${entry.name}`, await fs.readFile(`/work/${entry.name}`));

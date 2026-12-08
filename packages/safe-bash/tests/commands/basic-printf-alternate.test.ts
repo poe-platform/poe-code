@@ -21,7 +21,7 @@ for (const [operand, seconds, error] of [
   ["0x10", "16", ""],
 ] as const) for (const assignment of [false, true]) {
   test(`printf timestamp operand ${JSON.stringify(operand)} assignment=${assignment}`, async () => {
-    const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const format = "one:%(%F %T)T/two:%d";
       const result = await shell.exec(assignment
@@ -41,7 +41,7 @@ for (const [format, expected] of [
   ["%(%F %T %z)T", "1970-01-01 00:00:00 +0000"],
 ] as const) for (const assignment of [false, true]) {
   test(`printf balanced time format ${format} assignment=${assignment}`, async () => {
-    const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(assignment
         ? `printf -v stamp '${format}' 0; rc=$?; printf '%s:<%s>\\n' "$rc" "$stamp"`
@@ -101,7 +101,7 @@ for (const [source, expected, character, warnings] of [
   ["printf '%(%Y)T:%s' 0 end", "1970:end", "", 0],
 ] as const) {
   test(`printf time-format recovery through shell: ${source}`, async () => {
-    const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry(basicCommands()), env: { LC_ALL: "C", TZ: "UTC" } });
+    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()), env: { LC_ALL: "C", TZ: "UTC" } });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0);
@@ -139,7 +139,7 @@ for (const entry of [
   { format: "%#q", value: "a'b", expected: "'a'\\''b'" },
 ]) for (const route of ["direct", "assignment", "substitution", "loop", "redirection"]) {
   test(`current source ${entry.format} ${JSON.stringify(entry.value)} via ${route}`, async () => {
-    const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
     try {
       const invocation = `printf '${entry.format}' "$VALUE"`;
       const script = route === "direct" ? invocation

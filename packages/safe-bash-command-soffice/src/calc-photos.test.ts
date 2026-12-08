@@ -41,7 +41,7 @@ for (const variant of ["original", "moved", "range", "noimage", "xlsx"]) {
       const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand({
         limits: { maxInputBytes: input.length }
       }).execute({
-        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });

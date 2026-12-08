@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -31,19 +32,15 @@ for (const source of ["/input.bmp", "pipe:0"]) {
         () => { assert.fail("bmp_pipe must use the asynchronous demuxer"); }), undefined);
       const stdout: Uint8Array[] = [];
       let stderr = "";
-      const result = await createFfmpegCommand({ limits: mode === "limited" ? { maxFrames: 1 } : undefined }).execute({
+      const result = await executeWithVolume(createFfmpegCommand({ limits: mode === "limited" ? { maxFrames: 1 } : undefined }), {
         args, cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {
           for (let offset = 0; offset < input.length; offset += 7) yield input.subarray(offset, offset + 7);
         })(),
         stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (mode === "truncated" || mode === "limited" || mode === "wrong-format") {
         assert.notEqual(result.exitCode, 0);
         assert.ok(stderr.includes(mode === "limited" ? "maxFrames" : "Invalid or truncated image2pipe bmp frame"), stderr);

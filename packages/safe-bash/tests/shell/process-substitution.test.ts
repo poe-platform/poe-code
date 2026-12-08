@@ -9,7 +9,7 @@ import { agentCommands } from "../../src/plugins/index.js";
 
 function createShell(): Shell {
   return new Shell({
-    fs: new MemoryFileSystem(),
+    fs: new MemoryFileSystem().fuse,
     commands: new CommandRegistry([...createStandardCommands(), ...createDiffPatchCommands()]),
   });
 }
@@ -23,7 +23,7 @@ describe("process substitution", () => {
     ["exec 3> >(tr a-z A-Z); echo replaced >&3; exec 3>/dev/null; echo done", "REPLACED\ndone\n"],
   ] as const) {
     it(`retains process substitutions for exec descriptors: ${script}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: new MemoryFileSystem().fuse, cwd: "/work" }).use(agentCommands());
       const result = await shell.exec(script);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, stdout);
@@ -34,7 +34,7 @@ describe("process substitution", () => {
   it("logs later stdout and stderr through exec tee redirection", async () => {
     const fs = new MemoryFileSystem();
     await fs.mkdir("/work");
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec('echo previous >log; exec > >(tee -a log) 2>&1; echo hello; echo err >&2');
     assert.equal(result.stdout, "hello\nerr\n");
     assert.equal(result.stderr, "");
@@ -55,7 +55,7 @@ describe("process substitution", () => {
     ["exec > >(tr a-z A-Z); echo first; exec > >(tr A-Z a-z); echo SECOND", "FIRST\nSECOND\n"],
   ] as const) {
     it(`retains exec process substitutions until their descriptors close: ${script}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: new MemoryFileSystem().fuse, cwd: "/work" }).use(agentCommands());
       const result = await shell.exec(script);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, stdout);
@@ -64,7 +64,7 @@ describe("process substitution", () => {
   }
 
   it("flushes exec process substitutions on explicit shell exit", async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: new MemoryFileSystem().fuse }).use(agentCommands());
     const result = await shell.exec("exec > >(tr a-z A-Z); echo before; exit 7");
     assert.equal(result.stdout, "BEFORE\n");
     assert.equal(result.stderr, "");
@@ -75,13 +75,13 @@ describe("process substitution", () => {
     const fs = new MemoryFileSystem();
     await fs.mkdir("/work", { recursive: true });
     await fs.writeFile("/work/log", new TextEncoder().encode("existing\n"));
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec('exec > >(tee -a log) 2>&1; echo hello; echo err >&2');
     assert.equal(result.stdout, "hello\nerr\n");
     assert.equal(result.stderr, "");
     assert.equal(result.exitCode, 0);
     assert.equal(new TextDecoder().decode(await fs.readFile("/work/log")), "existing\nhello\nerr\n");
-    assert.deepEqual(await fs.readdir("/tmp"), []);
+    await assert.rejects(fs.stat("/tmp"), { code: "ENOENT" });
   });
 
   for (const [script, stdout] of [
@@ -89,7 +89,7 @@ describe("process substitution", () => {
     ["echo a | tee >(sed s/a/b/) >/dev/null | cat; echo st=$?", "b\nst=0\n"],
   ] as const) {
     it(`preserves inherited pipeline output: ${script}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: new MemoryFileSystem().fuse, cwd: "/work" }).use(agentCommands());
       const result = await shell.exec(script);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, stdout);

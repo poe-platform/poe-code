@@ -13,7 +13,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
       await filesystem.writeFile("/in.gif", input);
       const args = ["in.gif", ...(reverse ? ["-reverse"] : []), ...operation, "out.gif"];
       const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
       expect(result.exitCode).toBe(0);
       const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.gif") : files.get("out.gif")!, { animated: true });
       expect(output).toMatchObject({ width: 3, height: 1, delay: [reverse ? 130 : 80] });

@@ -15,7 +15,7 @@ const cases = [
 for (const [name, command, expected] of cases) {
   for (const mode of ["direct", "substitution", "loop"] as const) {
     test(`${name}: ${mode}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem() });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
       shell.use(standardCommands()).use(textProgramCommands());
       try {
         const capture = `x=$(${command}); printf '%s\\n' "$x"`;

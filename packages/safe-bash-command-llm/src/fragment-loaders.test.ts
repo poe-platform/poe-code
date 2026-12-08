@@ -17,7 +17,7 @@ for(const streamed of [false,true])for(const system of [false,true])test(`refere
  };
  const verify=(prompt:string,images:readonly Uint8Array[])=>{calls++;assert.equal(prompt,'first\r\nvalue:tail\nlast\nquestion');assert.deepEqual(images.map(bytes=>Array.from(bytes)),[[7],[97,98,99]]);};
  const command=createLlmCommand({fragmentLoaders:new Map([['mixed',mixed]]),defaultModel:'fixture',providers:[{name:'fixture',models:[{id:'fixture',attachmentTypes:['image/png']}],async *complete(request){verify(request.prompt,request.attachments.map(value=>value.bytes!));yield 'ok';},...(streamed?{async *completeSources(request:LlmSourceRequest){let prompt='';for await(const bytes of request.prompt.bytes)prompt+=new TextDecoder().decode(bytes);const images:Uint8Array[]=[];for(const attachment of request.attachments){for await(const bytes of attachment.source!.bytes)images.push(bytes);}verify(prompt,images);yield 'ok';}}:{})}]});
- const result=await command.execute({command:'llm',args:['-a','/local.png',system?'--sf':'-f','mixed:value:tail','question'],fs,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(bytes){error+=new TextDecoder().decode(bytes);}}});
+ const result=await command.execute({command:'llm',args:['-a','/local.png',system?'--sf':'-f','mixed:value:tail','question'],fs: fs.fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(bytes){error+=new TextDecoder().decode(bytes);}}});
  assert.equal(result.exitCode,system?1:0,error);assert.equal(calls,system?0:1);assert.equal(disposed,system?2:3);
  if(system)assert.equal(error,'Error: Could not load fragment mixed:value:tail: Fragment loader mixed returned a disallowed attachment\n');
  assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name),['local.png']);
@@ -27,11 +27,11 @@ test('reference fragment loader discovery uses registered descriptions',async()=
  const loader:LlmFragmentLoader=Object.assign(async function*(){},{description:'Return text and image content.'});
  const command=createLlmCommand({fragmentLoaders:new Map([['mixed',loader],['empty',async function*(){}]])});
  let stdout='',stderr='';
- const result=await command.execute({command:'llm',args:['fragments','loaders'],fs:new MemoryFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
+ const result=await command.execute({command:'llm',args:['fragments','loaders'],fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
  assert.equal(result.exitCode,0,stderr);assert.equal(stdout,'mixed:\n  Return text and image content.\n\nempty:\n  Undocumented\n');
 });
 
-const loaderContext=(signal=new AbortController().signal)=>({fs:new MemoryFileSystem(),cwd:'/',signal,maxBytes:1024});
+const loaderContext=(signal=new AbortController().signal)=>({fs:new MemoryFileSystem().fuse!,cwd:'/',signal,maxBytes:1024});
 
 test('plugin prefix grammar and collision suffixes preserve reference registration order',()=>{
  const loader:LlmFragmentLoader=async function*(){};
@@ -75,7 +75,7 @@ for(const streamed of [false,true])for(const failure of ['none','mime','loader',
   if(failure==='loader')throw new Error('fixture loader failed');
  };
  const command=createLlmCommand({fragmentLoaders:new Map([['a',loader]]),limits:{maxBufferedInputBytes:4096,maxInputBytes:failure==='total'?8192:32768},defaultModel:'fixture',providers:[{name:'fixture',models:[{id:'fixture',attachmentTypes:['image/png']}],async *complete(){calls++;yield 'ok';},...(streamed?{async *completeSources(request:LlmSourceRequest){calls++;let size=0;for await(const bytes of request.attachments[0]!.source!.bytes)size+=bytes.length;assert.equal(size,16384);yield 'ok';}}:{})}]});
- const result=await command.execute({command:'llm',args:['-f','a:value','question'],fs,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
+ const result=await command.execute({command:'llm',args:['-f','a:value','question'],fs: fs.fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
  const success=streamed&&failure==='none';
  assert.equal(result.exitCode,success?0:1,stderr);assert.equal(calls,success?1:0);assert.equal(disposed,1);
  if(failure==='mime')assert.equal(reads,0);
@@ -89,7 +89,7 @@ for(const [args,exitCode,expected]of [
  [['fragments','loaders','extra'],2,`Usage: llm fragments loaders [OPTIONS]\nTry 'llm fragments loaders -h' for help.\n\nError: Got unexpected extra argument (extra)\n`],
 ]as const)test(`reference loader discovery ${args.join(' ')}`,async()=>{
  let stdout='',stderr='';
- const result=await createLlmCommand().execute({command:'llm',args:[...args],fs:new MemoryFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,stdin:{[Symbol.asyncIterator](){throw new Error('must not read stdin');}},stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
+ const result=await createLlmCommand().execute({command:'llm',args:[...args],fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:{[Symbol.asyncIterator](){throw new Error('must not read stdin');}},stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
  assert.equal(result.exitCode,exitCode);assert.equal(exitCode?stderr:stdout,expected);
 });
 
@@ -101,7 +101,7 @@ for(const limit of [Infinity,1,14])test(`CLI fragment output streams respect lim
   yield {type:'text',source:{bytes:toByteSource('fragment'),async dispose(){}}};
  };
  const command=createLlmCommand({fragmentLoaders:new Map([['native',loader]]),limits:{maxOutputBytes:limit},defaultModel:'fixture',providers:[{name:'fixture',models:[{id:'fixture'}],async *complete(){yield 'response';}}]});
- const result=await command.execute({command:'llm',args:['-f','native:input','prompt'],fs:new MemoryFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){output+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){error+=new TextDecoder().decode(bytes);}}});
+ const result=await command.execute({command:'llm',args:['-f','native:input','prompt'],fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){output+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){error+=new TextDecoder().decode(bytes);}}});
  if(limit===Infinity){assert.equal(result.exitCode,0,error);assert.equal(output,'plugin output\nresponse\n');assert.equal(error,'plugin diagnostic\n');}
  else{assert.equal(result.exitCode,1);assert.equal(output,limit===14?'plugin output\n':'');assert.match(error,/output byte limit exceeded/);}
 });

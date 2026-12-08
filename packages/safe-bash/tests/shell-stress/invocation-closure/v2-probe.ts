@@ -13,7 +13,7 @@ assert.ok(row);
 const fs = new MemoryFileSystem();
 await fs.mkdir("/work");
 const locale = row.locale ?? "C";
-const shell = new Shell({ fs, commands: new CommandRegistry(createStandardCommands()), cwd: "/work", env: { PATH: "unused", HOME: "/nonexistent", LC_ALL: locale, LANG: locale, TZ: "UTC" } });
+const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()), cwd: "/work", env: { PATH: "unused", HOME: "/nonexistent", LC_ALL: locale, LANG: locale, TZ: "UTC" } });
 for (const fixture of row.fixtures ?? []) {
   const path = `/work/${fixture.path}`;
   await fs.mkdir(dirname(path), { recursive: true });

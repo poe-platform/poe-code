@@ -30,7 +30,7 @@ for (const route of ["command", "async", "sync"]) for (const control of ["origin
     const args = ["--headless", "--convert-to", "html", "--outdir", "/out", "/input.xlsx"];
     let stderr = "", stdout = "";
     const result = route === "command" ? await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },
       stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
     }) : await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -14,16 +15,12 @@ async function run(input: Uint8Array, options: string[], sync: boolean, extraInp
   const result = sync ? evalSyncFfmpeg(args, undefined,
     path => volume.existsSync(path) ? volume.readFileSync(path) as Buffer : undefined,
     (path, bytes) => { volume.writeFileSync(path, bytes); return true; })
-    : await createFfmpegCommand().execute({
+    : await executeWithVolume(createFfmpegCommand(), {
       args, cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
   return { result, stderr, output: volume.readFileSync("/out.vtt") as Buffer };
 }
 

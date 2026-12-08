@@ -38,11 +38,11 @@ for (const suffix of ["/", "///"]) {
 test("root directory child paths and Only in headers retain one slash", async () => {
   const fs = await filesystem({ f: "new\n" });
   await fs.writeFile("/f", Buffer.from("old\n"));
-  const matched = await run("diff", ["-u", "/", "f"], { fs });
+  const matched = await run("diff", ["-u", "/", "f"], { fs: fs.fuse! });
   assert.equal(matched.exitCode, 1);
   assert.equal(matched.stderr, "");
   assert.ok(matched.stdout.startsWith("--- /f\n+++ f\n"));
-  const directories = await run("diff", ["/", "/work/"], { fs });
+  const directories = await run("diff", ["/", "/work/"], { fs: fs.fuse! });
   assert.equal(directories.exitCode, 1);
   assert.equal(directories.stderr, "");
   assert.equal(directories.stdout, "diff /f /work/f\n1c1\n< old\n---\n> new\nOnly in /: work\n");

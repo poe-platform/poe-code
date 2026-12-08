@@ -17,7 +17,7 @@ it(`shades source alpha with ${option}, ${depth}-bit, alpha ${alpha}, ${mode}`, 
     await filesystem.writeFile("/input.png", input);
     const args = ["/input.png", option, "2", "/out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const bytes = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
     const output = decodeImage(bytes), pixels = depth === 16 ? output.data16! : output.data;

@@ -51,8 +51,8 @@ it.each([17, 33])("backs queued packet descriptors for a square precinct with %s
   const reference = new JpxImage(); reference.failOnCorruptedImage = true; reference.parse(bytes);
   expect(reference.width).toBe(side * 4);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs, "/input");
-  const storage = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+  const source = await PdfFileSource.open(fs.fuse!, "/input");
+  const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
   const checkpoint = { reason: "end of packet header" };
   let parsingHeader = false, admitted = 0;
   const original = JpxImage.prototype.parseSteps;
@@ -84,9 +84,9 @@ it("replays queued payload offsets with exact pixels and owned cleanup", async (
   const { bytes } = packetFixture(5);
   const expected = decodeJpxToRgba(bytes);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs, "/input");
-  const storage = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
-  const opened = vi.spyOn(fs, "open");
+  const source = await PdfFileSource.open(fs.fuse!, "/input");
+  const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
+  const native = fs.fuse!, opened = vi.spyOn(native, "createAnonymous");
   try {
     const image = await PdfRetainedJpx.open(source, { coefficientStorage: storage });
     try {
@@ -98,7 +98,7 @@ it("replays queued payload offsets with exact pixels and owned cleanup", async (
   } finally {
     await storage.close(); await source.close();
     for (const result of opened.mock.results) if (result.type === "return") {
-      await expect((await result.value).stat()).rejects.toMatchObject({ code: "EBADF" });
+      const handle = await result.value; await expect(native.getattr(handle.ino,handle.fh)).rejects.toMatchObject({ code: "EBADF" });
     }
     expect(await fs.readdir("/scratch")).toEqual([]);
   }

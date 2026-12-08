@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { dirname } from "node:path";
-import type { FileSystem } from "../../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { instrument, invoke, memory } from "../safety/helpers.js";
 export const sentinel = "followup sentinel: unchanged\n";
 export interface NamespaceEntry { path: string; type: string; hex?: string; link?: string }

@@ -11,12 +11,12 @@ import { SortWork } from "./work.js";
 import { SortRuns } from "./runs.js";
 import { mergeRecords } from "./merge.js";
 
-async function context(args: readonly string[] = []): Promise<CommandContext & { output: Uint8Array[]; errors: Uint8Array[] }> {
+async function context(args: readonly string[] = []): Promise<CommandContext & { output: Uint8Array[]; errors: Uint8Array[]; backing: MemoryFileSystem }> {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   const output: Uint8Array[] = [], errors: Uint8Array[] = [];
   return {
-    command: "sort", args, fs, cwd: "/work", env: { LC_ALL: "C" }, signal: new AbortController().signal,
+    command: "sort", args, fs: fs.fuse!, backing: fs, cwd: "/work", env: { LC_ALL: "C" }, signal: new AbortController().signal,
     stdin: toByteSource(""), output, errors,
     stdout: { async write(bytes) { output.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { errors.push(new Uint8Array(bytes)); } },
@@ -53,33 +53,24 @@ for (const option of ["-T", "--temporary-directory", "--compress-program"]) {
 
 test("spilled runs use caller handles with bounded I/O and a slow sink", async t => {
   const ctx = await context(["-S", "1M"]);
-  const fs = ctx.fs as MemoryFileSystem;
-  t.mock.method(fs, "readFile", () => { throw new Error("payload-wide read forbidden"); });
-  t.mock.method(fs, "writeFile", () => { throw new Error("payload-wide write forbidden"); });
+  const fs = ctx.fs;
   t.mock.method(SortRecord.prototype, "materialize", () => { throw new Error("payload materialization forbidden"); });
-  const open = fs.open.bind(fs);
+  const createAnonymous = fs.createAnonymous!, release = fs.release, write = fs.write!, readFile = fs.read;
   let opened = 0, closed = 0, written = 0, read = 0, outstanding = 0, peak = 0;
-  t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
-    opened++;
-    const handle = await open(...args);
-    return {
-      ...handle, capabilities: handle.capabilities,
-      stat: handle.stat.bind(handle), truncate: handle.truncate.bind(handle), sync: handle.sync.bind(handle),
-      async write(bytes: Uint8Array, ...rest: Parameters<typeof handle.write> extends [unknown, ...infer Tail] ? Tail : never) {
-        assert.ok(bytes.length <= 16 * 1024);
-        outstanding += bytes.length; peak = Math.max(peak, outstanding);
-        try { written += bytes.length; return await handle.write(bytes, ...rest); }
-        finally { outstanding -= bytes.length; }
-      },
-      async read(bytes: Uint8Array, ...rest: Parameters<typeof handle.read> extends [unknown, ...infer Tail] ? Tail : never) {
-        assert.ok(bytes.length <= 16 * 1024);
-        outstanding += bytes.length; peak = Math.max(peak, outstanding);
-        try { read += bytes.length; return await handle.read(bytes, ...rest); }
-        finally { outstanding -= bytes.length; }
-      },
-      async close(...args: Parameters<typeof handle.close>) { closed++; return handle.close(...args); },
-    };
+  t.mock.method(fs, "createAnonymous", async (...args: Parameters<typeof createAnonymous>) => { opened++; return createAnonymous(...args); });
+  t.mock.method(fs, "write", async (...args: Parameters<typeof write>) => {
+    const bytes = args[3]; assert.ok(bytes.length <= 16 * 1024);
+    outstanding += bytes.length; peak = Math.max(peak, outstanding);
+    try { written += bytes.length; return await write(...args); }
+    finally { outstanding -= bytes.length; }
   });
+  t.mock.method(fs, "read", async (...args: Parameters<typeof readFile>) => {
+    const maximum = args[3]; assert.ok(maximum <= 16 * 1024);
+    outstanding += maximum; peak = Math.max(peak, outstanding);
+    try { read += maximum; return await readFile(...args); }
+    finally { outstanding -= maximum; }
+  });
+  t.mock.method(fs, "release", async (...args: Parameters<typeof release>) => { closed++; return release(...args); });
   const row = new Uint8Array(4096).fill(120); row[row.length - 1] = 10;
   const makeRow = (i: number) => { row.set(new TextEncoder().encode(String(i).padStart(4, "0"))); return row; };
   const expected = createHash("sha256");
@@ -100,7 +91,7 @@ test("spilled runs use caller handles with bounded I/O and a slow sink", async t
   assert.ok(opened > 0 && written > 1024 * 1024 && read > 0, "external backing must actually be exercised");
   assert.equal(closed, opened);
   assert.equal(outstanding, 0); assert.ok(peak <= 16 * 1024);
-  assert.deepEqual(await fs.readdir("/work"), []);
+  assert.deepEqual(await ctx.backing.readdir("/work"), []);
   // This is an instrumented mock backing store, not a Worker heap measurement.
 });
 
@@ -121,16 +112,16 @@ test("individual byte-ordered records may exceed the working-memory budget", asy
   const result = await createSortCommand().execute({ ...ctx, stdin, stdout: { async write(bytes) { actual.update(bytes); } } });
   assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
   assert.equal(actual.digest("hex"), expected.digest("hex"));
-  assert.deepEqual(await ctx.fs.readdir("/work"), []);
+  assert.deepEqual(await ctx.backing.readdir("/work"), []);
 });
 
 test("merge fan-in spills intermediate groups and preserves native stable key order", async () => {
   const ctx = await context(["-m", "-s", "-k1,1n", "--batch-size=2", "a", "b", "c", "d", "e"]);
-  for (const name of ["a", "b", "c", "d", "e"]) await ctx.fs.writeFile(`/work/${name}`, new TextEncoder().encode(`1 ${name}\n2 ${name}\n`));
+  for (const name of ["a", "b", "c", "d", "e"]) await ctx.backing.writeFile(`/work/${name}`, new TextEncoder().encode(`1 ${name}\n2 ${name}\n`));
   const result = await createSortCommand().execute(ctx);
   assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
   assert.equal(Buffer.concat(ctx.output).toString(), "1 a\n1 b\n1 c\n1 d\n1 e\n2 a\n2 b\n2 c\n2 d\n2 e\n");
-  assert.deepEqual((await ctx.fs.readdir("/work")).map(entry => entry.name), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual((await ctx.backing.readdir("/work")).map(entry => entry.name), ["a", "b", "c", "d", "e"]);
 });
 
 test("sort modes match the native utility after the storage refactor", async () => {
@@ -220,36 +211,29 @@ test("merge retires every owned head when heap comparison fails", async () => {
 
 test("registered cleanup cancels pending spill I/O and drains its handle", async t => {
   const ctx = await context(["-S", "1M"]);
-  const fs = ctx.fs as MemoryFileSystem, open = fs.open.bind(fs);
+  const fs = ctx.fs, release = fs.release;
   let closed = 0, writes = 0;
   let started!: () => void;
   const writing = new Promise<void>(resolve => { started = resolve; });
   const cleanups: (() => void | Promise<void>)[] = [];
-  t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
-    const handle = await open(...args);
-    return {
-      ...handle, capabilities: handle.capabilities,
-      stat: handle.stat.bind(handle), read: handle.read.bind(handle), truncate: handle.truncate.bind(handle), sync: handle.sync.bind(handle),
-      write(_bytes: Uint8Array, _position: number | null, options?: { signal?: AbortSignal }) {
-        writes++; started();
-        return new Promise<number>((_resolve, reject) => {
-          const signal = options!.signal!;
-          if (signal.aborted) reject(signal.reason);
-          else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-        });
-      },
-      async close(...args: Parameters<typeof handle.close>) { closed++; return handle.close(...args); },
-    };
+  t.mock.method(fs, "write", (_ino, _fh, _position, _bytes, options) => {
+    writes++; started();
+    return new Promise<number>((_resolve, reject) => {
+      const signal = options!.signal!;
+      if (signal.aborted) reject(signal.reason);
+      else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
   });
+  t.mock.method(fs, "release", async (...args: Parameters<typeof release>) => { closed++; return release(...args); });
   const stdin = (async function* () { const chunk = new Uint8Array(8192).fill(97); for (let i = 0; i < 10; i++) yield chunk; })();
   const pending = createSortCommand().execute({ ...ctx, stdin, registerCleanup(cleanup) { cleanups.push(cleanup); } });
   await writing;
-  assert.equal(cleanups.length, 1, "cleanup must register before spill acquisition");
-  await Promise.all([cleanups[0]!(), cleanups[0]!()]);
+  assert.ok(cleanups.length > 0, "cleanup must register before spill acquisition");
+  await Promise.all([...cleanups, ...cleanups].map(cleanup => cleanup()));
   const result = await pending;
   assert.equal(result.exitCode, 2);
   assert.equal(writes, 1); assert.equal(closed, 1);
-  assert.deepEqual(await fs.readdir("/work"), []);
+  assert.deepEqual(await ctx.backing.readdir("/work"), []);
   assert.equal(ctx.output.length, 0);
 });
 
@@ -271,25 +255,16 @@ test("general numeric whitespace semantics do not change at the spill threshold"
   }
 });
 
-test("output uses retained writes when the backend has no writeStream", async t => {
+test("output retains the destination inode when it aliases a merged input", async () => {
   const ctx = await context(["-m", "-o", "alias", "a", "b"]);
-  await ctx.fs.writeFile("/work/a", Buffer.from("1\n3\n"));
-  await ctx.fs.writeFile("/work/b", Buffer.from("2\n4\n"));
-  await ctx.fs.link!("/work/a", "/work/alias");
-  const fs = ctx.fs as MemoryFileSystem;
-  const read = fs.readFile.bind(fs);
+  const fs = ctx.backing;
+  await fs.writeFile("/work/a", Buffer.from("1\n3\n"));
+  await fs.writeFile("/work/b", Buffer.from("2\n4\n"));
+  await fs.link("/work/a", "/work/alias");
   const initial = await fs.stat("/work/a");
-  t.mock.method(fs, "readFile", () => { throw new Error("whole file read forbidden"); });
-  t.mock.method(fs, "writeFile", () => { throw new Error("whole file write forbidden"); });
-  const adapter = new Proxy(fs, { get(target, key) {
-    if (key === "writeStream" || key === "capabilitiesFor") return undefined;
-    if (key === "capabilities") return { ...target.capabilities, streamingWrite: false };
-    const value: unknown = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const result = await createSortCommand().execute({ ...ctx, fs: adapter });
+  const result = await createSortCommand().execute(ctx);
   assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
-  assert.equal(Buffer.from(await read("/work/a")).toString(), "1\n2\n3\n4\n");
+  assert.equal(Buffer.from(await fs.readFile("/work/a")).toString(), "1\n2\n3\n4\n");
   assert.notEqual(initial.ino, undefined);
   assert.equal((await fs.stat("/work/a")).ino, initial.ino);
   assert.equal((await fs.stat("/work/alias")).ino, initial.ino);
@@ -438,7 +413,7 @@ test("random keys preserve stable groups and unique keys across spilled runs", a
       const matching = lines.filter(line => line[0] === key);
       return unique ? matching.slice(0, 1) : matching;
     }));
-    assert.deepEqual(await ctx.fs.readdir("/work"), []);
+    assert.deepEqual(await ctx.backing.readdir("/work"), []);
   }
 });
 

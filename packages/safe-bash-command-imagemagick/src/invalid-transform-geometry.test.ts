@@ -19,10 +19,10 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 const args = ["input.png", option, geometry, "out.png"];
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-                }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
                 expect(result.exitCode).toBe(1);
                 expect("stderr" in result ? result.stderr : stderr).toContain(`invalid argument for option '${option}'`);
                 if (mode === "command" || mode === "retained") {
@@ -40,7 +40,7 @@ for (const option of ["-roll", "-chop"]) {
         let stderr = "";
         const result = await createMagickCommand().execute({
             command: "magick", args: createCommandArguments(["-size", "5x3", "xc:gray", option, geometry, "out.png"]).args,
-            cwd: "/", env: {}, fs: filesystem, stdin: (async function* () {})(), signal: new AbortController().signal,
+            cwd: "/", env: {}, fs: filesystem.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         });
         expect(result.exitCode, stderr).toBe(0);

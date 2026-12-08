@@ -12,7 +12,7 @@ const bytes = (value: string) => new TextEncoder().encode(value);
 test("root agentCommands supports S3 reads, stdin gzip, same-view move and touch", async () => {
   const transport = new MockS3Client({ buckets: ["tools"] });
   const fs = new S3FileSystem({ transport, bucket: "tools" });
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.use(agentCommands());
   try {
     await fs.writeFile("/input", bytes("hello\n"));
@@ -79,7 +79,7 @@ test("root named-file gzip refuses unsupported S3 retained reads before acquirin
   for (const decompress of [false, true]) {
     const transport = new MockS3Client({ buckets: ["tools"] });
     const fs = new S3FileSystem({ transport, bucket: "tools" });
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     shell.use(agentCommands());
     try {
       await fs.writeFile("/input", bytes("hello\n"));

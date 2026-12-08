@@ -24,11 +24,11 @@ for (const mode of ["public", "retained", "buffered", "sync"] as const) {
         const argumentValues = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += Buffer.from(chunk); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         if ("stderr" in result) stderr += result.stderr;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
@@ -49,7 +49,7 @@ for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         const result = await runConvertCli(["xc:#0d0d323257578080", "xc:#7c7ca1a1c6c64040", "xc:#ebeb10103535c0c0", "+append",
             "-colorspace", space, "-clahe", `3x1+32+${clip}`, "-depth", "16", "-endian", "MSB", "-write", "rgba:out",
-            "-format", "%[colorspace]|%[gamma]|%r", "info:metadata"], retained ? { filesystem: fs, cwd: "/" } : files);
+            "-format", "%[colorspace]|%[gamma]|%r", "info:metadata"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const bytes = retained ? await fs.readFile("/out") : files.get("out")!;
         const metadata = retained ? await fs.readFile("/metadata") : files.get("metadata")!;
@@ -66,7 +66,7 @@ for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
         const result = await runConvertCli(["-size", "1040x2", "gradient:#80562360-#40a0a0a0", "-colorspace", space,
             "-clahe", "16x2!+32+3", "-colorspace", "sRGB", "-depth", "16", "-endian", "MSB", "rgba:out"],
-        retained ? { filesystem: fs, cwd: "/" } : files);
+        retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const bytes = retained ? await fs.readFile("/out") : files.get("out")!;
         expect(bytes.length).toBe(1040 * 2 * 8);

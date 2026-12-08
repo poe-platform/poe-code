@@ -1,13 +1,14 @@
+import { realpathFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { ZipMetadataMap } from "./metadata.js";
 import type { ZipMetadataFactory, ZipMetadataSpool } from "./metadata-types.js";
 import { ZipRanges, type ZipReadSource } from "./ranges.js";
-import { openZipSource, sameZipIdentity } from "./safety.js";
-import { collectBytes,readBytes,type ByteSource,type FileStaging,type FileStat } from "safe-bash-contracts";
+import { openZipSource, unchangedZipSource } from "./safety.js";
+import { collectBytes,readBytes,type ByteSource,type FuseEntry } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { checkPath,fail,hasIdentity,sameIdentity,vfsPath,type ArchiveLimits,type ZipHost } from "safe-bash-io-engine/commands/archive/internal";
+import { checkPath,fail,vfsPath,type ArchiveLimits,type ZipHost } from "safe-bash-io-engine/commands/archive/internal";
 import { ZipFailure } from "./options.js";
-import { stageZip,type ZipPublication,type ZipScope } from "./safety.js";
+import { stageZip,type ZipPublication,type ZipScope,type ZipSpool } from "./safety.js";
 import { zip64RangeDirectory,zip64Fields,type ZipDisks } from "./zip64.js";
 
 export function splitSize(value: string): number {
@@ -41,7 +42,7 @@ export function zipEndOffset(bytes: Uint8Array): number {
 }
 
 /** Input disks are supplied by the host, then read solely through the invocation VFS. */
-export async function resolveZipVolumes(scope: Pick<ZipScope, "context" | "limits" | "operation" | "stat" | "input">, archive: string, final: Uint8Array, host?: ZipHost): Promise<{ bytes: Uint8Array; disks?: ZipDisks; paths: readonly string[]; volumes?: readonly { path: string; stat: FileStat }[] }> {
+export async function resolveZipVolumes(scope: Pick<ZipScope, "context" | "limits" | "operation" | "stat" | "input">, archive: string, final: Uint8Array, host?: ZipHost): Promise<{ bytes: Uint8Array; disks?: ZipDisks; paths: readonly string[]; volumes?: readonly { path: string; stat: FuseEntry }[] }> {
   const { fs, signal, cwd } = scope.context;
   const end = zipEndOffset(final);
   const view = new DataView(final.buffer, final.byteOffset, final.byteLength);
@@ -52,22 +53,22 @@ export async function resolveZipVolumes(scope: Pick<ZipScope, "context" | "limit
   if (!host?.volume) fail("ZIP multi-disk archive requires an explicit VFS volume resolver");
   if (count < 2 || count > scope.limits.maxMembers || disk !== count - 1) fail("ZIP invalid volume count");
   const starts: number[] = [], lengths: number[] = [], paths: string[] = [];
-  const stats: FileStat[] = [];
-  const finalPath = await scope.operation(() => fs.realpath(archive, { signal }));
+  const stats: FuseEntry[] = [];
+  const finalPath = await scope.operation(() => realpathFusePath(fs, archive, { signal }));
   const finalStat = await scope.stat(finalPath);
   let total = 0;
   for (let index = 0; index < count; index++) {
     const name = index === count - 1 ? finalPath : await scope.operation(() => host.volume!({ archive, disk: index, disks: count, signal }));
     if (!name) fail("ZIP missing input volume");
     checkPath(name, scope.limits);
-    const path = await scope.operation(() => fs.realpath(vfsPath(cwd, name), { signal }));
+    const path = await scope.operation(() => realpathFusePath(fs, vfsPath(cwd, name), { signal }));
     const stat = index === count - 1 ? finalStat : await scope.stat(path);
-    if (!stat || stat.type !== "file" || !hasIdentity(stat) || stat.nlink !== 1) fail("ZIP volume requires a regular single-link file with known identity");
-    if (index !== count - 1 && path === finalPath || paths.includes(path) || stats.some(other => sameIdentity(stat, other))) fail("ZIP repeated or aliased input volume");
-    if (!Number.isSafeInteger(stat.size) || stat.size < 1 || stat.size > scope.limits.maxArchiveBytes - total) fail("ZIP volume byte limit exceeded");
-    if (index === count - 1 && final.length !== stat.size) fail("ZIP input volume changed while reading");
-    starts.push(total); lengths.push(stat.size); paths.push(path); stats.push(stat);
-    total += stat.size;
+    if (!stat || stat.attr.type !== "file" || stat.attr.nlink !== 1n) fail("ZIP volume requires a regular single-link file with known identity");
+    if (index !== count - 1 && path === finalPath || paths.includes(path) || stats.some(other => stat.ino === other.ino)) fail("ZIP repeated or aliased input volume");
+    if (stat.attr.size < 1n || stat.attr.size > BigInt(Number.MAX_SAFE_INTEGER) || Number(stat.attr.size) > scope.limits.maxArchiveBytes - total) fail("ZIP volume byte limit exceeded");
+    if (index === count - 1 && BigInt(final.length) !== stat.attr.size) fail("ZIP input volume changed while reading");
+    starts.push(total); lengths.push(Number(stat.attr.size)); paths.push(path); stats.push(stat);
+    total += Number(stat.attr.size);
   }
   // Admit every disk before retaining additional payload, then copy each stream directly
   // into one owned allocation instead of keeping all disks plus their assembly.
@@ -89,12 +90,12 @@ export async function resolveZipVolumes(scope: Pick<ZipScope, "context" | "limit
       if (size !== lengths[index]) fail("ZIP input volume changed while reading");
     }
     const before = stats[index]!, after = await scope.stat(paths[index]!);
-    if (!after || !sameIdentity(before, after) || after.size !== before.size || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs) fail("ZIP input volume changed while reading");
+    if (!after || !unchangedZipSource(before, after)) fail("ZIP input volume changed while reading");
   }
   // Resolver callbacks and reads may change an earlier disk or the final disk.
   for (let index = 0; index < paths.length; index++) {
     const before = stats[index]!, after = await scope.stat(paths[index]!);
-    if (!after || !sameIdentity(before, after) || after.size !== before.size || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs) fail("ZIP input volume changed while reading");
+    if (!after || !unchangedZipSource(before, after)) fail("ZIP input volume changed while reading");
   }
   return { bytes, disks: { starts, lengths }, paths, volumes: paths.map((path, index) => ({ path, stat: stats[index]! })) };
 }
@@ -307,7 +308,7 @@ export async function splitZipRanges(sourceInput: ZipReadSource, size: number, l
 /** All destinations preflight; all volumes staged before the first per-volume publication. */
 export async function publishZipVolumes(scope: ZipScope, publication: ZipPublication, parts: readonly (Uint8Array | ZipVolume)[], inputPaths: Iterable<string> | AsyncIterable<string>, before: (path: string, disk: number) => Promise<void>): Promise<void> {
   const { fs, signal } = scope.context;
-  if (!fs.publishStagedFile) fail("ZIP split publication requires atomic owned staging");
+  if (!fs.publish) fail("ZIP split publication requires atomic owned staging");
   const destinations: ZipPublication[] = [];
   for (let disk = 0; disk < parts.length; disk++) {
     const output = volumeName(publication.output, disk, parts.length);
@@ -317,20 +318,18 @@ export async function publishZipVolumes(scope: ZipScope, publication: ZipPublica
       if (path === output) fail("ZIP split output aliases an input volume");
       if (existing) {
         const stat = await scope.stat(path);
-        if (stat && sameIdentity(stat, existing)) fail("ZIP split destination is not a safe regular file");
+        if (stat && stat.ino === existing.ino) fail("ZIP split destination is not a safe regular file");
       }
     }
-    if (existing && (existing.type !== "file" || !hasIdentity(existing) || existing.nlink !== 1)) fail("ZIP split destination is not a safe regular file");
-    const capabilities = await scope.operation(() => fs.capabilitiesFor?.(output, { signal, create: true }) ?? fs.capabilities);
-    if ((capabilities.atomicFileStaging !== true && capabilities.trustedOwnedStaging !== true)) fail("ZIP split publication requires atomic owned staging");
+    if (existing && (existing.attr.type !== "file" || existing.attr.nlink !== 1n || !existing.attr.revision)) fail("ZIP split destination is not a safe regular file");
     const part = parts[disk]!;
     destinations.push({ ...publication, output, existing, ...(part instanceof Uint8Array ? { bytes: part } : { source: part.source() }) });
   }
-  const staged: FileStaging[] = [];
+  const staged: ZipSpool[] = [];
   const stage = async (disk: number): Promise<void> => {
     if (disk < destinations.length) {
       const prepared = destinations[disk]!;
-      const perform = () => stageZip(scope, { ...prepared, stagingPrefix: `zip-volume-${disk + 1}`, reservedPath: prepared.output, parent: prepared.stagingParent ?? prepared.parent, parentStat: prepared.stagingParentStat ?? prepared.parentStat }, async value => {
+      const perform = () => stageZip(scope, { ...prepared, parent: prepared.stagingParent ?? prepared.parent, parentStat: prepared.stagingParentStat ?? prepared.parentStat }, async value => {
         staged.push(value);
         await before(prepared.output, disk);
         await stage(disk + 1);
@@ -339,18 +338,28 @@ export async function publishZipVolumes(scope: ZipScope, publication: ZipPublica
       else await perform();
       return;
     }
-    if (await scope.operation(() => fs.realpath(publication.parentName, { signal })) !== publication.parent) fail("ZIP split parent changed before publication");
-    if (publication.stagingName && await scope.operation(() => fs.realpath(publication.stagingName!, { signal })) !== publication.stagingParent) fail("ZIP split staging parent changed before publication");
+    if (await scope.operation(() => realpathFusePath(fs, publication.parentName, { signal })) !== publication.parent) fail("ZIP split parent changed before publication");
+    if (publication.stagingName && await scope.operation(() => realpathFusePath(fs, publication.stagingName!, { signal })) !== publication.stagingParent) fail("ZIP split staging parent changed before publication");
     for (let index = 0; index < staged.length; index++) {
       const prepared = destinations[index]!;
-      await scope.operation(() => fs.publishStagedFile!(staged[index]!, prepared.output, { signal, parent: prepared.parentStat, destination: prepared.existing ?? null }));
+      const parent = await resolveFusePath(fs, prepared.parentName, { signal });
+      try {
+        if (parent.ino !== prepared.parentStat.ino) fail("ZIP split parent changed before publication");
+        let receipt: FuseEntry | undefined;
+        try { await scope.operation(async () => { receipt = await fs.publish!(parent.ino, new TextEncoder().encode(prepared.output.slice(prepared.output.lastIndexOf("/") + 1)), staged[index]!.stream(), {
+          signal, ancestors: parent.ancestors, expected: prepared.existing?.attr.revision ?? null, maxBytes: scope.limits.maxArchiveBytes,
+          ...(prepared.existing?.attr.mode === undefined ? {} : { mode: prepared.existing.attr.mode & 0o7777 }),
+          ...(prepared.mtimeMs === undefined ? {} : { atimeNs: BigInt(Math.round(prepared.mtimeMs * 1e6)), mtimeNs: BigInt(Math.round(prepared.mtimeMs * 1e6)) }),
+        }); }); }
+        finally { if (receipt) await fs.forget(receipt.ino, 1); }
+      } finally { await parent.forget(); }
     }
   };
   await stage(0);
 }
 
 /** Resolve retained volumes without assembling their payloads in memory. */
-export async function openZipVolumes(scope: Pick<ZipScope, "context" | "limits" | "operation" | "stat">, archive: string, host?: ZipHost) {
+export async function openZipVolumes(scope: Pick<ZipScope, "context" | "limits" | "operation">, archive: string, host?: ZipHost) {
   const final = await openZipSource(scope, archive);
   const retained = [final];
   const close = async () => {
@@ -376,11 +385,11 @@ export async function openZipVolumes(scope: Pick<ZipScope, "context" | "limits" 
       const name = disk === count - 1 ? archive : await scope.operation(() => host.volume!({ archive, disk, disks: count, signal: scope.context.signal }));
       if (!name) fail("ZIP missing input volume");
       checkPath(name, scope.limits);
-      const path = await scope.operation(() => scope.context.fs.realpath(vfsPath(scope.context.cwd, name), { signal: scope.context.signal }));
+      const path = await scope.operation(() => realpathFusePath(scope.context.fs, vfsPath(scope.context.cwd, name), { signal: scope.context.signal }));
       const input = disk === count - 1 ? final : await openZipSource(scope, path);
       if (input !== final) retained.push(input);
-      if (paths.includes(path) || inputs.some(other => sameZipIdentity(other.stat, input.stat))) fail("ZIP repeated or aliased input volume");
-      if (input.stat.nlink !== 1) fail("ZIP invalid input volume");
+      if (paths.includes(path) || inputs.some(other => other.stat.ino === input.stat.ino)) fail("ZIP repeated or aliased input volume");
+      if (input.stat.attr.nlink !== 1n) fail("ZIP invalid input volume");
       if (input.source.size < 1 || input.source.size > scope.limits.maxArchiveBytes - size) fail("ZIP volume byte limit exceeded");
       starts.push(size); lengths.push(input.source.size); paths.push(path); inputs.push(input);
       size += input.source.size;

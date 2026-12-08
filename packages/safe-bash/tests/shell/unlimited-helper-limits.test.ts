@@ -26,7 +26,7 @@ test('directory diagnostics and retained stack bytes have optional ceilings', as
   const { shell, fs } = setup();
   const { FsError } = await import('../../src/contracts/index.js');
   const diagnostic = 'x'.repeat(65793);
-  fs.stat = async () => { throw new FsError('EIO', { message: diagnostic }); };
+  fs.fuse!.lookup = async () => { throw new FsError('EIO', { message: diagnostic }); };
   try {
     const unlimited = await shell.exec('cd /missing');
     assert.ok(unlimited.stderr.includes(diagnostic));

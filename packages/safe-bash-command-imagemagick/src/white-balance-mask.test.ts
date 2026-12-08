@@ -26,7 +26,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const files = new Map([["input.png", input], ["mask.png", mask]]);
         const fs = new MemoryFileSystem();
         for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
-        const filesystem = new Proxy(fs, { get(target, key) {
+        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file white balance forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;

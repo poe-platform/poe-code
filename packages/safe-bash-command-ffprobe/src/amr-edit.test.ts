@@ -11,13 +11,11 @@ for (const [band, samples, skip, count] of [['nb', 160, 50, 7], ['wb', 320, 80, 
         const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/amr-edit-${band}${flat ? '-flat' : ''}.3gp`, import.meta.url));
         const base = new MemoryFileSystem();
         await base.writeFile('/input.3gp', bytes);
-        const capabilities = { ...base.capabilities, retainedRead: false, streamingRead: true };
-        const fs = route === 'stream' ? new Proxy(base, { get(target, key) {
-          if (key === 'capabilities') return capabilities;
-          if (key === 'capabilitiesFor') return async () => capabilities;
+        const fs = route === 'stream' ? new Proxy(base.fuse!, { get(target, key) {
+                    if (key === 'fileInfo') return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
           const value = Reflect.get(target, key, target);
           return typeof value === 'function' ? value.bind(target) : value;
-        } }) : base;
+        } }) : base.fuse!;
         let output = '', diagnostic = '';
         const entries = [
           ...(section !== 'frame' ? ['packet=pts,duration', 'packet_side_data=side_data_type,skip_samples,discard_padding'] : []),

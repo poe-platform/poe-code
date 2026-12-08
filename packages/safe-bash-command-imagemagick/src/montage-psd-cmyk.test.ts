@@ -16,13 +16,13 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const chunks: Uint8Array[] = [];
         let stderr = "";
         result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-          cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(bytes) { chunks.push(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stderr, stdoutBytes: Buffer.concat(chunks) };
       } else result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       const bytes = destination === "psd:-" ? result.stdoutBytes! : mode === "sync" || mode === "buffered" ? files.get(destination)! : await filesystem.readFile(destination);
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -58,7 +58,7 @@ for (const mode of ["sync", "retained"] as const) {
   it(`keeps gray-looking CMYK sheets in CMYK mode (${mode})`, async () => {
     const args = ["xc:white", "-geometry", "+0+0", "-colorspace", "CMYK", "psd:-"];
     const result = mode === "sync" ? runMontageCliSync(args, new Map())
-      : await runMontageCli(args, { filesystem: new MemoryFileSystem(), cwd: "/" });
+      : await runMontageCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const bytes = result.stdoutBytes!;
     expect(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint16(24)).toBe(4);

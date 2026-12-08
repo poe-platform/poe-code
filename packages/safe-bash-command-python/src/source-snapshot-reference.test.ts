@@ -13,7 +13,7 @@ test('source-copy exclusions and symlink policy match pinned pip',{
  const fs=new MemoryFileSystem();
  for(const path of ['/source/.tox','/source/.nox','/source/nested/.tox','/source/builds'])await fs.mkdir(path,{recursive:true});
  await fs.symlink('missing','/source/link');
- const snapshot=await createPythonSourceSnapshot('/source','/source/builds',{fs,cwd:'/',env:{},signal:new AbortController().signal,command:'python',args:[],stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}});
+ const snapshot=await createPythonSourceSnapshot('/source','/source/builds',{fs:fs.fuse!,cwd:'/',env:{},signal:new AbortController().signal,command:'python',args:[],stdin:toByteSource(''),stdout:{async write(){}},stderr:{async write(){}}});
  try{
   const result=spawnSync(python,['-B','-c',String.raw`
 import json, sys

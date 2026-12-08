@@ -1,8 +1,10 @@
-import { FsError, toByteSource, type CommandContext, type FileStat, type FileSystem } from "safe-bash-contracts";
+import { type FuseFileSystem, type FuseStat, removeFusePath, statFusePath, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { FsError, type CommandContext } from "safe-bash-contracts";
 import { pathOf } from "safe-bash-contracts/path";
 import { publishConfiguration } from "./configuration-publication.js";
+import { fileSource } from "./file-source.js";
 
-const locks = new WeakMap<FileSystem, Map<string, Promise<void>>>();
+const locks = new WeakMap<FuseFileSystem, Map<string, Promise<void>>>();
 type Context = Pick<CommandContext, "fs" | "cwd" | "env" | "signal">;
 type Options = Record<string, Record<string, string>>;
 
@@ -43,9 +45,9 @@ export function createLlmConfiguration(context: Context, maxConfigurationBytes =
     }
     return name;
   };
-  const stat = async (path: string): Promise<FileStat | null> => {
+  const stat = async (path: string): Promise<FuseStat | null> => {
     try {
-      const result = await fs.lstat(path, { signal });
+      const result = await statFusePath(fs, path, { signal, followFinal: false });
       if (result.type !== "file") throw new FsError("EINVAL", { path, message: "LLM configuration must be a regular file" });
       return result;
     } catch (error) {
@@ -58,28 +60,27 @@ export function createLlmConfiguration(context: Context, maxConfigurationBytes =
     const stored = await stat(path);
     if (!stored) return undefined;
     const limit = Math.min(maxConfigurationBytes, admission?.maxBytes ?? Infinity);
-    if (stored.size > limit) throw new FsError("EFBIG", {path,message:"LLM configuration byte limit exceeded"});
+    if (limit !== Infinity && stored.size > BigInt(limit)) throw new FsError("EFBIG", {path,message:"LLM configuration byte limit exceeded"});
     const decoder = new TextDecoder("utf-8", { fatal: true });
     let bytes = 0, text = "";
-    const source = fs.readStream?.(path, { signal, chunkSize: 16_384 }) ?? toByteSource(await fs.readFile(path, { signal, ...(limit === Infinity ? {} : { maxBytes: limit }) }));
-    for await (const chunk of source) {
+    const source = await fileSource({fs, path, signal, maxBytes:limit, expectedStat:stored});
+    try { for await (const chunk of source.bytes) {
       signal.throwIfAborted();
       if (chunk.byteLength > limit - bytes) throw new FsError("EFBIG", { path, message: "LLM configuration byte limit exceeded" });
       admission?.admitBytes?.(chunk.byteLength);
       bytes += chunk.byteLength;
       text += decoder.decode(chunk, { stream: true });
-    }
+    } } finally {await source.dispose();}
     return text + decoder.decode();
   };
-  const write = async (name: string, text: string, observed?: FileStat | null): Promise<void> => {
+  const write = async (name: string, text: string, observed?: FuseStat | null): Promise<void> => {
     signal.throwIfAborted();
-    if (!fs.publishFileConditional && !fs.writeFileConditional && !fs.createStagedFile) throw new FsError("ENOTSUP", { message: "LLM configuration requires atomic conditional publication" });
+    if (!fs.publish) throw new FsError("ENOTSUP", { message: "LLM configuration requires atomic conditional publication" });
     const bytes = new TextEncoder().encode(text);
     if (bytes.byteLength > maxConfigurationBytes) throw new FsError("EFBIG", { message: "LLM configuration byte limit exceeded" });
-    await fs.mkdir(directory, { recursive: true, signal });
-    const parent = await fs.stat(directory, { signal });
+    await mkdirFusePath(fs, directory, { recursive: true, signal });
     const path = filename(name), expected = observed === undefined ? await stat(path) : observed;
-    await publishConfiguration(fs, directory, path, bytes, parent, expected, signal);
+    await publishConfiguration(fs, path, bytes, expected, signal);
   };
   const serialized = async (operation: () => Promise<void>): Promise<void> => {
     let entries = locks.get(fs);
@@ -181,9 +182,8 @@ export function createLlmConfiguration(context: Context, maxConfigurationBytes =
       }
       const path = filename(target), expected = await stat(path);
       if (!expected) return;
-      if (!fs.removeFileConditional) throw new FsError("ENOTSUP", {path,message:"Clearing LLM defaults requires atomic conditional removal"});
-      const parent = await fs.stat(directory, {signal});
-      await fs.removeFileConditional(path, {parent,expected,signal});
+      if (!fs.unlink || expected.revision === undefined) throw new FsError("ENOTSUP", {path,message:"Clearing LLM defaults requires atomic conditional removal"});
+      await removeFusePath(fs, path, {expected: expected.revision, signal});
     }),
     modelOptions: async model => { const values = await options(); return Object.hasOwn(values, model) ? values[model]! : {}; },
     setModelOption,

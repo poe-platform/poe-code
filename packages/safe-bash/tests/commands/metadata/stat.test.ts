@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import type { FileStat, FileSystem } from "../../../src/contracts/index.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { runMetadata } from "./helpers.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { createStatCommand } from "../../../src/commands/metadata/stat.js";
@@ -51,7 +51,7 @@ test("stat custom formats override terse regardless of option order", async () =
 test("stat terse through Shell preserves link following, later operands, limits and missing fields", async context => {
   const fs = await fixture();
   await fs.symlink("file", "/work/link");
-  const shell = new Shell({ fs, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
   context.after(() => shell.dispose());
   shell.register(createStatCommand());
   for (const [options, size] of [["-t", 4], ["-Lt", 4]] as const) {

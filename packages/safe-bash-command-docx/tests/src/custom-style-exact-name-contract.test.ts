@@ -40,7 +40,7 @@ it(`${route} preserves exact custom style ${name}; action=${action}; carrier=${c
     else await api.createDocument({ template: input, content }, { output: "-" }, context);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", enc("retained destination")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations }))); await fs.writeFile("/content", enc(JSON.stringify(content)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const cmd = action === "inspect" || action === "alias-refuse" ? `docx styles get /input --name '${action === "alias-refuse" ? "Heading 1" : name}' --json` : action === "add" ? "docx batch /input --ops-file /ops --output /out --force --json" : action === "apply" ? `docx paragraphs set /input --paragraph 1 --style '${name}' --output /out --force --json` : "docx create --template /input --content-file /content --output /out --force --json";
       const r = await shell.exec(cmd); expect(r.exitCode, r.stdout + r.stderr).toBe(action === "alias-refuse" ? 1 : 0); const e = JSON.parse(r.stdout);
       if (action === "alias-refuse") { expect(e.errors[0].code).toBe("missing-selection"); expect(e.affected).toBe(0); }

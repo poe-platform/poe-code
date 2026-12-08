@@ -25,7 +25,7 @@ const cases = [
 
 for (const item of cases) test(`csvstack user edge: ${item.name}`, async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands({
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({
     codecs: [utf8Codec],
     locale: { profile: "C", timezone: "UTC", formatNumber: () => { throw new Error("unexpected type inference"); } },
     clock: { now: () => 0 },

@@ -28,7 +28,7 @@ for (const [options, valid] of [
       args: ["-hide_banner", "-loglevel", "info", "-y", "-f", "rawvideo", "-pix_fmt", "gray",
         "-s", "2x2", "-r", "2", "-i", "in.raw", "-vf", `separatefields=${options},showinfo`,
         "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "/out.raw"],
-      command: "ffmpeg", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
     });

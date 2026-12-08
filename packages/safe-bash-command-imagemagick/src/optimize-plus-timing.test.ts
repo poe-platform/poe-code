@@ -14,11 +14,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     const args = [...delays.flatMap(delay => ["-delay", delay, "xc:red"]),
       "-delay", "10x100", "xc:blue", "-layers", "OptimizePlus", "out.miff"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args, cwd: "/", env: {}, fs,
+      command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.miff") : files.get("out.miff")!;
     let offset = 0;

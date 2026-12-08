@@ -9,7 +9,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     it.each([false, true])(`writes separated ink samples alongside an RGB page (${mode}, alpha=%s)`, async alpha => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const args = [alpha ? "xc:cmyka(10%,20%,30%,40%,0.5)" : "xc:cmyk(10%,20%,30%,40%)", "xc:red", "-depth", "8", "/out.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result, result.stderr).toMatchObject({ exitCode: 0, stderr: "" });
         const bytes = mode === "retained" ? await filesystem.readFile("/out.tif") : files.get("/out.tif")!;
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -41,7 +41,7 @@ it("writes existing ink through the public command on a fresh filesystem", async
     let stderr = "";
     const result = await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(["xc:cmyk(10%,20%,30%,40%)", "-depth", "8", "tiff:-"]).args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async chunk => { chunks.push(typeof chunk === "string" ? Buffer.from(chunk, "binary") : new Uint8Array(chunk)); } },
         stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
     });
@@ -53,7 +53,7 @@ it.skipIf(!nativeAvailable).each(["None", "LZW", "Zip", "RLE"])("preserves ink a
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
     const args = ["-size", "17x2", "xc:cmyka(10%,20%,30%,40%,0.5)", "-depth", "8", "-interlace", "Plane", "-define", "tiff:tile-geometry=16x16", "-compress", compression, "/out.tif"];
     expect(runConvertCliSync(args, files)).toMatchObject({ exitCode: 0, stderr: "" });
-    expect(await runConvertCli(args, { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
     const bytes = await filesystem.readFile("/out.tif");
     expect(bytes).toEqual(files.get("/out.tif"));
     const native = spawnSync("magick", ["tiff:-", "-depth", "8", "cmyka:-"], { input: bytes });

@@ -14,31 +14,27 @@ const cases = [
     { name: "option-like property values", args: ["xc:red", "-set", "comment", "-stereo", "-set", "label", "-stegano", "-depth", "8"], hex: "ff0000" }
 ];
 
-for (const route of ["command", "fallback", "retained", "buffered", "sync"] as const)
+for (const route of ["command", "retained", "buffered", "sync"] as const)
 for (const output of ["rgb:-", "rgb:out.raw"])
 it.each(cases)(`${route}, ${output}: $name`, async ({ args, option, hex }) => {
     const original = new TextEncoder().encode("KEEP");
     const files = new Map([["out.raw", original]]);
-    const memory = new MemoryFileSystem();
-    const filesystem = route === "fallback" ? new Proxy(memory, { get(target, key) {
-        if (key === "capabilities") return undefined;
-        const value = Reflect.get(target, key, target);
-        return typeof value === "function" ? value.bind(target) : value;
-    } }) : memory;
+
+    const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/out.raw", original);
     const argv = [...args, output];
     let stdout = "", stderr = "", exitCode: number;
-    if (route === "command" || route === "fallback") {
+    if (route === "command") {
         const argumentValues = createCommandArguments(argv);
         ({ exitCode } = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }));
     } else {
         const result = route === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, route === "buffered" ? files : { filesystem, cwd: "/" });
+            : await runMagickCli(argv, route === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         ({ exitCode, stderr } = result);
         stdout = Buffer.from(result.stdoutBytes ?? new TextEncoder().encode(result.stdout)).toString("hex");
     }

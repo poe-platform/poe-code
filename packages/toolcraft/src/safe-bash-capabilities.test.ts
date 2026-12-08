@@ -22,7 +22,7 @@ describe("toolcraft invocation capabilities", () => {
       return { marker: ctx.env.get("MARKER"), cwd: ctx.cwd };
     });
     const root = defineGroup({ name: "caps", children: [defineCommand({ name: "run", params: S.Object({}), handler })] });
-    const shell = new Shell({ fs: createMemoryFileSystem(), env: { MARKER: "injected" }, capabilities: { services: { client }, fetch } })
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: { MARKER: "injected" }, capabilities: { services: { client }, fetch } })
       .use(agentCommands({ regexExecutor: provider, regex: { requestTimeoutMs: 17 } })).use(toolcraftCommands(root));
     shell.register({ name: "nested", execute: ctx => ctx.invoke!("caps", ["run", "--output", "json"]) });
     try {
@@ -43,11 +43,11 @@ describe("toolcraft invocation capabilities", () => {
       await expect(ctx.fetch("https://synthetic.test")).rejects.toThrow("Network capability is unavailable");
       return { value: await ctx.fs.readFile("input") };
     } })] });
-    const shell = new Shell({ fs: createMemoryFileSystem(), env: {} }).use(toolcraftCommands(root));
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {} }).use(toolcraftCommands(root));
     const filesystems = clients.map(() => createMemoryFileSystem());
     await Promise.all(filesystems.map((fs, index) => fs.writeFile("/input", new TextEncoder().encode(String(index)))));
     try {
-      const results = await Promise.all(filesystems.map((fs, index) => shell.exec("caps run --output json", { fs, env: { MARKER: String(index) }, capabilities: { services: { client: clients[index] } } })));
+      const results = await Promise.all(filesystems.map((fs, index) => shell.exec("caps run --output json", { fs: fs.fuse!, env: { MARKER: String(index) }, capabilities: { services: { client: clients[index] } } })));
       expect(results.map(result => result.exitCode)).toEqual([0, 0]);
       expect(results.map(result => JSON.parse(result.stdout))).toEqual([{ value: "0" }, { value: "1" }]);
     } finally { await shell.dispose(); }
@@ -71,35 +71,37 @@ describe("invocation filesystem and byte streams", () => {
   it("uses the invocation provider for cwd-relative mutations, encoding and redirection", async () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
-    const writes = vi.spyOn(fs, "writeFile");
-    const reads = vi.spyOn(fs, "readFile");
-    const renames = vi.spyOn(fs, "rename");
-    const deletes = vi.spyOn(fs, "unlink");
-    const shell = new Shell({ fs, cwd: "/work", env: {} }).use(agentCommands()).use(toolcraftCommands(files));
+    const creates = vi.spyOn(fs.fuse!, "create");
+    const writes = vi.spyOn(fs.fuse!, "write");
+    const reads = vi.spyOn(fs.fuse!, "read");
+    const renames = vi.spyOn(fs.fuse!, "rename");
+    const deletes = vi.spyOn(fs.fuse!, "unlink");
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: {} }).use(agentCommands()).use(toolcraftCommands(files));
     try {
       const result = await shell.exec("files mutate --output json > artifact");
       expect(result.exitCode, result.stderr).toBe(0);
       const artifact = await fs.readFile("/work/artifact");
       expect([...artifact.slice(0, 3)]).toEqual([0, 255, 1]);
       expect(new TextDecoder().decode(artifact.slice(3))).toContain('"encoded": "AP8B"');
-      expect(writes).toHaveBeenCalledWith("/work/created", Buffer.from([0, 255]), expect.objectContaining({ flag: "wx", mode: 0o600, signal: expect.any(AbortSignal) }));
-      expect(reads).toHaveBeenCalledWith("/work/created", expect.objectContaining({ signal: expect.any(AbortSignal) }));
-      expect(renames).toHaveBeenCalledWith("/work/created", "/work/renamed", expect.anything());
-      expect(deletes).toHaveBeenCalledWith("/work/renamed", expect.anything());
+      expect(creates).toHaveBeenCalledWith(expect.anything(), new TextEncoder().encode("created"), expect.objectContaining({ flag: "wx", mode: 0o600, signal: expect.any(AbortSignal) }));
+      expect(writes).toHaveBeenCalledWith(expect.anything(), expect.anything(), 0n, Uint8Array.of(0, 255), expect.objectContaining({ signal: expect.any(AbortSignal) }));
+      expect(reads).toHaveBeenCalled();
+      expect(renames).toHaveBeenCalledWith(expect.anything(), new TextEncoder().encode("created"), expect.anything(), new TextEncoder().encode("renamed"), expect.objectContaining({ signal: expect.any(AbortSignal) }));
+      expect(deletes).toHaveBeenCalledWith(expect.anything(), new TextEncoder().encode("renamed"), expect.objectContaining({ signal: expect.any(AbortSignal) }));
     } finally { await shell.dispose(); }
   });
 
   it("preserves mock writes/readback without touching the lower filesystem or exposing dry-run", async () => {
     const lower = createMemoryFileSystem();
     await lower.writeFile("/sentinel", new TextEncoder().encode("unchanged"));
-    const mutations = vi.spyOn(lower, "writeFile");
+    const mutations = vi.spyOn(lower.fuse!, "write");
     const overlay = createOverlayFileSystem({ lower, upper: createMemoryFileSystem() });
     const root = defineGroup({ name: "mock", children: [defineCommand({ name: "run", params: S.Object({}), async handler(ctx) {
       expect("dryRun" in ctx).toBe(false);
       await ctx.fs.writeFile("/sentinel", "mocked");
       return { value: await ctx.fs.readFile("/sentinel") };
     } })] });
-    const shell = new Shell({ fs: overlay, env: {} }).use(toolcraftCommands(root));
+    const shell = new Shell({ fs: overlay.fuse!, env: {} }).use(toolcraftCommands(root));
     try {
       const result = await shell.exec("mock run --output json");
       expect(result.exitCode, result.stderr).toBe(0);
@@ -111,13 +113,13 @@ describe("invocation filesystem and byte streams", () => {
 
   it("enforces operation and output budgets without giving handlers a replacement filesystem", async () => {
     const fs = createMemoryFileSystem();
-    const writes = vi.spyOn(fs, "writeFile");
-    const shell = new Shell({ fs, env: {}, limits: { maxFileSystemOperations: 1 } }).use(toolcraftCommands(files));
+    const writes = vi.spyOn(fs.fuse!, "write");
+    const shell = new Shell({ fs: fs.fuse!, env: {}, limits: { maxFileSystemOperations: 1 } }).use(toolcraftCommands(files));
     try {
       await expect(shell.exec("files mutate --output json")).rejects.toThrow("maxFileSystemOperations");
-      expect(writes).toHaveBeenCalledOnce();
+      expect(writes).not.toHaveBeenCalled();
     } finally { await shell.dispose(); }
-    const outputShell = new Shell({ fs: createMemoryFileSystem(), env: {}, limits: { maxOutputBytes: 2 } }).use(toolcraftCommands(files));
+    const outputShell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {}, limits: { maxOutputBytes: 2 } }).use(toolcraftCommands(files));
     try { await expect(outputShell.exec("files mutate --output json")).rejects.toThrow("maxOutputBytes"); }
     finally { await outputShell.dispose(); }
   });
@@ -140,7 +142,7 @@ describe("native policy capabilities", () => {
       return { ok: true };
     });
     const root = defineGroup({ name: "policy", children: [defineCommand({ name: "run", params: S.Object({}), requires: { check }, humanInLoop: { mode: "sync", message: () => "Allow?" }, handler })] });
-    const shell = new Shell({ fs: createMemoryFileSystem(), env: {}, capabilities: { services: { client }, humanInLoop: approval } }).use(toolcraftCommands(root));
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {}, capabilities: { services: { client }, humanInLoop: approval } }).use(toolcraftCommands(root));
     try {
       const result = await shell.exec("policy run --output json");
       expect(result.exitCode, result.stderr).toBe(0);
@@ -154,7 +156,7 @@ describe("native policy capabilities", () => {
     const handler = vi.fn();
     const root = defineGroup({ name: "reserved", children: [defineCommand({ name: "run", params: S.Object({}), handler })] });
     for (const key of ["fs", "regex", "signal", "stdout", "registerCleanup", "invoke", "inputBudget"]) {
-      const shell = new Shell({ fs: createMemoryFileSystem(), env: {}, capabilities: { services: { [key]: {} } } }).use(toolcraftCommands(root));
+      const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {}, capabilities: { services: { [key]: {} } } }).use(toolcraftCommands(root));
       try {
         const result = await shell.exec("reserved run");
         expect(result.exitCode).toBe(1);
@@ -174,7 +176,7 @@ describe("library configuration retains invocation capabilities", () => {
       return { baseUrl };
     });
     const root = defineGroup<{ client: object; baseUrl: string }>({ name: "configured", children: [defineCommand<{ client: object; baseUrl: string }>({ name: "run", params: S.Object({}), handler })] });
-    const shell = new Shell({ fs: createMemoryFileSystem(), env: {}, capabilities: { services: { client } } })
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {}, capabilities: { services: { client } } })
       .use(toolcraftCommands(root, { services: { client: configuredClient, baseUrl: "https://synthetic.test" } }));
     try {
       const result = await shell.exec("configured run --output json");
@@ -190,7 +192,7 @@ describe("library configuration retains invocation capabilities", () => {
       expect(received).toBe(client);
       return { baseUrl };
     } })] });
-    const shell = new Shell({ fs: createMemoryFileSystem(), env: {}, capabilities: { services: { client } } })
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {}, capabilities: { services: { client } } })
       .use(toolcraftCommands(root, { services: () => ({ baseUrl: "https://synthetic.test" }) as { client: object; baseUrl: string } }));
     try {
       const result = await shell.exec("configured run --output json");
@@ -227,7 +229,7 @@ describe("real plugin stream lifetime", () => {
         ctx.signal.throwIfAborted();
       } finally { cleaned(); }
     } })] });
-    const shell = new Shell({ fs: createMemoryFileSystem(), env: {} }).use(toolcraftCommands(root));
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {} }).use(toolcraftCommands(root));
     const controller = new AbortController();
     const pending = shell.exec("stream run --output json", { signal: controller.signal, stdin: { async *[Symbol.asyncIterator]() { yield Uint8Array.of(0, 255); } }, stdout: { async write() { writing(); await gate; } } });
     try {

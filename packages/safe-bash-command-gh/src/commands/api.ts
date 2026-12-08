@@ -1,3 +1,4 @@
+import { readFuseFile } from "safe-bash-contracts/filesystem";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { type CommandContext, type CommandDefinition, type CommandHandler } from "safe-bash-contracts";
 import {
@@ -166,7 +167,7 @@ export async function handleApiCommand(
       coerced =
         fileRef === "-"
           ? await readStdinText()
-          : decodeUtf8(await context.fs.readFile(resolvePath(context.cwd, fileRef), { signal: context.signal }));
+          : decodeUtf8(await readFuseFile(context.fs, resolvePath(context.cwd, fileRef), { signal: context.signal }));
     } else if (rawVal === "true") coerced = true;
     else if (rawVal === "false") coerced = false;
     else if (rawVal === "null" || rawVal === "nil") coerced = null;
@@ -193,7 +194,7 @@ export async function handleApiCommand(
     requestBodyBytes =
       inputFlag === "-"
         ? await readStdinBytes()
-        : await context.fs.readFile(resolvePath(context.cwd, inputFlag), { signal: context.signal });
+        : await readFuseFile(context.fs, resolvePath(context.cwd, inputFlag), { signal: context.signal });
   } else if (isGraphQl) {
     const query = String(payload.query ?? "");
     const variables: Record<string, unknown> = {};

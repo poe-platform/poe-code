@@ -10,7 +10,7 @@ async function run(args: string[], input = "", limits: AwkLimits = {}, file = fa
   const values = createCommandArguments(file ? [...args, "/input"] : args);
   let stdout = "", stderr = "";
   const result = await createAwkCommand(limits).execute({
-    command: "awk", args: values.args, argumentValues: values, cwd: "/", env, fs,
+    command: "awk", args: values.args, argumentValues: values, cwd: "/", env, fs: fs.fuse,
     stdin: toByteSource(file ? "" : input), signal: new AbortController().signal,
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

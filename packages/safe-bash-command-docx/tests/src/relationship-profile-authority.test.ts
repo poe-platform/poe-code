@@ -36,7 +36,7 @@ it(`${route} keeps the document profile for inert XML using a Relationships root
   }
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const inspected = await shell.exec("docx inspect /input --json"); expect(inspected.exitCode, inspected.stderr).toBe(0);
     const raw = await shell.exec("docx xml get /input --part /audit/data.xml --raw > /raw.xml"); expect(raw.exitCode, raw.stderr).toBe(0); expect(await fs.readFile("/raw.xml")).toEqual(parts.get("audit/data.xml"));
     const result = await shell.exec("docx paragraphs set /input --paragraph 1 --text 'Changed coast' --output - > /output");

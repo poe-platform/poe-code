@@ -18,10 +18,10 @@ for (const mode of ["buffered", "retained", "command"]) {
         const path = `/output.${format}`;
         const args = ["/input.png", "-units", units, "-density", `${x}x${y}`, path];
         const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-          args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+          args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0 });
         const meta = readImageMetadata(mode === "buffered" ? files.get(path)! : await fs.readFile(path));
         const scale = format === "png" ? unit === "inch" ? 100 / 2.54 : 100 : 1;
@@ -38,7 +38,7 @@ for (const mode of ["buffered", "retained"] as const) {
     const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
     const result = await runConvertCli(["-units", "PixelsPerInch", "-size", "2x1", "xc:red",
       "-density", "300x150", "-write", "/inch.tiff", "-units", "PixelsPerCentimeter", "/cm.tiff"],
-      mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     for (const unit of ["inch", "cm"] as const) {
       const path = `/${unit}.tiff`;
@@ -49,7 +49,7 @@ for (const mode of ["buffered", "retained"] as const) {
 
   it(`rejects invalid resolution units (${mode})`, async () => {
     const result = await runConvertCli(["xc:red", "-units", "invalid", "/out.png"],
-      mode === "buffered" ? new Map() : { filesystem: new MemoryFileSystem(), cwd: "/" });
+      mode === "buffered" ? new Map() : { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 1 });
     expect(result.stderr).toContain("unrecognized units type");
   });
@@ -72,10 +72,10 @@ for (const mode of ["buffered", "retained", "command"]) {
       files.set("/output.png", new TextEncoder().encode("keep"));
       const args = ["/input.png", ...options, "/output.png"];
       const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0 });
       const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
       const chunks = new Map<string, string>(), keys: string[] = [];
@@ -112,10 +112,10 @@ for (const mode of ["buffered", "retained", "command"]) {
       const args = ["xc:red", "-density", "120", ...(active ? ["-units", active] : []),
         "-set", "units", assigned, "-format", "%x/%y/%U;", "info:/out"];
       const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-        args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0 });
       const output = mode === "buffered" ? files.get("/out")! : await fs.readFile("/out");
       expect(new TextDecoder().decode(output)).toBe(`120/120/${expected};`);
@@ -128,7 +128,7 @@ for (const mode of ["buffered", "retained"] as const) {
     const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
     const result = await runConvertCli(["xc:red", "-density", "120", "-set", "units", "PixelsPerCentimeter",
       "-set", "units", "marker", "-write", "/first.tiff", "-units", "PixelsPerInch", "-set", "units", "marker", "/second.tiff"],
-      mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     for (const [path, unit] of [["/first.tiff", "cm"], ["/second.tiff", "inch"]] as const) {
       expect(readImageMetadata(mode === "buffered" ? files.get(path)! : await fs.readFile(path)))

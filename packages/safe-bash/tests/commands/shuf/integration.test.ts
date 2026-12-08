@@ -20,12 +20,12 @@ async function fixture() {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/dev");
   await fs.writeFile("/dev/zero", new Uint8Array(32768));
-  return new Shell({ fs }).use(agentCommands()).use(shufCommands({ replace: true }));
+  return new Shell({ fs: fs.fuse! }).use(agentCommands()).use(shufCommands({ replace: true }));
 }
 
 test("shuf supports explicit optional replacement and a VFS script safely replaces its input file", async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     assert.equal((await shell.exec("command -v shuf")).stdout, "shuf\n");
     assert.throws(() => shufCommands().setup(shell), { message: "Command already registered: shuf" });

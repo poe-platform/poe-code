@@ -43,7 +43,7 @@ it(`${route} inventories native ${role} with ${JSON.stringify(parameter)}; ${kin
     expect(data).toMatchObject(expected);
     await replaceDocumentText(input, {find: "coast", with: "shore", first: true, output: "-"}, {...chartContext, encoding: {order: "input", compression: "store"}, stdout: {async write(bytes) {memory.appendFileSync("/output", bytes);}}});
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
+    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
     const read = await shell.exec(`docx ${operation.replace(".", " ")} /input --json`); expect(read.exitCode, read.stderr).toBe(0); expect(JSON.parse(read.stdout).data).toMatchObject(expected);
     const edit = await shell.exec("docx text replace /input --find coast --with shore --first --output - > /output"); expect(edit.exitCode, edit.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }

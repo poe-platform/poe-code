@@ -19,7 +19,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
                 const arguments_ = createCommandArguments(args);
                 let stderr = "";
                 const result = await createMagickCommand().execute({
-                    command: "magick", args: arguments_.args, cwd: "/", env: {}, fs: filesystem,
+                    command: "magick", args: arguments_.args, cwd: "/", env: {}, fs: filesystem.fuse!,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write() {} }, stderr: { async write(chunk) { stderr += chunk; } },
                 });
@@ -27,7 +27,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
                 continue;
             }
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         }
         const literalImage = decodeImage(mode === "retained" || mode === "command" ? await filesystem.readFile("/literal.png") : files.get("/literal.png")!);

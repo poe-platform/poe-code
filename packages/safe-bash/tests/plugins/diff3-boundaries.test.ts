@@ -8,7 +8,7 @@ const merged = 'a\n<<<<<<< /ours\nours\n||||||| /base\nbase\n=======\ntheirs\n>>
 async function fixture() {
   const fs = createMemoryFileSystem();
   for (const [path, text] of [['/ours', 'a\nours\nz\n'], ['/base', 'a\nbase\nz\n'], ['/theirs', 'a\ntheirs\nz\n']]) await fs.writeFile(path!, bytes(text!));
-  const shell = new Shell({ fs }).use(agentCommands()).use(diff3Commands({ replace: true }));
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(diff3Commands({ replace: true }));
   return { fs, shell };
 }
 
@@ -84,7 +84,7 @@ test('Shell cancellation and disposal return a cooperative diff3 input before se
       async next() { started(); await released; return { done: false as const, value: bytes('late\n') }; },
       async return() { closed++; return { done: true as const, value: undefined }; }
     }; } };
-    const shell = new Shell({ fs }).use(diff3Commands());
+    const shell = new Shell({ fs: fs.fuse! }).use(diff3Commands());
     const running = shell.exec('diff3 -m - /base /theirs', { stdin: source, signal: controller.signal });
     // Attach a handler before initiating cancellation, avoiding orphan rejection.
     const observed = running.then(value => ({ value }), error => ({ error }));

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { bundleProbe } from "./bundle-probe.js";
-import { FsError, resolvePath, toByteSource, writeText } from "../../src/contracts/index.js";
-import type { ByteSource, FileSystem } from "../../src/contracts/index.js";
+import { FsError, toByteSource, writeText } from "../../src/contracts/index.js";
+import type { ByteSource } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { setup } from "./helpers.js";
 import { standardCommands } from "../../src/commands/index.js";
@@ -21,7 +22,7 @@ for (const middleware of [false, true]) {
   ] as const) {
     test(`piped interpreter positional parameters: ${source}, middleware=${middleware}`, async context => {
       const errors: unknown[] = [];
-      const shell = new Shell({ fs: new MemoryFileSystem(), onInternalError: error => { errors.push(error); } }).use(standardCommands());
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, onInternalError: error => { errors.push(error); } }).use(standardCommands());
       context.after(() => shell.dispose());
       if (middleware) shell.use((_context, next) => next());
       const native = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", timeout: 2000 });
@@ -48,7 +49,7 @@ for (const entry of ["bash --noprofile --norc -c", "bash -s", "bash /program", "
     await fs.writeFile("/work/file", encoder.encode("file"));
     await fs.symlink("a", "/work/link");
     await fs.symlink("missing", "/work/broken");
-    const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands());
     context.after(() => shell.dispose());
     const source = 'echo "old=<${OLDPWD-unset}>"';
     await script(fs, "/program", `#!/bin/bash\n${source}`);
@@ -79,15 +80,15 @@ test("inherited OLDPWD validation preserves filesystem cancellation", async (con
   const fs = new MemoryFileSystem();
   const controller = new AbortController();
   const reason = new FsError("ENOENT", { message: "cancelled" });
-  const stat = fs.stat.bind(fs);
-  fs.stat = async (path, options) => {
-    if (path === "/old") {
+  const lookup = fs.fuse!.lookup;
+  fs.fuse!.lookup = async (parent, name, options) => {
+    if (new TextDecoder().decode(name) === "old") {
       controller.abort(reason);
       throw reason;
     }
-    return stat(path, options);
+    return lookup(parent, name, options);
   };
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec("OLDPWD=/old bash -c 'echo unexpected'", { signal: controller.signal }), error => error === reason);
 });
@@ -95,7 +96,7 @@ test("inherited OLDPWD validation preserves filesystem cancellation", async (con
 for (const entry of ["bash --noprofile --norc -c", "bash /program", "/program"]) {
   test(`BASH_ARGV0 follows and updates the shell name: ${entry}`, async context => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     const source = `printf "<%s>\\n" "$0:$BASH_ARGV0" "$#" "$@"
 BASH_ARGV0=tool
@@ -111,7 +112,7 @@ printf "<%s>\\n" "$0:$BASH_ARGV0" "$#" "$@"`;
 }
 
 test("BASH_ARGV0 starts fresh on repeated top-level executions", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   for (let index = 0; index < 3; index++) {
     const result = await shell.exec('printf "%s\\n" "$0:$BASH_ARGV0"; BASH_ARGV0=tool; printf "%s\\n" "$0:$BASH_ARGV0"; unset BASH_ARGV0');
@@ -124,7 +125,7 @@ test("BASH_ARGV0 starts fresh on repeated top-level executions", async context =
 for (const maxExpansionBytes of [undefined, 65536]) {
   test(`BASH_ARGV0 assignment and shell isolation match Bash, budget ${maxExpansionBytes}`, async context => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs, limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse!, limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(standardCommands());
     context.after(() => shell.dispose());
     const source = `
       printf '%s\\n' "$0:$BASH_ARGV0" "$#:$1:$2"
@@ -150,7 +151,7 @@ for (const maxExpansionBytes of [undefined, 65536]) {
 
   test(`BASH_ARGV0 preserves raw argument bytes, budget ${maxExpansionBytes}`, async context => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs, env: { LC_ALL: "C" }, limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" }, limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(standardCommands());
     context.after(() => shell.dispose());
     const source = `printf '%s:' "$0" "$BASH_ARGV0"
 BASH_ARGV0=$'\\xfe'; printf '%s:' "$0" "$BASH_ARGV0" "\${@:0}"
@@ -179,7 +180,7 @@ for (const entry of ["./program", "/program", "bash program", "bash -- ./program
 for (const interpreter of ["sh", "bash"]) {
   test(`shell-created sh file preserves workflow state, arguments and IO: ${interpreter}`, async (context) => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(standardCommands()).use(metadataCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(metadataCommands());
     context.after(() => shell.dispose());
     const source = `mkdir /other
 cat > 'workflow file.sh' <<'SCRIPT'
@@ -217,7 +218,7 @@ for (const interpreter of ["sh", "bash"]) {
   for (const header of ["#!/bin/sh", "#!/bin/bash -e", "#!/usr/bin/python", "#!/usr/bin/env -S sh", "#!/bin/bash --not-an-option"]) {
     test(`explicit interpreter treats header as a comment: ${interpreter} ${header}`, async (context) => {
       const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
       context.after(() => shell.dispose());
       await script(fs, "/literal.sh", `${header}\nunset MARK; MARK=retained :; printf '<%s><%s><%s>' "\${MARK-unset}" "$0" "$#"; printf '[%s]' "$@"; false; printf ':continued'; exit 7\n`, 0o400);
       const result = await shell.exec(`${interpreter} literal.sh '' 'two words' '$(not-run)'`);
@@ -287,8 +288,8 @@ test("new direct sh entry preserves permission, middleware and source-byte admis
   await fs.chmod("/limits.sh", 0o111);
   assert.equal((await shell.exec("sh limits.sh")).exitCode, 126);
   let reads = 0;
-  const readFile = fs.readFile.bind(fs);
-  fs.readFile = async (...args) => { reads++; return readFile(...args); };
+  const read = fs.fuse!.read;
+  fs.fuse!.read = async (...args) => { reads++; return read(...args); };
   shell.use(async (command, next) => command.command === "./limits.sh" ? { exitCode: 73 } : next());
   assert.equal((await shell.exec(source)).exitCode, 73);
   assert.equal(reads, 0);
@@ -385,8 +386,8 @@ test("registry and functions keep precedence and middleware can deny before VFS 
   assert.equal((await shell.exec("bash absent")).stdout, "registry");
   assert.equal((await shell.exec("bash() { say function; }; bash absent")).stdout, "function\n");
   let reads = 0;
-  const stat = fs.stat.bind(fs);
-  fs.stat = async (...args) => { reads++; return stat(...args); };
+  const lookup = fs.fuse!.lookup;
+  fs.fuse!.lookup = async (...args) => { reads++; return lookup(...args); };
   shell.use(async (context, next) => context.command === "/denied" ? { exitCode: 42 } : next());
   assert.equal((await shell.exec("/denied")).exitCode, 42);
   assert.equal(reads, 0);
@@ -518,14 +519,14 @@ test("unknown execution permission capability is rejected without reading script
   const { fs, commands } = setup();
   await script(fs, "/program", "#!/bin/bash\nsay allowed");
   let reads = 0;
-  const readFile = fs.readFile.bind(fs);
-  fs.readFile = async (...args) => { reads++; return readFile(...args); };
-  const backend = new Proxy(fs, { get(target, property) {
-    if (property === "capabilities") return { ...target.capabilities, permissions: false };
-    const value: unknown = Reflect.get(target, property);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const shell = new Shell({ fs: backend, commands });
+  const read = fs.fuse!.read;
+  fs.fuse!.read = async (...args) => { reads++; return read(...args); };
+  const access = fs.fuse!.access;
+  fs.fuse!.access = async (ino, mask, options) => {
+    if (ino !== fs.fuse!.root && mask & 1) throw new FsError("ENOTSUP", { message: "execution permissions not supported" });
+    return access(ino, mask, options);
+  };
+  const shell = new Shell({ fs: fs.fuse!, commands });
   const direct = await shell.exec("./program");
   assert.equal(direct.exitCode, 126, direct.stderr);
   assert.match(direct.stderr, /execution permissions.*not supported/u);
@@ -537,18 +538,17 @@ test("backend permission errors, signals and byte ceilings remain authoritative"
   const { shell, fs } = setup();
   await script(fs, "/program", "#!/bin/bash\nsay bad");
   const accesses: number[] = [];
-  const paths: string[] = [];
-  fs.access = async (path, mode, options) => {
-    assert.equal(resolvePath("/", path), "/program");
+  const access = fs.fuse!.access;
+  fs.fuse!.access = async (ino, mask, options) => {
+    if (ino === fs.fuse!.root) return access(ino, mask, options);
+    assert.equal((await fs.fuse!.getattr(ino)).type, "file");
     assert.ok(options?.signal);
-    paths.push(path);
-    accesses.push(mode!);
-    throw new FsError("EACCES", { path, message: "denied" });
+    accesses.push(mask);
+    throw new FsError("EACCES", { message: "denied" });
   };
   assert.equal((await shell.exec("./program")).exitCode, 126);
   assert.equal((await shell.exec("bash program")).exitCode, 126);
   assert.deepEqual(accesses, [5, 4]);
-  assert.deepEqual(paths, ["/./program", "/program"]);
 });
 
 test("new interpreter modes are valid while binary bytes remain rejected", async () => {
@@ -638,8 +638,8 @@ test("exact source limit boundary admits one script and never reads oversized so
   const maxSourceBytes = Buffer.byteLength("./program") + Buffer.byteLength(body);
   assert.equal((await shell.exec("./program", { limits: { maxSourceBytes } })).exitCode, 0);
   let reads = 0;
-  const readFile = fs.readFile.bind(fs);
-  fs.readFile = async (...args) => { reads++; return readFile(...args); };
+  const read = fs.fuse!.read;
+  fs.fuse!.read = async (...args) => { reads++; return read(...args); };
   await assert.rejects(shell.exec("./program", { limits: { maxSourceBytes: maxSourceBytes - 1 } }), (error) => error instanceof ShellLimitError && error.limit === "maxSourceBytes");
   assert.equal(reads, 0);
 });

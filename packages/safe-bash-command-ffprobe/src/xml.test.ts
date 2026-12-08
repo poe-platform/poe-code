@@ -44,7 +44,7 @@ for (const explicit of [false, true]) for (const stdin of [false, true]) {
     const fs = new MemoryFileSystem();
     if (!stdin) await fs.writeFile("/in.wav", bytes);
     let stdout = "", stderr = "";
-    const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+    const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { if (stdin) yield bytes; } },
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
@@ -75,7 +75,7 @@ it("keeps delayed B-frames in decode order under the combined XML parent", async
     command: "ffprobe", ...createCommandArguments([
       "-v", "error", "-select_streams", "v:0", "-show_packets", "-show_frames",
       "-show_entries", "packet=pts:frame=pts", "-of", "xml", "/input.mp4"
-    ]), cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    ]), cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

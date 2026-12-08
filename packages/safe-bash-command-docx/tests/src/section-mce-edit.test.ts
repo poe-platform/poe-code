@@ -40,7 +40,7 @@ it(`${route} updates selected section ${action}; ${carrier} ${encoding} ${kind} 
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
     const flag = action === "orientation" ? "--orientation LANDSCAPE" : action === "page_width" ? "--page-width 600pt" : "--top-margin 40pt";
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx sections set /input --section 1 ${flag} --output - > /output`);
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx sections set /input --section 1 ${flag} --output - > /output`);
     expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);

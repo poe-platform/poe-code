@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/input.png", source);
       const output = `${coder}:/output.png`;
-      const result = await runConvertCli(["/input.png", ...(write ? ["-write", output, "null:"] : [output])], retained ? { filesystem: fs, cwd: "/" } : files);
+      const result = await runConvertCli(["/input.png", ...(write ? ["-write", output, "null:"] : [output])], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
       expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       const bytes = retained ? await fs.readFile("/output.png") : files.get("/output.png");
       expect(bytes).toBeDefined();
@@ -34,7 +34,7 @@ for (const absolute of [false, true]) {
     const errors: Uint8Array[] = [];
     const result = await createMagickCommand().execute({
       command: "magick", args: createCommandArguments(["input.png", `${coder}:${absolute ? "/work/" : ""}output.png`]).args,
-      cwd: "/work", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+      cwd: "/work", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes); } }
     });
     expect(Buffer.concat(errors).toString()).toBe("");
@@ -60,7 +60,7 @@ for (const retained of [false, true]) {
     const files = new Map([["/input.png", new Uint8Array(highDepth)]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", highDepth);
-    const result = await runConvertCli(["/input.png", `${coder}:-`], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/input.png", `${coder}:-`], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(Array.from(result.stdoutBytes!.slice(24, 26))).toEqual([depth, color]);
     const image = decodeImage(result.stdoutBytes!);
@@ -74,7 +74,7 @@ it.each([["PNG8", 8, 3], ["PNG48", 16, 2], ["PNG64", 16, 6], ["PNG00", 16, 6]] a
   const errors: Uint8Array[] = [];
   const result = await createMagickCommand().execute({
     command: "magick", args: createCommandArguments(["input.png", `${coder}:output.png`]).args,
-    cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes); } }
   });
   expect(Buffer.concat(errors).toString()).toBe("");
@@ -94,7 +94,7 @@ for (const retained of [false, true]) {
       const args = ["/input.png", ...(append ? ["/input.png", "-append"] : []), "PNG8:/output.png"];
       const result = retained ? await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} }
       }) : await runConvertCli(args, files);
       expect(result.exitCode).toBe(0);
@@ -121,7 +121,7 @@ it.each([false, true])("keeps quantized PNG8 colors opaque, retained=%s", async 
   const files = new Map([["/input.png", source]]);
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.png", source);
-  const result = await runConvertCli(["/input.png", "PNG8:-"], retained ? { filesystem: fs, cwd: "/" } : files);
+  const result = await runConvertCli(["/input.png", "PNG8:-"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
   expect(result.exitCode).toBe(0);
   const decoded = decodeImage(result.stdoutBytes!);
   expect(decoded.hasAlpha).toBe(false);

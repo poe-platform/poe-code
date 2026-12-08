@@ -27,7 +27,7 @@ test("command families preserve results without the global Buffer", async () => 
       await fs.writeFile(path!, new TextEncoder().encode(text!));
       await fs.utimes(path!, 0, Date.UTC(2020, 0, 1));
     }
-    const shell = new Shell({ fs, env: { HOME: "/home" } }).use(agentCommands()).use(networkCommands({
+    const shell = new Shell({ fs: fs.fuse!, env: { HOME: "/home" } }).use(agentCommands()).use(networkCommands({
       authorize: () => true,
       transport: async () => ({ status: 200, statusText: "OK", headers: [], body: toByteSource(Uint8Array.of(0, 255, 65)), async dispose() {} }),
     }));
@@ -61,7 +61,7 @@ test("symlink stat substitutions preserve the filesystem budget without Buffer",
     const fs = new MemoryFileSystem();
     await fs.writeFile("/é", new TextEncoder().encode("abc"));
     await fs.symlink("/é", "/link");
-    const shell = new Shell({ fs, limits: { maxFileSystemOperations: 2000 } }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 2000 } }).use(agentCommands());
     try { return await shell.exec('for ((i=0;i<600;i++)); do x=$(stat -c %s /link); done; printf "%s" "$x"'); }
     finally { await shell.dispose(); }
   };

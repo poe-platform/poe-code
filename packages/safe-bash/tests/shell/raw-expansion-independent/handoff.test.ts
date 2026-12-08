@@ -21,7 +21,7 @@ for (const fixture of supportedCases) {
     }
     await fs.writeFile("/work/review.sh", Buffer.from(fixture.script));
     await fs.writeFile("/work/sentinel", Uint8Array.of(128, 255, 0));
-    const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(agentCommands());
     let yields = 0;
     shell.use(async (_context, next) => { yields++; await setImmediate(); return next(); });
     try {
@@ -40,7 +40,7 @@ for (const fixture of supportedCases) {
 }
 
 test("plain declare assignment retains the final brace-expanded argument", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("raw=X; declare value={left,right}\"$raw\"; printf '%s' \"$value\"");
     assert.equal(result.exitCode, 0);

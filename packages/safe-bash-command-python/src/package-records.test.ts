@@ -5,7 +5,7 @@ import {createPythonPackageEnvironment} from './provisioning.js';
 import {installPythonPackages} from './provisioning-runtime.js';
 
  test('saved record ordinals spill independently of preloaded names and retire at publication',async()=>{
- const fs=new MemoryFileSystem(),context={fs,cwd:'/',signal:new AbortController().signal},environment=createPythonPackageEnvironment(),start=await environment.prepare(context);
+ const fs=new MemoryFileSystem(),context={fs:fs.fuse!,cwd:'/',signal:new AbortController().signal},environment=createPythonPackageEnvironment(),start=await environment.prepare(context);
  const call=(operation:string,...args:unknown[])=>environment.dispatch('package-index',[start.session,operation,...args],context);
  try{
   await call('records-start');await call('names-start');await call('names-add','protected');await call('names-seal');
@@ -15,7 +15,7 @@ import {installPythonPackages} from './provisioning-runtime.js';
    assert.equal(await call('records-has','package-'+i),true);
   }
   await call('records-seal');
-  assert.ok((await fs.readdir('/')).some(item=>item.name.startsWith('.zip-metadata-')));
+  assert.deepEqual(await fs.readdir('/'),[],'scratch remains anonymous during use');
   assert.equal(await call('records-get','package-0'),0);assert.equal(await call('records-get','package-129'),129);
   assert.equal(await call('records-get','missing'),null);assert.equal(await call('names-has','package-0'),false);
   await environment.dispatch('package-commit',[start.session,[]],context);

@@ -35,7 +35,7 @@ it(`${route}: composite ${transform.args.join(" ")} ${placement}`, async () => {
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -44,7 +44,7 @@ it(`${route}: composite ${transform.args.join(" ")} ${placement}`, async () => {
         output = Buffer.concat(chunks);
     } else {
         const result = route === "sync" ? runCompositeCliSync(argv, files)
-            : await runCompositeCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runCompositeCli(argv, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
         output = result.stdoutBytes;
     }

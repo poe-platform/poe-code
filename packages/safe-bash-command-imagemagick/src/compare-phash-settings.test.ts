@@ -32,7 +32,7 @@ for (const [definitions, score] of [
             const expected = { exitCode: identical ? 0 : 1, stdout: "", stderr: `${value} (${value})` };
             expect(runCompareCliSync(args, files)).toEqual(expected);
             expect(await runCompareCli(args, files)).toEqual(expected);
-            expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(expected);
+            expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(expected);
             expect(await runMagickCli(["compare", ...args], files)).toEqual(expected);
         }
     });

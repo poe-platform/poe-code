@@ -1,6 +1,8 @@
+import type { FuseFileHandle } from "@poe-code/safe-fs";
+import type { FuseInode } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type FileSystem } from "safe-bash-contracts";
+import { FsError, type FuseFileSystem } from "@poe-code/safe-fs";
 import { Budget } from "safe-bash-diff-engine/shared";
 import { filesystem, run } from "./helpers.test-support.js";
 
@@ -10,38 +12,41 @@ for (const failure of ["none", "read", "cancel"] as const) test(`special inputs 
   let opened = 0, closed = 0, retired = 0, supplied = 0;
   const chunk = new Uint8Array(16384).fill(120);
   t.mock.method(Budget.prototype, "read", async () => assert.fail("whole-input collector"));
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "readFile") return () => assert.fail("whole-file loader");
-    if (key === "stat" || key === "lstat") return async (...args: Parameters<FileSystem["stat"]>) => {
-      const stat = await target[key](...args);
-      return args[0] === "/work/left" || args[0] === "/work/right" ? { ...stat, type: "fifo" as const, size: 0 } : stat;
-    };
-    if (key === "readStream") return async function* (path: string) {
-      try {
-        for (let index = 0; index < 32; index++) {
-          supplied++;
-          if (index === 20 && failure === "read") throw reason;
-          if (index === 20 && failure === "cancel") controller.abort(reason);
-          yield chunk;
-        }
-        yield new TextEncoder().encode(path.endsWith("left") ? "\nold\n" : "\nnew\n");
-      } finally { retired++; }
-    };
-    if (key === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-      opened++;
-      const handle = await target.open(...args);
-      return new Proxy(handle, { get(descriptor, method) {
-        if (method === "write") return async (...params: Parameters<typeof handle.write>) => {
-          assert.ok(params[0].length <= 16384); return descriptor.write(...params);
-        };
-        if (method === "close") return async () => { closed++; await descriptor.close(); };
-        const value = Reflect.get(descriptor, method, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  const names = new Map<FuseInode, string>(), anonymous = new Set<FuseFileHandle>();
+  const view: FuseFileSystem = {
+    ...core,
+    async lookup(...args) {
+      const entry = await core.lookup(...args), name = new TextDecoder().decode(args[1]);
+      if (name !== "left" && name !== "right") return entry;
+      names.set(entry.ino, name);
+      return { ...entry, attr: { ...entry.attr, type: "fifo", size: 0n } };
+    },
+    async getattr(...args) {
+      const attr = await core.getattr(...args);
+      return names.has(args[0]) ? { ...attr, type: "fifo", size: 0n } : attr;
+    },
+    async read(ino, fh, offset, maximum, options) {
+      if (!names.has(ino)) return core.read(ino, fh, offset, maximum, options);
+      if (offset < 32n * 16384n) {
+        const index = offset / 16384n;
+        supplied++;
+        if (index === 20n && failure === "read") throw reason;
+        if (index === 20n && failure === "cancel") controller.abort(reason);
+        return chunk.subarray(0, maximum);
+      }
+      const tail = new TextEncoder().encode(names.get(ino) === "left" ? "\nold\n" : "\nnew\n");
+      return tail.subarray(Number(offset - 32n * 16384n), Number(offset - 32n * 16384n) + maximum);
+    },
+    async createAnonymous(...args) {
+      const entry = await core.createAnonymous!(...args); opened++; anonymous.add(entry.fh); return entry;
+    },
+    async write(...args) { assert.ok(args[3].length <= 16384); return core.write!(...args); },
+    async release(...args) {
+      if (anonymous.delete(args[1])) closed++; else retired++;
+      await core.release(...args);
+    },
+  };
   let stdout = "";
   const result = await run("diff", ["left", "right"], {
     fs: view, signal: controller.signal,
@@ -60,19 +65,22 @@ for (const failure of ["none", "read", "cancel"] as const) test(`special inputs 
   assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["left", "right"]);
 });
 
-for (const unavailable of ["method", "capability"] as const) test(`special-file compatibility is retained without streaming ${unavailable}`, async () => {
+test("special input refusal propagates from the core without a path fallback", async () => {
   const fs = await filesystem({ left: "old\n", right: "new\n" });
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "readStream") return unavailable === "method" ? undefined : () => assert.fail("unsupported stream must not be opened");
-    if (key === "capabilitiesFor" && unavailable === "capability") return async () => ({ ...target.capabilities, streamingRead: false });
-    if (key === "stat" || key === "lstat") return async (...args: Parameters<FileSystem["stat"]>) => {
-      const stat = await target[key](...args);
-      return args[0] === "/work/left" ? { ...stat, type: "character" as const, size: 0 } : stat;
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  const view: FuseFileSystem = {
+    ...core,
+    async lookup(...args) {
+      const entry = await core.lookup(...args);
+      return new TextDecoder().decode(args[1]) === "left" ? { ...entry, attr: { ...entry.attr, type: "character", size: 0n } } : entry;
+    },
+    async open(ino, options) {
+      if (options?.special === "character") throw new FsError("ENOTSUP");
+      return core.open(ino, options);
+    },
+  };
   const result = await run("diff", ["left", "right"], { fs: view });
-  assert.equal(result.exitCode, 1, result.stderr);
-  assert.equal(result.stdout, "1c1\n< old\n---\n> new\n");
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /ENOTSUP/u);
 });

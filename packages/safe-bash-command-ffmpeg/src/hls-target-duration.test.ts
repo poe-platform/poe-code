@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -19,19 +20,14 @@ for (const type of ["mpegts", "fmp4"]) {
       const volume = Volume.fromJSON({ "/in.mp4": Buffer.from(input) });
       if (entry.previous) volume.writeFileSync("/out.m3u8", "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:2.400000,\nold.ts\n");
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-i", "/in.mp4", "-c", "copy", "-hls_time", "1", "-hls_list_size", entry.size,
           "-hls_time", entry.time, "-hls_segment_type", type, ...(entry.previous ? ["-hls_flags", "append_list"] : []), "/out.m3u8"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); },
-          async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const lines = String(volume.readFileSync("/out.m3u8")).trim().split("\n");
       assert.deepEqual(lines.filter(line => line.startsWith("#EXTINF:")), entry.durations.map(duration => `#EXTINF:${duration.toFixed(6)},`));

@@ -15,7 +15,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             const command = ["/input.png", ...args, "-solarize", "30%", "/out.png"];
             const result = mode === "sync"
                 ? runConvertCliSync(command, files)
-                : await runConvertCli(command, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(command, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
             const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
             expect([...decodeImage(output).data]).toEqual([40, 155, 75, 192]);
@@ -40,7 +40,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const command = ["/input.png", ...args, "-solarize", "30%", "/out.png"];
         const result = mode === "sync"
             ? runConvertCliSync(command, files)
-            : await runConvertCli(command, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(command, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
         expect([...decodeImage(output).data]).toEqual(expected);
@@ -59,7 +59,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const args = ["-size", "1x1", "xc:#804020", "-solarize", threshold, "out.png"];
         const result = mode === "sync"
             ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data]).toEqual(expected);

@@ -12,7 +12,7 @@ import { ShellLimitError } from "../../../../src/shell/types.js";
 import { ValueArena } from "../../../../src/shell/value-state.js";
 
 function setup(execute: (command: ShellExtensionContext) => Promise<number>, arrays = true) {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [
     ...(arrays ? [arraysExtension()] : []),
     { name: "reference-independent", create: () => ({ builtins: [{ name: "reference", execute }] }) },
   ] });

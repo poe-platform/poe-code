@@ -17,7 +17,7 @@ for (const mode of ["command", "map"] as const) {
     await fs.writeFile("/out.png", keep);
     const args = ["-size", "7x5", "xc:white", "-fill", "red", "-draw", draw, "/out.png"];
     const result = mode === "map" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     });
@@ -39,7 +39,7 @@ it("preserves the destination when a polygon is incomplete", async () => {
   const result = await createMagickCommand().execute({
     command: "magick",
     args: createCommandArguments(["-size", "7x5", "xc:white", "-fill", "red", "-draw", "polygon 1,1 3,1", "/out.png"]).args,
-    cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async () => {} },
   });
   expect(result.exitCode).not.toBe(0);

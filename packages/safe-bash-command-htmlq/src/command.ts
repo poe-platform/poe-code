@@ -1,4 +1,4 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import {
   builtInDirectContextExecutors,
   commandRuntimeIdentity,
@@ -11,7 +11,6 @@ import { writeBytes, type ByteSource } from "safe-bash-contracts/io";
 import { createOutputOperation, type OutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import { shellValueByteLength } from "safe-bash-contracts/value";
-import type { FileStat } from "safe-bash-contracts/filesystem";
 import {
   defaultHtmlLimits,
   HtmlBudget,
@@ -74,6 +73,7 @@ export async function htmlq(
   const budget = new HtmlBudget(options);
   let stdout: OutputOperation | undefined, stderr: OutputOperation | undefined;
   let storage: PagedStorage | undefined;
+  let fs: ReturnType<typeof scopeFuseFileSystem> | undefined;
   let task: Promise<HtmlqResult | undefined> = Promise.resolve(undefined),
     closing: Promise<void> | undefined;
   let accepting = true;
@@ -86,6 +86,7 @@ export async function htmlq(
       stdout?.signal.removeEventListener("abort", consumerAbort);
       const results = await Promise.allSettled([stdout?.close(), stderr?.close(), storage?.close()]);
       const failures = results.filter((r) => r.status === "rejected").map((r) => r.reason);
+      try { await fs?.destroy(); } catch (error) { failures.push(error); }
       if (failures.length) throw new AggregateError(failures, "htmlq output cleanup failed");
     });
     controller.abort(new HtmlError("E_CANCELLED", "htmlq invocation closed"));
@@ -200,12 +201,13 @@ export async function htmlq(
         await writeBytes(stdout!.output, information, options.signal);
         return { exitCode: 0, accounting: budget.snapshot() };
       }
+      fs = scopeFuseFileSystem(context.fs, () => {}, options.signal);
       let source: ByteSource = context.stdin;
       if (args.filename !== "-") {
         const path = args.filename.startsWith("/")
           ? args.filename
           : `${context.cwd}/${args.filename}`;
-        source = readFileStream(context.fs, path, { signal: options.signal, chunkSize: Math.max(1, Math.min(65536, options.limits.inputBytes, options.limits.retainedBytes)) });
+        source = readFuseFileStream(fs, path, { signal: options.signal, chunkSize: Math.max(1, Math.min(65536, options.limits.inputBytes, options.limits.retainedBytes)) });
       }
       let inputBytes = 0;
       // The parser owns cancellation and awaited iterator cleanup. Do not wrap
@@ -236,7 +238,7 @@ export async function htmlq(
           };
         }
       };
-      storage = new PagedStorage({ ...context, signal: options.signal }, 16);
+      storage = new PagedStorage({ ...context, fs, signal: options.signal }, 16);
       const rendered = projectStoredHtmlq(admittedInput, args, options, storage);
       if (args.output === "-") {
         if (options.limits.outputBytes === Infinity && options.limits.retainedBytes === Infinity) {
@@ -272,73 +274,7 @@ export async function htmlq(
         }
       } else {
         const path = args.output.startsWith("/") ? args.output : `${context.cwd}/${args.output}`;
-        const caps =
-          (await context.fs.capabilitiesFor?.(path, { signal: options.signal, stagingResolution: true })) ??
-          context.fs.capabilities;
-        const streaming = caps.atomicFilePublication
-          ? context.fs.publishFileConditional
-          : undefined;
-        const staged = caps.atomicFileStaging && caps.atomicStagedFileMutation && caps.atomicStagingAncestry
-          && caps.retainedStagingWrite && caps.retainedStagingCleanup
-          && caps.synchronousStagingResolution && caps.guardedStagingPublication
-          && context.fs.prepareStagingResolution && context.fs.createStagedFile
-          && context.fs.publishStagedFile && context.fs.removeStagedFile;
-        const buffered = (caps.atomicFileMutation || caps.trustedOwnedStaging) ? context.fs.writeFileConditional : undefined;
-        if (caps.write === false || caps.readOnly || (!streaming && !staged && !buffered))
-          throw new HtmlError(
-            "E_UNSUPPORTED",
-            "Output requires atomic conditional VFS publication"
-          );
-        let expected: FileStat | null = null;
-        try {
-          expected = await context.fs.lstat(path, { signal: options.signal });
-        } catch (error) {
-          if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
-        }
-        if (expected && expected.type !== "file")
-          throw new HtmlError("E_UNSUPPORTED", "Output must be a regular VFS file");
-        const parent = await context.fs.stat(path.slice(0, path.lastIndexOf("/")) || "/", {
-          signal: options.signal
-        });
-        if (streaming) {
-          await streaming.call(context.fs, path, rendered, {
-            expected,
-            parent,
-            signal: options.signal,
-            maxBytes: options.limits.outputBytes
-          });
-        } else if (staged) {
-          await publishStagedHtmlq(context.fs, path, rendered, options.signal);
-        } else {
-          // A byte-only atomic provider receives a fully admitted projection.
-          // Never use a stat/unconditional write fallback or publish a prefix.
-          const chunks: Uint8Array[] = [];
-          let size = 0;
-          try {
-            for await (const chunk of rendered) {
-              budget.charge("work", chunk.byteLength + 1);
-              budget.charge("retainedBytes", chunk.byteLength + 32);
-              chunks.push(chunk.slice());
-              size += chunk.byteLength;
-            }
-            budget.charge("retainedBytes", size);
-            budget.charge("work", size);
-            const data = new Uint8Array(size);
-            let offset = 0;
-            for (const chunk of chunks) {
-              data.set(chunk, offset);
-              offset += chunk.byteLength;
-            }
-            chunks.length = 0;
-            await buffered!.call(context.fs, path, data, {
-              expected,
-              parent,
-              signal: options.signal
-            });
-          } finally {
-            chunks.length = 0;
-          }
-        }
+        await publishStagedHtmlq(context.fs, path, rendered, options.signal, options.limits.outputBytes);
       }
       return { exitCode: 0, accounting: budget.snapshot() };
     } catch (error) {

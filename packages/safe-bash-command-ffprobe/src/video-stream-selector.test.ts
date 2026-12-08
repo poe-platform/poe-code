@@ -18,7 +18,7 @@ for (const [name, bytes, videoIndex] of [["artwork", artwork, 1], ["video", vide
         const args = ["-v", "error", "-select_streams", selector, "-show_entries", "stream=index", "-of", "json", stdin ? "-" : "/input.mp4"];
         let output = "", diagnostic = "";
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { if (stdin) yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -73,7 +73,7 @@ for (const [name, bytes] of [["artwork", artwork], ["video", video]] as const) {
       command: "ffprobe", ...createCommandArguments(["-v", "error", "-select_streams", selector,
         "-read_intervals", "%+#1", "-count_packets", "-show_entries", "stream=index,nb_read_packets:packet=stream_index",
         "-of", "json", "/input.mp4"]),
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

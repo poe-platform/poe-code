@@ -23,7 +23,7 @@ it(`matches the full native mean-shift raster (${retained}, ${mogrify}, ${contro
     await fs.writeFile("/input.png", input);
     const geometry = control === "identity" ? "1x1+0%" : "3x3+25%";
     const args = mogrify ? ["-mean-shift", geometry, "input.png"] : ["input.png", "-mean-shift", geometry, "out.png"];
-    const result = await (mogrify ? runMogrifyCli : runMagickCli)(args, retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await (mogrify ? runMogrifyCli : runMagickCli)(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const name = mogrify ? "input.png" : "out.png";
     const output = decodeImage(retained ? await fs.readFile(`/${name}`) : files.get(name)!);
@@ -37,7 +37,7 @@ it.each(fixtures.cases)(`matches native geometry $geometry and virtual pixels $v
     const input = await sharp(Buffer.from(fixtures.input, "hex"), { raw: { width: 5, height: 3, channels: 4 } }).png().toBuffer();
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file mean-shift I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -59,7 +59,7 @@ it(`preserves native 16-bit mean-shift samples (retained=${retained})`, async ()
     const input = Buffer.from(fixtures.depth16.input, "base64");
     const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
     await fs.writeFile("/input.png", input);
-    const result = await runMagickCli(["input.png", "-mean-shift", "3x3+25%", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runMagickCli(["input.png", "-mean-shift", "3x3+25%", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
     expect(Array.from(output.data16!)).toEqual(fixtures.depth16.expected);
@@ -70,7 +70,7 @@ it("supports mean shift through the public magick command", async () => {
     await fs.writeFile("/input.png", Buffer.from(fixtures.depth16.input, "base64"));
     const args = createCommandArguments(["input.png", "-mean-shift", "3x3+25%", "out.png"]);
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     });
@@ -90,10 +90,10 @@ it.each([
     const argv = [`xc:${color}`, "-virtual-pixel", padding, "-mean-shift", "3x3+150%", "-depth", depth, "-endian", "MSB", "rgb:out"];
     const args = createCommandArguments(argv);
     const result = execution === "public" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
-    }) : await runMagickCli(argv, execution === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    }) : await runMagickCli(argv, execution === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(Buffer.from(execution === "memory" ? files.get("out")! : await fs.readFile("/out")).toString("hex")).toBe(expected);
 });
@@ -111,13 +111,13 @@ it.each([
     if (execution === "command") {
         const args = createCommandArguments(argv);
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         });
         exitCode = result.exitCode;
     } else {
-        const result = await runMagickCli(argv, execution === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(argv, execution === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         exitCode = result.exitCode;
     }
     expect(exitCode).toBe(0);
@@ -139,11 +139,11 @@ it.each([
     let stdout = "", stderr = "";
     const argumentValues = createCommandArguments(args);
     const result = mode === "command" ? { ...await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-    }), stdout, stderr } : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    }), stdout, stderr } : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
     const bytes = mode === "buffered" ? files.get("/out")! : await fs.readFile("/out");
     expect(Buffer.from(bytes).toString(output === "class" ? "utf8" : "hex")).toBe(expected);

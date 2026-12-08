@@ -8,7 +8,7 @@ it.each(modes)("composites PNG files with bounded caller I/O: %s",async blend=>{
  const input=sharp(data,{raw:{width:39,height:31,channels:4}}).png().toBufferSync();
  const overlay=sharp(data.subarray(0,7*5*4),{raw:{width:7,height:5,channels:4}}).png().toBufferSync();
  await fs.writeFile("/in.png",input);await fs.writeFile("/layer.png",overlay);
- const guarded=new Proxy(fs,{get(target,key){if(key==="readFile"||key==="writeFile") return ()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const guarded=new Proxy(fs.fuse!,{get(target,key){if(key==="readFile"||key==="writeFile") return ()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  const layers=[{input:overlay,blend,left:3,top:2},{input:overlay,blend:"over" as const,tile:true,premultiplied:true}];
  const expected=sharp(input).composite(layers).png().toBufferWithObjectSync();
  const info=await sharp("/in.png",{filesystem:guarded}).composite(layers.map(layer=>({...layer,input:"/layer.png"}))).png().toFile("/out.png");

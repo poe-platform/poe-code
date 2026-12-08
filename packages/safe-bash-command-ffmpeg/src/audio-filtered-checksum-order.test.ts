@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -23,19 +24,16 @@ for (const filteredStream of [undefined, 0, 1]) {
       const fs = Volume.fromJSON({});
       fs.writeFileSync("/in.wav", input);
       let stdout = "", stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-i", "/in.wav", "-bitexact", "-map", "0:a", "-map", "0:a",
           ...(filteredStream === undefined ? [] : [`-filter:a:${filteredStream}`, "volume=0"]),
           "-f", format, "pipe:1"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return fs.readFileSync(path); },
-          async stat(path: string) { return fs.statSync(path); }
-        },
+
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(stderr, "");
       // Native FFmpeg 7.0.2 emits 512 stereo samples per WAV packet,

@@ -12,6 +12,7 @@ it.each(["token", "source", "array", "actual", "named"])(
         resolveDir: fileURLToPath(new URL("../../../../", import.meta.url)),
         sourcefile: "stored-text-worker.ts",
         contents: `
+ import {anonymousFileSystem,rangeFileSystem} from './packages/pdf-ast/testing/fuse.ts';
 import {parseCosRangeValue} from './packages/pdf-ast/src/cos/range-parser.ts';
 import {dictGet} from './packages/pdf-ast/src/ast.ts';
 import {CosRangeLexer} from './packages/pdf-ast/src/cos/lexer.ts';
@@ -57,11 +58,11 @@ export default {async fetch(request,env){
  }
  let outputLength=0,live=false;
  if(mode==='actual'||mode==='named'){
-  let start=0,size=0,revision=0;const scope={},stat=()=>({type:'file',size,revision,identityScope:scope,opaqueIdentity:'line'});
-  const fs={capabilities:{retainedRead:true,retainedStagingWrite:true,retainedStagingCleanup:true},async stat(){return {type:'directory',size:0};},
-   async createStagedFile(path){if(live)throw Error('overlapping lines');live=true;start=storage.allocate(count);return {file:{path,stat:stat()},writer:{async write(bytes){await storage.write(start+size,bytes);size+=bytes.length;revision++;},async finish(){return stat();}},cleanup:{async remove(){live=false;},async close(){}}};},
-   async openReadFile(){return {async stat(){return stat();},async read(at,n){return storage.read(start+at,n);},async close(){}};},
-   readFile(){throw Error('whole read');},writeFile(){throw Error('whole write');}};
+  const fs=anonymousFileSystem({
+   create(){if(live)throw Error('overlapping lines');live=true;return {start:storage.allocate(count),size:0};},size:file=>file.size,
+   async write(file,at,bytes){await storage.write(file.start+at,bytes);file.size=Math.max(file.size,at+bytes.length);},
+   read(file,at,n){return storage.read(file.start+at,n);},async release(){live=false;}
+  });
   for await(const bytes of streamRawTextChunks([outputGlyph],{fs,directory:'/'},{chunkBytes:256})){if(!bytes.every(byte=>byte===65))throw Error('wrong replacement bytes');outputLength+=bytes.length;}
  }
  return Response.json({admission,peakItems,glyphs,reads,writes,outputLength,live,node:typeof process!=='undefined'||typeof Buffer!=='undefined'});

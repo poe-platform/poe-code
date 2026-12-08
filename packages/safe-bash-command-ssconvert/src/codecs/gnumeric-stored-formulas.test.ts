@@ -14,7 +14,7 @@ it.each(['bindings', 'rejections', 'shared', 'axes', 'names'])('stages formula-b
   const expectedDiagnostics: unknown[] = [], actualDiagnostics: unknown[] = [];
   const expected = await readGnumeric(document, { ...context, async diagnostic(event) { expectedDiagnostics.push(event); } });
   const fs = createMemoryFileSystem(), borrowed = new Uint8Array(257);
-  const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
     const set = Map.prototype.set, add = Set.prototype.add;
     Set.prototype.add = function(value: unknown) { if (mode === 'names' && value === 'Rate') throw Error('resident name visibility'); return add.call(this, value); };
     Map.prototype.set = function(key: unknown, value: unknown) {
@@ -40,7 +40,7 @@ it('preserves distinct shared-expression IDs, first definitions and owned replay
   const fs = createMemoryFileSystem(), borrowed = new Uint8Array(16384);
   let pending = 0, reads = 0, writes = 0, saved: ReturnType<typeof createGnumericValueStorage> | undefined;
   const ids = ['1', '01', '__proto__', 'é', 'é', '😀'.repeat(5000)];
-  const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_source, ctx) {
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_source, ctx) {
     const values = saved = createGnumericValueStorage({ ...ctx, createWorkingStorage() {
       const store = ctx.createWorkingStorage!();
       return { ...store, async read(position, count) { expect(++pending).toBe(1); reads++; expect(count).toBeLessThanOrEqual(16384);
@@ -73,7 +73,7 @@ it('preserves distinct shared-expression IDs, first definitions and owned replay
 it.each(['write', 'read', 'cancel', 'read-close'].flatMap(mode => [false, true].map(names => ({ mode, names }))))('retires formula storage after $mode failure (name index: $names)', async ({ mode, names }) => {
   const { createGnumericValueStorage } = await import('./gnumeric-value-storage.js');
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error('formula backing'), closeFailure = new Error('formula close');
-  const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_source, ctx) {
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_source, ctx) {
     let fail = false;
     const values = createGnumericValueStorage({ ...ctx, createWorkingStorage() {
       const store = ctx.createWorkingStorage!();
@@ -102,7 +102,7 @@ it('binds many distinct global, local and future declarations through bounded vi
   const bytes = new TextEncoder().encode('<g:Workbook xmlns:g="http://www.gnumeric.org/v10.dtd"><g:Names>' + declarations + '</g:Names><g:Sheets><g:Sheet><g:Name>Data</g:Name><g:Cells>' + cells + '</g:Cells><g:Names>' + declarations + '</g:Names></g:Sheet></g:Sheets></g:Workbook>');
   const expected = await readGnumeric(bytes, context);
   const fs = createMemoryFileSystem(), borrowed = new Uint8Array(257);
-  const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
+  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
     const add = Set.prototype.add, set = Map.prototype.set;
     Set.prototype.add = function(value: unknown) { if (typeof value === 'string' && value.startsWith('Rate_')) throw Error('resident names'); return add.call(this, value); };
     Map.prototype.set = function(key: unknown, value: unknown) { if (typeof key === 'string' && key.startsWith('["future-')) throw Error('resident future scope'); return set.call(this, key, value); };

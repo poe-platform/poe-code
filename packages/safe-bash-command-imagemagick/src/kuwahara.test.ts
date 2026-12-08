@@ -26,10 +26,10 @@ it(`Kuwahara ${fixture.name} (${mode})`, async () => {
     await fs.writeFile("/in.png", input);
     const args = ["/in.png", ...fixture.settings, "-kuwahara", "2x1", "+channel", "-depth", "8", "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    }) : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png"));
     expect([output.width, output.height]).toEqual([8, 8]);
@@ -105,10 +105,10 @@ for (const fixture of [
     await fs.writeFile("/in.png", input);
     const args = ["/in.png", ...fixture.settings, "-kuwahara", "2x1", "+channel", "PNG32:/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    }) : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png"));
     expect([output.width, output.height]).toEqual([8, 8]);

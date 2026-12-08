@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -20,17 +21,15 @@ for (const scenario of [
       fs.writeFileSync("/in.wav", encodeWav({ sampleRate: 8000,
         channels: scenario.delays.map(() => new Float64Array(scenario.length).fill(12000 / 32768)) }));
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-v", "error", "-y", "-i", "/in.wav", "-af",
           `${scenario.prefix}adelay=${scenario.delays.map(delay => `${delay}S`).join("|")},volume=${expression}:eval=frame`,
           "-c:a", "pcm_s16le", "/out.wav"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: { async readFile(p: string) { return fs.readFileSync(p); },
-          async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); },
-          async stat(p: string) { return fs.statSync(p); } },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(b: Uint8Array) { stderr += new TextDecoder().decode(b); } }
-      } as never);
+      } as never, fs);
       assert.equal(result.exitCode, 0, stderr);
       const actual = parseWav(fs.readFileSync("/out.wav") as Buffer).tracks[0]!.decodedAudio!.channelData;
       for (const [channel, delay] of scenario.delays.entries()) {

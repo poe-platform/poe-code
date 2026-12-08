@@ -35,7 +35,7 @@ it(`${route} changes XML declaration framing while retaining ${owner} content; $
     if (admitted) expect(await pending).toMatchObject({changed: true}); else await expect(pending).rejects.toMatchObject({code: "unsupported-edit"});
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/xml", replacement); await fs.writeFile("/output", enc("sentinel"));
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx xml set /input --part '/" + name + "' --file /xml --output /output --force --json");
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx xml set /input --part '/" + name + "' --file /xml --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(admitted ? 0 : 1);
     if (admitted) memory.writeFileSync("/output", await fs.readFile("/output")); else {expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, errors: [{code: "unsupported-edit"}]}); expect(await fs.readFile("/output")).toEqual(enc("sentinel"));}
     expect(await fs.readFile("/input")).toEqual(input);

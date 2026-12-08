@@ -25,14 +25,14 @@ it.each([
         const values = createCommandArguments(args);
         let stderr = "";
         expect(await createMagickCommand().execute({
-            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         })).toMatchObject({ exitCode: 0 });
         expect(stderr).toBe("");
     } else {
         expect(mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files))
+            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
     const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("/out")!;
@@ -43,7 +43,7 @@ for (const retained of [false, true])
 it(`preserves Hald colors and masked pixels across storage pages, retained=${retained}`, async () => {
     const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
     const args = ["-size", "513x2", "xc:red", "-write-mask", "xc:white", "xc:blue", "-hald-clut", "+write-mask", "-depth", "16", "-endian", "MSB", "rgb:/out"];
-    expect(await runMagickCli(args, retained ? { filesystem, cwd: "/" } : files))
+    expect(await runMagickCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = retained ? await filesystem.readFile("/out") : files.get("/out")!;
     expect(output).toEqual(Uint8Array.from({ length: 513 * 2 * 6 }, (_, i) => i % 6 < 2 ? 255 : 0));

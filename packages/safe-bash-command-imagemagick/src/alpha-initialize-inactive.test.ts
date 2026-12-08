@@ -19,7 +19,7 @@ it.each([
   let stdout = "", stderr = "";
   const result = await createMagickCommand().execute({
     command: "magick", args: args.args, argumentValues: args, cwd: "/", env: { MAGICK_THREAD_LIMIT: "1" },
-    fs: new MemoryFileSystem(), stdin: (async function* () {})(), signal: new AbortController().signal,
+    fs: (new MemoryFileSystem()).fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString(output === "info" ? "utf8" : "hex"); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });

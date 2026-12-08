@@ -46,7 +46,7 @@ describe(`${route} executes native template boundary ${boundary}; ${kind}; stric
     await result; output = new Uint8Array(memory.readFileSync("/output") as Buffer);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", encode("Retained destination")); await fs.writeFile("/data", encode(JSON.stringify(data))); await fs.writeFile("/ops", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
     try {
       const command = route === "cli" ? "docx template apply /input --data-file /data --output /output --force --json" : "docx batch /input --ops-file /ops --output /output --force --json";
       const result = await shell.exec(command + (boundary.endsWith("budget") ? " --limit retainedBytes=1048576" : ""), { signal: controller.signal });

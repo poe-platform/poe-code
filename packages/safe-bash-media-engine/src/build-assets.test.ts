@@ -74,7 +74,7 @@ it('verifies injected safe-fs streams without Node globals',async()=>{
  await fs.writeFile('/tool',bytes);
  const expected=createHash('sha256').update(bytes).digest('hex');
  vi.stubGlobal('Buffer',undefined);
- try {await verifyMediaExecutableAssets({executablePaths:{tool:'/tool'},expectedExecutableDigests:{tool:expected},maxExecutableBytes:bytes.length,fs});}
+ try {await verifyMediaExecutableAssets({executablePaths:{tool:'/tool'},expectedExecutableDigests:{tool:expected},maxExecutableBytes:bytes.length,fs:fs.fuse!});}
  finally {vi.unstubAllGlobals();}
 });
 

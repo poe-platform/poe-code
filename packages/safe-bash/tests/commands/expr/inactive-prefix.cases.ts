@@ -211,7 +211,7 @@ for (const reason of [undefined, null, false, 0, "", Object.assign(new Error("ca
 
 test("actual Shell/registry preserves nested inactive calls and literal invoke dispatch", async context => {
   const observed = observe(context);
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { LC_ALL: "unsupported-inactive-profile" } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "unsupported-inactive-profile" } });
   shell.use(exprCommands({ limits: { maxNumericDigits: 1 } }));
   shell.use(async (invocation, next) => {
     if (invocation.command === "expr" && invocation.args[0] === "dispatch") {

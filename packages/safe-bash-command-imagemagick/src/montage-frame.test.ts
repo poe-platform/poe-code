@@ -26,7 +26,7 @@ it.each([
   const options = ["-tile", tile, ...extra, "-geometry", "4x4+2+2", ...mode.flatMap(value => ["-mode", value])];
   const args = [...options, ...files.keys(), "png:-"];
   const result = execution === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, execution === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    : await runMontageCli(args, execution === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   expect([actual.width, actual.height]).toEqual([width, height]);
@@ -64,7 +64,7 @@ it.each([
   }
   const args = [...options, "-geometry", "+2+2", ...files.keys(), "png:-"];
   const result = execution === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, execution === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    : await runMontageCli(args, execution === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   expect([actual.width, actual.height]).toEqual([width, height]);

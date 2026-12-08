@@ -59,9 +59,9 @@ it("renders retained Link borders and preserves URI extraction", async () => {
   const fs = createMemoryFileSystem();
   await fs.mkdir("/scratch");
   await fs.writeFile("/input.pdf", bytes);
-  const storage = { fs, directory: "/scratch" };
-  const source = await PdfFileSource.open(fs, "/input.pdf");
-  const backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
+  const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
+  const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
   const retained = await PdfRetainedDocument.open(source, storage, {
     valueArrays: { arrayStorage: backing, storedArrayKeys: ["Annots", "Border", "C"] }
   });

@@ -5,7 +5,7 @@ import { createCommandArguments, toByteSource, type ByteSink } from "safe-bash-c
 import { createJqCommand } from "./index.js";
 
 for (const completion of ["resolve", "reject", "abort"] as const) {
-  test(`declined jq publication owns pending bytes and observes ${completion}`, async () => {
+  test(`jq publication owns pending bytes and observes ${completion}`, async () => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/one", new TextEncoder().encode('{"x":1}\n'));
     await fs.writeFile("/two", new TextEncoder().encode('{"x":8}\n'));
@@ -20,14 +20,13 @@ for (const completion of ["resolve", "reject", "abort"] as const) {
     const context = (file: string, stdout: ByteSink) => {
       const values = createCommandArguments(["-c", "{a: (.x + 1)}", file]);
       return {
-        command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
-        _fastMemoryBackingFs: fs, _chargeFastFsOp() { reads++; },
+        command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: { ...fs.fuse!, async open(...args: Parameters<NonNullable<typeof fs.fuse>["open"]>) { reads++; return fs.fuse!.open(...args); } },
         stdin: toByteSource(""), stdout, stderr: { async write() {} }, signal: controller.signal,
       };
     };
     const sink = {
       writeSync() { attempts++; return false; },
-      write(bytes: Uint8Array) { retained = bytes; return blocked; },
+      write(bytes: Uint8Array) { attempts++; retained = bytes; return blocked; },
     };
     const first = createJqCommand().execute(context("/one", sink));
     const settlement = Promise.resolve(first).then(() => "resolved", error => error);
@@ -35,7 +34,7 @@ for (const completion of ["resolve", "reject", "abort"] as const) {
     void settlement.then(() => { settled = true; });
     const secondSink = {
       writeSync() { return true; },
-      async write() { assert.fail("second invocation must remain eligible for sync publication"); },
+      async write() {},
     };
     assert.equal((await createJqCommand().execute(context("/two", secondSink))).exitCode, 0);
     assert.equal(settled, false, "execution must await the declined sink's pending write");

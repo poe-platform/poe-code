@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -15,21 +16,15 @@ for (const [values, type] of [
     })) });
     const volume = Volume.fromJSON({ "/in.mp4": Buffer.from(input), "/out/keep.ts": "unrelated" });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-i", "/in.mp4", "-c", "copy", "-f", "hls", "-hls_time", "1",
         "-hls_list_size", "1", "-hls_flags", "delete_segments",
         ...values.flatMap(value => ["-hls_playlist_type", value]), "/out/main.m3u8"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); },
-        async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); },
-        async rm(path: string) { volume.unlinkSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const first = type ? 0 : 3;
     assert.equal(String(volume.readFileSync("/out/main.m3u8")), [
@@ -50,20 +45,14 @@ for (const value of ["-1", "3", "1x", "live", "VOD", "", undefined]) {
     const volume = Volume.fromJSON({ "/out.m3u8": "original playlist", "/out0.ts": "original segment" });
     const before = volume.toJSON();
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-f", "lavfi", "-i", "color=s=16x16:d=1", "/out.m3u8",
         "-hls_playlist_type", ...(value === undefined ? [] : [value])],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); },
-        async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); },
-        async rm(path: string) { volume.unlinkSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 1);
     assert.ok(stderr.includes("invalid hls_playlist_type"), stderr);
     assert.deepEqual(volume.toJSON(), before);

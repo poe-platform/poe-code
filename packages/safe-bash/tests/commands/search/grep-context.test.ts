@@ -44,7 +44,7 @@ test("grep context uses the VFS and separates groups across files", async () => 
   const fs = new MemoryFileSystem();
   await fs.writeFile("/first", Buffer.from("before\nalpha\nafter\n"));
   await fs.writeFile("/second", Buffer.from("alpha\nlast\n"));
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   shell.register(grepCommands()[0]!);
   try {
     const result = await shell.exec("grep -nC1 alpha first second");

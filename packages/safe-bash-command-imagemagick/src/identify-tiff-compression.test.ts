@@ -23,12 +23,12 @@ for (const route of ["sync", "buffered", "retained", "command"] as const) {
         let result;
         if (route === "sync") result = runIdentifyCliSync(args, files);
         else if (route === "buffered" || route === "retained") {
-            result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         } else {
             let stdout = "", stderr = "";
             const status = await createIdentifyCommand().execute({
                 command: "identify", args: createCommandArguments(args).args,
-                cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

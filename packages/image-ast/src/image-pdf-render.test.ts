@@ -17,10 +17,10 @@ function fixture(){
 
 it.each([{page:0,density:72},{page:1,density:144},{page:99,density:72}])("decodes PDF ranges with buffered pixel parity (%j)",async options=>{
  const bytes=fixture(),expected=decodeImage(bytes,options),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal});
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal});
  const borrowed=new Uint8Array(16384),read=vi.fn(async(position:number,length:number)=>{if(length>borrowed.length)throw Error("whole input");borrowed.set(bytes.subarray(position,position+length));return borrowed.subarray(0,length);});
  try{
-  const image=await tryPdfDecode({size:bytes.length,read},storage,fs,"/scratch",signal,options);
+  const image=await tryPdfDecode({size:bytes.length,read},storage,fs.fuse!,"/scratch",signal,options);
   expect(image).toBeDefined();const actual=new Uint8Array(image!.width*image!.height*4);
   for(let offset=0;offset<actual.length;offset+=4096)actual.set(await storage.read(image!.position+offset,Math.min(4096,actual.length-offset)),offset);
   expect({...image,position:undefined}).toEqual({...expected,data:undefined});expect(actual).toEqual(expected.data);
@@ -31,7 +31,7 @@ it.each([{page:0,density:72},{page:1,density:144},{page:99,density:72}])("decode
 it("uses the injected filesystem for PDF SDK conversion and composite resources",async()=>{
  const fs=createMemoryFileSystem(),bytes=fixture();await fs.writeFile("/input.pdf",bytes);
  const whole=vi.fn(()=>{throw Error("whole-file I/O");});
- const filesystem=new Proxy(fs,{get(target,key){if(key==="readFile"||key==="writeFile")return whole;const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const filesystem=new Proxy(fs.fuse!,{get(target,key){if(key==="readFile"||key==="writeFile")return whole;const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  await sharp("/input.pdf",{filesystem}).png().toFile("/output.png");
  expect(decodeImage(await fs.readFile("/output.png")).data).toEqual(decodeImage(bytes).data);
  await sharp({create:{width:17,height:23,channels:4,background:"white"},filesystem}).composite([{input:"/input.pdf"}]).png().toFile("/composite.png");
@@ -41,9 +41,9 @@ it("uses the injected filesystem for PDF SDK conversion and composite resources"
 
 it.each(["write","cancel"])("cleans PDF scratch after pixel %s failure",async phase=>{
  const bytes=fixture(),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const controller=new AbortController(),reason=new Error(phase),storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal:controller.signal});
+ const controller=new AbortController(),reason=new Error(phase),storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal:controller.signal});
  const backing={allocate:storage.allocate.bind(storage),read:storage.read.bind(storage),async write(){if(phase==="cancel"){controller.abort(reason);return;}throw reason;}};
- try{await expect(tryPdfDecode({size:bytes.length,async read(position,length){return bytes.subarray(position,position+length);}},backing,fs,"/scratch",controller.signal)).rejects.toBe(reason);}
+ try{await expect(tryPdfDecode({size:bytes.length,async read(position,length){return bytes.subarray(position,position+length);}},backing,fs.fuse!,"/scratch",controller.signal)).rejects.toBe(reason);}
  finally{await storage.close();}
  expect(await fs.readdir("/scratch")).toEqual([]);
 });
@@ -55,13 +55,13 @@ it.each(["F", "Font"])("backs inline font %s widths and encodings before decodin
  dictSet(page.pageDict,"Resources",cosDict({Font:cosDict({[fontName]:cosDict({Subtype:cosName("Type1"),BaseFont:cosName("Helvetica"),FirstChar:cosNumber(0),Widths:cosArray(Array.from({length:2048},()=>cosNumber(500))),Encoding:cosDict({Differences:cosArray([cosNumber(65),...Array.from({length:1024},()=>cosName("B"))])})})})}));
  dictSet(page.pageDict,"Contents",original.cos.allocateObject(cosStream(new TextEncoder().encode(`BT /${fontName} 12 Tf 2 8 Td (A) Tj ET`))));
  const bytes=original.save(),expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},4);
  const source={size:bytes.length,async read(at:number,n:number){return bytes.subarray(at,at+n);}};
  const open=vi.spyOn(PdfRetainedReader,"open");
  try{
-  const metadata=await tryPdfMetadata(source,fs,"/scratch",signal,{},storage);
+  const metadata=await tryPdfMetadata(source,fs.fuse!,"/scratch",signal,{},storage);
   expect(metadata).toMatchObject({width:32,height:24});
-  const image=await tryPdfDecode(source,storage,fs,"/scratch",signal);
+  const image=await tryPdfDecode(source,storage,fs.fuse!,"/scratch",signal);
   const actual=await storage.read(image!.position,image!.width*image!.height*4);
   expect(actual).toEqual(expected.data);
   for(const call of open.mock.calls)expect(call[2]?.valueArrays?.arrayStorage).toBe(storage);
@@ -78,7 +78,7 @@ it.each(["inline", "indirect"])("backs %s XObject and property maps during PDF r
  dictSet(page.pageDict,"Resources",cosDict({XObject:mode==="indirect"?doc.cos.allocateObject(objects):objects,Properties:mode==="indirect"?doc.cos.allocateObject(properties):properties}));
  page.setRawContentStream("/Span /Properties BDC /XObject Do EMC");
  const bytes=doc.save(),expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},4);
  const push=Array.prototype.push;
  Array.prototype.push=function<T>(this:T[],...values:T[]):number{
   const length=push.apply(this,values);
@@ -87,8 +87,8 @@ it.each(["inline", "indirect"])("backs %s XObject and property maps during PDF r
  };
  try{
   const source={size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}};
-  expect(await tryPdfMetadata(source,fs,"/scratch",signal)).toMatchObject({width:12,height:12});
-  const image=await tryPdfDecode(source,storage,fs,"/scratch",signal);
+  expect(await tryPdfMetadata(source,fs.fuse!,"/scratch",signal)).toMatchObject({width:12,height:12});
+  const image=await tryPdfDecode(source,storage,fs.fuse!,"/scratch",signal);
   expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);
  }finally{Array.prototype.push=push;await storage.close();}
  expect(await fs.readdir("/scratch")).toEqual([]);
@@ -104,7 +104,7 @@ it.each(["inline","map","state","both"])("backs %s graphics-state dashes before 
  dictSet(page.pageDict,"Resources",cosDict({ExtGState:mode==="map"||mode==="both"?original.cos.allocateObject(states):states}));
  page.setRawContentStream("/Dashes gs 1 w 1 8 m 23 8 l S");
  const bytes=original.save(),expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},4);
  const source={size:bytes.length,async read(at:number,n:number){return bytes.subarray(at,at+n);}};
  let seen=0;
  const lookup=PdfRetainedReader.prototype.lookup;
@@ -123,9 +123,9 @@ it.each(["inline","map","state","both"])("backs %s graphics-state dashes before 
   return result;
  });
  try{
-  expect(await tryPdfMetadata(source,fs,"/scratch",signal,{},storage)).toMatchObject({width:24,height:16});
+  expect(await tryPdfMetadata(source,fs.fuse!,"/scratch",signal,{},storage)).toMatchObject({width:24,height:16});
   const metadataReads=seen;if(mode==="inline")expect(metadataReads).toBeGreaterThan(0);
-  const image=await tryPdfDecode(source,storage,fs,"/scratch",signal);
+  const image=await tryPdfDecode(source,storage,fs.fuse!,"/scratch",signal);
   expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);
   expect(seen).toBeGreaterThan(metadataReads);
  }finally{spy.mockRestore();await storage.close();}
@@ -147,7 +147,7 @@ it.each(["inline", "named", "map", "property", "value", "chain"])("keeps %s Actu
  }
  page.setRawContentStream(`/Span ${mode==="inline"?`<< /ActualText (${replacement}) >>`:"/Replacement"} BDC BT /F 10 Tf 1 5 Td (A) Tj ET EMC`);
  const bytes=doc.save(),expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},4);
  const evaluate=PdfRetainedPage.prototype.evaluateSteps;let seen=0;
  const spy=vi.spyOn(PdfRetainedPage.prototype,"evaluateSteps").mockImplementation(async function*(...args){
   for await(const event of evaluate.apply(this,args)){
@@ -156,7 +156,7 @@ it.each(["inline", "named", "map", "property", "value", "chain"])("keeps %s Actu
   }
  });
  try{
-  const image=await tryPdfDecode({size:bytes.length,async read(at,length){return bytes.subarray(at,at+length);}},storage,fs,"/scratch",signal);
+  const image=await tryPdfDecode({size:bytes.length,async read(at,length){return bytes.subarray(at,at+length);}},storage,fs.fuse!,"/scratch",signal);
   expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);expect(seen).toBeGreaterThan(0);
  }finally{spy.mockRestore();await storage.close();}
  expect(await fs.readdir("/scratch")).toEqual([]);
@@ -172,9 +172,9 @@ it.each(["AllOn","AnyOn","AllOff","AnyOff"])("preserves Sips PDF pixels with bac
  dictSet(page.pageDict,"Resources",cosDict({Properties:cosDict({Layer:membership})}));
  page.setRawContentStream("/OC /Layer BDC 1 0 0 rg 1 1 20 10 re f EMC");
  const bytes=doc.save(),expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},4);
  try{
-  const image=await tryPdfDecode({size:bytes.length,async read(at,n){return bytes.subarray(at,at+n);}},storage,fs,"/scratch",signal);
+  const image=await tryPdfDecode({size:bytes.length,async read(at,n){return bytes.subarray(at,at+n);}},storage,fs.fuse!,"/scratch",signal);
   expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);
  }finally{await storage.close();}
  expect(await fs.readdir("/scratch")).toEqual([]);
@@ -190,12 +190,12 @@ it("keeps compressed PDF xref ranges in caller backing during inspection and ren
  const suffix=new TextEncoder().encode(`\n${size.value} 0 obj << /Type /XRef /Size ${size.value+1} /Root ${root.objectNumber} ${root.generationNumber} R /Prev ${revision.xrefOffset} /W [0 1 0] /Index [${Array.from({length:256},(_,i)=>`${i} 0`).join(" ")}] /Length 0 >> stream\n\nendstream endobj\nstartxref\n${base.length+1}\n%%EOF`);
  const bytes=new Uint8Array(base.length+suffix.length);bytes.set(base);bytes.set(suffix,base.length);
  const expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},2);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},2);
  const source={size:bytes.length,async read(at:number,n:number){return bytes.subarray(at,at+n);}};
  const open=vi.spyOn(PdfRetainedReader,"open");
  try{
-  expect(await tryPdfMetadata(source,fs,"/scratch",signal,{},storage)).toMatchObject({width:16,height:12});
-  const image=await tryPdfDecode(source,storage,fs,"/scratch",signal);
+  expect(await tryPdfMetadata(source,fs.fuse!,"/scratch",signal,{},storage)).toMatchObject({width:16,height:12});
+  const image=await tryPdfDecode(source,storage,fs.fuse!,"/scratch",signal);
   expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);
   for(const result of open.mock.results){
    const document=await result.value;
@@ -211,12 +211,12 @@ it("backs page-tree child lists while preserving selected-page metadata and pixe
  const original=PdfDocument.create();
  for(let i=0;i<64;i++){const page=original.addPage([16+i,12]);page.setRawContentStream(new TextEncoder().encode("0.2 0.7 0.4 rg 2 3 8 6 re f"));}
  const bytes=original.save(),options={page:63},expected=decodeImage(bytes,options),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},2);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},2);
  const source={size:bytes.length,async read(at:number,n:number){return bytes.subarray(at,at+n);}};
  const lookup=vi.spyOn(PdfRetainedReader.prototype,"lookup");
  try{
-  expect(await tryPdfMetadata(source,fs,"/scratch",signal,options,storage)).toMatchObject({width:79,height:12,pages:64,pagePrimary:63});
-  const image=await tryPdfDecode(source,storage,fs,"/scratch",signal,options);
+  expect(await tryPdfMetadata(source,fs.fuse!,"/scratch",signal,options,storage)).toMatchObject({width:79,height:12,pages:64,pagePrimary:63});
+  const image=await tryPdfDecode(source,storage,fs.fuse!,"/scratch",signal,options);
   expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);
   let visited=0;
   for(let i=0;i<lookup.mock.calls.length;i++)if(lookup.mock.calls[i]![2]?.[0]==="Kids"){
@@ -241,12 +241,12 @@ it.each(["ExtGState","ColorSpace","Pattern","Shading"].flatMap(key=>["inline","i
  dictSet(page.pageDict,"Resources",mode==="indirect"?doc.cos.allocateObject(resources):resources);
  page.setRawContentStream(key==="Shading"?"/Selected sh":key==="Pattern"?"/Pattern cs /Selected scn 0 0 12 12 re f":key==="ColorSpace"?"/Selected cs 1 0 0 sc 0 0 12 12 re f":"/Selected gs 1 0 0 rg 0 0 12 12 re f");
  const bytes=doc.save(),expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},4);
  const push=Array.prototype.push;Array.prototype.push=function<T>(this:T[],...values:T[]):number{const length=push.apply(this,values);if(length>64&&values.some(value=>(value as {key?:{decoded?:string}})?.key?.decoded?.startsWith("UnusedStateMap")))throw Error("resident rendering resource map");return length;};
  try{
   const source={size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}};
-  expect(await tryPdfMetadata(source,fs,"/scratch",signal,{},storage)).toMatchObject({width:12,height:12});
-  const image=await tryPdfDecode(source,storage,fs,"/scratch",signal);
+  expect(await tryPdfMetadata(source,fs.fuse!,"/scratch",signal,{},storage)).toMatchObject({width:12,height:12});
+  const image=await tryPdfDecode(source,storage,fs.fuse!,"/scratch",signal);
   expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);
  }finally{Array.prototype.push=push;await storage.close();}
  expect(await fs.readdir("/scratch")).toEqual([]);
@@ -261,12 +261,12 @@ it.each(["Font","ExtGState"].flatMap(key=>[false,true].map(indirect=>({key,indir
  dictSet(page.pageDict,"Resources",cosDict({[key]:indirect?doc.cos.allocateObject(map):map}));
  page.setRawContentStream(key==="Font"?"BT /Selected 8 Tf 1 3 Td (x) Tj ET":"/Selected gs 1 0 0 rg 0 0 12 12 re f");
  const bytes=doc.save(),expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},4);
  const push=Array.prototype.push;Array.prototype.push=function<T>(this:T[],...values:T[]):number{if(this.length>=64&&values.some(value=>(value as {kind?:string;value?:number})?.kind==="number"&&(value as {value:number}).value===743))throw Error("unused definition became resident");return push.apply(this,values);};
  try{
   const source={size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}};
-  expect(await tryPdfMetadata(source,fs,"/scratch",signal,{},storage)).toMatchObject({width:12,height:12});
-  const image=await tryPdfDecode(source,storage,fs,"/scratch",signal);
+  expect(await tryPdfMetadata(source,fs.fuse!,"/scratch",signal,{},storage)).toMatchObject({width:12,height:12});
+  const image=await tryPdfDecode(source,storage,fs.fuse!,"/scratch",signal);
   expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);
  }finally{Array.prototype.push=push;await storage.close();}
  expect(await fs.readdir("/scratch")).toEqual([]);
@@ -280,11 +280,11 @@ it.each(["inline","map","state","both","stream","encrypted-stream"])("reads sele
  dictSet(page.pageDict,"Resources",cosDict({ExtGState:mode==="map"||mode==="both"?doc.cos.allocateObject(states):states}));
  page.setRawContentStream("/Selected gs 1 0 0 rg 0 0 12 12 re f 0 0 1 RG 1 2 m 10 9 l S BT 1 3 Td (x) Tj ET");
  const bytes=mode==="encrypted-stream"?doc.save({encrypt:{revision:3}}):doc.save(),expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},4);
  const push=Array.prototype.push;Array.prototype.push=function<T>(this:T[],...values:T[]):number{if(this.length>=64&&values.some(value=>(value as {kind?:string;value?:number})?.kind==="number"&&(value as {value:number}).value===747))throw Error("unused selected-state field became resident");return push.apply(this,values);};
  try{
   const source={size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}};
-  const image=await tryPdfDecode(source,storage,fs,"/scratch",signal);
+  const image=await tryPdfDecode(source,storage,fs.fuse!,"/scratch",signal);
   expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);
  }finally{Array.prototype.push=push;await storage.close();}
  expect(await fs.readdir("/scratch")).toEqual([]);
@@ -299,10 +299,10 @@ it.each(["BM", "Font", "ca"].flatMap(key => [false, true].map(indirect => ({key,
  dictSet(page.pageDict,"Resources",cosDict({ExtGState:cosDict({Selected:cosDict({[key]:indirect?doc.cos.allocateObject(value):value})})}));
  page.setRawContentStream("0 1 0 rg 0 0 12 12 re f /Selected gs 1 0 0 rg 0 0 12 12 re f"+(key==="Font"?" 0 0 0 rg BT 1 3 Td (x) Tj ET":""));
  const bytes=doc.save(),expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},4);
  const push=Array.prototype.push;Array.prototype.push=function<T>(this:T[],...values:T[]):number{if(this.length>=64&&values.some(value=>(value as {kind?:string;value?:number})?.kind==="number"&&(value as {value:number}).value===751))throw Error("unused selected field array tail became resident");return push.apply(this,values);};
  try{
-  const image=await tryPdfDecode({size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}},storage,fs,"/scratch",signal);
+  const image=await tryPdfDecode({size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}},storage,fs.fuse!,"/scratch",signal);
   expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);
  }finally{Array.prototype.push=push;await storage.close();}
  expect(await fs.readdir("/scratch")).toEqual([]);
@@ -331,10 +331,10 @@ it.each(["font", "descriptor", "encoding", "descendant", "matrix", "glyphs"].fla
  dictSet(page.pageDict,"Resources",cosDict({Font:cosDict({Selected:mode==="stream"?doc.cos.allocateObject(cosStream(font,new Uint8Array())):indirect?doc.cos.allocateObject(font):font})}));
  page.setRawContentStream("BT /Selected 9 Tf 1 3 Td "+(location==="descendant"?"<00780078>":"(xx)")+" Tj ET");
  const bytes=mode==="encrypted"?doc.save({encrypt:{revision:3}}):doc.save(),expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},4);
  const push=Array.prototype.push;Array.prototype.push=function<T>(this:T[],...values:T[]):number{if(this.length>=64&&values.some(value=>(value as {kind?:string;value?:number})?.kind==="number"&&(value as {value:number}).value===757))throw Error("unused selected font field became resident");return push.apply(this,values);};
  try{
-  const image=await tryPdfDecode({size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}},storage,fs,"/scratch",signal);
+  const image=await tryPdfDecode({size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}},storage,fs.fuse!,"/scratch",signal);
   expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);
  }finally{Array.prototype.push=push;await storage.close();}
  expect(await fs.readdir("/scratch")).toEqual([]);
@@ -350,10 +350,10 @@ it.each(["Alpha","Luminosity"].flatMap(subtype=>["inline","indirect","encrypted"
  page.setRawContentStream("/Selected gs 1 0 0 rg 0 0 12 12 re f");
  const bytes=mode==="encrypted"?doc.save({encrypt:{revision:3}}):doc.save(),expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
  expect(expected.data.some((value,index)=>index%4===1&&value>0)).toBe(true);
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},4);
  const push=Array.prototype.push;Array.prototype.push=function<T>(this:T[],...values:T[]):number{if(this.length>=64&&values.some(value=>(value as {kind?:string;value?:number})?.kind==="number"&&(value as {value:number}).value===761))throw Error("unused selected soft-mask field became resident");return push.apply(this,values);};
  try{
-  const image=await tryPdfDecode({size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}},storage,fs,"/scratch",signal);
+  const image=await tryPdfDecode({size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}},storage,fs.fuse!,"/scratch",signal);
   expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);
  }finally{Array.prototype.push=push;await storage.close();}
  expect(await fs.readdir("/scratch")).toEqual([]);
@@ -375,10 +375,10 @@ it.each(["Alpha","Luminosity"].flatMap(subtype=>["inline","indirect","encrypted"
  page.setRawContentStream("/Selected gs 1 0 0 rg 0 0 12 12 re f");
  const bytes=mode.startsWith("encrypted")?doc.save({encrypt:{revision:3}}):doc.save(),expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
  expect(expected.data.some((value,index)=>index%4===1&&value>0)).toBe(true);
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},4);
  const push=Array.prototype.push;Array.prototype.push=function<T>(this:T[],...values:T[]):number{if(this.length>=64&&values.some(value=>(value as {kind?:string;value?:number})?.kind==="number"&&(value as {value:number}).value===763))throw Error("unused selected transfer field became resident");return push.apply(this,values);};
  try{
-  const image=await tryPdfDecode({size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}},storage,fs,"/scratch",signal);
+  const image=await tryPdfDecode({size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}},storage,fs.fuse!,"/scratch",signal);
   expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);
  }finally{Array.prototype.push=push;await storage.close();}
  expect(await fs.readdir("/scratch")).toEqual([]);
@@ -398,9 +398,9 @@ it.each(["form","group","matrix","bbox"].flatMap(location=>(location==="form"?["
  else{dictSet(page.pageDict,"Resources",cosDict({ExtGState:cosDict({Selected:cosDict({SMask:cosDict({S:cosName("Luminosity"),G:form,BC:cosArray([.2,.3,.4].map(value=>cosNumber(value)))})})})}));page.setRawContentStream("/Selected gs 1 0 0 rg 0 0 12 12 re f");}
  const bytes=mode==="encrypted"?doc.save({encrypt:{revision:3}}):doc.save(),expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
  expect(expected.data.some((value,index)=>index%4===1&&value<255)).toBe(true);
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4);
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},4);
  const push=Array.prototype.push;Array.prototype.push=function<T>(this:T[],...values:T[]):number{if(this.length>=64&&values.some(value=>(value as {kind?:string;value?:number})?.kind==="number"&&(value as {value:number}).value===773))throw Error("unused Form metadata became resident");return push.apply(this,values);};
- try{const image=await tryPdfDecode({size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}},storage,fs,"/scratch",signal);expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);}
+ try{const image=await tryPdfDecode({size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}},storage,fs.fuse!,"/scratch",signal);expect(await storage.read(image!.position,image!.width*image!.height*4)).toEqual(expected.data);}
  finally{Array.prototype.push=push;await storage.close();}
  expect(await fs.readdir("/scratch")).toEqual([]);
 });
@@ -418,9 +418,9 @@ it.each(["image","soft-mask","explicit-mask","color-key","matte"].flatMap(locati
  dictSet(page.pageDict,"Resources",cosDict({XObject:cosDict({Selected:image})}));page.setRawContentStream("12 0 0 12 0 0 cm /Selected Do");
  const bytes=encrypted?doc.save({encrypt:{revision:3}}):doc.save(),expected=decodeImage(bytes),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
  expect(expected.data.some((value,index)=>index%4!==3&&value<255)).toBe(true);
- const signal=new AbortController().signal,storage=new PagedStorage({fs,cwd:"/scratch",env:{},signal},4),push=Array.prototype.push;
+ const signal=new AbortController().signal,storage=new PagedStorage({fs: fs.fuse!,cwd:"/scratch",env:{},signal},4),push=Array.prototype.push;
  Array.prototype.push=function<T>(this:T[],...values:T[]):number{if(this.length>=64&&values.some(value=>(value as {kind?:string;value?:number})?.kind==="number"&&(value as {value:number}).value===779))throw Error("unused image metadata became resident");return push.apply(this,values);};
- try{const actual=await tryPdfDecode({size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}},storage,fs,"/scratch",signal);expect(await storage.read(actual!.position,actual!.width*actual!.height*4)).toEqual(expected.data);}
+ try{const actual=await tryPdfDecode({size:bytes.length,async read(position:number,length:number){return bytes.subarray(position,position+length);}},storage,fs.fuse!,"/scratch",signal);expect(await storage.read(actual!.position,actual!.width*actual!.height*4)).toEqual(expected.data);}
  finally{Array.prototype.push=push;await storage.close();}
  expect(await fs.readdir("/scratch")).toEqual([]);
 });

@@ -10,7 +10,7 @@ test("virtual ssconvert refuses uncaptured multibyte input and retains the desti
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.csv", new Uint8Array([0xa4, 0x40, 10]));
   await fs.writeFile("/output.csv", new TextEncoder().encode("preserve"));
-  const shell = new Shell({ fs }).use(ssconvertCommands({ codecs: [],
+  const shell = new Shell({ fs: fs.fuse! }).use(ssconvertCommands({ codecs: [],
     environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 1000, outputBytes: 1000, cells: 100, sheets: 1, operations: 100 } }));
   try {

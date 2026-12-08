@@ -22,7 +22,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   const context = {...textContext, limits: {...textContext.limits, maxPathBytes: new TextEncoder().encode(name).length + (boundary === "below" ? -1 : boundary === "above" ? 1 : 0)}};
   if (route === "shell") {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec(`docx xml get /input --part '/${name}' --raw > /raw`);
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec(`docx xml get /input --part '/${name}' --raw > /raw`);
     expect(result.exitCode, result.stderr).toBe(boundary === "below" ? 4 : 0);
     expect(result.stdout).toBe(""); if (boundary !== "below") expect(await fs.readFile("/raw")).toEqual(main);
     expect(await fs.readFile("/input")).toEqual(original);

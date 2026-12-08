@@ -13,7 +13,7 @@ const bindings = {
 };
 
 test("csvkit user dialect roundtrips preserve literal escape characters, quotes, multiline and UTF-8 cells", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(bindings));
   const inputs = [
     'name,value\n"A, B","say ""hi"""\n',
     'name,value\n"A\nB",~literal~\n',
@@ -43,7 +43,7 @@ test("csvclean quoted filename label and redirected diagnostics preserve owned V
   const filename = '/one, "two".csv';
   const input = new TextEncoder().encode('name,amount\n"A\nB"\nC,02\n');
   await fs.writeFile(filename, input);
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("file='/one, \"two\".csv'; csvclean --length-mismatch --label - \"$file\" 2>/errors.csv | csvgrep -c name -m C");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {

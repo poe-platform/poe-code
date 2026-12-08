@@ -25,11 +25,11 @@ it.each([
     let stderr = "";
     const commandArgs = createCommandArguments(args);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: commandArgs.args, argumentValues: commandArgs, fs: filesystem, cwd: "/", env: {},
+        command: "magick", args: commandArgs.args, argumentValues: commandArgs, fs: filesystem.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
@@ -45,7 +45,7 @@ it(`preserves 16-bit background and unselected channels: ${operation}, retained=
     const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.png", input);
     expect(await runMagickCli(["-background", "#123456789abc", "/in.png", "/in.png", "-channel", "R", "-interpolate", "background", operation, "/out.png"],
-        retained ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+        retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!).data16)
         .toEqual(Uint16Array.of(0x1234, 0x8034, 0xc045, 0x9876));
 });

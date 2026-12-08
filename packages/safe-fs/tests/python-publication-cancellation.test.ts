@@ -1,46 +1,36 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { PythonFileSystem } from "../src/python/index.js";
-import { withObjectFileDescriptors, type ObjectFilePublicationStore } from "../src/fs/object-publication/index.js";
+import { S3FileSystem } from "../src/fs/s3/filesystem.js";
+import { MockS3Client } from "../src/fs/s3/mock.js";
 
 it("cancels Python close publication and drains it before the next interpreter filesystem call (#4136)", async () => {
-  const storage = new MemoryFileSystem();
-  const store: ObjectFilePublicationStore = { async acquire() { return undefined; } };
-  const controller = new AbortController();
-  const reason = new Error("large publication deadline");
-  let entered!: () => void;
-  const publishing = new Promise<void>(resolve => { entered = resolve; });
-  let settled = false;
-  store.publish = async (_path, _revision, source, options) => {
-    if (options.size === 0) {
-      for await (const ignoredChunk of source) { /* Drain the empty creation source. */ }
-      return { revision: "created", stat: { type: "file", size: 0, mode: 0o600, mtimeMs: 0, atimeMs: 0, ctimeMs: 0 }, async read() { return new Uint8Array(); }, async close() {} };
-    }
-    for await (const ignoredChunk of source) break;
-    entered();
-    try {
-      await new Promise<void>((_resolve, reject) => {
-        options.signal?.addEventListener("abort", () => reject(options.signal!.reason), { once: true });
-        if (options.signal?.aborted) reject(options.signal.reason);
-      });
-      throw new Error("publication unexpectedly completed");
-    } finally { settled = true; }
-  };
-  const fs = withObjectFileDescriptors(storage, store, { maxOpenFiles: 1 });
-  const first = new PythonFileSystem(fs, { cwd: "/", signal: controller.signal });
-  const handle = await first.dispatch({ op: "open", args: ["/large", { access: "write", creation: "ifMissing" }] }) as number;
-  const chunk = new Uint8Array(65536).fill(42);
-  for (let index = 0; index < 2; index++) await first.dispatch({ op: "write", args: [handle, chunk, null] });
-  const closing = first.dispatch({ op: "close", args: [handle] });
-  void closing.catch(() => {});
-  await publishing;
-  controller.abort(reason);
-  await expect(closing).rejects.toBe(reason);
-  await first.close();
-  expect(settled).toBe(true);
-  const second = new PythonFileSystem(fs, { cwd: "/" });
-  const next = await second.dispatch({ op: "open", args: ["/next", { access: "read", creation: "ifMissing" }] }) as number;
-  await second.dispatch({ op: "close", args: [next] });
-  await second.close();
-  await expect(storage.stat("/large")).rejects.toMatchObject({ code: "ENOENT" });
+  const client=new MockS3Client({buckets:['publication']});
+  const controller=new AbortController(),reason=new Error('large publication deadline');
+  let entered!:()=>void,settled=false,largeWrites=0;
+  const publishing=new Promise<void>(resolve=>{entered=resolve;});
+  const transport=new Proxy(client,{get(target,key){
+    if(key==='putObject')return async(...args:Parameters<typeof target.putObject>)=>{
+      if(args[0].Body.length){
+        largeWrites++;entered();
+        if(largeWrites>1)throw new Error('cancelled publication was retried without cancellation');
+        try{await new Promise<void>((_resolve,reject)=>{args[1]?.abortSignal?.addEventListener('abort',()=>reject(args[1]!.abortSignal!.reason),{once:true});});}
+        finally{settled=true;}
+      }
+      return target.putObject(...args);
+    };
+    const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+  }});
+  const fs=new S3FileSystem({bucket:'publication',transport}).fuse!;
+  const first=new PythonFileSystem(fs,{cwd:'/',signal:controller.signal});
+  const handle=await first.dispatch({op:'open',args:['/large',65]}) as number;
+  for(let index=0;index<2;index++)await first.dispatch({op:'write',args:[handle,new Uint8Array(65536).fill(42),null]});
+  const closing=first.dispatch({op:'close',args:[handle]});void closing.catch(()=>{});
+  await publishing;controller.abort(reason);
+  await expect(closing).rejects.toBe(reason);await first.close();
+  expect(settled).toBe(true);expect(largeWrites).toBe(1);
+  const second=new PythonFileSystem(fs,{cwd:'/'});
+  const next=await second.dispatch({op:'open',args:['/next',65]}) as number;
+  await second.dispatch({op:'close',args:[next]});await second.close();
+  expect((await client.headObject({Bucket:'publication',Key:'large'})).ContentLength).toBe(0);
+  await fs.destroy();
 });

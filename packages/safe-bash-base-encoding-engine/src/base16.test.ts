@@ -18,7 +18,7 @@ for (const [input, ignore, expected] of [
     })() : toByteSource(input);
     const result = await createBaseCommand("basenc", Infinity).execute({
       command: "basenc", args: ["--base16", ignore ? "-di" : "-d"],
-      cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin,
+      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin,
       signal: new AbortController().signal,
       stdout: { async write(chunk) { bytes.push(...chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

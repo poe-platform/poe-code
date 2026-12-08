@@ -28,7 +28,7 @@ it.each([
     const result = await createMagickCommand().execute({
         command: "magick",
         args: createCommandArguments([`xc:${color}`, "-format", "%[fx:round(255*u.r)]", "info:"]).args,
-        cwd: "/", env: {}, fs: new MemoryFileSystem(),
+        cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -48,7 +48,7 @@ it.each([
     const result = await createMagickCommand().execute({
         command: "magick",
         args: createCommandArguments([`xc:${color}`, "-depth", "16", "-endian", "MSB", "rgba:-"]).args,
-        cwd: "/", env: {}, fs: new MemoryFileSystem(),
+        cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

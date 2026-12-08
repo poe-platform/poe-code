@@ -23,11 +23,11 @@ it.each(fixtures)("reports the rendering intent for $name through every route", 
     };
     verify(runIdentifyCliSync(args, files));
     verify(await runIdentifyCli(args, files));
-    verify(await runIdentifyCli(args, { filesystem: fs, cwd: "/" }));
+    verify(await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/" }));
     for (const command of [createIdentifyCommand(), createMagickCommand()]) {
         const argumentValues = createCommandArguments(command.name === "magick" ? ["identify", ...args] : args);
         let stdout = "", stderr = "";
-        const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+        const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         verify({ ...result, stdout, stderr });
     }
     expect(await fs.readFile(path)).toEqual(new Uint8Array(bytes));

@@ -1,12 +1,11 @@
 import {expect, it, vi} from "vitest";
-import type {FileSystem} from "@poe-code/safe-fs/core";
 import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
 import {convert} from "./engine.js";
 import type {ResourceFileSystem} from "./types.js";
 
 it("spills extracted resources to caller storage and awaits bounded writes", async () => {
-  const backing = new MemoryFileSystem();
-  const open = vi.spyOn(backing, "open");
+  const backing = new MemoryFileSystem(), nativeFs = backing.fuse!;
+  const open = vi.spyOn(nativeFs, "createAnonymous");
   let bytes = 0, largest = 0, pending = 0;
   const readFile = vi.fn(async () => {throw new Error("whole resource read forbidden");});
   const writeFile = vi.fn(async () => {throw new Error("whole resource write forbidden");});
@@ -36,7 +35,7 @@ it("spills extracted resources to caller storage and awaits bounded writes", asy
   };
   await convert([{bytes: new TextEncoder().encode("![image](image.bin)")}], {
     from: "commonmark", to: "html", extractMedia: "/media"
-  }, {resourceFiles: fs, workingFiles: {fs: backing, directory: "/", cacheBytes: 16384}});
+  }, {resourceFiles: fs, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}});
   expect(bytes).toBe(16 * 8192);
   expect(largest).toBeLessThanOrEqual(16384);
   expect(open).toHaveBeenCalled();
@@ -47,18 +46,13 @@ it("spills extracted resources to caller storage and awaits bounded writes", asy
 
 
 it.each(["source", "sink", "early return", "cancel"])("cleans retained extraction storage after %s failure", async mode => {
-  const backing = new MemoryFileSystem();
+  const backing = new MemoryFileSystem(), nativeFs = backing.fuse!;
   const closed = vi.fn();
   const controller = new AbortController();
-  const open = backing.open.bind(backing);
+  const open = nativeFs.createAnonymous!.bind(nativeFs), close = nativeFs.release.bind(nativeFs);
   let handles = 0;
-  vi.spyOn(backing, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args);
-    handles++;
-    const close = handle.close.bind(handle);
-    vi.spyOn(handle, "close").mockImplementation(async options => {try {await close(options);} finally {handles--;}});
-    return handle;
-  });
+  vi.spyOn(nativeFs, "createAnonymous").mockImplementation(async (...args) => {const entry = await open(...args); handles++; return entry;});
+  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => {try {await close(...args);} finally {handles--;}});
   const fs: ResourceFileSystem = {
     async lstat(path) {
       if (path === "/") return {type: "directory"};
@@ -84,7 +78,7 @@ it.each(["source", "sink", "early return", "cancel"])("cleans retained extractio
   };
   await expect(convert([{bytes: new TextEncoder().encode("![image](image.bin)")}], {
     from: "commonmark", to: "html", extractMedia: "/media"
-  }, {signal: controller.signal, resourceFiles: fs, workingFiles: {fs: backing, directory: "/", cacheBytes: 16384}})).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : "E_IO"});
+  }, {signal: controller.signal, resourceFiles: fs, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}})).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : "E_IO"});
   expect(closed).toHaveBeenCalledOnce();
   expect(handles).toBe(0);
   expect(await backing.readdir("/")).toEqual([]);
@@ -92,38 +86,30 @@ it.each(["source", "sink", "early return", "cancel"])("cleans retained extractio
 
 it("uses atomic streamed resource publication from the command", async () => {
   const {createPandocCommand} = await import("./command.js");
-  const fs = new MemoryFileSystem();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
   await fs.writeFile("/document.md", new TextEncoder().encode("![image](image.bin)"));
   await fs.writeFile("/image.bin", new Uint8Array(32768).fill(73));
   const readFile = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole reads forbidden"));
   const writeFile = vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("Whole writes forbidden"));
   let received = 0;
-  const publish = vi.fn<NonNullable<FileSystem["publishFileConditional"]>>(async (_path, chunks) => {
+  const originalPublish = nativeFs.publish!.bind(nativeFs);
+  const publish = vi.spyOn(nativeFs, "publish").mockImplementation(async (parent, name, chunks, options) => originalPublish(parent, name, (async function* () {
     for await (const chunk of chunks) {
       expect(chunk.length).toBeLessThanOrEqual(16384);
       for (const byte of chunk) {if (byte !== 73) throw new Error("Invalid resource bytes");}
-      received += chunk.length;
-      await Promise.resolve();
+      received += chunk.length; yield chunk;
     }
-    return {...await fs.stat("/"), type: "file", size: received};
-  });
-  const streamed = new Proxy(fs, {get(target, key) {
-    if (key === "publishFileConditional") return publish;
-    if (key === "capabilities") return {...target.capabilities, atomicFilePublication: true};
-    if (key === "capabilitiesFor") return undefined;
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  }});
+  })(), options));
   let error = "";
   expect(await createPandocCommand().execute({
     command: "pandoc", args: ["-f", "commonmark", "-t", "html", "--extract-media", "/media", "/document.md"],
-    fs: streamed, cwd: "/", env: {}, signal: new AbortController().signal,
+    fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: {async write() {}},
     stderr: {async write(bytes) {error += new TextDecoder().decode(bytes);}}
   })).toEqual({exitCode: 0});
   expect(error).toBe("");
   expect(publish).toHaveBeenCalledOnce();
-  expect(publish.mock.calls[0]?.[2]).toMatchObject({expected: null});
+  expect(publish.mock.calls[0]?.[3]).toMatchObject({expected: null});
   expect(readFile).not.toHaveBeenCalled();
   expect(writeFile).not.toHaveBeenCalled();
   expect(received).toBe(32768);

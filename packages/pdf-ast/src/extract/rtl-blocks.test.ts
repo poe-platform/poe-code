@@ -32,7 +32,7 @@ async function check(glyphs: PdfPlacedGlyph[], expected: string[]): Promise<void
   const display: PdfDisplayList = { pageIndex: 0, width: 400, height: 200, rotation: 0, glyphs, paths: [], images: [], operations: [], annotations: [] };
   expect(extractPageFromDisplayList(display, { mode: "logical" }).blocks.flatMap(block => block.lines.map(line => line.text))).toEqual(expected);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const index = await PdfRawTextIndex.create(glyphs, { fs, directory: "/scratch" }, { mode: "logical" });
+  const index = await PdfRawTextIndex.create(glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode: "logical" });
   try {
     const lines: string[] = [];
     for await (const block of index.blocks()) for await (const line of block.lines()) {

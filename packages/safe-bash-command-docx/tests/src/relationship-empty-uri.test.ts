@@ -32,7 +32,7 @@ it(`${route} validates native empty URI ${scalar} by ${operation} in ${owner}; $
       expect(memory.readFileSync("/output")).toHaveLength(0);
     } else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", new TextEncoder().encode("sentinel"));
-      const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx batch /input --ops-json " + quote(JSON.stringify(batch)) + " --output /output --force --json");
+      const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx batch /input --ops-json " + quote(JSON.stringify(batch)) + " --output /output --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(1);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] });
       expect(await fs.readFile("/output")).toEqual(new TextEncoder().encode("sentinel")); expect(await fs.readFile("/input")).toEqual(input);
@@ -48,7 +48,7 @@ it(`${route} validates native empty URI ${scalar} by ${operation} in ${owner}; $
   } else if (route === "sdk") await (await applyStyleModelBatch(input, batch, textContext)).save(sink);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec("docx batch /input --ops-json " + quote(JSON.stringify(batch)) + " --output - > /output");
     expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }

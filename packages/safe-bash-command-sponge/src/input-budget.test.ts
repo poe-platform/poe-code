@@ -15,7 +15,7 @@ for (const factory of [createSpongeCommand]) {
         const totals: number[] = [];
         const context: CommandContext = {
           command: "sponge", args: createCommandArguments([]).args,
-          cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () { yield bytes.subarray(0, 2); yield bytes.subarray(2); })(),
           stdout: { async write() {} }, stderr: { async write() {} },
           inputBudget: { maxBytes: maximum, check(total) { totals.push(total); if (total > maximum) throw failure; } },
@@ -34,7 +34,7 @@ for (const factory of [createSpongeCommand]) {
         Object.defineProperty(fs, "readFile", { value: async () => { throw failure; } });
         const context: CommandContext = {
           command: "sponge", args: createCommandArguments([]).args,
-          cwd: "/", env: {}, fs, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield await Promise.reject<Uint8Array>(failure); } },
           stdout: { async write() {} }, stderr: { async write() {} },
         };
@@ -52,7 +52,7 @@ for (const factory of [createSpongeCommand]) {
     const totals: number[] = [];
     await assert.rejects(async () => factory().execute({
       command: "sponge", args: createCommandArguments(["-a", "/input"]).args,
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
       stdin: (async function* () { yield bytes; })(),
       stdout: { async write() {} }, stderr: { async write() {} },
       inputBudget: { maxBytes: bytes.length, check(total) { totals.push(total); if (total > bytes.length) throw failure; } },

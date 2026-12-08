@@ -16,11 +16,11 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
                 const args = ["/in.ppm", "(", "+clone", "-repage", offset, ")", "-layers", "Merge",
                     ...(flatten ? ["-flatten"] : []), "PNG32:/out.png"];
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write() {} }, stderr: { async write() {} },
                 }) : mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
                 expect(result.exitCode).toBe(0);
                 const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!);
                 const width = flatten ? 5 : 5 + Math.abs(dx), height = flatten ? 3 : 3 + Math.abs(dy);

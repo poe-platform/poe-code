@@ -57,7 +57,7 @@ test("pandoc accepts native aliases, attached values and bare metadata through S
   } finally {await shell.dispose();}
 });
 test("pandoc opt-in registration preflights collisions and supports replacement", async () => {
-  const shell = new Shell({fs: new MemoryFileSystem()});
+  const shell = new Shell({fs: (new MemoryFileSystem()).fuse!});
   try {
     assert.equal(shell.commands.has("pandoc"), false);
     assert.equal(createPandocCommand().name, "pandoc");
@@ -373,7 +373,7 @@ test(`pandoc ${profile} plugin profile executes local Lua filters, citeproc flag
   // Lua backing storage needs handles and conditional removal on the same FS.
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
-  const shell = new Shell({fs, cwd: "/work"}).use(agentCommands());
+  const shell = new Shell({fs: fs.fuse!, cwd: "/work"}).use(agentCommands());
   if (profile === "explicit") shell.use(pandocCommands({replace: true}));
   const encoder = new TextEncoder();
   await fs.writeFile("/work/sample.md", encoder.encode("Hello\n"));
@@ -442,7 +442,7 @@ test("pandoc omits disabled filesystem read budgets and preserves finite ones", 
       assert.notEqual(options?.maxBytes, Infinity);
       return read(path, options);
     };
-    const shell = new Shell({ fs: volume }).use(pandocCommands({ limits: { inputBytes } }));
+    const shell = new Shell({ fs: volume.fuse! }).use(pandocCommands({ limits: { inputBytes } }));
     try {
       const result = await shell.exec("pandoc -f commonmark -t plain /input.md");
       assert.equal(result.exitCode, 0, result.stderr);

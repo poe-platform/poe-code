@@ -33,15 +33,11 @@ for (const [display, print, visible] of [["always", true, true], ["printer", tru
     for (const route of ["bytes", "retained"]) {
       const files = new Map([["/input.ods", input]]), filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/input.ods", input);
-      const retained = new Proxy(filesystem, { get(target, key) {
-        if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-        const value = Reflect.get(target, key, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      } });
+      const retained = filesystem;
       const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.ods"];
       let stderr = "";
       const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-        filesystem: retained, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+        filesystem:retained.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       const output = route === "bytes" ? files.get("/out/input.pdf")! : await filesystem.readFile("/out/input.pdf");

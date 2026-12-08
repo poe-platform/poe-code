@@ -22,7 +22,7 @@ for (const route of ["sync", "buffered", "retained", "magick", "montage"] as con
       const argumentValues = createCommandArguments(route === "magick" ? ["montage", ...args] : args);
       let stdout = "", stderr = "";
       const status = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs: filesystem,
+        command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!,
         cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -31,7 +31,7 @@ for (const route of ["sync", "buffered", "retained", "magick", "montage"] as con
     } else {
       const files = new Map<string, Uint8Array>();
       result = route === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, route === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runMontageCli(args, route === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     }
     expect(result).toEqual({ exitCode, stdout: "2", stderr: warning ? "montage: unrecognized color `NoSuchColor'\n" : "" });
   });
@@ -49,7 +49,7 @@ for (const route of ["sync", "buffered", "retained", "magick", "montage"] as con
         const stdout: Uint8Array[] = [];
         let stderr = "";
         const status = await command.execute({
-          command: command.name, args: argumentValues.args, argumentValues, fs: filesystem,
+          command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!,
           cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout.push(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -57,7 +57,7 @@ for (const route of ["sync", "buffered", "retained", "magick", "montage"] as con
         result = { ...status, stderr, stdoutBytes: Buffer.concat(stdout) };
       } else {
         result = route === "sync" ? runMontageCliSync(args, files)
-          : await runMontageCli(args, route === "buffered" ? files : { filesystem, cwd: "/" });
+          : await runMontageCli(args, route === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       }
       expect(result).toMatchObject({ exitCode: 1, stderr: "montage: unrecognized color `NoSuchColor'\n" });
       const path = output === "sheet.ppm" ? "sheet.ppm" : "width.txt";

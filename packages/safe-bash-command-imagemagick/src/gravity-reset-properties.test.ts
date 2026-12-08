@@ -19,12 +19,12 @@ describe.each(["command", "retained", "buffered", "sync"] as const)("gravity res
     let stdout = "", stderr = "";
     const argumentValues = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(argv, new Map())
-      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
     expect({ stdout, stderr, ...result }).toEqual({
       exitCode: 0, stdout: `${expected}|${expected}`,
       stderr: missing ? "magick: unknown image property '%[gravity]'\nmagick: unknown image property '%[option:gravity]'\n" : ""

@@ -23,7 +23,7 @@ it.each(["Log", "InverseLog", "Mean"])(`evaluates sequence %s (${mode}, ${name})
         await filesystem.writeFile(`/in${index}.png`, input);
     }
     const args = [...files.keys(), "-evaluate-sequence", operation, "/out.png"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const output = decodeImage(mode !== "filesystem" ? files.get("/out.png")! : await filesystem.readFile("/out.png"));
     const expected = operation === "Mean" ? mean : operation === "Log" ? log : inverse;

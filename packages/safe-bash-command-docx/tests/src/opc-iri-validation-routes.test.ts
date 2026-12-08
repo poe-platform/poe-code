@@ -36,7 +36,7 @@ it.each([["external-invalid", false], ["external-empty", true], ["internal-fragm
     expect(result.checks).toContainEqual({ id: "container", status: "passed" });
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retain"));
-    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx validate /input --json");
+    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx validate /input --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(valid ? 0 : 1);
     const envelope = JSON.parse(result.stdout);
     expect(envelope).toMatchObject({ version: 1, operation: "validate", ok: valid, affected: 0 });

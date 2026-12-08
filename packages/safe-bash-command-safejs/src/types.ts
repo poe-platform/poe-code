@@ -1,4 +1,5 @@
-import type { FileSystem, FsBridgeOptions } from "@poe-code/safe-fs/core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FsBridgeOptions } from "@poe-code/safe-fs/core";
 
 export type SafeJsHostFunction = { call(...args: readonly unknown[]): unknown }["call"];
 export type SafeJsHostValue = string | number | boolean | null | undefined | SafeJsHostFunction
@@ -41,7 +42,7 @@ export interface SafeJsRuntime<Budget> {
   readonly parseSourceModule?: (source: string, filename: string) => unknown;
   readonly run: (source: string, options: SafeJsRunOptions<Budget>) => Promise<SafeJsRunResult>;
   readonly createBudget: (options: SafeJsBudgetOptions) => Budget;
-  readonly makeFsModule: (options: { adapter: FileSystem } & Pick<FsBridgeOptions, "cwd" | "signal">) => SafeJsModule;
+  readonly makeFsModule: (options: { adapter: FuseFileSystem } & Pick<FsBridgeOptions, "cwd" | "signal">) => SafeJsModule;
   readonly declareHostOperation: <Operation extends SafeJsHostFunction>(operation: Operation, policy: "read-side-effect", options?: { readonly awaitResult?: boolean; readonly callbackScheduling?: "after-prefix" }) => Operation;
 }
 

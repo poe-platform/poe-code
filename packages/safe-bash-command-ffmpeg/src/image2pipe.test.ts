@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -27,17 +28,13 @@ for (const target of ["/out.bin", "/out%02d.png", "pipe:1"]) {
           (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), undefined);
         let stderr = "";
         const stdout: Uint8Array[] = [];
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args, cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         const output = target === "pipe:1" ? Buffer.concat(stdout) : volume.readFileSync(target) as Buffer;
         if (codec === "copy") assert.deepEqual(output, Buffer.concat(packets.slice(0, count)));

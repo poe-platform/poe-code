@@ -9,12 +9,12 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
     const files = new Map<string, Uint8Array>(), fs = createMemoryFileSystem();
     const run = async (args: string[]) => mode === "command"
       ? createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
       })
       : mode === "sync" ? runMagickCliSync(args, files)
-      : runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+      : runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(await runMagickCli(["-size", "1x1", "xc:#2468ac", "-repage", "4x2+2+1", "PNG24:/small.png"], files)).toMatchObject({ exitCode: 0 });
     expect(await runMagickCli(["-size", "3x1", "xc:#b04c28", "-repage", "12x8+5+3", "PNG24:/wide.png"], files)).toMatchObject({ exitCode: 0 });
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);

@@ -9,7 +9,7 @@ import { createOdCommands } from "../../src/commands/od/index.js";
 import { createXxdCommands } from "../../src/commands/xxd/index.js";
 
 function createShell(fs = new MemoryFileSystem()): Shell {
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   for (const command of [...basicCommands(), ...createBcCommands(), ...createExprCommands(), ...createOdCommands(), ...createXxdCommands()]) shell.commands.register(command);
   return shell;
 }

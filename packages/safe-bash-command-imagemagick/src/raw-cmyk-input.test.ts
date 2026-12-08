@@ -40,7 +40,7 @@ for (const mode of ["file", "extension", "stream", "sync"] as const) for (const 
             const args = createCommandArguments(argv);
             stderr = "";
             result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal,
                 stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -70,7 +70,7 @@ for (const mode of ["sync", "retained"] as const) {
         const files = new Map<string, Uint8Array>([["/in", bytes]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in", bytes);
         const args = ["-size", "257x4+3", "-depth", "16", "-endian", endian, "-interlace", interlace, `${coder}:/in[1]`, "-interlace", "None", `${coder}:/out`];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(Buffer.from(mode === "sync" ? files.get("/out")! : await filesystem.readFile("/out"))).toEqual(pixels);
     });
@@ -80,7 +80,7 @@ for (const mode of ["sync", "retained"] as const) {
         const filesystem = new MemoryFileSystem();
         for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
         const args = ["-depth", "8", `${coder}:/in`, "rgba:/out"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("must specify image size");
         expect(mode === "sync" ? files.get("/out") : await filesystem.readFile("/out")).toEqual(keep);

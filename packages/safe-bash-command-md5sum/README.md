@@ -6,7 +6,7 @@ Run `md5sum` against your Safe Bash virtual filesystem, with streaming I/O and c
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { md5sumCommands } from "@poe-platform/safe-bash/commands/md5sum";
 
-const shell = new Shell({ fs: createMemoryFileSystem() });
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
 shell.use(md5sumCommands());
 const result = await shell.exec("md5sum --help");
 ```

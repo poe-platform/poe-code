@@ -24,12 +24,12 @@ for (const mode of ["buffered", "retained", "command"]) {
         if (mode === "command") {
           const result = await createMagickCommand().execute({
             command: "magick", args: createCommandArguments(args).args,
-            cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+            cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} }
           });
           expect(result).toMatchObject({ exitCode: 0 });
         } else {
-          expect(await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files))
+          expect(await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         }
         const output = mode === "buffered" ? files.get(outputPath)! : await fs.readFile(outputPath);
@@ -61,12 +61,12 @@ for (const mode of ["buffered", "retained", "command"]) {
         let stderr = "";
         const result = await createMagickCommand().execute({
           command: "magick", args: createCommandArguments(args).args,
-          cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+          cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
         });
         expect(result, stderr).toMatchObject({ exitCode: 0 });
       } else {
-        expect(await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files))
+        expect(await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files))
           .toEqual({ exitCode: 0, stdout: "", stderr: "" });
       }
       const output = mode === "buffered" ? files.get(outputPath)! : await fs.readFile(outputPath);
@@ -85,7 +85,7 @@ for (const mode of ["buffered", "retained"]) {
     const files = new Map([["/input", new Uint8Array(inputs.png)], ["/invalid.icc", Uint8Array.of(1, 2, 3)], ["/output.png", Uint8Array.of(42)]]);
     const fs = new MemoryFileSystem();
     for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-    const result = await runConvertCli(["/input", ...options, "/output.png"], mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/input", ...options, "/output.png"], mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(mode === "buffered" ? files.get("/output.png") : await fs.readFile("/output.png")).toEqual(Uint8Array.of(42));
   });

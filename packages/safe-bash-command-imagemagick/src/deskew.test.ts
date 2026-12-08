@@ -15,7 +15,7 @@ it.skipIf(!nativeAvailable).each(["buffered", "retained", "sync"])("deskews the 
     const files = new Map([["input.png", new Uint8Array(input)]]);
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.png", input);
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const reference = spawnSync("magick", ["-", "-deskew", "40%", "-depth", "8", "png:-"], { input });
     expect(reference.status, reference.stderr.toString()).toBe(0);
@@ -43,7 +43,7 @@ for (const slope of [-0.0625, 0, 0.0625]) {
         await fs.writeFile("/input.png", input);
         const args = ["/input.png", "-background", "#5588bb", "-deskew", threshold, "/output.png"];
         const result = await createConvertCommand().execute({
-            command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+            command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write() {} },
         });
@@ -62,7 +62,7 @@ it("applies deskew through mogrify and rejects invalid thresholds", async () => 
     expect((await runMogrifyCli(["-deskew", "40%", "input.png"], files)).exitCode).toBe(0);
     const image = decodeImage(files.get("input.png")!);
     expect([image.width, image.height]).toEqual([10, 10]);
-    for (const backend of [files, { filesystem: new MemoryFileSystem(), cwd: "/" }]) {
+    for (const backend of [files, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" }]) {
         expect((await runConvertCli(["xc:white", "-deskew", "invalid", "png:-"], backend)).exitCode).not.toBe(0);
     }
 });
@@ -79,7 +79,7 @@ for (const slope of [-0.0625, 0, 0.0625]) {
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", input);
         const args = ["/input.png", "-set", "label", "preserved", "-deskew", "40%", "-format", "%[deskew:angle]|%[label]", "info:"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         const degrees = -Math.atan(slope) * 180 / Math.PI;
         expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: `${slope === 0 ? "-0" : degrees.toPrecision(17)}|preserved` });
         if (nativeAvailable) {
@@ -98,7 +98,7 @@ it.skipIf(!nativeAvailable).each(["buffered", "retained", "sync"])("honors deske
         const files = new Map([["/input.png", new Uint8Array(input)]]);
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/input.png", input);
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const reference = spawnSync("magick", ["-", ...args.slice(1, -1), "-depth", "8", "png:-"], { input });
         expect(reference.status, reference.stderr.toString()).toBe(0);
@@ -119,14 +119,14 @@ it.each(["buffered", "retained", "sync", "mogrify", "public"])("clips deskew aut
     let output: Uint8Array;
     if (mode === "public") {
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(["/input.png", ...options, "PNG32:/output.png"]).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(["/input.png", ...options, "PNG32:/output.png"]).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write() {} },
         });
         expect(result.exitCode).toBe(0);
         output = await filesystem.readFile("/output.png");
     } else {
-        const result = mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], files) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], files) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         output = mode === "mogrify" ? files.get("/input.png")! : result.stdoutBytes!;
     }
@@ -147,14 +147,14 @@ it.each(["buffered", "retained", "sync", "mogrify", "public"])("auto-crops witho
     let output: Uint8Array;
     if (mode === "public") {
         const result = await createConvertCommand().execute({
-            command: "convert", args: createCommandArguments(["/input.png", ...options, "/output.png"]).args, cwd: "/", env: {}, fs: filesystem,
+            command: "convert", args: createCommandArguments(["/input.png", ...options, "/output.png"]).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write() {} },
         });
         expect(result.exitCode).toBe(0);
         output = await filesystem.readFile("/output.png");
     } else {
-        const result = mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], files) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], files) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         output = mode === "mogrify" ? files.get("/input.png")! : result.stdoutBytes!;
     }

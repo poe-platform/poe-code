@@ -39,7 +39,7 @@ async function fixture() {
   await fs.mkdir("/work");
   await fs.writeFile("/work/input.docx", new Uint8Array(volume.readFileSync("/input") as Buffer));
   await fs.writeFile("/work/Coast.PNG", new Uint8Array(volume.readFileSync("/image") as Buffer));
-  const shell = new Shell({ fs, cwd: "/work" })
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" })
     .use(agentCommands())
     .use(
       docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })

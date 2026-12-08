@@ -27,13 +27,13 @@ for (const mode of ["sync", "buffered", "retained", "identify", "magick"]) {
         const args = ["-format", format, path];
         let result;
         if (mode === "sync") result = runIdentifyCliSync(args, files);
-        else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         else {
             const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
             const argumentValues = createCommandArguments(mode === "magick" ? ["identify", ...args] : args);
             let output = "", stderr = "";
             const status = await command.execute({
-                command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+                command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -48,7 +48,7 @@ for (const retained of [false, true]) {
     it(`identifies cropped dimensions and pixels in verbose output (retained=${retained})`, async () => {
         const fs = new MemoryFileSystem();
         await fs.writeFile("/b.ppm", ppm);
-        const result = await runIdentifyCli(["-verbose", "b.ppm[1x1+1+0]"], retained ? { filesystem: fs, cwd: "/" } : new Map([["b.ppm", ppm]]));
+        const result = await runIdentifyCli(["-verbose", "b.ppm[1x1+1+0]"], retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([["b.ppm", ppm]]));
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(result.stdout).toContain("Geometry: 1x1+0+0");
         expect(result.stdout).toContain("Colors: 1");
@@ -59,7 +59,7 @@ for (const retained of [false, true]) {
     it(`reports a missing bracketed input without skipping later images (retained=${retained})`, async () => {
         const fs = new MemoryFileSystem();
         await fs.writeFile("/b.ppm", ppm);
-        const result = await runIdentifyCli(["-format", "%wx%h;", "missing.ppm[1x1]", "b.ppm[1x1]"], retained ? { filesystem: fs, cwd: "/" } : new Map([["b.ppm", ppm]]));
+        const result = await runIdentifyCli(["-format", "%wx%h;", "missing.ppm[1x1]", "b.ppm[1x1]"], retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([["b.ppm", ppm]]));
         expect(result).toEqual({ exitCode: 1, stdout: "1x1;", stderr: "identify: unable to open image 'missing.ppm[1x1]': No such file or directory\n" });
     });
 }

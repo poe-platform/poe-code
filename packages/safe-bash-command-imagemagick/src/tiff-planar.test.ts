@@ -14,7 +14,7 @@ for (const [name, fixture] of Object.entries(fixtures)) {
     const input = new Uint8Array(Buffer.from(fixture, "base64"));
     const files = new Map([["/in.tif", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/in.tif", input);
-    expect(await runConvertCli(["/in.tif", "/out.png"], retained ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(await runConvertCli(["/in.tif", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
     expect([output.width, output.height]).toEqual([48, 40]);
     expect(output.data).toEqual(pixels);

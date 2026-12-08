@@ -1,7 +1,7 @@
+import {rangeFileSystem} from '../../testing/fuse.js';
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
 import { cosDict, cosName, cosNumber, cosRef, cosStream } from "../ast.js";
 import { ParsedCosDocument } from "./parser.js";
 import { encryptCosDocument } from "./security.js";
@@ -12,12 +12,9 @@ import { bytesToString, stringToBytes } from "../bytes.js";
 
 async function fixture(bytes: Uint8Array, password?: string) {
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const input = { capabilities: { retainedRead: true }, openReadFile: async () => ({
-    stat: async () => ({ type: "file", size: bytes.length }), close: async () => {},
-    read: async (at: number, count: number) => bytes.slice(at, at + count),
-  }) } as unknown as FileSystem;
+  const input = rangeFileSystem(()=>(bytes.length),async (at: number, count: number) => bytes.slice(at, at + count),async () => {});
   const source = await PdfFileSource.open(input, "/input", { chunkBytes: 128, cacheBytes: 256 });
-  return { source, fs, open: () => PdfRetainedDocument.open(source, { fs, directory: "/scratch" }, { recovery: "repair", chunkBytes: 128, cacheBytes: 256, ...(password ? { password } : {}) }),
+  return { source, fs, open: () => PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" }, { recovery: "repair", chunkBytes: 128, cacheBytes: 256, ...(password ? { password } : {}) }),
     async close() { expect(await fs.readdir("/scratch")).toEqual([]); await source.close(); } };
 }
 function damage(bytes: Uint8Array) { const text = bytesToString(bytes); return stringToBytes(text.slice(0, text.lastIndexOf("startxref")) + "startxref\n999999999\n%%EOF"); }
@@ -93,8 +90,8 @@ describe("retained document repair", () => {
   it("keeps strict opening and admission failures from silently falling back", async () => {
     const original = PdfDocument.create(); original.addPage();
     const f = await fixture(damage(original.save()));
-    await expect(PdfRetainedDocument.open(f.source, { fs: f.fs, directory: "/scratch" })).rejects.toThrow("startxref");
-    await expect(PdfRetainedDocument.open(f.source, { fs: f.fs, directory: "/scratch" }, { recovery: "repair", xref: { maxEntries: 1 } })).rejects.toThrow("limit");
+    await expect(PdfRetainedDocument.open(f.source, { fs: f.fs.fuse!, directory: "/scratch" })).rejects.toThrow("startxref");
+    await expect(PdfRetainedDocument.open(f.source, { fs: f.fs.fuse!, directory: "/scratch" }, { recovery: "repair", xref: { maxEntries: 1 } })).rejects.toThrow("limit");
     await f.close();
   });
 

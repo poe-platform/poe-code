@@ -25,7 +25,7 @@ for (const variant of ["", "-no-stripes", "-none"]) it(`prints custom table styl
     await fs.writeFile("/input.xlsx", input);
     let stderr = "";
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
@@ -116,7 +116,7 @@ for (const fixture of ["custom-table-style", "table-style", "table-style-no-stri
   await fs.mkdir("/out");
   await fs.writeFile("/input.xlsx", input);
   const command = await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
   });
   assert.equal(command.exitCode, 0);

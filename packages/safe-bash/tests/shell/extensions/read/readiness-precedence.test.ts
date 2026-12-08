@@ -24,7 +24,7 @@ function setup(hooks: {
   const events: string[] = [];
   const failures: unknown[] = [];
   const definition = readExtension();
-  const shell = new Shell({ fs: createMemoryFileSystem(), limits: { maxWallClockMs: 2000 }, extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, execute(invocation) {
       const input = invocation.input;
@@ -109,7 +109,7 @@ test("readable ready input with unknown provenance still refuses a positive mult
   let pulls = 0;
   const source = new ShellInput({ async *[Symbol.asyncIterator]() { pulls++; yield Buffer.from("first\nsecond\n"); } }, budget, budget.signal, { provenance: "unknown", poll: () => "ready" });
   const failures: unknown[] = [];
-  const shell = new Shell({ fs: createMemoryFileSystem(), onInternalError: reason => { failures.push(reason); }, extensions: [readExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, onInternalError: reason => { failures.push(reason); }, extensions: [readExtension()] });
   context.after(async () => {
     try { await shell.dispose(); await source.close(); }
     finally { budget.close(); budget.values.close(); }

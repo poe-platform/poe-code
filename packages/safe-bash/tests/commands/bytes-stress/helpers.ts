@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { dirname, join, resolve, sep } from "node:path";
-import { toByteSource, type ByteSource, type CommandContext, type FileSystem } from "../../../src/contracts/index.js";
+import { toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createByteCommands } from "../../../src/commands/bytes/index.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 

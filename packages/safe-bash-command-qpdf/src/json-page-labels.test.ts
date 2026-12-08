@@ -25,7 +25,7 @@ for (const version of [1, 2]) for (const selected of [false, true]) it(`matches 
   const buffered = await runQpdfCli(args, new Map([["in.pdf", input]]));
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
   const chunks: Uint8Array[] = [];
-  const retained = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+  const retained = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write() {} } });
   for (const result of [sync, buffered, retained]) assert.equal(result.exitCode, 0);
   for (const output of [sync.stdout, buffered.stdout, Buffer.concat(chunks).toString()]) assert.deepEqual(JSON.parse(output).pagelabels, expected);

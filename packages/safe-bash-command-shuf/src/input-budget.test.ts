@@ -10,7 +10,7 @@ test("shuf enforces host input admission before processing bytes", async () => {
   await fs.writeFile("/b", new TextEncoder().encode("123\n"));
   const failure = new Error("host input limit");
   await assert.rejects(async () => createShufCommand().execute({
-    command: "shuf", args: ["/a"], fs, cwd: "/", env: {},
+    command: "shuf", args: ["/a"], fs: fs.fuse!, cwd: "/", env: {},
     stdin: toByteSource("123\n"), signal: new AbortController().signal,
     inputBudget: { maxBytes: 3, check(bytes) { if (bytes > 3) throw failure; } },
     stdout: { async write() { assert.fail("over-budget input emitted output"); } },

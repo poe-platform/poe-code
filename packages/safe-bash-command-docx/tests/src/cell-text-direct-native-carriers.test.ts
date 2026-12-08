@@ -31,7 +31,7 @@ it.concurrent(`direct cell text retains active native properties and inactive ca
   else if (route === "utility-batch") await api.executeDocumentBatch(input, { version: 1, operations: [{ operation: "tables.set", arguments: options }] }, { output: "-" }, context);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(`docx tables set /input --table 1 --cell A1 --text '${value}' ${setWidth ? '--width 2in ' : ''}--output /output --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output), xml = new TextDecoder().decode(saved.get("word/document.xml"));

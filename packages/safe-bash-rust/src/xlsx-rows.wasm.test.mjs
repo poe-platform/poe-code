@@ -12,7 +12,7 @@ for (const command of ["ssconvert", "pandoc", "in2csv"]) {
   test(`${runtime} ${command} XLSX conversion preserves sparse row coordinates`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs:memory}).use(agentCommands()) : new RustWasmBash({cwd:"/", forceNative:true});
+    const shell = memory ? new Shell({fs:memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd:"/", forceNative:true});
     const fs = memory ?? shell.fs;
     try {
       await fs.writeFile("/input.xlsx", workbook);

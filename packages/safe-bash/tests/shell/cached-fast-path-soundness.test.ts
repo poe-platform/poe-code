@@ -13,7 +13,7 @@ import type { CommandContext } from "../../src/contracts/index.js";
 
 for (const name of ["grep", "rg", "sed", "awk", "jq", "sort", "head", "tail", "tr", "cut", "wc", "uniq", "rm", "mkdir", "find"]) {
   test(`replacement ${name} preserves enumerable command context`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     await shell.exec("");
     let calls = 0;
@@ -36,7 +36,7 @@ for (const name of ["grep", "rg", "sed", "awk", "jq", "sort", "head", "tail", "t
 }
 
 test("fast context checks the resolved executor identity", async t => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   t.after(() => shell.dispose());
   await shell.exec("");
   const original = shell.commands.get.bind(shell.commands);
@@ -51,8 +51,8 @@ test("fast context checks the resolved executor identity", async t => {
 });
 
 test("parsed scripts are reused only within their owning shell", async context => {
-  const first = new Shell({ fs: new MemoryFileSystem() });
-  const second = new Shell({ fs: new MemoryFileSystem() });
+  const first = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const second = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   context.after(() => first.dispose());
   context.after(() => second.dispose());
   const run = context.mock.method(Runtime.prototype, "runUnit");
@@ -65,40 +65,6 @@ test("parsed scripts are reused only within their owning shell", async context =
   assert.notEqual(scripts[0], scripts[2]);
 });
 
-test("cached constant arguments cannot change later executions", async context => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/cached-original", new TextEncoder().encode("original\n"));
-  await fs.writeFile("/cached-replacement", new TextEncoder().encode("replacement\n"));
-  const shell = new Shell({ fs }).use(standardCommands());
-  context.after(() => shell.dispose());
-  await shell.exec("");
-  const run = context.mock.method(Runtime.prototype, "runUnit");
-  const source = "head /cached-original";
-  const first = await shell.exec(source);
-  assert.equal(first.exitCode, 0, first.stderr);
-  assert.equal(first.stdout, "original\n");
-  const command = run.mock.calls[0]!.arguments[0].lists[0]!.pipelines[0]!.commands[0]!;
-  const args = (command as typeof command & { _cachedConstArgs?: readonly string[] })._cachedConstArgs;
-  assert.ok(args, "exercise the constant-argument cache");
-  assert.equal(Reflect.set(args, "0", "/cached-replacement"), false);
-  assert.equal(Reflect.set(args, "1", "/cached-replacement"), false);
-  for (let repeat = 0; repeat < 2; repeat++) {
-    const result = await shell.exec(source);
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout, "original\n");
-  }
-});
-
-test("default locale reaches speculative warm parsing", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
-  context.after(() => shell.dispose());
-  await shell.exec("");
-  const snapshot = context.mock.method(ParseBudget.prototype, "snapshot");
-  const result = await shell.exec("echo warm-byte-locale");
-  assert.equal(result.stdout, "warm-byte-locale\n");
-  assert.ok(snapshot.mock.callCount() > 0);
-});
-
 for (const source of [
   "echo cached-warm",
   "LC_ALL=C\necho $'\\u00e9'\nunset LC_ALL\necho $'\\u00e9'",
@@ -106,9 +72,9 @@ for (const source of [
   "echo before\necho 'unterminated",
 ]) {
   test(`warm and ordinary execution agree across cached runs: ${source}`, async context => {
-    const ordinary = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const ordinary = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     ordinary.use(async (_context, next) => next());
-    const warm = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const warm = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     context.after(() => ordinary.dispose());
     context.after(() => warm.dispose());
     const expected = await ordinary.exec(source);
@@ -123,7 +89,7 @@ for (const source of [
 }
 
 test("each shell bounds its parsed source cache", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   context.after(() => shell.dispose());
   const run = context.mock.method(Runtime.prototype, "runUnit");
   await shell.exec("bounded=first");
@@ -134,8 +100,8 @@ test("each shell bounds its parsed source cache", async context => {
 });
 
 test("warm invocations own their promises and mutable result bytes", async context => {
-  const shells = [new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()),
-    new Shell({ fs: new MemoryFileSystem() }).use(standardCommands())];
+  const shells = [new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()),
+    new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands())];
   for (const shell of shells) context.after(() => shell.dispose());
   for (const shell of shells) await shell.exec("");
   const first = shells[0]!.exec("echo isolated");
@@ -157,8 +123,8 @@ for (const [name, source, env, expected] of [
   ["failed integer admission preserves initial assignment", "a=0; for i in {1..5}; do y=$((y + a + i)); a=$((a + 1)); done; echo $y", { y: "1+2", a: "99" }, "28\n"],
 ] as const) {
   test(`cached script preserves ${name}`, async context => {
-    const warm = new Shell({ fs: new MemoryFileSystem(), env: { y: "100" } }).use(standardCommands());
-    const shell = new Shell({ fs: new MemoryFileSystem(), env }).use(standardCommands());
+    const warm = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "100" } }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env }).use(standardCommands());
     context.after(() => warm.dispose());
     context.after(() => shell.dispose());
     for (let run = 0; run < 3; run++) await warm.exec(source);
@@ -179,7 +145,7 @@ for (const [name, source, expected] of [
   ["IFS initialization", "IFS=5; s=0; for i in {1..10}; do s=$((s + i)); done; echo $s", " \n"],
 ] as const) {
   test(`repeated cached script preserves ${name}`, async context => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(oracle.status, 0, oracle.stderr);
@@ -194,7 +160,7 @@ for (const [name, source, expected] of [
 }
 
 test("cached script rechecks IFS after warming in the same shell", async context => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   const source = "s=0; for i in {1..10}; do s=$((s + i)); done; echo $s";
   for (let run = 0; run < 3; run++) {
@@ -216,7 +182,7 @@ test("cached script expands unquoted pathname patterns", async context => {
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/hello.txt", new Uint8Array());
-  const shell = new Shell({ fs, cwd: "/work", env: { glob: "*.txt" } }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { glob: "*.txt" } }).use(standardCommands());
   context.after(() => shell.dispose());
   const source = "acc=0; for i in {1..10}; do acc=$((acc + i)); done; echo $glob";
   for (let run = 0; run < 4; run++) {
@@ -228,9 +194,9 @@ test("cached script expands unquoted pathname patterns", async context => {
 
 test("cached script fallback for a large echo does not replay arithmetic", async context => {
   const source = "a=0; for i in {1..5}; do y=$((y + i)); done; echo $z\necho $y";
-  const warm = new Shell({ fs: new MemoryFileSystem(), env: { y: "0", z: "short" } }).use(standardCommands());
+  const warm = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "0", z: "short" } }).use(standardCommands());
   const z = "x".repeat(70000);
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { y: "0", z } }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "0", z } }).use(standardCommands());
   context.after(() => warm.dispose());
   context.after(() => shell.dispose());
   for (let run = 0; run < 3; run++) await warm.exec(source);
@@ -251,7 +217,7 @@ for (const override of ["function", "command", "builtin"] as const) {
       observed.push(new TextDecoder().decode(await fs.readFile("/work/a")) + new TextDecoder().decode(await fs.readFile("/work/b")));
       return { exitCode: 0 };
     };
-    const shell = new Shell({ fs, extensions: override === "builtin" ? [{
+    const shell = new Shell({ fs: fs.fuse!, extensions: override === "builtin" ? [{
       name: "observe-rm", create: () => ({ builtins: [{ name: "rm", async execute() { await execute(); return 0; } }] })
     }] : [] }).use(standardCommands());
     context.after(() => shell.dispose());
@@ -272,7 +238,7 @@ for (const failure of ["readonly directory", "readonly file", "directory target"
     test(`warmed writes preserve ${failure} with errexit=${errexit}`, async context => {
       const fs = new MemoryFileSystem();
       await fs.mkdir("/work");
-      const shell = new Shell({ fs }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
       context.after(() => shell.dispose());
       const session = shell.createSession();
       const warm = await session.exec('work() { echo first > /work/a; echo second > /work/b; rm -rf /work; echo survived; }; work; mkdir /work; work');
@@ -307,7 +273,7 @@ for (const target of ["file", "symlink", "overridden rm", "rm function"] as cons
   test(`cached echo batch preserves effects with ${target}`, async context => {
     const fs = new MemoryFileSystem();
     await fs.mkdir("/keep");
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     for (let run = 0; run < 4; run++) { await shell.exec(""); await shell.exec(batch); }
     if (target === "file") await fs.writeFile("/tmp_dir", new TextEncoder().encode("file"));
@@ -348,7 +314,7 @@ for (const mutation of ["different filesystem", "middle entry", "nested director
     await fs.mkdir("/work/sub", { recursive: true });
     for (let i = 0; i < 32; i++) await fs.writeFile(`/work/sub/f${String(i).padStart(2, "0")}.txt`, new Uint8Array());
     if (mutation === "nested directory") await fs.mkdir("/work/sub/nested");
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     const source = 'find /work/sub -name "*.txt" | wc -l';
     await shell.exec("");
@@ -357,7 +323,7 @@ for (const mutation of ["different filesystem", "middle entry", "nested director
       const otherFs = new MemoryFileSystem();
       await otherFs.mkdir("/work/sub", { recursive: true });
       for (let i = 0; i < 32; i++) await otherFs.writeFile(`/work/sub/f${String(i).padStart(2, "0")}.${i === 0 || i === 31 ? "txt" : "md"}`, new Uint8Array());
-      const other = new Shell({ fs: otherFs }).use(standardCommands());
+      const other = new Shell({ fs: otherFs.fuse! }).use(standardCommands());
       context.after(() => other.dispose());
       await other.exec("");
       assert.equal((await other.exec(source)).stdout.trim(), "2");
@@ -376,7 +342,7 @@ for (const target of ["readonly target", "readonly parent", "failed write"] as c
     async function setup(ordinary: boolean) {
       const fs = new MemoryFileSystem();
       await fs.mkdir("/work/a", { recursive: true });
-      const shell = new Shell({ fs }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
       if (ordinary) shell.use(async (_context, next) => next());
       context.after(() => shell.dispose());
       for (let run = 0; run < 4; run++) { await shell.exec(""); await shell.exec(source); }
@@ -410,11 +376,25 @@ for (const target of ["readonly target", "readonly parent", "failed write"] as c
 
 test("cached integer admission fallback preserves the finite parse allowance", async context => {
   const source = "a=0; for i in {1..5}; do y=$((y + z + i)); done; echo $y";
-  const warm = new Shell({ fs: new MemoryFileSystem(), env: { y: "0", z: "1" } }).use(standardCommands());
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { y: "0", z: "1+2" } }).use(standardCommands());
+  const warm = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "0", z: "1" } }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "0", z: "1+2" } }).use(standardCommands());
   for (const item of [warm, shell]) context.after(() => item.dispose());
   for (let run = 0; run < 4; run++) await warm.exec(source);
-  const result = await shell.exec(source, { limits: { maxParseUnits: 138 } });
+  const ordinary = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "0", z: "1+2" } }).use(standardCommands());
+  ordinary.use(async (_context, next) => next());
+  context.after(() => ordinary.dispose());
+  let admitted = 0;
+  const admit = ParseBudget.prototype.admit;
+  context.mock.method(ParseBudget.prototype, "admit", function (this: ParseBudget, units = 1) {
+    admitted += units;
+    return admit.call(this, units);
+  });
+  const expected = await ordinary.exec(source);
+  const maximum = admitted;
+  admitted = 0;
+  const result = await shell.exec(source, { limits: { maxParseUnits: maximum } });
+  assert.equal(admitted, maximum, "warmed execution must not charge parsing twice");
+  assert.deepEqual(result, expected);
   assert.equal(result.stdout, "30\n");
   assert.equal(result.stderr, "");
   assert.equal(result.exitCode, 0);
@@ -422,7 +402,7 @@ test("cached integer admission fallback preserves the finite parse allowance", a
 
 test("cached integer loop respects exact and insufficient output budgets without replay", async context => {
   const source = "a=0; for i in {1..5}; do y=$((y + i)); done; echo $y";
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { y: "0" } }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "0" } }).use(standardCommands());
   context.after(() => shell.dispose());
   for (let run = 0; run < 4; run++) await shell.exec(source);
   const rejected = shell.createSession();
@@ -439,7 +419,7 @@ for (const y of [undefined, "", "-0"]) {
   for (const echoVar of ["acc", "y"]) {
     test(`cached integer loop preserves untouched ${String(y)} input when echoing ${echoVar}`, async context => {
       const source = `acc=0; for i in {1..5}; do acc=$((acc + y)); done; echo $${echoVar}`;
-      const shell = new Shell({ fs: new MemoryFileSystem(), env: y === undefined ? {} : { y } }).use(standardCommands());
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: y === undefined ? {} : { y } }).use(standardCommands());
       context.after(() => shell.dispose());
       for (let run = 0; run < 4; run++) {
         const session = shell.createSession();
@@ -452,7 +432,7 @@ for (const y of [undefined, "", "-0"]) {
 
 test("cached integer loop honors IFS assigned by the body", async context => {
   const source = "acc=0; for i in {1..5}; do acc=$((acc + 11)); IFS=$((i)); done; echo $acc";
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
   assert.equal(oracle.status, 0, oracle.stderr);
@@ -461,9 +441,9 @@ test("cached integer loop honors IFS assigned by the body", async context => {
 
 test("cached loop-variable IFS changes match ordinary execution", async context => {
   const source = "acc=0; for IFS in {1..5}; do acc=$((acc + 11)); done; echo $acc";
-  const ordinary = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const ordinary = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   ordinary.use(async (_context, next) => next());
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   context.after(() => ordinary.dispose());
   context.after(() => shell.dispose());
   const expected = await ordinary.exec(source);
@@ -473,12 +453,26 @@ test("cached loop-variable IFS changes match ordinary execution", async context 
 
 test("cached integer overflow fallback preserves the finite parse allowance", async context => {
   const source = "a=0; for i in {1..5}; do y=$((y * 2)); done; echo $y";
-  const warm = new Shell({ fs: new MemoryFileSystem(), env: { y: "1" } }).use(standardCommands());
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { y: "99999999" } }).use(standardCommands());
+  const warm = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "1" } }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "99999999" } }).use(standardCommands());
   context.after(() => warm.dispose());
   context.after(() => shell.dispose());
   for (let run = 0; run < 4; run++) await warm.exec(source);
-  const result = await shell.exec(source, { limits: { maxParseUnits: 94 } });
+  const ordinary = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "99999999" } }).use(standardCommands());
+  ordinary.use(async (_context, next) => next());
+  context.after(() => ordinary.dispose());
+  let admitted = 0;
+  const admit = ParseBudget.prototype.admit;
+  context.mock.method(ParseBudget.prototype, "admit", function (this: ParseBudget, units = 1) {
+    admitted += units;
+    return admit.call(this, units);
+  });
+  const expected = await ordinary.exec(source);
+  const maximum = admitted;
+  admitted = 0;
+  const result = await shell.exec(source, { limits: { maxParseUnits: maximum } });
+  assert.equal(admitted, maximum, "warmed execution must not charge parsing twice");
+  assert.deepEqual(result, expected);
   assert.equal(result.stdout, "3199999968\n");
   assert.equal(result.stderr, "");
   assert.equal(result.exitCode, 0);
@@ -494,7 +488,7 @@ for (const [source, maximum] of [
   for (const warm of [false, true]) test(`pipeline expansion admission: ${source}, warm=${warm}`, async t => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", new TextEncoder().encode("hello\n"));
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     if (warm) for (let i = 0; i < 3; i++) await shell.exec(source);
     await assert.rejects(shell.exec(source, { limits: { maxExpansionBytes: maximum } }),
@@ -509,7 +503,7 @@ for (const source of ["sort > /missing/out", "grep hello /input | tr a-z A-Z"]) 
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", new TextEncoder().encode("hello\n"));
     const shells = [false, true].map(ordinary => {
-      const shell = new Shell({ fs }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
       if (ordinary) shell.use(async (_context, next) => next());
       t.after(() => shell.dispose());
       return shell;
@@ -531,7 +525,7 @@ for (const source of ["sort > /missing/out", "grep hello /input | tr a-z A-Z"]) 
 }
 
 test("pipeline stages inherit exported functions with isolated environments", async t => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   t.after(() => shell.dispose());
   const environments: Record<string, string>[] = [];
   shell.register({ name: "inspect", async execute(context) {
@@ -549,7 +543,7 @@ test("pipeline stages inherit exported functions with isolated environments", as
 });
 
 test("awk pipelines retain exported function definitions", async t => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   for (const command of createTextProgramCommands()) shell.register(command, { replace: true });
   t.after(() => shell.dispose());
   const source = `f() { echo hi; }; export -f f

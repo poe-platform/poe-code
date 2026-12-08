@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import type { ByteSource, FileSystem } from "../../../src/contracts/index.js";
+import type { ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { HttpTransport } from "../../../src/commands/network/types.js";
 import { validateSourceRevision } from "./source-gate.js";
 
@@ -79,7 +80,7 @@ for (const name of cases) {
     };
   };
   const fileOutput = ["partial-file", "denied-file-reset", "denied-file-fail", "reset-write-failure", "reset-fallback", "sleep-timeout", "sleep-caller-cancel"].includes(name);
-  const shell = new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: name === "shell-output-quota" ? 7 : 1024 * 1024 } }).use(agentCommands()).use(networkCommands({
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: name === "shell-output-quota" ? 7 : 1024 * 1024 } }).use(agentCommands()).use(networkCommands({
     transport,
     async authorize(input) {
       assert.equal(input.url, "http://127.0.0.1:1/retry");

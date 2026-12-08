@@ -25,11 +25,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             const args = ["in.miff", ...(flop ? ["-flop"] : []), "out.miff"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect({ ...result, stderr: "stderr" in result ? result.stderr : stderr }).toMatchObject({ exitCode: 0, stderr: "" });
             const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.miff") : files.get("out.miff")!;
             const end = output.indexOf(26);
@@ -46,7 +46,7 @@ for (const retained of [false, true]) {
         const input = new Uint8Array(frames.flatMap(fields => [...fixture(fields)]));
         const files = new Map([["in.miff", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.miff", input);
-        expect(await runConvertCli(["in.miff", "out.miff"], retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(await runConvertCli(["in.miff", "out.miff"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0, stderr: "" });
         const output = retained ? await filesystem.readFile("/out.miff") : files.get("out.miff")!;
         let offset = 0;
         for (const fields of frames) {

@@ -15,7 +15,7 @@ for (const {args: flags, stdout: expected, input: source, name} of cases) test(`
     const modeFlags = mode === "inplace" ? ["-i"] : mode === "split" ? ["-s", '"piece"'] : mode === "nul" ? ["-0"] : [];
     const result = await createYqCommand().execute({
       command: "yq", ...createCommandArguments([...flags, ...modeFlags, ".", "/data.yaml"]),
-      cwd: "/", env: {}, fs, stdin: toByteSource(""), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs.fuse, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
     });

@@ -25,7 +25,7 @@ for (const mode of ["command", "stream", "buffered", "sync"] as const) {
         const stdout: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal,
             stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
             stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
@@ -42,7 +42,7 @@ for (const mode of ["retained", "sync"] as const) {
             const bytes = Buffer.from(input, "hex"), fs = new MemoryFileSystem();
             await fs.writeFile("/in.ppm", bytes);
             const args = ["-size", "4x2", "-depth", "8", "-format", "%[colorspace]|%[channels]", `${coder}:/in.ppm`];
-            const result = mode === "sync" ? runIdentifyCliSync(args, new Map([["/in.ppm", bytes]])) : await runIdentifyCli(args, { filesystem: fs, cwd: "/" });
+            const result = mode === "sync" ? runIdentifyCliSync(args, new Map([["/in.ppm", bytes]])) : await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stdout: coder === "ycbcra" ? "YCbCr|ycbcra 4.0" : "YCbCr|ycbcr  3.0", stderr: "" });
         });
     }
@@ -55,7 +55,7 @@ for (const mode of ["retained", "sync"] as const) {
             const path = `/in.${coder.toUpperCase()}`, files = new Map<string, Uint8Array>([[path, bytes]]), fs = new MemoryFileSystem();
             await fs.writeFile(path, bytes);
             const args = ["-size", "4x600", "-depth", "16", "-endian", endian, path, "-colorspace", "sRGB", "-depth", "8", "rgba:/out"];
-            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             expect(Buffer.from(mode === "sync" ? files.get("/out")! : await fs.readFile("/out")).toString("hex")).toBe(output.repeat(300));
         });
@@ -68,7 +68,7 @@ for (const mode of ["retained", "sync"] as const) {
             const files = new Map<string, Uint8Array>([["/in.ppm", bytes], ["/out", keep]]);
             for (const [path, data] of files) await fs.writeFile(path, data);
             const args = [...options, "-depth", "8", `${coder}:/in.ppm`, "-colorspace", "sRGB", "rgba:/out"];
-            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
             expect(result.exitCode).toBe(1);
             expect(result.stderr).toContain(error);
             expect(mode === "sync" ? files.get("/out") : await fs.readFile("/out")).toEqual(keep);

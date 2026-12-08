@@ -27,7 +27,7 @@ assert.equal(reference.localeBoundaryCapture.oracleSha256, reference.oracle.sha2
 assert.equal(reference.localeBoundaries.length, 12);
 
 function setup() {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { LC_ALL: "C" } });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } });
   for (const command of basicCommands()) shell.register(command);
   return shell;
 }
@@ -41,7 +41,7 @@ for (const fixture of reference.records) test(`raw command-name primary C: ${fix
 });
 
 for (const fixture of reference.localeBoundaries) test(`native active diagnostic locale: ${fixture.locale} ${fixture.name}`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: fixture.environment });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: fixture.environment });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const result = await shell.exec(fixture.source);
@@ -327,7 +327,7 @@ for (const [name, env, byte] of [
   ["LC_ALL precedence", { LC_ALL: "C.UTF-8", LC_CTYPE: "C" }, false],
   ["LANG fallback", { LANG: "POSIX" }, true],
 ] as const) test(`command diagnostic retains existing locale routing: ${name}`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env });
   context.after(() => shell.dispose());
   const result = await shell.exec("$'é\\n'");
   assert.equal(result.exitCode, 127);

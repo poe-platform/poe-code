@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { toByteSource, type FileSystem } from "../../../src/contracts/index.js";
+import { toByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMetadataCommands, type MetadataCommandsOptions } from "../../../src/commands/metadata/index.js";
 
 export async function run(command: string, args: readonly string[], fs: FileSystem, configuration: MetadataCommandsOptions = {}, extra: { signal?: AbortSignal; env?: Record<string, string>; write?: (chunk: Uint8Array) => Promise<void> } = {}) {

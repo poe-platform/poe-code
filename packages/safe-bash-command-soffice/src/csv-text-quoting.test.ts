@@ -29,7 +29,7 @@ for (const route of ["sync", "async", "file"]) for (const [options, expected] of
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/types.xlsx", source);
   const result = await (route === "file"
-    ? runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } })
+    ? runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } })
     : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
   assert.equal(result.exitCode, 0);
   const output = route === "file" ? await filesystem.readFile("/types.csv") : files.get("/types.csv");
@@ -41,7 +41,7 @@ for (const route of ["sync", "async", "file"]) it(`preserves imported CSV number
   const files = new Map([["/input.csv", bytes]]), filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/input.csv", bytes);
   const args = ["--convert-to", "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,true", "--outdir", "/out", "/input.csv"];
-  const result = await (route === "file" ? runSofficeFileCli(args, { filesystem,
+  const result = await (route === "file" ? runSofficeFileCli(args, { filesystem:filesystem.fuse!,
     stdout: { async write() {} }, stderr: { async write() {} } }) : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
   assert.equal(result.exitCode, 0);
   const output = route === "file" ? await filesystem.readFile("/out/input.csv") : files.get("/out/input.csv");

@@ -14,13 +14,10 @@ for (const entries of [
   const bytes = createStoredZipArchive(Object.fromEntries(Object.entries(entries[1]).map(([key, value]) => [key, encode(value)])));
   await fs.writeFile("/input.xlsx", bytes);
   const expected = await runSofficeCli(["--cat", "/input.xlsx"], new Map([["/input.xlsx", bytes]]));
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stdout = "", stderr = "";
   const decoder = new TextDecoder();
-  const actual = await runSofficeFileCli(["--cat", "/input.xlsx"], { filesystem,
+  const actual = await runSofficeFileCli(["--cat", "/input.xlsx"], { filesystem:filesystem.fuse!,
     stdout: { async write(bytes) { stdout += decoder.decode(bytes, { stream: true }); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   stdout += decoder.decode();
@@ -36,11 +33,8 @@ it("spills XLSX shared strings and output while respecting stdout backpressure",
   });
   await fs.writeFile("/input.xlsx", bytes);
   let length = 0, largest = 0, pending = false, hash = 2166136261;
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const result = await runSofficeFileCli(["--cat", "/input.xlsx"], { filesystem,
+  const filesystem = fs;
+  const result = await runSofficeFileCli(["--cat", "/input.xlsx"], { filesystem:filesystem.fuse!,
     stdout: { async write(bytes) {
       assert.equal(pending, false); pending = true; await Promise.resolve();
       largest = Math.max(largest, bytes.length); length += bytes.length;
@@ -59,7 +53,7 @@ for (const mode of ["cancel", "sink", "malformed"]) it(`cleans XLSX caller stora
     "xl/worksheets/sheet1.xml": encode('<worksheet><row><c><v>' + 'x'.repeat(1100000) + '</v></c></row></worksheet>')
   }));
   const controller = new AbortController(), reason = new Error(mode); let writes = 0;
-  const operation = runSofficeFileCli(["--cat", "/input.xlsx"], { filesystem: fs, signal: controller.signal,
+  const operation = runSofficeFileCli(["--cat", "/input.xlsx"], { filesystem:fs.fuse!, signal: controller.signal,
     stdout: { async write() { writes++; if (mode === "cancel") controller.abort(reason); else throw reason; } },
     stderr: { async write() {} } });
   if (mode === "malformed") { assert.equal((await operation).exitCode, 1); assert.equal(writes, 0); }
@@ -73,12 +67,9 @@ for (const format of ["txt", "md"]) it(`converts XLSX to ${format} through calle
   await fs.writeFile("/input.xlsx", bytes);
   const files = new Map([["/input.xlsx", bytes]]), args = ["--convert-to", format, "/input.xlsx"];
   const expected = await runSofficeCli(args, files);
-  const filesystem = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const filesystem = fs;
   let stdout = "", stderr = "";
-  const actual = await runSofficeFileCli(args, { filesystem,
+  const actual = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...actual, stdout, stderr }, expected);

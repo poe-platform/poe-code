@@ -1,3 +1,4 @@
+import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
 import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { stageRetainedExtractionOutput } from './retained-extraction-output.js';
@@ -5,22 +6,19 @@ import type { RetainedPackageExtraction } from './retained-package-extraction.js
 const encode = (value: string) => new TextEncoder().encode(value);
 for (const mode of ['success', 'partial', 'cancel', 'admission-cancel', 'sink', 'storage', 'limit'] as const) it(`stages bounded extraction manifests and diagnostics: ${mode}`, async () => {
   const owner = createMemoryFileSystem(), controller = new AbortController(); let written = 0, outstanding = 0, peak = 0, handles = 0;
-  const fs = new Proxy(owner, { get(target, key) {
-    if (key === 'readFile') return async () => { throw new Error('whole-file read forbidden'); };
-    if (key === 'open') return async (...args: Parameters<NonNullable<typeof owner.open>>) => {
-      const handle = await owner.open!(...args); handles++;
+  const fs = owner;
+  observeAnonymousFiles(fs.fuse!, handle => {
+       handles++;
       return new Proxy(handle, { get(target, key) {
         if (key === 'write') return async (...args: Parameters<typeof handle.write>) => {
           if (mode === 'storage') throw new Error('storage failed');
-          outstanding += args[0].length; peak = Math.max(peak, outstanding);
-          try { await Promise.resolve(); written += args[0].length; return await handle.write(...args); } finally { outstanding -= args[0].length; }
+          outstanding += args[3].length; peak = Math.max(peak, outstanding);
+          try { await Promise.resolve(); written += args[3].length; return await handle.write(...args); } finally { outstanding -= args[3].length; }
         };
-        if (key === 'close') return async () => { handles--; await handle.close(); };
+        if (key === "release") return async (...parameters: Parameters<typeof handle.release>) => { handles--; await handle.release(...parameters); };
         const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
       } });
-    };
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } });
+    });
   const extraction: RetainedPackageExtraction = { count: 12, async close() { throw new Error('borrowed extraction must not be closed'); }, async *members() {
     for (let n = 0; n < 12; n++) {
       if (mode === 'admission-cancel' && n === 2) controller.abort();
@@ -28,7 +26,7 @@ for (const mode of ['success', 'partial', 'cancel', 'admission-cancel', 'sink', 
         async *contentType() { const chunk = encode('港"\\😀'.repeat(1000)); for (let n = 0; n < 3; n++) { chunk.set(encode('港"\\😀'.repeat(1000))); yield chunk; chunk.fill(255); } }, async *bytes() {} };
     }
   } };
-  const run = stageRetainedExtractionOutput(extraction, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, { directory: '/out', json: true, allowPartialOutput: true, maxOutputBytes: mode === 'limit' ? 100 : Infinity });
+  const run = stageRetainedExtractionOutput(extraction, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, { directory: '/out', json: true, allowPartialOutput: true, maxOutputBytes: mode === 'limit' ? 100 : Infinity });
   if (mode === 'limit' || mode === 'storage' || mode === 'admission-cancel') await expect(run).rejects.toThrow();
   else {
     const output = await run, chunks: Uint8Array[] = [];

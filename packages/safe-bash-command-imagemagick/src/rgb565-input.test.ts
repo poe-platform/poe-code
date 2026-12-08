@@ -29,7 +29,7 @@ for (const mode of ["command", "sync"] as const) {
             const args = createCommandArguments([...argv.slice(0, -1), "rgba:-"]);
             const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
             const result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () { yield bytes.subarray(0, 3); yield bytes.subarray(3); })(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
@@ -46,7 +46,7 @@ for (const retained of [false, true]) {
         const files = new Map([["/in", input]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in", input);
         const argv = ["-size", "4x2", "rgb565:/in", "-depth", "16", "-endian", "MSB", "rgb:/out"];
-        const result = retained ? await runMagickCli(argv, { filesystem: fs, cwd: "/" }) : runMagickCliSync(argv, files);
+        const result = retained ? await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" }) : runMagickCliSync(argv, files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         expect(Buffer.from(retained ? await fs.readFile("/out") : files.get("/out")!).toString("hex"))
             .toBe("f800000000000000fc00000000000000f800f800fc00f800000000000000f80080000000f800fc00000078000000f800");
@@ -60,7 +60,7 @@ for (const retained of [false, true]) {
         const files = new Map([["/in", bytes], ["/out", Buffer.from("KEEP")]]), fs = new MemoryFileSystem();
         for (const [path, data] of files) await fs.writeFile(path, data);
         const argv = [...options, "rgb565:/in", "rgba:/out"];
-        const result = retained ? await runMagickCli(argv, { filesystem: fs, cwd: "/" }) : runMagickCliSync(argv, files);
+        const result = retained ? await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" }) : runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(error);
         expect(Buffer.from(retained ? await fs.readFile("/out") : files.get("/out")!).toString()).toBe("KEEP");

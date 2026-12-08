@@ -15,7 +15,7 @@ for (const fixture of nativeCases) {
       await fs.utimes(`/work/${name}`, file.mtimeMs, file.mtimeMs);
       assert.equal((await fs.stat(`/work/${name}`)).mtimeMs, file.mtimeMs);
     }
-    const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC", ...fixture.env } })
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC", ...fixture.env } })
       .use(prCommands({ clock: () => fixture.clockMs }));
     try {
       const words = fixture.args.map(value => `'${value.split("'").join("'\\''")}'`);
@@ -41,7 +41,7 @@ for (const fixture of nativeCases) {
 test("pr current header samples its injected clock once across pages", async () => {
   const fixture = nativeCases.find(candidate => candidate.name === "header-current-stdin")!;
   let calls = 0;
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { LC_ALL: "C", TZ: "UTC" } })
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C", TZ: "UTC" } })
     .use(prCommands({ clock: () => fixture.clockMs + calls++ * 86_400_000 }));
   try {
     const result = await shell.exec("pr -l11 -", { stdin: Buffer.from(fixture.inputHex, "hex") });
@@ -58,7 +58,7 @@ test("pr named headers use each mtime without consulting the clock", async () =>
     await fs.writeFile(`/${name}`, Buffer.from(file.hex, "hex"));
     await fs.utimes(`/${name}`, file.mtimeMs, file.mtimeMs);
   }
-  const shell = new Shell({ fs, env: { LC_ALL: "C", TZ: "UTC" } })
+  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C", TZ: "UTC" } })
     .use(prCommands({ clock: () => { assert.fail("named file header must use its own mtime"); } }));
   try {
     const result = await shell.exec("pr -l11 left right");
@@ -78,7 +78,7 @@ for (const [name, command, input, locale] of [
   test(`pr native no-header timezone independence: ${name}`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", Buffer.from(input));
-    const shell = new Shell({ fs, env: { LC_ALL: locale, TZ: "EAST-5:30" } }).use(prCommands());
+    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: locale, TZ: "EAST-5:30" } }).use(prCommands());
     try {
       const result = await shell.exec(command, { stdin: input });
       assert.deepEqual({ status: result.exitCode, stdoutHex: Buffer.from(result.stdoutBytes).toString("hex"), stderrHex: Buffer.from(result.stderrBytes).toString("hex") }, {

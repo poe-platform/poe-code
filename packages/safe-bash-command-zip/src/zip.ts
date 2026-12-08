@@ -1,10 +1,10 @@
+import { realpathFusePath, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { ZipStateList, ZipStateMap } from "./state.js";
 import { createZipScratchFactory } from "safe-bash-zip-engine/zip/scratch";
 import { withArchiveInputByteBudget } from "safe-bash-io-engine/commands/archive/internal";
-import { collectBytes,dirname,getCommandArguments,writeBytes,type ByteSource,type CommandDefinition,type FileStat } from "safe-bash-contracts";
+import { collectBytes,FsError,dirname,getCommandArguments,writeBytes,type ByteSource,type CommandDefinition,type FuseEntry } from "safe-bash-contracts";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { escapeText } from "safe-bash-contracts/escaping";
-import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { shellValueByteLength,shellValueBytes } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -25,10 +25,10 @@ import { inspectZipMoveSource,removeZipSources,type ZipMoveSource } from "safe-b
 import { zipDosName } from "safe-bash-zip-engine/zip/names";
 import { normalizeZipOption,parseZipDotSize,reservedZipShortOptions,zipDisplaySize,ZipFailure,zipLongOptions,zipNegatableOptions,zipPasswordArgument,zipPublicText } from "safe-bash-zip-engine/zip/options";
 import { adjustZipRanges,repairZip } from "safe-bash-zip-engine/zip/repair";
-import { hasZipIdentity as hasIdentity,openZipSource,publishZip,safeZipFile,sameZipIdentity as sameIdentity,stageZip,unchangedZipSource as unchanged,ZipScope,type ZipPublication } from "safe-bash-zip-engine/zip/safety";
+import { openZipSource,publishZip,safeZipFile,stageZip,unchangedZipSource as unchanged,ZipScope,type ZipPublication,type ZipSpool } from "safe-bash-zip-engine/zip/safety";
 import { readZipSfx } from "safe-bash-zip-engine/zip/sfx";
 import { parseZipTestCommand,testZipCommand } from "safe-bash-zip-engine/zip/test-command";
-import { publishZipVolumes,openZipVolumes,splitSize,splitZipRanges,splitZipVolumes,volumeName } from "safe-bash-zip-engine/zip/volumes";
+import { publishZipVolumes,openZipVolumes,splitSize,splitZipRanges } from "safe-bash-zip-engine/zip/volumes";
 
 interface ZipOptions {
   readonly split: number | undefined;
@@ -520,18 +520,13 @@ function memberName(path: string, limits: ArchiveLimits): string {
   return name === "." ? "" : name;
 }
 
-async function inspectSource(scope: ZipScope, path: string, storeLinks: boolean): Promise<{ canonical: string; stat: FileStat }> {
+async function inspectSource(scope: ZipScope, path: string, storeLinks: boolean): Promise<{ canonical: string; stat: FuseEntry }> {
   const { fs, signal } = scope.context;
-  if (storeLinks) {
-    const stat = await scope.operation(() => fs.lstat(path, { signal }));
-    if (stat.type === "symlink") {
-      const parent = await scope.operation(() => fs.realpath(dirname(path), { signal }));
-      const canonical = `${parent === "/" ? "" : parent}/${path.slice(path.lastIndexOf("/") + 1)}`;
-      return { canonical, stat };
-    }
-  }
-  const canonical = await scope.operation(() => fs.realpath(path, { signal }));
-  const stat = await scope.operation(() => fs.stat(path, { signal }));
+  const stat = await scope.stat(path, !storeLinks);
+  if (!stat) throw new FsError("ENOENT", { path });
+  const canonical = storeLinks && stat.attr.type === "symlink"
+    ? `${await realpathFusePath(fs, dirname(path), { signal })}/${path.slice(path.lastIndexOf("/") + 1)}`
+    : await realpathFusePath(fs, path, { signal });
   return { canonical, stat };
 }
 
@@ -550,21 +545,22 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
   const context = scope.context;
   const limits = budget.limits;
   if (parsed.archive === "-" && parsed.action !== "add") throw new ZipFailure(16, "Invalid command arguments", "can't use -d, -f, -u, -U, or -g on stdout\n");
-  let temporary: { name: string; parent: string; parentStat: FileStat } | undefined;
+  let temporary: { name: string; parent: string; parentStat: FuseEntry } | undefined;
   if (parsed.archive !== "-" && parsed.tempPath !== undefined && parsed.showFiles === undefined) {
     const name = vfsPath(context.cwd, parsed.tempPath);
     checkPath(name, limits);
-    const parent = await scope.operation(() => context.fs.realpath(name, { signal: context.signal }));
-    const parentStat = await scope.operation(() => context.fs.lstat(parent, { signal: context.signal }));
-    if (parentStat.type !== "directory" || !hasIdentity(parentStat)) fail("ZIP temporary path requires a directory with known backing identity");
+    const parent = await scope.operation(() => realpathFusePath(context.fs, name, { signal: context.signal }));
+    const parentStat = await scope.stat(parent);
+    if (!parentStat || parentStat.attr.type !== "directory") fail("ZIP temporary path requires a directory with known backing identity");
     temporary = { name, parent, parentStat };
   }
   let publication: Omit<ZipPublication, "bytes" | "source"> | undefined;
   if (parsed.archive !== "-" && parsed.showFiles === undefined) {
     const outputName = vfsPath(context.cwd, parsed.output ?? parsed.archive);
     const parentName = dirname(outputName);
-    const parent = await scope.operation(() => context.fs.realpath(parentName, { signal: context.signal }));
-    const parentStat = await scope.operation(() => context.fs.lstat(parent, { signal: context.signal }));
+    const parent = await scope.operation(() => realpathFusePath(context.fs, parentName, { signal: context.signal }));
+    const parentStat = await scope.stat(parent);
+    if (!parentStat || parentStat.attr.type !== "directory") fail("ZIP archive parent is not a directory");
     const output = `${parent === "/" ? "" : parent}/${outputName.slice(outputName.lastIndexOf("/") + 1)}`;
     checkPath(output, limits);
     const existing = await scope.stat(output);
@@ -583,7 +579,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     else {
       const name = vfsPath(context.cwd, parsed.archive);
       try {
-        const parent = await scope.operation(() => context.fs.realpath(dirname(name), { signal: context.signal }));
+        const parent = await scope.operation(() => realpathFusePath(context.fs, dirname(name), { signal: context.signal }));
         input = `${parent === "/" ? "" : parent}/${name.slice(name.lastIndexOf("/") + 1)}`;
         existing = await scope.stat(input);
       } catch (error) {
@@ -591,7 +587,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
         if (typeof error === "object" && error !== null && "code" in error && (error.code === "ENOENT" || error.code === "EACCES")) throw new ZipFailure(18, "File not found or no read permission", parsed.archive);
         throw error;
       }
-      if (input === output || existing && publication?.existing && sameIdentity(existing, publication.existing)) throw new ZipFailure(16, "Invalid command arguments", `--out path must be different than in path: ${parsed.archive}`);
+      if (input === output || existing && publication?.existing && existing.ino === publication.existing.ino) throw new ZipFailure(16, "Invalid command arguments", `--out path must be different than in path: ${parsed.archive}`);
     }
   }
   if ((parsed.action === "copy" || parsed.showFiles !== undefined && !parsed.operands.length || parsed.output !== undefined && parsed.archive !== "-") && !existing) throw new ZipFailure(18, "File not found or no read permission", parsed.archive);
@@ -602,15 +598,14 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
   const scratchParent = temporary?.parent ?? publication?.parent ?? context.cwd;
   const streamingStdout = parsed.archive === "-" && !context.stdoutFile?.seekable;
   const directStdin = streamingStdout && parsed.operands.length === 1 && parsed.operands[0] === "-" && !parsed.archiveComment && !parsed.entryComments;
-  const scratchCapabilities = directStdin ? {} : await scope.operation(() => context.fs.capabilitiesFor?.(scratchParent, { signal: context.signal }) ?? context.fs.capabilities);
-  const scratch = scratchCapabilities.retainedRead && scratchCapabilities.retainedStagingWrite && scratchCapabilities.retainedStagingCleanup
+  const scratch = !directStdin && context.fs.createAnonymous && context.fs.write
     ? createZipScratchFactory(scope, scratchParent) : undefined;
   if (scratch) scope.retain(scratch.close);
   let originalSource: ZipReadSource | undefined;
   let payloadSpool: ZipMetadataSpool | undefined;
   let payloadSource: ZipReadSource | undefined;
   let payloadSize = 0;
-  type StoredEntry = ZipEntry & { bankOffset?: number; inputName?: string; inputStat?: FileStat | undefined; inputCanonical?: string | undefined; inputFifo?: boolean | undefined; selectedSource?: string; converted?: boolean };
+  type StoredEntry = ZipEntry & { bankOffset?: number; inputName?: string; inputStat?: FuseEntry | undefined; inputCanonical?: string | undefined; inputFifo?: boolean | undefined; selectedSource?: string; converted?: boolean };
   const identityScopes: unknown[] = [];
   const encodeState = (value: unknown): unknown => {
     if (value === null || typeof value !== "object" || value instanceof Uint8Array || value instanceof Date) return value;
@@ -618,10 +613,10 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     const result: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
       if (typeof item === "function" || key === "source" && typeof item !== "string") continue;
-      if (key === "identityScope" && item !== undefined) {
+      if ((key === "ino" || key === "revision") && item !== undefined) {
         let id = identityScopes.indexOf(item);
         if (id < 0) { id = identityScopes.length; identityScopes.push(item); }
-        result.identityScopeIndex = id;
+        result[`${key}ReceiptIndex`] = id;
       } else result[key] = encodeState(item);
     }
     return result;
@@ -631,7 +626,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     if (Array.isArray(value)) return value.map(decodeState);
     const result: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
-      if (key === "identityScopeIndex") result.identityScope = identityScopes[item as number];
+      if (key === "inoReceiptIndex" || key === "revisionReceiptIndex") result[key.slice(0, -12)] = identityScopes[item as number];
       else result[key] = decodeState(item);
     }
     if ("method" in result && "crc32" in result && "data" in result) {
@@ -674,16 +669,16 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     return result;
   };
   const stateMap = <T>() => new ZipStateMap<T>(scratch, context.signal, value => encodeState(value), value => decodeState(value) as T);
-  const moveBacking = scratch ? { createMap: stateMap, identityKey: (stat: FileStat) => {
-    let scopeIndex = identityScopes.indexOf(stat.identityScope);
-    if (scopeIndex < 0) { scopeIndex = identityScopes.length; identityScopes.push(stat.identityScope); }
-    return JSON.stringify([scopeIndex, stat.dev, stat.ino, stat.opaqueIdentity]);
+  const moveBacking = scratch ? { createMap: stateMap, identityKey: (stat: FuseEntry) => {
+    let index = identityScopes.indexOf(stat.ino);
+    if (index < 0) { index = identityScopes.length; identityScopes.push(stat.ino); }
+    return String(index);
   } } : undefined;
   let archive: ZipArchive | ZipIndexedArchive = { entries: [], comment: new Uint8Array() };
   let inputPaths: readonly string[] = [];
   let inputSplit: number | undefined;
   if (existing && input) {
-    if (!Number.isSafeInteger(existing.size) || existing.size < 0 || existing.size > limits.maxArchiveBytes) fail("archive byte limit exceeded");
+    if (existing.attr.size < 0n || existing.attr.size > BigInt(Number.MAX_SAFE_INTEGER) || Number(existing.attr.size) > limits.maxArchiveBytes) fail("archive byte limit exceeded");
     const retained = parsed.repair || parsed.adjust ? await openZipSource(scope, input) : await openZipVolumes(scope, input, host);
     scope.retain(retained.close);
     originalSource = retained.source;
@@ -693,7 +688,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     if (resolved.disks && resolved.disks.starts.length > 1) inputSplit = Math.max(65536, ...resolved.disks.lengths.slice(0, -1));
     if (publication && parsed.output !== undefined) for (const path of inputPaths) {
       const stat = await scope.stat(path);
-      if (publication.output === path || stat && publication.existing && sameIdentity(stat, publication.existing)) fail("ZIP output aliases an input volume");
+      if (publication.output === path || stat && publication.existing && stat.ino === publication.existing.ino) fail("ZIP output aliases an input volume");
     }
     if ((parsed.split || resolved.disks) && parsed.output === undefined && parsed.showFiles === undefined) throw new ZipFailure(16, "Invalid command arguments", "split archives require a separate --out destination");
     if (parsed.repair || parsed.adjust) {
@@ -722,7 +717,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       const progress: string[] = [];
       if (!parsed.quiet) progress.push(parsed.repair ? `Fix archive (-${parsed.repair}) - verified recovered members\n` : "Zip entry offsets adjusted\n");
       if (partial) progress.push("\tzip warning: partial recovery; some entries were not recovered\n");
-      return { kind: "staged-source" as const, inputSplit, inputPaths, publication: { ...publication, ...(parsed.test ? { validate: (path: string) => testZipCommand(scope, parsed.testCommand, path, budget, parsed.archive, parsed.quiet, parsed.password) } : {}) }, source, scratch, progress, exitCode: 0, moveBacking, moves: [] };
+      return { kind: "staged-source" as const, inputSplit, inputPaths, publication: { ...publication, ...(parsed.test ? { validate: (path: ZipSpool) => testZipCommand(scope, parsed.testCommand, path, budget, parsed.archive, parsed.quiet, parsed.password) } : {}) }, source, scratch, progress, exitCode: 0, moveBacking, moves: [] };
     }
     archive = parsed.junkSfx ? await readZipSfx(retained.source, limits, context.signal, parsed.password, scratch) : scratch ? await readZipIndexedArchive(retained.source, limits, context.signal, scratch, { grow: parsed.grow, ...(resolved.disks ? { disks: resolved.disks } : {}) }) : await readZipArchive(retained.source, limits, context.signal, { grow: parsed.grow, ...(resolved.disks ? { disks: resolved.disks } : {}) });
     const current = await scope.stat(input);
@@ -744,12 +739,12 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
   // Info-ZIP junks filter paths too, but matches them against source names.
   const selection = new Selection([...parsed.includes, ...parsed.excludes].map(pattern => parsed.junkPaths ? pattern.slice(pattern.lastIndexOf("/") + 1) : pattern), limits, context.signal, { noWild: parsed.noWild, stopAtDirectories: parsed.stopAtDirectories });
   const recursiveSelection = parsed.recursivePatterns ? new Selection(parsed.dosNames ? parsed.operands.map(zipDosName) : parsed.operands, limits, context.signal, { noWild: parsed.noWild, stopAtDirectories: parsed.stopAtDirectories, trailingComponents: true }) : undefined;
-  const ancestors: { path: string; stat: FileStat }[] = [];
+  const ancestors: { path: string; stat: FuseEntry }[] = [];
   let visits = 0;
   let work = 0;
   let compressedBytes = 0;
   let invalidStoreName: string | undefined;
-  const encodeSelected = async (source: string, name: string, input: Uint8Array | ByteSource, attributes: Pick<ZipEntry, "modified" | "accessed" | "uid" | "gid" | "mode" | "directory" | "symlink">, expectedSize?: number, sourceStat?: FileStat, sourceCanonical?: string, sourceFifo?: boolean) => {
+  const encodeSelected = async (source: string, name: string, input: Uint8Array | ByteSource, attributes: Pick<ZipEntry, "modified" | "accessed" | "uid" | "gid" | "mode" | "directory" | "symlink">, expectedSize?: number, sourceStat?: FuseEntry, sourceCanonical?: string, sourceFifo?: boolean) => {
     const live = !(input instanceof Uint8Array);
     let bytes = live ? new Uint8Array() : input;
     const sourceSize = live ? expectedSize ?? 0 : bytes.length;
@@ -771,9 +766,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       const convertedInput = converting ? zipLineEndingStream(input as ByteSource, parsed.fromCrlf, store, Math.min(limits.maxEntryBytes, limits.maxTotalBytes), context.signal, level, converted => { entry.converted = converted; }) : input as ByteSource;
       entry = { ...entry, inputName: source, inputStat: sourceStat, inputCanonical: sourceCanonical, inputFifo: sourceFifo, data: new Uint8Array(), size: expectedSize ?? 0, source: convertedInput, level,
         method: store || expectedSize === 0 && !streamingStdout ? 0 : parsed.method === "lzma" ? 14 : parsed.method === "bzip2" ? 12 : 8, ...(parsed.method === "lzma" && !store && !(expectedSize === 0 && !streamingStdout) ? { flags: 0x802 } : {}), ...(expectedSize === undefined ? {} : converting ? { maxSourceSize: expectedSize * (parsed.toCrlf ? 2 : 1) } : { expectedSize }) };
-      const storage = directStdin ? {} : await scope.operation(() => context.fs.capabilitiesFor?.(temporary?.parent ?? publication?.parent ?? context.cwd, { signal: context.signal }) ?? context.fs.capabilities);
-      if ((!streamingStdout || parsed.archiveComment || parsed.entryComments) && scratch && storage.retainedStagingWrite === true && storage.retainedStagingCleanup === true) {
-        if (publication && ((storage.atomicFileMutation !== true && storage.trustedOwnedStaging !== true) || !context.fs.writeFileConditional)) fail("ZIP temporary path requires atomic conditional writes");
+      if ((!streamingStdout || parsed.archiveComment || parsed.entryComments) && scratch) {
         const conversionEntry = entry;
         const memberSpools: ZipMetadataSpool[] = [];
         try {
@@ -826,7 +819,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       const prior = await old.get(name);
       const input = context.stdinInput;
       const stat = input?.stat?.type === "file" ? input.stat : undefined;
-      const modified = stat ? new Date(stat.mtimeMs) : new Date();
+      const modified = stat ? new Date(Number(stat.mtimeNs ?? 0n) / 1e6) : new Date();
       if (parsed.entryComments && prior) await commentNames.set(name, true);
       if (!zipDateMatches(modified, parsed.fromDate, parsed.beforeDate)) return;
       if (parsed.filesync) {
@@ -839,7 +832,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
         await listed.set(name, { name, size: 0, source });
         return;
       }
-      const size = stat && Math.max(0, stat.size - input!.position);
+      const size = stat && Math.max(0, Number(stat.size) - input!.position);
       await budget.member(size ?? 0);
       await encodeSelected(source, name, scope.stdin, { modified, mode: stat?.mode ?? 0o010660, directory: false, symlink: false }, size);
       return;
@@ -847,7 +840,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     const path = vfsPath(context.cwd, source);
     checkPath(path, limits);
     let canonical: string;
-    let stat: FileStat;
+    let stat: FuseEntry;
     try {
       ({ canonical, stat } = await inspectSource(scope, path, parsed.storeLinks));
     } catch (error) {
@@ -876,20 +869,23 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       return;
     }
     checkPath(canonical, limits);
-    if (canonical === output || canonical === input || (existing && sameIdentity(existing, stat)) || (publication?.existing && sameIdentity(publication.existing, stat))) return;
-    const symlink = parsed.storeLinks && stat.type === "symlink";
-    const fifoSource = (stat.mode & 0o170000) === 0o010000;
-    if (fifoSource && !parsed.fifo || stat.type !== "file" && stat.type !== "directory" && !symlink && !fifoSource) {
+    if (stat.attr.size < 0n || stat.attr.size > BigInt(Number.MAX_SAFE_INTEGER)) fail("ZIP source size is unsupported");
+    const size = Number(stat.attr.size);
+    const mtimeMs = Number(stat.attr.mtimeNs ?? 0n) / 1e6;
+    if (stat.attr.mode === undefined) fail("ZIP source mode is unavailable");
+    if (canonical === output || canonical === input || (existing && existing.ino === stat.ino) || (publication?.existing && publication.existing.ino === stat.ino)) return;
+    const symlink = parsed.storeLinks && stat.attr.type === "symlink";
+    const fifoSource = (stat.attr.mode & 0o170000) === 0o010000;
+    if (fifoSource && !parsed.fifo || stat.attr.type !== "file" && stat.attr.type !== "directory" && !symlink && !fifoSource) {
       if (!parsed.quiet) await budget.output(`\tzip warning: ignoring special file: ${zipPublicText(source)}\n`);
       return;
     }
-    const directory = stat.type === "directory";
-    if ((existing || publication?.existing) && !directory && !hasIdentity(stat)) fail("cannot exclude archive aliases when source backing identity is unknown");
+    const directory = stat.attr.type === "directory";
     if (directory && name && !name.endsWith("/")) name += "/";
-    const dateIncluded = zipDateMatches(new Date(stat.mtimeMs), parsed.fromDate, parsed.beforeDate);
+    const dateIncluded = zipDateMatches(new Date(mtimeMs), parsed.fromDate, parsed.beforeDate);
     const nameIncluded = (dateIncluded || parsed.entryComments) && await filterName(name, selection, parsed.includes.length) && (!recursiveSelection || await recursiveSelection.matches(name, true));
     const included = dateIncluded && nameIncluded;
-    if (logStat && included && (!hasIdentity(stat) || sameIdentity(logStat, stat))) {
+    if (logStat && included && logStat.ino === stat.ino) {
       if (log) log.failed = true;
       throw new ZipFailure(16, "Invalid command arguments", "ZIP log may not alias a selected source");
     }
@@ -906,10 +902,10 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       if (await synchronized.has(name) && await synchronized.get(name) !== source) throw new ZipFailure(16, "Invalid command arguments", "cannot repeat names in zip file");
       await synchronized.set(name, source);
     }
-    const current = !fifoSource && (parsed.filesync || parsed.difference) && prior && prior.size === (directory ? 0 : stat.size)
-      && Math.ceil(Math.floor(stat.mtimeMs / 1000) / 2) === Math.ceil(Math.floor(prior.modified.getTime() / 1000) / 2);
+    const current = !fifoSource && (parsed.filesync || parsed.difference) && prior && prior.size === (directory ? 0 : size)
+      && Math.ceil(Math.floor(mtimeMs / 1000) / 2) === Math.ceil(Math.floor(prior.modified.getTime() / 1000) / 2);
     const eligible = parsed.action !== "update" && parsed.action !== "freshen"
-      || (prior ? Math.floor(stat.mtimeMs / 1000) > Math.floor(prior.modified.getTime() / 1000) : parsed.action === "update");
+      || (prior ? Math.floor(mtimeMs / 1000) > Math.floor(prior.modified.getTime() / 1000) : parsed.action === "update");
     if (parsed.showFiles === undefined && parsed.move && (!parsed.difference || !current && eligible) && name && included && !(directory && parsed.omitDirectories) && (prior || parsed.action !== "freshen")) {
       if (!await moves.has(path)) await moves.set(path, await inspectZipMoveSource(scope, path, source));
     }
@@ -922,9 +918,9 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       }
       if (!previous) {
         if (fifoSource && parsed.move) fail("FIFO move is unsupported: producer streams have no removable file snapshot");
-        await budget.member(directory || fifoSource ? 0 : stat.size);
+        await budget.member(directory || fifoSource ? 0 : size);
         if (parsed.showFiles !== undefined) {
-          await listed.set(name, { name, size: directory ? 0 : stat.size, source });
+          await listed.set(name, { name, size: directory ? 0 : size, source });
         } else {
           if (fifoSource) {
             const input = (async function* (): ByteSource {
@@ -938,7 +934,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
               if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
               budget.totalBytes += size;
             })();
-            await encodeSelected(source, name, input, { ...(stat.uid === undefined ? {} : { uid: stat.uid }), ...(stat.gid === undefined ? {} : { gid: stat.gid }), modified: new Date(stat.mtimeMs), ...(stat.atimeMs === undefined ? {} : { accessed: new Date(stat.atimeMs) }), mode: 0o100644, directory: false, symlink: false }, undefined, stat, canonical, true);
+            await encodeSelected(source, name, input, { ...(stat.attr.uid === undefined ? {} : { uid: stat.attr.uid }), ...(stat.attr.gid === undefined ? {} : { gid: stat.attr.gid }), modified: new Date(mtimeMs), ...(stat.attr.atimeNs === undefined ? {} : { accessed: new Date(Number(stat.attr.atimeNs) / 1e6) }), mode: 0o100644, directory: false, symlink: false }, undefined, stat, canonical, true);
             return;
           }
           if (!directory && !symlink) {
@@ -952,61 +948,63 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
               const current = await inspectSource(scope, path, parsed.storeLinks);
               if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
             })();
-            await encodeSelected(source, name, input, { ...(stat.uid === undefined ? {} : { uid: stat.uid }), ...(stat.gid === undefined ? {} : { gid: stat.gid }), modified: new Date(stat.mtimeMs), ...(stat.atimeMs === undefined ? {} : { accessed: new Date(stat.atimeMs) }), mode: stat.mode, directory, symlink }, stat.size, stat, canonical);
+            await encodeSelected(source, name, input, { ...(stat.attr.uid === undefined ? {} : { uid: stat.attr.uid }), ...(stat.attr.gid === undefined ? {} : { gid: stat.attr.gid }), modified: new Date(mtimeMs), ...(stat.attr.atimeNs === undefined ? {} : { accessed: new Date(Number(stat.attr.atimeNs) / 1e6) }), mode: stat.attr.mode, directory, symlink }, size, stat, canonical);
             return;
           }
           let bytes: Uint8Array;
           if (directory) bytes = new Uint8Array();
           else if (symlink) {
             if (!context.fs.readlink) fail("filesystem does not support reading symbolic links");
-            const target = await scope.operation(() => context.fs.readlink!(path, { signal: context.signal }));
-            if (byteLength(target) > stat.size) fail(`source changed while reading: ${source}`);
-            bytes = encodeBytes(target);
+            const target = await scope.operation(() => context.fs.readlink!(stat.ino, { signal: context.signal }));
+            if (target.length > size) fail(`source changed while reading: ${source}`);
+            bytes = target;
           } else {
-            try { bytes = await collectBytes(scope.input(path, false, stat), { maxBytes: stat.size, signal: context.signal }); }
+            try { bytes = await collectBytes(scope.input(path, false, stat), { maxBytes: size, signal: context.signal }); }
             catch (error) {
               context.signal.throwIfAborted();
               if (parsed.mustMatch && typeof error === "object" && error !== null && "code" in error && (error.code === "ENOENT" || error.code === "EACCES")) throw new ZipFailure(18, "File not found or no read permission", `was zipping ${source}`);
               throw error;
             }
           }
-          if (!directory && bytes.length !== stat.size) fail(`source changed while reading: ${source}`);
+          if (!directory && bytes.length !== size) fail(`source changed while reading: ${source}`);
           const current = await inspectSource(scope, path, parsed.storeLinks);
           if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
-          await encodeSelected(source, name, bytes, { ...(stat.uid === undefined ? {} : { uid: stat.uid }), ...(stat.gid === undefined ? {} : { gid: stat.gid }), modified: new Date(stat.mtimeMs), ...(stat.atimeMs === undefined ? {} : { accessed: new Date(stat.atimeMs) }), mode: stat.mode, directory, symlink });
+          await encodeSelected(source, name, bytes, { ...(stat.attr.uid === undefined ? {} : { uid: stat.attr.uid }), ...(stat.attr.gid === undefined ? {} : { gid: stat.attr.gid }), modified: new Date(mtimeMs), ...(stat.attr.atimeNs === undefined ? {} : { accessed: new Date(Number(stat.attr.atimeNs) / 1e6) }), mode: stat.attr.mode, directory, symlink });
         }
       }
     }
     if (directory && !storedName && (parsed.recursive || parsed.recursivePatterns)) {
-      if (ancestors.some(ancestor => ancestor.path === canonical || sameIdentity(ancestor.stat, stat))) fail(`directory cycle while archiving: ${source}`);
+      if (ancestors.some(ancestor => ancestor.path === canonical || ancestor.stat.ino === stat.ino)) fail(`directory cycle while archiving: ${source}`);
       ancestors.push({ path: canonical, stat });
       try {
         let children: Iterable<{ name: string }> | AsyncIterable<{ name: string }>;
         let ordered: ZipStateMap<{ name: string }> | undefined;
-        if (scratch && context.fs.iterateDirectory) {
+        if (scratch) {
           await scratch.initialize();
           ordered = stateMap<{ name: string }>();
-          const iterator = context.fs.iterateDirectory(path, { signal: context.signal })[Symbol.asyncIterator]();
+          const iterator = iterateFuseDirectory(context.fs, path, { signal: context.signal })[Symbol.asyncIterator]();
           let count = 0;
           try {
             for (;;) {
               const next = await scope.operation(() => iterator.next());
               if (next.done) break;
-              const child = next.value;
-              if (scratch.ownsPath(`${canonical === "/" ? "" : canonical}/${child.name}`)) continue;
+              const child = { name: new TextDecoder("utf-8", { fatal: true }).decode(next.value.name) };
               if (++count > limits.maxMembers - visits) fail("traversal member limit exceeded");
               await ordered.set(child.name, child);
             }
-          } finally { await iterator.return?.(); }
+          } finally { await iterator.return?.(undefined); }
           children = { async *[Symbol.asyncIterator]() { for await (const [, child] of ordered!.sortedEntries()) yield child; } };
         } else {
-          const listed = await scope.operation(() => context.fs.readdir(path, { signal: context.signal, ...(Number.isFinite(limits.maxMembers) ? { maxEntries: limits.maxMembers - visits } : {}) }));
+          const listed: { name: string }[] = [];
+          for await (const entry of iterateFuseDirectory(context.fs, path, { signal: context.signal })) {
+            if (listed.length >= limits.maxMembers - visits) fail("traversal member limit exceeded");
+            listed.push({ name: new TextDecoder("utf-8", { fatal: true }).decode(entry.name) });
+          }
           if (listed.length > limits.maxMembers - visits) fail("traversal member limit exceeded");
           children = listed;
         }
         try {
           for await (const child of children) {
-            if (scratch?.ownsPath(`${canonical === "/" ? "" : canonical}/${child.name}`)) continue;
             if (!child.name || child.name === "." || child.name === ".." || child.name.includes("/") || child.name.includes("\0")) fail("invalid filesystem directory entry");
             const prefix = source === "." ? "" : source.endsWith("/") ? source : `${source}/`;
             await visit(`${prefix}${child.name}`, `${sourceName}${child.name}`, depth + 1);
@@ -1243,21 +1241,13 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     if (source === undefined || source === "-") continue;
     const path = vfsPath(context.cwd, source);
     if (entry.symlink) {
-      const parent = await scope.operation(() => context.fs.realpath(dirname(path), { signal: context.signal }));
+      const parent = await scope.operation(() => realpathFusePath(context.fs, dirname(path), { signal: context.signal }));
       await sourcePaths.push(`${parent === "/" ? "" : parent}/${path.slice(path.lastIndexOf("/") + 1)}`);
-    } else await sourcePaths.push(await scope.operation(() => context.fs.realpath(path, { signal: context.signal })));
+    } else await sourcePaths.push(await scope.operation(() => realpathFusePath(context.fs, path, { signal: context.signal })));
   }
   const publicationInputs = { async *[Symbol.asyncIterator]() { yield* inputPaths; yield* sourcePaths; } };
-  if ((publication.existing?.nlink ?? 1) <= 1 || (await scope.operation(() => context.fs.capabilitiesFor?.(publication.output, { signal: context.signal }) ?? context.fs.capabilities)).atomicStagedFileMutation === true) {
-    if (latestWarning !== undefined) await queue(latestWarning);
-    return { kind: "staged-stream" as const, inputSplit, inputPaths: publicationInputs, publication: { ...publication, ...(testRequired ? { validate: async (path: string) => { await finishProgress(); await flushProgress(); await testZipCommand(scope, parsed.testCommand, path, budget, parsed.archive, parsed.quiet, parsed.password); } } : {}) }, archive: await outputArchive(), scratch, progress, finishProgress, flushProgress, exitCode, moveBacking, moves: moves.values() };
-  }
-  const bytes = await collectBytes(streamZipArchive(await outputArchive(), limits, context.signal, false, parsed.zip64 === true, parsed.zip64 !== false, scratch), { maxBytes: limits.maxArchiveBytes, signal: context.signal });
-  if (testRequired && parsed.archive !== "-") {
-    await flushProgress();
-  }
   if (latestWarning !== undefined) await queue(latestWarning);
-  return { kind: "file" as const, inputSplit, inputPaths: publicationInputs, testRequired, publication, bytes, progress, flushProgress, exitCode, moveBacking, moves: moves.values() };
+  return { kind: "staged-stream" as const, inputSplit, inputPaths: publicationInputs, publication: { ...publication, ...(testRequired ? { validate: async (file: ZipSpool) => { await finishProgress(); await flushProgress(); await testZipCommand(scope, parsed.testCommand, file, budget, parsed.archive, parsed.quiet, parsed.password); } } : {}) }, archive: await outputArchive(), scratch, progress, finishProgress, flushProgress, exitCode, moveBacking, moves: moves.values() };
 }
 
 export function createZipCommand(options: ArchiveCommandsOptions = {}): CommandDefinition {
@@ -1328,29 +1318,7 @@ export function createZipCommand(options: ArchiveCommandsOptions = {}): CommandD
         globalBytes += size;
         for (let index = 0; index < count; index++) await budget.output(".");
       };
-      if (prepared.kind === "file") {
-        const publication = prepared.publication;
-        if (!publication) fail("ZIP missing file publication");
-        await dots(prepared.bytes.length);
-        const split = parsed.split ?? prepared.inputSplit;
-        if (split) {
-          if (parsed.splitPause && !options.zipHost?.volumePrompt) throw new ZipFailure(16, "Invalid command arguments", "split pause requires an explicit volume prompt capability");
-          const parts = await splitZipVolumes(prepared.bytes, split, limits, context.signal);
-          await log?.protect(parts.map((_, disk) => volumeName(publication.output, disk, parts.length)));
-          await log?.start();
-          if (prepared.testRequired) {
-            await scope.operation(() => stageZip(scope, { ...publication, bytes: prepared.bytes, reservedPath: publication.output }, staging => testZipCommand(scope, parsed.testCommand, staging.file.path, budget!, parsed.archive, parsed.quiet, parsed.password)));
-          }
-          await scope.operation(() => publishZipVolumes(scope, publication, parts, prepared.inputPaths, async (path, disk) => {
-            if (parsed.splitVerbose) await budget!.output(`split ${disk + 1}/${parts.length}: ${zipPublicText(path)} (${parts[disk]!.length} bytes)\n`);
-            if (disk && parsed.splitPause) {
-              if (parsed.splitBell) await budget!.output("\u0007");
-              if (!await scope.operation(() => options.zipHost!.volumePrompt!({ path, disk, disks: parts.length, signal: context.signal }))) fail("ZIP split volume prompt cancelled");
-            }
-          }));
-        } else await writeFileOutput(context, prepared.bytes, () => scope.operation(() => publishZip(scope, { ...publication, bytes: prepared.bytes, ...(prepared.testRequired ? { validate: (path: string) => testZipCommand(scope, parsed.testCommand, path, budget, parsed.archive, parsed.quiet, parsed.password) } : {}) })));
-        await prepared.flushProgress();
-      } else if (prepared.kind === "staged-stream" || prepared.kind === "staged-source") {
+      if (prepared.kind === "staged-stream" || prepared.kind === "staged-source") {
         const source = (async function* (): ByteSource {
           for await (const chunk of prepared.kind === "staged-source" ? prepared.source : streamZipArchive(prepared.archive, limits, context.signal, false, parsed.zip64 === true, parsed.zip64 !== false, prepared.scratch)) {
             yield chunk;
@@ -1361,11 +1329,10 @@ export function createZipCommand(options: ArchiveCommandsOptions = {}): CommandD
         })();
         const split = parsed.split ?? prepared.inputSplit;
         if (split) {
-          await scope.operation(() => stageZip(scope, { ...prepared.publication, source, reservedPath: prepared.publication.output }, async staging => {
-            if (prepared.publication.validate) await prepared.publication.validate(staging.file.path);
-            const retained = await openZipSource(scope, staging.file.path);
-            try {
-              const parts = await splitZipRanges(retained.source, split, limits, context.signal, prepared.scratch);
+          await scope.operation(() => stageZip(scope, { ...prepared.publication, source }, async staging => {
+            if (prepared.publication.validate) await prepared.publication.validate(staging);
+            {
+              const parts = await splitZipRanges(staging.source, split, limits, context.signal, prepared.scratch);
               await publishZipVolumes(scope, prepared.publication, parts, prepared.inputPaths, async (path, disk) => {
                 if (parsed.splitVerbose) await budget.output(`split ${disk + 1}/${parts.length}: ${zipPublicText(path)} (${parts[disk]!.length} bytes)\n`);
                 if (disk && parsed.splitPause) {
@@ -1373,7 +1340,7 @@ export function createZipCommand(options: ArchiveCommandsOptions = {}): CommandD
                   if (!await scope.operation(() => options.zipHost!.volumePrompt!({ path, disk, disks: parts.length, signal: context.signal }))) fail("ZIP split volume prompt cancelled");
                 }
               });
-            } finally { await retained.close(); }
+            }
           }));
         } else await scope.operation(() => publishZip(scope, { ...prepared.publication, source }));
         if (prepared.kind === "staged-stream") await prepared.finishProgress();
@@ -1393,7 +1360,7 @@ export function createZipCommand(options: ArchiveCommandsOptions = {}): CommandD
       if (parsed.globalDots) await budget.output("\n");
       if (parsed.debug) await budget.output("sd: Virtual archive complete\n");
       await removeZipSources(scope, prepared.moves, budget, parsed.quiet, prepared.moveBacking);
-      return { exitCode: prepared.kind === "file" || prepared.kind === "staged-stream" || prepared.kind === "staged-source" ? prepared.exitCode : 0 };
+      return { exitCode: prepared.kind === "staged-stream" || prepared.kind === "staged-source" ? prepared.exitCode : 0 };
     } catch (error) {
       original.signal.throwIfAborted();
       context.signal.throwIfAborted();

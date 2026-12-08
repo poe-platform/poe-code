@@ -25,12 +25,12 @@ it.each(cases)(`matches native montage $name (${mode})`, async ({ inputs, rows, 
     const files = new Map([["/in.ppm", input]]);
     const command = mode === "montage" ? createMontageCommand() : createMagickCommand();
     const result = mode === "command" || mode === "montage" ? await command.execute({
-        command: command.name, args: createCommandArguments(mode === "montage" ? args : ["montage", ...args]).args, cwd: "/", env: {}, fs,
+        command: command.name, args: createCommandArguments(mode === "montage" ? args : ["montage", ...args]).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMontageCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);
@@ -47,7 +47,7 @@ it.each(["bad", "", "2x1junk", "5000x1"])("preserves an existing output when ada
     await fs.writeFile("/out.ppm", previous);
     const result = await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(["montage", "/in.ppm", "-adaptive-sharpen", geometry, "/out.ppm"]).args,
-        cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
+        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     });
     expect(result.exitCode).not.toBe(0);

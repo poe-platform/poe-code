@@ -76,10 +76,10 @@ it.each(["3x3: 0,1,0 1,1,1 0,1,0", "3x3:0,1,0,1,1,1,0,1,0"])(`excludes zero cell
     await fs.writeFile("/in.png", input);
     const args = ["/in.png", "-morphology", method, kernel, "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png"));
     expect(Array.from(output.data)).toEqual(rows.flatMap(row => Array.from(row).flatMap(cell => {

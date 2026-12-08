@@ -11,7 +11,7 @@ for (const entry of cases) test(`awk fixed widths: ${entry.name}`, async () => {
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const result = await createAwkCommand().execute({command: "awk", args: argumentValues.args, argumentValues,
-    cwd: "/", env: {LC_ALL: "C"}, fs: createMemoryFileSystem(), stdin: toByteSource(Buffer.from(entry.stdin, "hex")),
+    cwd: "/", env: {LC_ALL: "C"}, fs: createMemoryFileSystem().fuse, stdin: toByteSource(Buffer.from(entry.stdin, "hex")),
     stdout: {async write(bytes) {chunks.push(bytes.slice());}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
     signal: new AbortController().signal});
   assert.deepEqual([result.exitCode, Buffer.concat(chunks).toString("hex")], [entry.exitCode, entry.stdout]);

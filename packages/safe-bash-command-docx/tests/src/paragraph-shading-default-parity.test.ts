@@ -21,7 +21,7 @@ it(`creates paragraph shading with contract black foreground across routes; ${ro
   else if (route === "sdk-model-batch") { const applied = await api.applyStyleModelBatch(input, batch, textContext); expect(applied.affected).toBe(1); await applied.save(sink); }
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? `docx paragraphs set /input --paragraph 1 --shading-json '${JSON.stringify(shading)}' --output /out --json` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output /out --json`;
       const r = await shell.exec(command); expect(r.exitCode, r.stdout + r.stderr).toBe(0); expect(JSON.parse(r.stdout).affected).toBe(1);

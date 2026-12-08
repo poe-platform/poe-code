@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -11,19 +12,14 @@ for (const [numeric, named, extension, version] of [["0", "mpegts", "ts", "3"], 
     for (const type of [named, numeric]) {
       const volume = Volume.fromJSON({ "/in.mp4": input });
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-i", "/in.mp4", "-c", "copy", "-f", "hls", "-hls_time", "1",
           "-hls_segment_type", type, "/out/main.m3u8"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); },
-          async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const playlist = String(volume.readFileSync("/out/main.m3u8"));
       assert.ok(playlist.includes(`#EXT-X-VERSION:${version}\n`), playlist);
@@ -46,18 +42,13 @@ for (const type of ["-1", "2", "0junk", "1junk", "", "invalid", undefined]) {
     const volume = Volume.fromJSON({ "/out.m3u8": "original playlist", "/out0.ts": "original segment" });
     const before = volume.toJSON();
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-i", "/in.mp4", "-c", "copy", "/out.m3u8", "-hls_segment_type", ...(type === undefined ? [] : [type])],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); },
-        async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 1);
     assert.ok(stderr.includes("invalid hls_segment_type"), stderr);
     assert.deepEqual(volume.toJSON(), before);

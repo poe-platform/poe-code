@@ -1,11 +1,11 @@
 import {FsError} from 'safe-bash-contracts';
-import type {FileSystem} from 'safe-bash-contracts';
+import type {FuseFileSystem} from '@poe-code/safe-fs/core';
 import {createPrivateSqliteStorage} from './sqlite-private.js';
 import {acquireSqliteSources} from './sqlite-sources.js';
 import {copySqliteSnapshot} from './sqlite-copy-snapshot.js';
 
 export interface SqliteInputSnapshotsOptions {
- fs:FileSystem;path:string;directory:string;signal:AbortSignal;
+ fs:FuseFileSystem;path:string;directory:string;signal:AbortSignal;
  maxFileBytes:number;maxIndexBytes:number;maxOpenFiles:number;
  attachments?:readonly {alias:string;path:string}[];
 }

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -9,18 +10,14 @@ async function run(graph: string, suffix = "", format = "s16le", options: string
   const volume = Volume.fromJSON({ "/in.raw": input });
   const inputArgs = rates.flatMap(rate => ["-f", "s16le", "-ac", "1", "-ar", String(rate), "-i", "/in.raw"]);
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", ...inputArgs, "-filter_complex", `${graph}amultiply${suffix}[out]`,
       "-map", "[out]", ...options, "-c:a", "pcm_s16le", "-f", format, "/out"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   assert.equal(result.exitCode, 0, stderr);
   const output = volume.readFileSync("/out") as Buffer;
   return format === "s16le" ? Array.from({ length: output.length / 2 }, (_, i) => output.readInt16LE(i * 2))

@@ -1,3 +1,5 @@
+import { anonymousFileSystem } from "../../testing/fuse.js";
+import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -16,8 +18,8 @@ async function open(bytes: Uint8Array, entries: PdfCosDict, amend?: (doc: PdfDoc
   const resources = cosDict({ XObject: cosDict({ I: ref }) }); dictSet(page.pageDict, "Resources", resources);
   dictSet(page.pageDict, "Contents", original.cos.allocateObject(cosStream(new TextEncoder().encode("/I Do"))));
   const expected = compare ? decodeXObjectImageToRgba(original.cos, stream, resources) : { width: 0, height: 0, rgba: new Uint8Array() };
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save(password ? { encrypt: { revision: 3, userPassword: password } } : undefined)); const storage = { fs, directory: "/scratch" };
-  const source = await PdfFileSource.open(fs, "/input"); const document = await PdfRetainedDocument.open(source, storage, { password }); const images = document.images(); const image = (await images.next()).value!;
+  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save(password ? { encrypt: { revision: 3, userPassword: password } } : undefined)); const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs.fuse!, "/input"); const document = await PdfRetainedDocument.open(source, storage, { password }); const images = document.images(); const image = (await images.next()).value!;
   return { image, document, storage, expected, async close() { await images.return(); await document.close(); await source.close(); expect(await fs.readdir("/scratch")).toEqual([]); } };
 }
 async function collect(input: AsyncIterable<Uint8Array>) { const result: number[] = []; for await (const row of input) result.push(...row); return new Uint8Array(result); }
@@ -93,14 +95,14 @@ it("preserves RGB color keys and caller alpha", async () => {
   expect(await collect(image.rows())).toEqual(expected); await image.close(); await f.close();
 });
 it("cleans decoder-owned staging on admission failure, early return and cancellation", async () => {
-  const f = await open(new Uint8Array(12).fill(37), cosDict()); const baseline = await f.storage.fs.readdir("/scratch");
+  const f = await open(new Uint8Array(12).fill(37), cosDict()); const baseline = await readFuseDirectory(f.storage.fs,"/scratch");
   for (const options of [{ maxWorkingBytes: 1 }, { maxStagingBytes: 1 }, { maxOutputBytes: 15 }]) {
-    await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, options)).rejects.toThrow("limit"); expect(await f.storage.fs.readdir("/scratch")).toEqual(baseline);
+    await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, options)).rejects.toThrow("limit"); expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(baseline);
   }
   const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage); const rows = image.rows(); await rows.next(); await rows.return();
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(baseline); await image.close();
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(baseline); await image.close();
   const controller = new AbortController(); const cancelled = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { signal: controller.signal }); const output = cancelled.rows(); await output.next();
-  controller.abort(new Error("cancel pixels")); await expect(output.next()).rejects.toThrow("cancel pixels"); expect(await f.storage.fs.readdir("/scratch")).toEqual(baseline); await cancelled.close(); await f.close();
+  controller.abort(new Error("cancel pixels")); await expect(output.next()).rejects.toThrow("cancel pixels"); expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(baseline); await cancelled.close(); await f.close();
 });
 it("decodes encrypted native transport wrappers", async () => {
   const { encodeAsciiHex } = await import("../cos/filters.js");
@@ -108,10 +110,10 @@ it("decodes encrypted native transport wrappers", async () => {
   const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage); expect(await collect(image.rows())).toEqual(f.expected.rgba); await image.close(); await f.close();
 });
 it("propagates staging failures instead of treating them as malformed filter recovery", async () => {
-  const f = await open(new Uint8Array(12), cosDict()); const baseline = await f.storage.fs.readdir("/scratch"); const create = f.storage.fs.createStagedFile!.bind(f.storage.fs);
-  const spy = vi.spyOn(f.storage.fs, "createStagedFile").mockImplementation(async (...args) => { const staged = await create(...args); return { ...staged, writer: { finish: options => staged.writer!.finish(options), write: async () => { throw new Error("storage write failed"); } } }; });
+  const f = await open(new Uint8Array(12), cosDict()); const baseline = await readFuseDirectory(f.storage.fs,"/scratch");
+  const spy = vi.spyOn(f.storage.fs, "write").mockRejectedValue(new Error("storage write failed"));
   await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage)).rejects.toThrow("storage write failed"); expect(spy).toHaveBeenCalledOnce(); spy.mockRestore();
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(baseline); await f.close();
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(baseline); await f.close();
 });
 it("applies stencil fill and Decode before emitting owned rows", async () => {
   const f = await open(new Uint8Array([128, 64]), cosDict({ ImageMask: { kind: "boolean", value: true }, BitsPerComponent: cosNumber(1), Decode: cosArray([cosNumber(1), cosNumber(0)]) }));
@@ -133,20 +135,13 @@ it("batches indexed color-key reads across bounded source chunks", async () => {
 });
 it.each([32, 4096])("decodes %i rows through external storage with fixed admission and a slow consumer", async height => {
   const f = await open(new Uint8Array(12), cosDict());
-  const width = 17, chunkBytes = 64, scope = {}; let size = 0, revision = 0, live = false, pending = 0, reads = 0;
-  const stat = () => ({ type: "file" as const, size, revision, identityScope: scope, opaqueIdentity: "samples", mode: 0o600, mtimeMs: revision, ctimeMs: revision, atimeMs: 0 });
-  const fs = {
-    capabilities: { retainedRead: true, retainedStagingWrite: true, retainedStagingCleanup: true },
-    stat: async () => ({ type: "directory", size: 0 }),
-    async createStagedFile(path: string) {
-      live = true;
-      return { file: { path, stat: stat() }, cleanup: { remove: async () => { live = false; }, close: async () => {} }, writer: {
-        async write(bytes: Uint8Array) { expect(pending).toBe(0); pending++; expect(bytes.buffer.byteLength).toBeLessThanOrEqual(chunkBytes); expect(bytes.every(n => n === 37)).toBe(true); await Promise.resolve(); size += bytes.length; revision++; pending--; }, finish: async () => stat(),
-      } };
-    },
-    async openReadFile() { return { stat: async () => stat(), close: async () => {}, async read(at: number, length: number) { reads++; expect(length).toBeLessThanOrEqual(chunkBytes); return new Uint8Array(Math.min(length, size - at)).fill(37); } }; },
-    readFile() { throw new Error("whole read forbidden"); }, writeFile() { throw new Error("whole write forbidden"); },
-  } as unknown as import("@poe-code/safe-fs/contracts").FileSystem;
+  const width = 17, chunkBytes = 64; let size = 0, live = false, pending = 0, reads = 0;
+  const fs = anonymousFileSystem({
+    create() { live = true; return null; }, size: () => size,
+    async write(_state, at, bytes) { expect(at).toBe(size); expect(pending).toBe(0); pending++; expect(bytes.buffer.byteLength).toBeLessThanOrEqual(chunkBytes); expect(bytes.every(n => n === 37)).toBe(true); await Promise.resolve(); size += bytes.length; pending--; },
+    async read(_state, at, length) { reads++; expect(length).toBeLessThanOrEqual(chunkBytes); return new Uint8Array(Math.min(length, size - at)).fill(37); },
+    async release() { live = false; }
+  });
   dictSet(f.image.dict, "Width", cosNumber(width)); dictSet(f.image.dict, "Height", cosNumber(height));
   async function* contents() { const chunk = new Uint8Array(chunkBytes).fill(37); for (let at = 0; at < width * height * 3; at += chunkBytes) { expect(pending).toBe(0); yield chunk.subarray(0, Math.min(chunkBytes, width * height * 3 - at)); } }
   const image = await PdfRetainedDecodedImage.open(f.document, { ...f.image, contents }, { fs, directory: "/external" }, { chunkBytes, maxWorkingBytes: 1024 });
@@ -159,9 +154,9 @@ it("bounds recursive masks", async () => {
     const mask = cosStream(cosDict({ Width: cosNumber(2), Height: cosNumber(2), ColorSpace: cosName("DeviceGray") }), new Uint8Array(4));
     const reference = doc.cos.allocateObject(mask); dictSet(mask.dict, "SMask", reference); dictSet(dict, "SMask", reference);
   }, "", false);
-  const baseline = await f.storage.fs.readdir("/scratch");
+  const baseline = await readFuseDirectory(f.storage.fs,"/scratch");
   await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { maxDepth: 3 })).rejects.toThrow("depth limit");
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(baseline); await f.close();
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(baseline); await f.close();
 });
 it("admits transport codec and predictor state before decoding", async () => {
   const { encodeFlate } = await import("../cos/filters.js");
@@ -198,10 +193,10 @@ it("retains native payloads independently of decoded sample rows", async () => {
 });
 
 it("reports image allocation to a containing owner before payload reads", async () => {
-  const f = await open(new Uint8Array(12).fill(37), cosDict()); const before = await f.storage.fs.readdir("/scratch");
+  const f = await open(new Uint8Array(12).fill(37), cosDict()); const before = await readFuseDirectory(f.storage.fs,"/scratch");
   const contents = vi.spyOn(f.image, "contents"); const rejection = { rejected: true };
   await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { onAllocation() { throw rejection; } })).rejects.toBe(rejection);
-  expect(contents).not.toHaveBeenCalled(); expect(await f.storage.fs.readdir("/scratch")).toEqual(before); await f.close();
+  expect(contents).not.toHaveBeenCalled(); expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(before); await f.close();
 });
 
 it.each(['jpeg','jpx','jbig2'])('charges %s codec staging and cleans it on early return, cancellation and output failure',async kind=>{
@@ -209,12 +204,12 @@ it.each(['jpeg','jpx','jbig2'])('charges %s codec staging and cleans it on early
  const bytes=kind==='jpeg'?encodeJpeg({width,height,data:new Uint8Array(width*height*4).fill(123)}):fixture(kind==='jbig2'?'jbig2-generic-stream.bin':'rgb-tiled.jp2');
  if(kind==='jbig2'){width=64;height=32;}
  if(kind==='jpx'){const {JpxImage}=await import('../vendor/pdfjs-image-decoders.mjs');const image=new JpxImage();image.parse(bytes);width=image.width;height=image.height;}
- const f=await open(bytes,cosDict({Filter:cosName(kind==='jpeg'?'DCTDecode':kind==='jpx'?'JPXDecode':'JBIG2Decode'),Width:cosNumber(width),Height:cosNumber(height),...(kind==='jbig2'?{ColorSpace:cosName('DeviceGray')}:{})}));const baseline=await f.storage.fs.readdir('/scratch');
+ const f=await open(bytes,cosDict({Filter:cosName(kind==='jpeg'?'DCTDecode':kind==='jpx'?'JPXDecode':'JBIG2Decode'),Width:cosNumber(width),Height:cosNumber(height),...(kind==='jbig2'?{ColorSpace:cosName('DeviceGray')}:{})}));const baseline=await readFuseDirectory(f.storage.fs,'/scratch');
  try{
-  await expect(PdfRetainedDecodedImage.open(f.document,f.image,f.storage,{maxStagingBytes:bytes.length+1})).rejects.toThrow('staging');expect(await f.storage.fs.readdir('/scratch')).toEqual(baseline);
-  const image=await PdfRetainedDecodedImage.open(f.document,f.image,f.storage),rows=image.rows();await rows.next();await rows.return();await image.close();expect(await f.storage.fs.readdir('/scratch')).toEqual(baseline);
-  const controller=new AbortController(),failure=new Error('cancel rows'),cancelled=await PdfRetainedDecodedImage.open(f.document,f.image,f.storage,{signal:controller.signal}),output=cancelled.rows();await output.next();controller.abort(failure);await expect(output.next()).rejects.toBe(failure);await cancelled.close();expect(await f.storage.fs.readdir('/scratch')).toEqual(baseline);
-  const failed=await PdfRetainedDecodedImage.open(f.document,f.image,f.storage),sinkFailure=new Error('sink');await expect((async()=>{for await(const ignored of failed.rows()){void ignored;throw sinkFailure;}})()).rejects.toBe(sinkFailure);await failed.close();expect(await f.storage.fs.readdir('/scratch')).toEqual(baseline);
+  await expect(PdfRetainedDecodedImage.open(f.document,f.image,f.storage,{maxStagingBytes:bytes.length+1})).rejects.toThrow('staging');expect(await readFuseDirectory(f.storage.fs,'/scratch')).toEqual(baseline);
+  const image=await PdfRetainedDecodedImage.open(f.document,f.image,f.storage),rows=image.rows();await rows.next();await rows.return();await image.close();expect(await readFuseDirectory(f.storage.fs,'/scratch')).toEqual(baseline);
+  const controller=new AbortController(),failure=new Error('cancel rows'),cancelled=await PdfRetainedDecodedImage.open(f.document,f.image,f.storage,{signal:controller.signal}),output=cancelled.rows();await output.next();controller.abort(failure);await expect(output.next()).rejects.toBe(failure);await cancelled.close();expect(await readFuseDirectory(f.storage.fs,'/scratch')).toEqual(baseline);
+  const failed=await PdfRetainedDecodedImage.open(f.document,f.image,f.storage),sinkFailure=new Error('sink');await expect((async()=>{for await(const ignored of failed.rows()){void ignored;throw sinkFailure;}})()).rejects.toBe(sinkFailure);await failed.close();expect(await readFuseDirectory(f.storage.fs,'/scratch')).toEqual(baseline);
  }finally{await f.close();}
 });
 
@@ -249,10 +244,10 @@ it.each([
   });
   await expect(open(bytes, entries)).rejects.toThrow("Invalid image Decode");
   const f = await open(bytes, entries, undefined, "", false);
-  const baseline = await f.storage.fs.readdir("/scratch");
+  const baseline = await readFuseDirectory(f.storage.fs,"/scratch");
   try {
     await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage)).rejects.toThrow("Invalid image Decode");
-    expect(await f.storage.fs.readdir("/scratch")).toEqual(baseline);
+    expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(baseline);
   } finally { await f.close(); }
 });
 
@@ -373,10 +368,10 @@ it("admits the combined mask dimensions before allocating output and cleans stag
   const f = await open(new Uint8Array(12).fill(60), cosDict({ Width: cosNumber(4), Height: cosNumber(1) }), (doc, dict) => {
     dictSet(dict, "SMask", doc.cos.allocateObject(cosStream(cosDict({ Width: cosNumber(1), Height: cosNumber(4), BitsPerComponent: cosNumber(8), ColorSpace: cosName("DeviceGray") }), new Uint8Array([0, 128, 255, 0]))));
   });
-  const baseline = await f.storage.fs.readdir("/scratch");
+  const baseline = await readFuseDirectory(f.storage.fs,"/scratch");
   try {
     await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { maxOutputBytes: 63 })).rejects.toThrow("output byte limit");
-    expect(await f.storage.fs.readdir("/scratch")).toEqual(baseline);
+    expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(baseline);
     const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { applyMasks: false, maxOutputBytes: 16 });
     try { expect([image.width, image.height]).toEqual([4, 1]); expect((await collect(image.rows())).length).toBe(16); }
     finally { await image.close(); }
@@ -387,10 +382,10 @@ it("defers JPX pixels while preserving native bytes, row decoding, limits and ca
   const bytes = fixture("rgb-lossless.jp2");
   const f = await open(bytes, cosDict({ Filter: cosName("JPXDecode") }));
   const options = { deferJpxPixels: true, applyMasks: false };
-  const baseline = await f.storage.fs.readdir("/scratch");
+  const baseline = await readFuseDirectory(f.storage.fs,"/scratch");
   await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { ...options, maxOutputBytes: 191 })).rejects.toThrow("limit");
   await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { ...options, maxStagingBytes: bytes.length - 1 })).rejects.toThrow("limit");
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(baseline);
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(baseline);
   const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, options);
   expect(await collect(image.nativeContents())).toEqual(bytes);
   expect(await collect(image.rows())).toEqual(f.expected.rgba);
@@ -400,6 +395,6 @@ it("defers JPX pixels while preserving native bytes, row decoding, limits and ca
   controller.abort(new Error("cancel native JPX"));
   await expect(collect(cancelled.nativeContents())).rejects.toThrow("cancel native JPX");
   await cancelled.close();
-  expect(await f.storage.fs.readdir("/scratch")).toEqual(baseline);
+  expect(await readFuseDirectory(f.storage.fs,"/scratch")).toEqual(baseline);
   await f.close();
 });

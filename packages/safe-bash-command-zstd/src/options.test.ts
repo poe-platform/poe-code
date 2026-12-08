@@ -116,7 +116,7 @@ test('Zstd compressed suffix exclusions match the native case-sensitive set', as
     const fs = createMemoryFileSystem();
     const path = '/input' + suffix;
     await fs.writeFile(path, input);
-    const result = await run('zstd', ['--exclude-compressed', '-fc', path], chunks(), { fs });
+    const result = await run('zstd', ['--exclude-compressed', '-fc', path], chunks(), { fs: fs.fuse! });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout.length === 0, !['.tbz', '.lzo', '.Z', '.ZST'].includes(suffix), suffix);
   }
@@ -124,7 +124,7 @@ test('Zstd compressed suffix exclusions match the native case-sensitive set', as
 test('Zstd pass-through publishes plaintext through VFS staging', async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile('/plain.zst', input);
-  const result = await run('unzstd', ['--pass-through', '/plain.zst'], chunks(), { fs });
+  const result = await run('unzstd', ['--pass-through', '/plain.zst'], chunks(), { fs: fs.fuse! });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(Buffer.from(await fs.readFile('/plain')), input);
   assert.deepEqual(Buffer.from(await fs.readFile('/plain.zst')), input);

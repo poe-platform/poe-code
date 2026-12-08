@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -25,17 +26,13 @@ for (const [expression, expected] of [
       format: "png", space: "srgb", depth: "uchar", density: 72, hasAlpha: false
     }, { format: "png" }).data));
     const errors: Uint8Array[] = [];
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-framerate", "5", "-i", "/in%d.png", "-vf", `fps=${expression}`, "/out%d.png"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     assert.equal(volume.readdirSync("/").length, source.length + expected.length);
     assert.deepEqual(expected.map((_, i) =>
@@ -58,19 +55,15 @@ for (const [filter, exitCode, expected] of [
   it(`uses the advertised frame rate for ${filter}`, async () => {
     const volume = Volume.fromJSON({ "/in.gray": Buffer.from(source), "/out": "KEEP" });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "gray", "-video_size", "1x1",
         "-framerate", "5", "-i", "/in.gray", "-vf", filter, "-fps_mode", "passthrough",
         "-pix_fmt", "gray", "-f", "rawvideo", "/out"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, exitCode, stderr);
     assert.deepEqual([...volume.readFileSync("/out") as Buffer], expected);
     if (exitCode !== 0) assert.match(stderr, /[Ee]ncoder timebase is not set/);

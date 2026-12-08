@@ -11,7 +11,7 @@ it(`same default-style assignment retains legal lexical whitespace; ${route}; st
   const input = await textFixture('<w:p><w:r><w:t>Retain 日本 עברית é 🌊</w:t></w:r></w:p>', { styles: { kind: "styles", xml: `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Atlas" w:default=" &#x9;true&#xA; "><w:name w:val="Atlas"/><!--retain--><?policy keep?></w:style></w:styles>` } }, strict);
   const memory = Volume.fromJSON({ "/out": "" }), sink = { async write(bytes: Uint8Array) { memory.appendFileSync("/out", bytes); } };
   if (route === "sdk") { const r = await api.editDocumentStyles(input, { operation: "styles.set", name: "Atlas", defaultForType: true, output: "-" }, { ...textContext, stdout: sink, encoding: { order: "input", compression: "store" } }); expect(r.changed).toBe(false); }
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const r = await shell.exec("docx styles set /input --name Atlas --default-for-type true --output /out --json"); expect(r.exitCode, r.stdout + r.stderr).toBe(0); expect(JSON.parse(r.stdout).data.changed).toBe(false); memory.writeFileSync("/out", await fs.readFile("/out")); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
   }
   expect(readPackage(new Uint8Array(memory.readFileSync("/out") as Buffer))).toEqual(readPackage(input));

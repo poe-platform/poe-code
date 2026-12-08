@@ -13,7 +13,7 @@ it.each([
 ] as const)("matches native shadow geometry %s in both backends", async (geometry, size, canvas) => {
     for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         const result = await runMagickCli(["-size", "5x5", "xc:none", "-fill", "red", "-draw", "rectangle 1,1 3,3", "-background", "none", "-shadow", geometry, "/shadow.png"], backend);
         expect(result.exitCode).toBe(0);
         const bytes = retained ? await filesystem.readFile("/shadow.png") : files.get("/shadow.png")!;
@@ -46,7 +46,7 @@ it.each([
 it("clears shadow page offsets with +repage in both backends", async () => {
     for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         expect((await runMagickCli(["-size", "5x5", "xc:red", "-shadow", "80x0+1+2", "+repage", "/shadow.png"], backend)).exitCode).toBe(0);
         expect((await runMagickCli(["identify", "-format", "%g", "/shadow.png"], backend)).stdout).toBe("5x5+0+0");
     }
@@ -65,7 +65,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         ["x2+0+0", "9x8-4-4"],
     ])(`keeps sigma-only shadows transparent with native page geometry (${mode}): %s`, async (geometry, page) => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = mode === "retained" ? { filesystem, cwd: "/" } : files;
+        const backend = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         const args = ["-size", "5x4", "xc:none", "-fill", "red", "-draw", "rectangle 1,1 3,2", "-background", "blue", "-shadow", geometry!, "/shadow.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files) : await runMagickCli(args, backend);
         expect(result.exitCode, result.stderr).toBe(0);
@@ -82,7 +82,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/input.png", input);
         const args = ["input.png", "-shadow", `80x${sigma}+0+0`, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual([width + sigma * 4, height + sigma * 4]);

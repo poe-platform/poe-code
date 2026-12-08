@@ -1,3 +1,4 @@
+import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
 import { expect, it, vi } from 'vitest';
 import { createJobBinding } from '@poe-code/remote-execution';
 import { createMediaEngine } from './engine.js';
@@ -5,7 +6,7 @@ import { createMediaEngine } from './engine.js';
 const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g',
   materializationId: 'm', manifestId: 'f', manifestRevision: 'r', directoryRevision: 'd' };
 const request = () => ({ command: 'ffmpeg', args: [Uint8Array.of(97), new Uint8Array()], cwd: '/work',
-  env: {}, fs: { objects: { open: vi.fn() } }, signal: new AbortController().signal,
+  env: {}, fs: Object.assign(createMemoryFileSystem().fuse!, { open: vi.fn() }), signal: new AbortController().signal,
   stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} } });
 
 it.each([undefined, Infinity])('executes arguments and cwd beyond 1 MiB through a real job binding with limits %s', async bound => {
@@ -21,7 +22,7 @@ it.each([undefined, Infinity])('executes arguments and cwd beyond 1 MiB through 
   }) });
   await expect(engine.execute(input)).resolves.toEqual({ exitCode: 0 });
   expect(run).toHaveBeenCalledOnce();
-  expect(input.fs.objects.open).not.toHaveBeenCalled();
+  expect(input.fs.open).not.toHaveBeenCalled();
 });
 
 it('counts each empty argument terminator at an explicit argv boundary', async () => {

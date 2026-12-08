@@ -21,13 +21,13 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
             let stdout = "", stderr = "";
             const status = await createMagickCommand().execute({
                 command: "magick", args: createCommandArguments(args).args,
-                cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+                cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
             });
             result = { ...status, stdout, stderr };
         } else result = mode === "sync" ? runConvertCliSync(args, new Map())
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
         expect(result).toMatchObject({ exitCode: 0, stdout: expected });
         if (warning) expect(result.stderr).toContain("magick: unknown image property '%[note]'\n");
         else expect(result.stderr).toBe("");

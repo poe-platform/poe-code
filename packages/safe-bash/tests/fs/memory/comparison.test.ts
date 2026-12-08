@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { standardCommands } from "../../../src/commands/index.js";
 import { FsError } from "../../../src/contracts/errors.js";
-import type { FileSystem } from "../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createMountFileSystem } from "../../../src/fs/mount/index.js";
 
@@ -102,7 +102,7 @@ for (const existing of [false, true]) for (const option of ["", "--remove-destin
     await memory.chmod("/source", 0o640);
     if (existing) await remote.writeFile("/target", previous);
     const start = service.requests.length;
-    const shell = new Shell({ fs: mounted(memory, remote) }).use(standardCommands());
+    const shell = new Shell({ fs: (mounted(memory, remote)).fuse! }).use(standardCommands());
     try {
       const result = await shell.exec(`cp ${option} /memory/source /remote/target`);
       if (option === "--preserve=mode") {
@@ -127,7 +127,7 @@ test("mixed Memory/WebDAV mounts preserve supported Memory destination modes", a
   const { filesystem: remote } = qualified("webdav", memory);
   await memory.writeFile("/source", payload);
   await memory.chmod("/source", 0o640);
-  const shell = new Shell({ fs: mounted(memory, remote) }).use(standardCommands());
+  const shell = new Shell({ fs: (mounted(memory, remote)).fuse! }).use(standardCommands());
   try {
     const result = await shell.exec("cp /memory/source /memory/copy");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -163,7 +163,7 @@ for (const kind of ["s3", "webdav"] as const) {
         const transferStart = operations().length;
         if (action === "copyFile") await filesystem.copyFile(sourcePath, targetPath);
         else {
-          const shell = new Shell({ fs: filesystem }).use(standardCommands());
+          const shell = new Shell({ fs: filesystem.fuse! }).use(standardCommands());
           context.after(() => shell.dispose());
           const result = await shell.exec(`${action} ${sourcePath} ${targetPath}`);
           assert.equal(result.exitCode, refused ? 1 : 0, result.stderr);
@@ -190,7 +190,7 @@ for (const kind of ["s3", "webdav"] as const) {
     await memory.writeFile("/source", payload);
     await memory.writeFile("/sentinel", sentinel);
     await remote.writeFile("/sentinel", sentinel);
-    const shell = new Shell({ fs: mounted(memory, remote) }).use(standardCommands());
+    const shell = new Shell({ fs: (mounted(memory, remote)).fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec("mv /memory/source /remote/target");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -208,7 +208,7 @@ for (const kind of ["s3", "webdav"] as const) {
     await memory.writeFile("/source", payload);
     await remote.writeFile("/target", previous);
     const start = operations().length;
-    const shell = new Shell({ fs: mounted(memory, remote) }).use(standardCommands());
+    const shell = new Shell({ fs: (mounted(memory, remote)).fuse! }).use(standardCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec("cp --preserve=mode /memory/source /remote/target");
     assert.equal(result.exitCode, 1);
@@ -282,7 +282,7 @@ test("qualified S3 permits a retained-source move to a missing remote target", a
   await memory.writeFile("/sentinel", sentinel);
   await remote.writeFile("/sentinel", sentinel);
   const start = operations().length;
-  const shell = new Shell({ fs: mounted(memory, remote) }).use(standardCommands());
+  const shell = new Shell({ fs: (mounted(memory, remote)).fuse! }).use(standardCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("mv /memory/source /remote/target");
   assert.equal(result.exitCode, 0, result.stderr);

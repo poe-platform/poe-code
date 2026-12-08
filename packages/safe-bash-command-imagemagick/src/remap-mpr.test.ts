@@ -16,11 +16,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const argv = ["palette.png", "-write", palette === "saved.png" ? palette : "mpr:fixed", "+delete", "input.png", "+dither", "-remap", palette, "PNG24:out.png"];
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(palette === "mpr:missing" ? 1 : 0);
         if (palette === "mpr:missing") return;
         const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!;

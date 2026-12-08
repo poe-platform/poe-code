@@ -1,3 +1,4 @@
+import { statFusePath, realpathFusePath, renameFusePath } from "@poe-code/safe-fs/runtime-core";
 import { basename, dirname, joinPath, FsError, type CommandContext } from "safe-bash-contracts";
 import { codeOf } from "safe-bash-io-engine/internal";
 import { admitFilesystemModes } from "safe-bash-io-engine/commands/filesystem-requirements";
@@ -21,20 +22,20 @@ export async function backupCopyTarget(
   }
   const backupPath = backup.mode === "numbered" || highest > 0n ? `${target}.~${highest + 1n}~` : target + backup.suffix;
   // A suffix can name the source itself; reject this before moving any entry.
-  const sourceEntry = joinPath(await context.fs.realpath(dirname(source), { signal: context.signal }), basename(source));
-  const backupEntry = joinPath(await context.fs.realpath(dirname(backupPath), { signal: context.signal }), basename(backupPath));
+  const sourceEntry = joinPath(await realpathFusePath(context.fs, dirname(source), { signal: context.signal }), basename(source));
+  const backupEntry = joinPath(await realpathFusePath(context.fs, dirname(backupPath), { signal: context.signal }), basename(backupPath));
   if (sourceEntry === backupEntry) throw new FsError("EINVAL", { path: backupPath, message: "backup would destroy source" });
   let existing, referent;
-  try { existing = await context.fs.realpath(backupPath, { signal: context.signal }); }
+  try { existing = await realpathFusePath(context.fs, backupPath, { signal: context.signal }); }
   catch (error) { context.signal.throwIfAborted(); if (codeOf(error) !== "ENOENT") throw error; }
-  try { referent = await context.fs.realpath(source, { signal: context.signal }); }
+  try { referent = await realpathFusePath(context.fs, source, { signal: context.signal }); }
   catch (error) {
     context.signal.throwIfAborted();
-    if (codeOf(error) !== "ENOENT" || (await context.fs.lstat(source, { signal: context.signal })).type !== "symlink") throw error;
+    if (codeOf(error) !== "ENOENT" || (await statFusePath(context.fs, source, { followFinal: false, signal: context.signal })).type !== "symlink") throw error;
   }
   if (existing !== undefined && existing === referent) {
     throw new FsError("EINVAL", { path: backupPath, message: "backup would destroy source" });
   }
-  await admitFilesystemModes(context, "cp", ["backup"], [target, backupPath]);
-  if (!preflight) await context.fs.rename(target, backupPath, { signal: context.signal });
+  await admitFilesystemModes(context, "cp", ["backup"]);
+  if (!preflight) await renameFusePath(context.fs, target, backupPath, { signal: context.signal });
 }

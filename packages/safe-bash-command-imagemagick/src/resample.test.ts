@@ -21,12 +21,12 @@ for (const format of ["tiff", "png"]) {
       const args = [input, ...operations, output];
       if (mode === "command") {
         expect(await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args,
-          cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+          cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} } })).toMatchObject({ exitCode: 0 });
       } else {
         const result = mode === "mogrify"
-          ? await runMogrifyCli([...operations, input], { filesystem: fs, cwd: "/" })
-          : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+          ? await runMogrifyCli([...operations, input], { filesystem: fs.fuse!, cwd: "/" })
+          : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       }
       const bytes = mode === "buffered" ? files.get(output)! : await fs.readFile(output);

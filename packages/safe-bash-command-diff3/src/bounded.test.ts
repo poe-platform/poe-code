@@ -5,21 +5,16 @@ import { diff3 } from './command.js';
 import { compareDiff3 } from './behavior.js';
 import type { CommandContext } from 'safe-bash-contracts/command';
 
-test('fallback payloads and output pages share the invocation retention quota', async () => {
+test('streamed payloads and output pages share the invocation retention quota', async () => {
   const fs = createMemoryFileSystem();
   for (const path of ['/ours', '/base', '/theirs']) await fs.writeFile(path, new Uint8Array(1100000).fill(120));
-  const fallback = new Proxy(fs, { get(target, key) {
-    if (key === 'readStream' || key === 'openReadFile') return undefined;
-    const value: unknown = Reflect.get(target, key, target);
-    return typeof value === 'function' ? value.bind(target) : value;
-  } });
-  const context: CommandContext = { command: 'diff3', args: [], cwd: '/', env: {}, fs: fallback,
+  const context: CommandContext = { command: 'diff3', args: [], cwd: '/', env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() { assert.fail('quota failure must not publish stdout'); } }, stderr: { async write() {} },
   };
-  const result = await diff3(context, { files: ['ours', 'base', 'theirs'], merge: true, limits: { retainedBytes: 1200000 } });
+  const result = await diff3(context, { files: ['ours', 'base', 'theirs'], merge: true, limits: { retainedBytes: 1200 } });
   assert.equal(result.exitCode, 2); assert.equal(result.error?.code, 'LIMIT');
-  assert.ok(result.accounting.peakRetainedBytes <= 1200000);
+  assert.ok(result.accounting.peakRetainedBytes <= 1200);
   const help = await diff3(context, { files: [], information: 'help', limits: { retainedBytes: 64 } });
   assert.equal(help.exitCode, 2); assert.equal(help.error?.code, 'LIMIT');
 });
@@ -28,21 +23,12 @@ test('diff3 rejects retained-source revision changes before output', async () =>
   const fs = createMemoryFileSystem();
   for (const path of ['/ours', '/base', '/theirs']) await fs.writeFile(path, new TextEncoder().encode('old\n'));
   let closed = 0;
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === 'openReadFile') return async (...args: Parameters<typeof fs.openReadFile>) => {
-      const handle = await target.openReadFile(...args);
-      return { ...handle,
-        async read(...params: Parameters<typeof handle.read>) {
-          const bytes = await handle.read(...params);
-          await fs.writeFile(args[0], new TextEncoder().encode('external\n'));
-          return bytes;
-        },
-        async close() { closed++; await handle.close(); },
-      };
-    };
-    const value: unknown = Reflect.get(target, key, target);
-    return typeof value === 'function' ? value.bind(target) : value;
-  } });
+  const core=fs.fuse!;
+  const view = new Proxy(core,{get(target,key){
+    if(key==='read')return async(...args:Parameters<typeof target.read>)=>{const bytes=await target.read(...args);await fs.writeFile('/ours',new TextEncoder().encode('external\n'));return bytes;};
+    if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
+    const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+  }});
   const result = await diff3({ command: 'diff3', args: [], cwd: '/', env: {}, fs: view,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() { assert.fail('stale input must not publish output'); } }, stderr: { async write() {} },
@@ -61,12 +47,11 @@ for (const merge of [false, true]) test(`diff3 uses caller storage and bounded o
   } });
   let storage = 0, pending = 0, maximum = 0;
   const output: Uint8Array[] = [];
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === 'readFile') return () => assert.fail('payload-wide reads are forbidden');
-    if (key === 'open') return async (...args: Parameters<typeof fs.open>) => { storage++; return target.open(...args); };
-    const value: unknown = Reflect.get(target, key, target);
-    return typeof value === 'function' ? value.bind(target) : value;
-  } });
+  const core=fs.fuse!;
+  const view = new Proxy(core,{get(target,key){
+    if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{storage++;return target.createAnonymous!(...args);};
+    const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+  }});
   const result = await diff3({ command: 'diff3', args: [], cwd: '/', env: {}, fs: view,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) {
@@ -91,34 +76,15 @@ for (const failure of ['none', 'spill', 'read', 'write', 'cancel'] as const) tes
   } });
   const controller = new AbortController(), reason = new Error('injected diff3 failure');
   let opened = 0, closed = 0, writes = 0, outstanding = 0;
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === 'open') return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await target.open(...args); opened++;
-      return new Proxy(handle, { get(target, key) {
-        if (key === 'write') return async (...args: Parameters<typeof handle.write>) => {
-          assert.ok(args[0].length <= 16384);
-          if (failure === 'spill') throw reason;
-          return target.write(...args);
-        };
-        if (key === 'close') return async (...args: Parameters<typeof handle.close>) => { closed++; return target.close(...args); };
-        const value: unknown = Reflect.get(target, key, target);
-        return typeof value === 'function' ? value.bind(target) : value;
-      } });
-    };
-    if (key === 'openReadFile') return async (...args: Parameters<typeof fs.openReadFile>) => {
-      const handle = await target.openReadFile(...args); opened++;
-      return { ...handle,
-        async read(...args: Parameters<typeof handle.read>) {
-          assert.ok(args[1] <= 65536);
-          if (failure === 'read') throw reason;
-          return handle.read(...args);
-        },
-        async close() { closed++; return handle.close(); },
-      };
-    };
-    const value: unknown = Reflect.get(target, key, target);
-    return typeof value === 'function' ? value.bind(target) : value;
-  } });
+  const core=fs.fuse!,scratch=new Set<unknown>();
+  const view = new Proxy(core,{get(target,key){
+    if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const file=await target.createAnonymous!(...args);scratch.add(file.fh);opened++;return file;};
+    if(key==='open')return async(...args:Parameters<typeof target.open>)=>{const fh=await target.open(...args);opened++;return fh;};
+    if(key==='write')return async(...args:Parameters<NonNullable<typeof target.write>>)=>{assert.ok(args[3].length<=16384);if(failure==='spill'&&scratch.has(args[1]))throw reason;return target.write!(...args);};
+    if(key==='read')return async(...args:Parameters<typeof target.read>)=>{assert.ok(args[3]<=65536);if(failure==='read'&&!scratch.has(args[1]))throw reason;return target.read(...args);};
+    if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closed++;return target.release(...args);};
+    const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+  }});
   const operation = diff3({ command: 'diff3', args: [], cwd: '/', env: {}, fs: view,
     signal: controller.signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) {

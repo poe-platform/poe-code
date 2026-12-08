@@ -20,12 +20,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
             command: "magick", args: argumentValues.args, argumentValues,
-            fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal,
+            fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
             stdin: (async function* () {})(), registerCleanup() {},
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect({ stdout, stderr, ...result }).toMatchObject({ exitCode: 0, stdout: expected, stderr: "" });
     });
 }

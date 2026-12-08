@@ -21,7 +21,7 @@ for (const source of ["strip.tif", "lossless.tif"]) {
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+          command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() {} },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -39,7 +39,7 @@ for (const source of ["strip.tif", "lossless.tif"]) {
       if (!resize) {
         expect(output.data).toEqual(expected.data);
         const inkArgs = ["/in.tif", "-depth", "8", "cmyk:/inks"];
-        const result = mode === "sync" ? runConvertCliSync(inkArgs, files) : await runConvertCli(inkArgs, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(inkArgs, files) : await runConvertCli(inkArgs, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const inks = mode === "retained" ? await fs.readFile("/inks") : files.get("/inks")!;
         const expectedInks = Uint8Array.from(lossless.hueSamples!, value => Math.round(value * 255));

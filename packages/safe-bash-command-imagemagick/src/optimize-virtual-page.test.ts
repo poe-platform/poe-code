@@ -18,12 +18,12 @@ for (const mode of ["buffered", "retained", "command", "sync"]) {
       const filesystem = new MemoryFileSystem();
       let stdout = "", stderr = "";
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async chunk => { stdout += new TextDecoder().decode(chunk); } },
         stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
       }) : mode === "sync" ? runConvertCliSync(args, new Map()) : await runConvertCli(args,
-        mode === "retained" ? { filesystem, cwd: "/" } : new Map());
+        mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
       expect(result.exitCode).toBe(error ? 1 : 0);
       expect("stderr" in result ? result.stderr : stderr).toEqual(error ? expect.stringContaining(error) : "");
       expect("stdout" in result ? result.stdout : stdout).toBe(error ? "" : `2x1 ${page} None;2x1 ${page} None;`);

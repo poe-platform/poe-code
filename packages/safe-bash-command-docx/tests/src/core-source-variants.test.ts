@@ -49,7 +49,7 @@ it.each(cases)(`${route} reads and changes core $name with retained metadata; ${
     expect(result.results[1]!.data).toBe(sample.expected); expect(result.results[3]!.data).toBe(sample.value);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const envelope = JSON.parse(result.stdout); expect(envelope.data.results[1].data).toBe(sample.expected); expect(envelope.data.results[3].data).toBe(sample.value);

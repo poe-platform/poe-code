@@ -1,3 +1,4 @@
+import {scopeFuseFileSystem, readFuseFileStream, statFusePath, readFuseFile, writeFuseFile, removeFusePath} from "@poe-code/safe-fs/core";
 import {isTemporaryWrite} from "./readonly.js";
 import {readFsdir} from "./fsdir.js";
 import {runCooperatively, runSynchronously} from "./execution.js";
@@ -7,7 +8,6 @@ import {encodeOutput, formatSqlQuote, parameterList, publishSqliteOutput, sqlQuo
 import {decodeSqlText, encodeSqlText} from "./text-bytes.js";
 import { CsvRows } from "./csv-rows.js";
 import { retainInput } from "./retained-input.js";
-import { readFileStream } from "safe-bash-contracts/filesystem";
 import { stagedScriptLines } from "./script-lines.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
@@ -246,7 +246,7 @@ const textEncoder = new TextEncoder();
 
 async function vfsExists(fs: CommandContext["fs"], path: string): Promise<boolean> {
   try {
-    await fs.stat(path);
+    await statFusePath(fs, path);
     return true;
   } catch {
     return false;
@@ -537,6 +537,10 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
     name: settings.commandName,
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
+    const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
+    context.registerCleanup?.(() => fs.destroy());
+    context = {...context, fs};
+    try {
     const state: CliSessionState = {
       mode: "list",
       insertTable: "table",
@@ -560,7 +564,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
     let inputBytes = 0;
     let outputBytes = 0;
     let limitExceeded = false;
-    const enforceLimit = (name: keyof Sqlite3Limits, size: number) => {
+    const enforceLimit = (name: keyof Sqlite3Limits, size: number | bigint) => {
       if (size > limits[name]) {
         limitExceeded = true;
         state.exitRequested = true;
@@ -569,8 +573,8 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
     };
     const readInputFile = async (path: string): Promise<Uint8Array> => {
       const remaining = limits.maxInputBytes - inputBytes;
-      enforceLimit("maxInputBytes", inputBytes + (await context.fs.stat(path)).size);
-      const bytes = await context.fs.readFile(path, { ...(remaining === Infinity ? {} : { maxBytes: remaining }), signal: context.signal });
+      enforceLimit("maxInputBytes", BigInt(inputBytes) + (await statFusePath(context.fs, path, {signal: context.signal})).size);
+      const bytes = await readFuseFile(context.fs, path, { ...(remaining === Infinity ? {} : { maxBytes: remaining }), signal: context.signal });
       inputBytes += bytes.byteLength;
       enforceLimit("maxInputBytes", inputBytes);
       return bytes;
@@ -800,7 +804,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       if (typeof db.serializeToBytes === "function") {
         const bytes = await db.serializeToBytes();
         countOutput(bytes.byteLength);
-        await writeFileOutput(context, bytes, data => context.fs.writeFile(path, data, { signal: context.signal }));
+        await writeFileOutput(context, bytes, data => writeFuseFile(context.fs, path, data, { signal: context.signal }));
       } else {
         const tempDb = new SqliteDatabase();
         const masterRes = await execSingleStmt(
@@ -828,7 +832,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         }
         const bytes = tempDb.serializeToBytes();
         countOutput(bytes.byteLength);
-        await writeFileOutput(context, bytes, data => context.fs.writeFile(path, data, { signal: context.signal }));
+        await writeFileOutput(context, bytes, data => writeFuseFile(context.fs, path, data, { signal: context.signal }));
       }
     };
 
@@ -1204,8 +1208,8 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         const fileArg = parts[pIdx] ?? "";
         const tableArg = parts[pIdx + 1] ?? "";
         const filePath = resolveVfsPath(context.cwd, fileArg);
-        enforceLimit("maxInputBytes", inputBytes + (await context.fs.stat(filePath)).size);
-        const input = await retainInput(readFileStream(context.fs, filePath, { signal: context.signal, chunkSize: 16384 }), context, accountScript);
+        enforceLimit("maxInputBytes", BigInt(inputBytes) + (await statFusePath(context.fs, filePath, {signal: context.signal})).size);
+        const input = await retainInput(readFuseFileStream(context.fs, filePath, { signal: context.signal, chunkSize: 16384 }), context, accountScript);
         let failed = false;
         try {
           const ascii = formatOverride === "ascii";
@@ -1372,14 +1376,14 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
         if (state.dbPath !== ":memory:") {
           try {
             if (resetNew && await vfsExists(context.fs, state.dbPath)) {
-              if ((await context.fs.stat(state.dbPath)).type !== "file") throw new Error("unable to open database file");
-              await context.fs.rm(state.dbPath, {signal: context.signal});
+              if ((await statFusePath(context.fs, state.dbPath, {signal: context.signal})).type !== "file") throw new Error("unable to open database file");
+              await removeFusePath(context.fs, state.dbPath, {signal: context.signal});
             }
             if (!await vfsExists(context.fs, state.dbPath)) {
               if (readonly || ifExists) throw new Error("unable to open database file");
-              await writeFileOutput(context, new Uint8Array(), data => context.fs.writeFile(state.dbPath, data, {signal: context.signal}));
+              await writeFileOutput(context, new Uint8Array(), data => writeFuseFile(context.fs, state.dbPath, data, {signal: context.signal}));
             }
-            if ((await context.fs.stat(state.dbPath)).type !== "file") throw new Error("unable to open database file");
+            if ((await statFusePath(context.fs, state.dbPath, {signal: context.signal})).type !== "file") throw new Error("unable to open database file");
           } catch (error) {
             context.signal.throwIfAborted();
             if (limitExceeded) throw error;
@@ -1501,8 +1505,8 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       enforceLimit("maxInputBytes", inputBytes);
     };
     async function* scriptFileLines(path: string): AsyncGenerator<string> {
-      enforceLimit("maxInputBytes", inputBytes + (await context.fs.stat(path)).size);
-      yield* stagedScriptLines(readFileStream(context.fs, path, { signal: context.signal, chunkSize: 16384 }), context, accountScript);
+      enforceLimit("maxInputBytes", BigInt(inputBytes) + (await statFusePath(context.fs, path, {signal: context.signal})).size);
+      yield* stagedScriptLines(readFuseFileStream(context.fs, path, { signal: context.signal, chunkSize: 16384 }), context, accountScript);
     }
     const processScript = async (script: string | AsyncIterable<string>, argument = false): Promise<boolean> => {
       if (typeof script === "string") {
@@ -1631,6 +1635,7 @@ export function createSqlite3Command(options: Sqlite3CommandsOptions = {}): Comm
       await writeText(context.stderr, `Error: ${error instanceof Error ? error.message : String(error)}\n`);
       return { exitCode: 1 };
     }
+    } finally { await fs.destroy(); }
     }
   };
 }

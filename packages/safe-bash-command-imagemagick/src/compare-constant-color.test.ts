@@ -23,7 +23,7 @@ for (const mode of ["sync", "buffered", "retained", "public"] as const) {
                 let exitCode: number;
                 if (mode === "public") {
                     const result = await createMagickCommand().execute({
-                        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                         signal: new AbortController().signal, stdin: (async function* () {})(),
                         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -31,7 +31,7 @@ for (const mode of ["sync", "buffered", "retained", "public"] as const) {
                     exitCode = result.exitCode;
                 } else {
                     const result = mode === "sync" ? runCompareCliSync(args, new Map())
-                        : await runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : new Map());
+                        : await runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
                     ({ exitCode, stdout, stderr } = result);
                 }
                 const score = metric === "PHASE" ? "0 (0)" : "32767.5 (0.5)";

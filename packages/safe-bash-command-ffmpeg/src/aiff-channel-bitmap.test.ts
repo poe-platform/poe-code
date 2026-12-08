@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -11,19 +12,15 @@ for (const mask of [3, 12]) for (const input of ["/in.aiff", "pipe:0"]) {
       const volume = Volume.fromJSON({ "/in.aiff": bytes });
       let stdout = "", stderr = "";
       const command = probe ? createFfprobeCommand() : createFfmpegCommand();
-      const result = await command.execute({
+      const result = await executeWithVolume(command, {
         args: probe ? ["-v", "error", "-show_streams", "-of", "json", input]
           : ["-y", "-v", "error", "-i", input, "-ac", "1", "-f", "s16le", "/out.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () { if (input === "pipe:0") yield bytes; })(),
         stdout: { async write(data: Uint8Array) { stdout += new TextDecoder().decode(data); } },
         stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       if (probe) {
         assert.equal(JSON.parse(stdout).streams[0].channel_layout, mask === 12 ? "2 channels (FC+LFE)" : "stereo");

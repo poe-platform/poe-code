@@ -52,7 +52,7 @@ for (const listing of ["readonly", "readonly -p"]) {
 }
 
 test("readonly array listing preserves pipeline status alongside a readonly scalar", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('ra=(1 2); readonly ra; readonly r=1; readonly -p | grep -c \' r\'; echo "rc=${PIPESTATUS[0]}"');
   assert.equal(result.stdout, "2\nrc=0\n");

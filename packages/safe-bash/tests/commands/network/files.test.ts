@@ -21,7 +21,7 @@ test("curl remote-name uses curl_response for root URLs and retains path filenam
           const output = directory ? `${directory}/${name}` : name;
           if (existing) await fs.writeFile(`/work/${output}`, Buffer.from("previous"));
           let requests = 0;
-          const shell = new Shell({ fs, cwd: "/work" }).use(networkCommands({
+          const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands({
             authorize: () => true,
             transport: async () => {
               requests++;
@@ -49,7 +49,7 @@ test("curl --output-dir writes explicit and remote filenames in the existing VFS
   try {
     await fs.mkdir("/work/sub");
     await fs.writeFile("/work/sub/placeholder", Buffer.from(""));
-    const shell = new Shell({ fs, cwd: "/work" }).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
     try {
       const actual = await shell.exec(`curl --output-dir sub -o output '${host.origin}/bytes'`, { signal: AbortSignal.timeout(2000) });
       assert.equal(actual.exitCode, 0, actual.stderr);
@@ -159,7 +159,7 @@ test("real filesystem download is streamed and confined to its supplied root", a
 
 test("actual Shell can pipe binary curl output through virtual commands", async () => {
   const host = await server(); const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
   try {
     const result = await shell.exec(`curl '${host.origin}/bytes' | wc -c`, { signal: AbortSignal.timeout(2000) });
     assert.equal(result.exitCode, 0); assert.equal(result.stdout, "7\n");

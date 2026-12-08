@@ -38,12 +38,12 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
         const argv = ["-format", "%wx%h %g;", ...args, "info:"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
             .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     });
@@ -54,7 +54,7 @@ it.each([false, true])(`preserves all shifted pixels and fills the enlarged canv
     const input = await sharp({ create: { width: 4, height: 3, channels: 3, background: "red" } }).png().toBuffer();
     const files = new Map<string, Uint8Array>([["/red.png", input]]), filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/red.png", input);
-    expect(await runMagickCli([...(montage ? ["montage"] : []), ...first, "-background", montage ? "white" : "blue", ...(merge ? ["-layers", "merge"] : []), "-coalesce", ...(montage ? ["-geometry", "+0+0", "-tile", "1x1"] : []), "/out.png"], retained ? { filesystem, cwd: "/" } : files))
+    expect(await runMagickCli([...(montage ? ["montage"] : []), ...first, "-background", montage ? "white" : "blue", ...(merge ? ["-layers", "merge"] : []), "-coalesce", ...(montage ? ["-geometry", "+0+0", "-tile", "1x1"] : []), "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
         .toMatchObject({ exitCode: 0, stderr: "" });
     const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
     expect([output.width, output.height]).toEqual([6, 4]);

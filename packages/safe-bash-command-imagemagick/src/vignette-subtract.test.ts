@@ -22,12 +22,12 @@ for (const backend of ["buffered", "retained", "sync", "command"] as const) {
             "-vignette", "0x1+1+1", "-depth", "8", "rgba:/out"];
         let stdout = "", stderr = "";
         const result = backend === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stdout, stderr } : backend === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, backend === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(args, backend === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toBe("");

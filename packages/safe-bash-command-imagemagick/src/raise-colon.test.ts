@@ -12,11 +12,11 @@ it.each(["2:1", "2x1"])(`renders native bevel pixels for ${option} %s, ${mode}`,
     const args = ["-size", "8x6", "xc:#7040b080", "-set", "option:band", "2x1", option, geometry, "-crop", "2x2+0+0", "-depth", "8", "rgba:out"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("out")!;

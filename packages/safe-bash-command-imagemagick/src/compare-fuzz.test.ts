@@ -17,7 +17,7 @@ it("rejects invalid compare fuzz and preserves numeric and percent tolerances", 
     for (const fuzz of [...invalid, ...valid]) {
         const args = ["-fuzz", fuzz, "a.png", "b.png", "null:"];
         const results = [runCompareCliSync(args, files), await runCompareCli(args, files),
-            await runCompareCli(args, { filesystem, cwd: "/" })];
+            await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })];
         for (const result of results) {
             expect(result.exitCode).toBe(invalid.includes(fuzz) ? 2 : 1);
             if (invalid.includes(fuzz)) {
@@ -59,7 +59,7 @@ for (const metric of ["AE", "PDC", "FUZZ"]) {
             for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
             const args = ["-metric", metric, "-fuzz", fuzz, "a.png", "b.png", "null:"];
             const results = [runCompareCliSync(args, files), await runCompareCli(args, files),
-                await runCompareCli(args, { filesystem, cwd: "/" })];
+                await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })];
             const reference = native.error ? undefined : spawnSync("magick", ["compare", ...args.slice(0, 4),
                 ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
             for (const result of results) {

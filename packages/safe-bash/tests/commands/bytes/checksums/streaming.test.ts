@@ -71,23 +71,26 @@ test("blocked stdout/stderr cancellation observes late sink rejection", { timeou
   }
 });
 
-test("VFS stream receives signal; blocked file read can be canceled", { timeout: 2000 }, async () => {
-  const fs = await fixture();
+test("native reads receive signal and drain admitted work before cancellation", { timeout: 2000 }, async () => {
+  const fs = await fixture({ data: "abc" });
   const controller = new AbortController();
   const requested = deferred<void>();
-  const read = deferred<IteratorResult<Uint8Array>>();
-  const guarded = overrideFs(fs, { readStream(path, options) {
-    assert.equal(path, "/work/data");
-    assert.equal(options?.signal, controller.signal);
-    assert.equal(options?.chunkSize, 65536);
-    return { [Symbol.asyncIterator]() { return { next() { requested.resolve(); return read.promise; } }; } };
+  const read = deferred<Uint8Array>();
+  const guarded = overrideFs(fs, { read(_ino, _fh, _position, maximum, options) {
+    assert.ok(options?.signal);
+    assert.equal(maximum, 65536);
+    requested.resolve();
+    return read.promise;
   } });
   const running = run("cksum", ["data"], { fs: guarded, signal: controller.signal });
+  let settled = false;
+  void running.then(() => { settled = true; }, () => { settled = true; });
   await requested.promise;
   controller.abort(new Error("stop VFS read"));
-  await assert.rejects(running, /stop VFS read/u);
-  read.reject(new Error("late VFS failure"));
   await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(settled, false);
+  read.reject(new Error("late VFS failure"));
+  await assert.rejects(running, /stop VFS read/u);
 });
 
 test("generation and verification await sink backpressure before opening next input", async () => {
@@ -97,7 +100,11 @@ test("generation and verification await sink backpressure before opening next in
     const writing = deferred<void>();
     const blocked = deferred<void>();
     let writes = 0;
-    const observed = overrideFs(fs, { readStream(path, options) { opened.push(path); return fs.readStream(path, options); } });
+    const observed = overrideFs(fs, { async lookup(...args) {
+      const name = Buffer.from(args[1]).toString();
+      if (name === "first" || name === "second") opened.push(`/work/${name}`);
+      return fs.fuse!.lookup(...args);
+    } });
     const running = run("sha256sum", args, {
       fs: observed, stdin: `${abcSha}  first\n${abcSha}  second\n`,
       stdout: { async write() { writes++; if (writes === 1) { writing.resolve(); await blocked.promise; } } },
@@ -175,21 +182,13 @@ test("giant comment-only manifest chunks yield to cancellation", { timeout: 2000
 
 test("stdout failures are reported as failure rather than checksum success", async () => {
   const result = await run("sha256sum", [], { stdout: { async write() { throw new FsError("EPIPE"); } } });
-  assert.equal(result.exitCode, 1);
-  assert.match(result.stderr, /EPIPE/u);
+  assert.equal(result.exitCode, 141);
+  assert.equal(result.stderr, "");
 });
 
 test("checksum generation and verification invoke no VFS write methods", async () => {
   const fs = await fixture({ data: "abc", list: `${abcSha}  data\n` });
-  const guarded = new Proxy(fs, {
-    get(target, key) {
-      if (["readStream", "capabilities"].includes(String(key))) {
-        const value: unknown = Reflect.get(target, key);
-        return typeof value === "function" ? value.bind(target) : value;
-      }
-      return () => { throw new Error(`unexpected VFS call: ${String(key)}`); };
-    },
-  });
+  const guarded = overrideFs(fs, Object.fromEntries(["create", "write", "append", "setattr", "unlink", "rename", "publish"].map(name => [name, async () => { throw new Error(`unexpected mutation: ${name}`); }])));
   assert.equal((await run("sha256sum", ["data"], { fs: guarded })).exitCode, 0);
   assert.equal((await run("sha256sum", ["-c", "list"], { fs: guarded })).exitCode, 0);
   assert.equal((await run("cksum", ["data"], { fs: guarded })).exitCode, 0);
@@ -201,11 +200,20 @@ test("checksum generation and verification invoke no VFS write methods", async (
 });
 
 test("ignore-missing does not hide ENOENT after data has already been read", async () => {
-  const fs = await fixture({ good: "abc" });
-  const observed = overrideFs(fs, { async *readStream(path, options) {
-    if (path === "/work/vanished") { yield Uint8Array.of(1); throw new FsError("ENOENT"); }
-    yield* fs.readStream(path, options);
-  } });
+  const fs = await fixture({ good: "abc", vanished: "x" });
+  let vanished: import("@poe-code/safe-fs/runtime-core").FuseInode | undefined;
+  const observed = overrideFs(fs, {
+    async lookup(...args) {
+      const entry = await fs.fuse!.lookup(...args);
+      if (Buffer.from(args[1]).toString() === "vanished") vanished = entry.ino;
+      return entry;
+    },
+    async read(...args) {
+      if (args[0] !== vanished) return fs.fuse!.read(...args);
+      if (args[2] === 0n) return Uint8Array.of(1);
+      throw new FsError("ENOENT");
+    },
+  });
   const result = await run("sha256sum", ["-c", "--ignore-missing"], {
     fs: observed, stdin: `${abcSha}  vanished\n${abcSha}  good\n`,
   });
@@ -217,10 +225,7 @@ test("ignore-missing does not hide ENOENT after data has already been read", asy
 
 test("ignore-missing skips pre-data file ENOENT but never stdin read errors", async () => {
   const fs = await fixture({ good: "abc", list: `${abcSha}  -\n${abcSha}  good\n` });
-  const observed = overrideFs(fs, { async *readStream(path, options) {
-    if (path === "/work/missing") { yield new Uint8Array(); throw new FsError("ENOENT"); }
-    yield* fs.readStream(path, options);
-  } });
+  const observed = fs;
   const missing = await run("sha256sum", ["-c", "--ignore-missing"], {
     fs: observed, stdin: `${abcSha}  missing\n${abcSha}  good\n`,
   });

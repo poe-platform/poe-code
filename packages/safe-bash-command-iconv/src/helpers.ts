@@ -5,7 +5,7 @@ import { createIconvCommand, type IconvCommandsOptions } from "./index.js";
 export async function run(args: string[] = [], input: Uint8Array = new Uint8Array(), options: IconvCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "iconv", args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem(), signal: new AbortController().signal,
+    command: "iconv", args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: toByteSource(input), stdout: { async write(value) { stdout.push(Uint8Array.from(value)); } },
     stderr: { async write(value) { stderr.push(Uint8Array.from(value)); } },
   };

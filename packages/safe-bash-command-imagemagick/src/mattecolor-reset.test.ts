@@ -26,9 +26,9 @@ for (const mode of ["public", "buffered", "retained", "sync"] as const) {
             command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-            registerCleanup() {}, fs: filesystem,
+            registerCleanup() {}, fs: filesystem.fuse!,
         } as unknown as CommandContext) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
         const output = mode === "public" || mode === "retained" ? await filesystem.readFile("/out") : files.get("out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);

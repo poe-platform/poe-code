@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileStat } from "../../../src/contracts/index.js";
+import type { FileStat } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
 import { createFixture } from "./fixture.js";

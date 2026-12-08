@@ -7,7 +7,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const version of [1, 2]) for 
   test(`${runtime} qpdf attachment JSON ${version} metadata=${metadata}`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       for (const keys of [["F"], ["UF"], ["F", "UF"]]) {
@@ -48,7 +48,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const version of [1, 2]) for 
 for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} PDF merge retains associated attachment and page-label metadata`, {skip: !WebAssembly.Suspending}, async () => {
   const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
   const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-  const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+  const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
   const fs = memory ?? shell.fs;
   try {
     const first = PdfDocument.create(); first.addPage();

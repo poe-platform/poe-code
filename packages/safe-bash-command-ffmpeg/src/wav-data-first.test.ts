@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -25,17 +26,13 @@ for (const target of ["/in.wav", "pipe:0", "-"]) {
       } else assert.notEqual(sync, undefined);
       volume.writeFileSync("/out.raw", "KEEP");
       let stderr = "", stdout = "";
-      const result = await (probe ? createFfprobeCommand() : createFfmpegCommand()).execute({
+      const result = await executeWithVolume((probe ? createFfprobeCommand() : createFfmpegCommand()), {
         args, cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return read(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () { if (pipe) for (let offset = 0; offset < input.length; offset += 7) yield input.subarray(offset, offset + 7); })(),
         stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (pipe) {
         assert.notEqual(result.exitCode, 0);
         assert.match(stderr, /found no 'fmt ' tag before the 'data' tag/);

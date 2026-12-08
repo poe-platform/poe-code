@@ -6,26 +6,30 @@ import { createXqCommand } from "./index.js";
 
 for (const scenario of ["success", "cancel", "write", "early"] as const) test(`xq converts generated XML through caller-backed pages (${scenario})`, async () => {
   const fs = createMemoryFileSystem(), encoder = new TextEncoder(), controller = new AbortController(), failure = new Error("conversion backing failed");
+  const core = fs.fuse!;
   let inputFinished = false;
   let opened = 0, closed = 0, written = 0, output = "";
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => assert.fail("conversion must use bounded descriptor I/O");
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args); opened++;
-      return new Proxy(handle, { get(descriptor, member) {
-        if (member === "write") return async (...args: Parameters<typeof handle.write>) => {
-          assert.ok(args[0].length <= 16384); written += args[0].length;
-          if (inputFinished && (scenario === "cancel" || scenario === "write")) { if (scenario === "cancel") controller.abort(failure); throw failure; }
-          return handle.write(...args);
-        };
-        if (member === "close") return async () => { closed++; await handle.close(); };
-        const value = Reflect.get(descriptor, member, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const injected = {
+    ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args);
+      opened++;
+      return created;
+    },
+    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+      assert.ok(args[3].length <= 16384);
+      written += args[3].length;
+      if (inputFinished && (scenario === "cancel" || scenario === "write")) {
+        if (scenario === "cancel") controller.abort(failure);
+        throw failure;
+      }
+      return core.write!(...args);
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      closed++;
+      await core.release(...args);
+    }
+  };
   const result = Promise.resolve(createXqCommand().execute({ command: "xq", ...createCommandArguments(scenario === "early" ? ["--stream", "halt"] : [".r.x | length"]), cwd: "/", env: {}, fs: injected,
     signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() {

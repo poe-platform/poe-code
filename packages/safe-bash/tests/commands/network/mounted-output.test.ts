@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentCommands } from "../../../src/index.js";
-import { FsError, type ByteSource, type FileSystem } from "../../../src/contracts/index.js";
+import { FsError, type ByteSource } from "../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createMountFileSystem } from "../../../src/fs/mount/index.js";
 import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
@@ -19,7 +20,7 @@ function buffered(backing: FileSystem): FileSystem {
 }
 
 function shellFor(fs: FileSystem, body: ByteSource, options: Partial<NetworkCommandsOptions> = {}): Shell {
-  return new Shell({ fs }).use(agentCommands()).use(networkCommands({
+  return new Shell({ fs: fs.fuse! }).use(agentCommands()).use(networkCommands({
     authorize: () => true,
     transport: async () => ({ status: 200, statusText: "OK", headers: [], body, async dispose() {} }),
     ...options

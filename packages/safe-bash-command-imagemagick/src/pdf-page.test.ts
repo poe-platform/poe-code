@@ -9,7 +9,7 @@ for (const mode of ["sync", "map", "retained"] as const) {
     const files = new Map<string, Uint8Array>(), filesystem = createMemoryFileSystem();
     const args = ["-size", "1000x500", "(", "-page", "A4", "xc:red", ")", "(", "-page", "Letter", "xc:blue", ")", "/out.pdf"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+      : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const bytes = mode === "retained" ? await filesystem.readFile("/out.pdf") : files.get("/out.pdf")!;
     const doc = PdfDocument.load(bytes);
@@ -32,7 +32,7 @@ for (const mode of ["sync", "map", "retained"] as const) {
     const files = new Map<string, Uint8Array>(), filesystem = createMemoryFileSystem();
     const args = ["-size", "30x15", "xc:red", ...(geometry ? ["-page", geometry] : []), "/out.pdf"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+      : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const bytes = mode === "retained" ? await filesystem.readFile("/out.pdf") : files.get("/out.pdf")!;
     const page = PdfDocument.load(bytes).getPage(0);
@@ -46,7 +46,7 @@ for (const mode of ["sync", "map", "retained"] as const) {
     const files = new Map<string, Uint8Array>(), filesystem = createMemoryFileSystem();
     const args = ["-size", "30x15", "xc:red", "-density", "144", "-page", "40x40+5+2", "/out.pdf"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+      : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const bytes = mode === "retained" ? await filesystem.readFile("/out.pdf") : files.get("/out.pdf")!;
     const rendered = decodeImage(bytes);

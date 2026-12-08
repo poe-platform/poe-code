@@ -18,12 +18,12 @@ for (const mode of ["public", "sync", "buffered", "retained"] as const) {
             ]);
             let stderr = "";
             const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { expect(chunk.byteLength).toBe(0); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             }) : mode === "sync" ? runConvertCliSync(argumentValues.args, files)
-                : await runConvertCli(argumentValues.args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                : await runConvertCli(argumentValues.args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
             const valid = scenario === "nonempty";
             expect.soft(result.exitCode).toBe(valid ? 0 : 1);
             const diagnostic = "stderr" in result ? result.stderr : stderr;

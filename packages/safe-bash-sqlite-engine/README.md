@@ -13,8 +13,9 @@ runtime.module.vfs_register(vfs, true);
 
 For a caller-owned private directory, `safe-bash-sqlite-engine/safe-fs` provides
 `createSqliteVfs({ fs, directory, signal, maxOpenFiles, maxFileBytes })`. Assign
-its callbacks to `FacadeVFS` as above. The filesystem must support positioned
-descriptor reads/writes, truncate and sync. Transfers use owned buffers of at
+its callbacks to `FacadeVFS` as above. Pass a native `FuseFileSystem` with
+positioned reads/writes, `setattr` resizing and `fsync`. Native offsets remain
+exact `bigint` values. Transfers use owned buffers of at
 most 16 KiB, retry short transfers, and preserve the original filesystem or
 cancellation error through `callbacks.throwIfFailed()`. Close the native
 connection before awaiting `callbacks.dispose()` to release remaining handles.
@@ -48,15 +49,16 @@ const receipt = await transactSqlite({
 });
 ```
 
-`withSqliteReadSession({ fs, path, directory, signal, maxFileBytes, maxIndexBytes, maxOpenFiles, attachments? }, callback)` queries private snapshots without publishing canonical changes. Attachments are `{ alias, path }` pairs and use the same retained source acquisition and bounded copying as transactions. WAL and rollback recovery happen in caller-owned scratch storage; canonical database and sidecar identities remain unchanged. Once acquired, snapshots remain stable if the caller later changes the original files. Canonical source filenames remain visible to SQL introspection, including repeated attachments and resolved symlinks. Final source symlinks require synchronous followed-resolution guards; their canonical target owns the sidecar set, and retargeting during acquisition aborts before copying. The session enables SQLite query-only mode, and all native resources expire when the callback returns. This scalar session API does not provide arbitrary large query-result streaming.
+`withSqliteReadSession({ fs, path, directory, signal, maxFileBytes, maxIndexBytes, maxOpenFiles, attachments? }, callback)` queries private snapshots without publishing canonical changes. Attachments are `{ alias, path }` pairs and use the same retained source acquisition and bounded copying as transactions. WAL and rollback recovery happen in caller-owned scratch storage; canonical database and sidecar identities remain unchanged. Once acquired, snapshots remain stable if the caller later changes the original files. Canonical source filenames remain visible to SQL introspection, including repeated attachments and resolved symlinks. Final source symlinks require atomic followed-resolution guards; their canonical target owns the sidecar set, and retargeting during acquisition aborts before copying. The session enables SQLite query-only mode, and all native resources expire when the callback returns. This scalar session API does not provide arbitrary large query-result streaming.
 
 `withSqliteQueryRecords({ ...snapshotOptions, sql }, async (rows, columns) => ...)` stages SELECT/WITH/VALUES results as SQLite records in a separate private caller-backed file and exposes ordered `SqliteRecordValue` field streams. Column names retain original duplicates; native text is exposed as UTF-8 through bounded transfers. Sources and native connections close before consumption, and result streams expire with the callback. Computed queries yield cooperatively to cancellation. Result staging does not enter the SQL attachment namespace or consume an attachment slot. Native expression evaluation and UTF-8 conversion can still allocate complete SQLite values; database-list introspection reports canonical caller filenames while all database and recovery-sidecar IO stays in owned snapshots. This API bounds JavaScript field transfers and result storage, not arbitrary native expression working memory.
 
 `prepareSqliteAttachments({ ...snapshotOptions, attachments })` validates sqlite-utils attachment aliases and database contents in order before application migrations. Missing main and attachment files are created empty; existing data is validated through owned snapshots without publication. Failed aliases do not create their attachment file, and failures/cancellation retire private storage.
 
-The supplied filesystem must support retained reads, synchronous binding guards,
-conditional file ownership and atomic source-set publication. All private files
-and staging use that filesystem. The native page cache is bounded; file copying,
+The supplied native filesystem must support retained reads, atomic binding
+guards, anonymous files and atomic source-set publication. Private SQLite names
+refer to anonymous inodes in caller storage; they never appear in the shared
+namespace and are reclaimed when their retained handles and references close. The native page cache is bounded; file copying,
 WAL indexing and publication use bounded buffers and caller storage. Native calls
 must be serialized inside the callback, and sessions/cursors must not escape it.
 SQL and aggregate scalar bindings are limited to 64 KiB. Use `writeSqliteBlob()`

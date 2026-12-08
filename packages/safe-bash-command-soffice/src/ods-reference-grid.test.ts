@@ -29,7 +29,7 @@ for (const [name, formula, input, cached, expected] of [
     assert.equal(sdk.exitCode, 0, sdk.stderr);
     assert.equal(sdk.stderr, "");
     let stderr = "";
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
     assert.equal(command.exitCode, 0, stderr);

@@ -15,7 +15,7 @@ const pipelines = [
 ];
 
 test("bare shells gain yes through the default agent preset", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
   try {
     assert.equal((await shell.exec("command -v yes")).exitCode, 1);
     shell.use(agentCommands());
@@ -29,7 +29,7 @@ test("bare shells gain yes through the default agent preset", async () => {
 });
 
 test("default agent yes supports explicit plugin replacement", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   try {
     assert.equal((await shell.exec("command -v yes")).exitCode, 0);
     assert.equal((await shell.exec("yes --help")).exitCode, 0);
@@ -47,7 +47,7 @@ test("a VFS script can consume yes and continue after its producer closes", asyn
   const fs = createMemoryFileSystem();
   await fs.mkdir("/work");
   await fs.writeFile("/work/job.sh", new TextEncoder().encode("yes item | head -n 2 > /work/items\ncat /work/items\nprintf done\\\\n\n"));
-  const shell = new Shell({ fs }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
     const result = await shell.exec("sh /work/job.sh");
     assert.equal(result.exitCode, 0);
@@ -77,7 +77,7 @@ test("independent GNU yes shell comparisons preserve bytes, diagnostics and pipe
     });
     assert.ifError(native.error);
     assert.equal(native.signal, null);
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
     try {
       const virtual = await shell.exec(source);
       assert.equal(virtual.exitCode, native.status, source);

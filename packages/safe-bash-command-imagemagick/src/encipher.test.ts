@@ -12,7 +12,7 @@ for (const retained of [false, true]) {
       const files = new Map([["/plain.png", Buffer.from(fixture.source, "base64")], ["/key.txt", Buffer.from(fixture.key)]]);
       const fs = new MemoryFileSystem();
       for (const [path, bytes] of files) await fs.writeFile(path, bytes);
-      const result = await runConvertCli(["/plain.png", "-encipher", "/key.txt", "-define", `png:color-type=${["PNG32", "PNG64"].includes(fixture.coder) ? 6 : 2}`, "/cipher.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+      const result = await runConvertCli(["/plain.png", "-encipher", "/key.txt", "-define", `png:color-type=${["PNG32", "PNG64"].includes(fixture.coder) ? 6 : 2}`, "/cipher.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
       expect(result.stderr).toBe("");
       expect(result.exitCode).toBe(0);
       const actual = decodeImage(retained ? await fs.readFile("/cipher.png") : files.get("/cipher.png")!);
@@ -28,7 +28,7 @@ for (const retained of [false, true]) {
     const files = new Map([["/plain.png", Buffer.from(fixtures[0]!.source, "base64")]]);
     const fs = new MemoryFileSystem();
     await fs.writeFile("/plain.png", files.get("/plain.png")!);
-    const result = await runConvertCli(["/plain.png", "-encipher", ...keyArgs, "/cipher.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["/plain.png", "-encipher", ...keyArgs, "/cipher.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     // ImageMagick 7.1.2-31: missing operands are syntax errors (11), missing files are I/O errors (1).
     expect(result.exitCode).toBe(keyArgs.length ? 1 : 11);
     expect(result.stderr).toContain(keyArgs.length ? "missing-key" : "missing argument '-encipher'");
@@ -46,10 +46,10 @@ for (const mogrify of [false, true]) {
     const args = ["-encipher", "key.txt", "-define", "png:color-type=2"];
     const errors: Uint8Array[] = [];
     const result = mogrify
-      ? await runMogrifyCli([...args, "plain.png"], { filesystem: fs, cwd: "/work" })
+      ? await runMogrifyCli([...args, "plain.png"], { filesystem: fs.fuse!, cwd: "/work" })
       : await createMagickCommand().execute({
           command: "magick", args: createCommandArguments(["plain.png", ...args, "-write", "cipher.png", "null:"]).args,
-          cwd: "/work", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+          cwd: "/work", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes); } }
         });
     expect(Buffer.concat(errors).toString()).toBe("");

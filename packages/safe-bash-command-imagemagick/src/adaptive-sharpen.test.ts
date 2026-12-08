@@ -41,7 +41,7 @@ it.each(cases)(`matches native $option $geometry (${mode})`, async ({ option, ge
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: new Proxy(fs, { get(target, key) {
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: new Proxy(fs.fuse!, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O is forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
@@ -50,7 +50,7 @@ it.each(cases)(`matches native $option $geometry (${mode})`, async ({ option, ge
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const output = mode === "command" ? Buffer.concat(chunks) : mode === "retained" ? await fs.readFile("/out.rgb") : files.get("/out.rgb")!;
@@ -63,7 +63,7 @@ it.each(["bad", "", "2x1junk", "5000x1"])(`rejects invalid adaptive sharpening w
     const files = new Map<string, Uint8Array>([["/image.ppm", input], ["/out.rgb", previous]]), fs = new MemoryFileSystem();
     for (const [name, bytes] of files) await fs.writeFile(name, bytes);
     const args = ["/image.ppm", "-adaptive-sharpen", geometry, "rgb:/out.rgb"];
-    const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+    const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).not.toBe(0);
     expect(mode === "sync" ? files.get("/out.rgb") : await fs.readFile("/out.rgb")).toEqual(previous);
 });

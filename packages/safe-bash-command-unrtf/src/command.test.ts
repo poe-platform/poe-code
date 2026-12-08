@@ -1,22 +1,41 @@
+import { createMemoryFileSystem } from '@poe-code/safe-fs/fs/memory';
+import type { FuseInode } from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCommandArguments, type CommandContext } from 'safe-bash-contracts/command';
 import { FsError } from 'safe-bash-contracts/errors';
 import { createUnrtfCommand, unrtf } from './index.js';
-function fixture(args:string[], files:Record<string,string> = {}) {
+async function fixture(args:string[], files:Record<string,string> = {}) {
   const carrier = createCommandArguments(args), stdout:number[] = [], stderr:number[] = [];
   const opened:string[] = [], cleanups:(() => void | Promise<void>)[] = [];
+  const memory = createMemoryFileSystem();
+  await memory.mkdir('/vfs');
+  for (const [path, value] of Object.entries(files)) {
+    await memory.mkdir(path.slice(0, path.lastIndexOf('/')) || '/', { recursive: true });
+    await memory.writeFile(path, new TextEncoder().encode(value));
+  }
+  const core = memory.fuse!, paths = new Map<FuseInode, string>([[memory.fuse!.root, '']]);
+  const lookup = core.lookup.bind(core);
+  core.lookup = async (...args) => {
+    const path = paths.get(args[0])! + '/' + new TextDecoder().decode(args[1]);
+    try {
+      const entry = await lookup(...args);
+      paths.set(entry.ino, path);
+      if (entry.attr.type !== 'directory') opened.push(path);
+      return entry;
+    } catch (error) { opened.push(path); throw error; }
+  };
   const context = {command:'unrtf',args:carrier.args,argumentValues:carrier,cwd:'/vfs',env:{},signal:new AbortController().signal,
     stdin:(async function* () { yield new TextEncoder().encode('{\\rtf1 <A>\\par B}'); })(),
     stdout:{async write(bytes:Uint8Array) { stdout.push(...bytes); }}, stderr:{async write(bytes:Uint8Array) { stderr.push(...bytes); }},
     registerCleanup(callback:() => void | Promise<void>) { cleanups.push(callback); },
-    fs:{readStream(path:string, options:{signal:AbortSignal}) { assert.ok(options.signal); opened.push(path); return (async function* () { if (!(path in files)) throw new FsError('ENOENT',{path}); yield new TextEncoder().encode(files[path]); })(); }},
+    fs: core,
   } as unknown as CommandContext;
   return {context,opened,cleanups,stdout,stderr};
 }
 test('CLI and SDK use the same strict text and HTML byte pipeline', async () => {
   for (const format of ['text','html'] as const) {
-    const cli = fixture(['--'+format]), sdk = fixture([]);
+    const cli = await fixture(['--'+format]), sdk = await fixture([]);
     assert.equal((await createUnrtfCommand().execute(cli.context)).exitCode,0);
     assert.equal((await unrtf(sdk.context,{format})).exitCode,0);
     assert.deepEqual(cli.stdout,sdk.stdout);
@@ -32,8 +51,8 @@ test('explicit GNU personality matches issue 292 and preserves CLI/SDK parity', 
   };
   for (const format of ['text','html','latex'] as const) for (const noremap of [false,true]) {
     const files = {'/vfs/input.rtf':'{\\rtf1\\ansi Hello}'};
-    const cli = fixture(['--profile=gnu-0.21.10','--'+format,...(noremap ? ['--noremap'] : []),'input.rtf'],files);
-    const sdk = fixture([],files);
+    const cli = await fixture(['--profile=gnu-0.21.10','--'+format,...(noremap ? ['--noremap'] : []),'input.rtf'],files);
+    const sdk = await fixture([],files);
     assert.equal((await createUnrtfCommand().execute(cli.context)).exitCode,0);
     assert.equal((await unrtf(sdk.context,{profile:'gnu-0.21.10',format,noremap,file:'input.rtf'})).exitCode,0);
     assert.equal(new TextDecoder().decode(Uint8Array.from(cli.stdout)),outputs[format]);
@@ -42,7 +61,7 @@ test('explicit GNU personality matches issue 292 and preserves CLI/SDK parity', 
 });
 test('dash reads stdin in CLI and SDK without filesystem access', async () => {
   for (const cli of [true,false]) {
-    const f = fixture(['--text','-'], {'/-.rtf':'{\\rtf1 wrong}'});
+    const f = await fixture(['--text','-'], {'/-.rtf':'{\\rtf1 wrong}'});
     Object.assign(f.context,{cwd:'/'});
     const result = cli ? await createUnrtfCommand().execute(f.context) : await unrtf(f.context,{format:'text',file:'-'});
     assert.equal(result.exitCode,0);
@@ -53,7 +72,7 @@ test('dash reads stdin in CLI and SDK without filesystem access', async () => {
 test('file paths normalize root, dot and parent segments before extension fallback', async () => {
   for (const [cwd,file,path] of [['/','input','/input'],['/vfs','./sub/../input','/vfs/input'],['/vfs','../input','/input'],['/vfs','/a/../input','/input']]) {
     for (const cli of [true,false]) {
-      const f = fixture(['--text',file!],{[path+'.rtf']:'{\\rtf1 literal}'});
+      const f = await fixture(['--text',file!],{[path+'.rtf']:'{\\rtf1 literal}'});
       Object.assign(f.context,{cwd});
       const result = cli ? await createUnrtfCommand().execute(f.context) : await unrtf(f.context,{format:'text',file:file!});
       assert.equal(result.exitCode,0);
@@ -64,10 +83,10 @@ test('file paths normalize root, dot and parent segments before extension fallba
 });
 test('short format options match long options and SDK without a profile', async () => {
   for (const format of ['text','html','latex'] as const) for (const noremap of [false,true]) {
-    const sdk = fixture([]);
+    const sdk = await fixture([]);
     assert.equal((await unrtf(sdk.context,{format,noremap})).exitCode,0);
     for (const flags of [['--'+format],['-t',format],['-t='+format],['--html','-t',format]]) {
-      const f = fixture([...flags,...(noremap ? ['--noremap'] : [])]);
+      const f = await fixture([...flags,...(noremap ? ['--noremap'] : [])]);
       assert.equal((await createUnrtfCommand().execute(f.context)).exitCode,0);
       assert.deepEqual(f.stdout,sdk.stdout);
       const output = new TextDecoder().decode(Uint8Array.from(f.stdout));
@@ -84,33 +103,33 @@ test('GNU quiet, aliases, noremap and scoped emphasis use official personality t
     ['html','<&%_>','&lt;&amp;%_&gt;'],
     ['latex','<&%_>','<\\&\\%\\_>'],
   ]) {
-    const f = fixture(['--profile=gnu-0.21.10','--'+format,'--quiet','input'],{'/vfs/input':'{\\rtf1 '+input+'}'});
+    const f = await fixture(['--profile=gnu-0.21.10','--'+format,'--quiet','input'],{'/vfs/input':'{\\rtf1 '+input+'}'});
     assert.equal((await createUnrtfCommand().execute(f.context)).exitCode,0);
     const output = new TextDecoder().decode(Uint8Array.from(f.stdout));
     assert.ok(output.includes(body!));
     assert.ok(!output.includes('Translation from RTF'));
   }
-  const f = fixture(['--profile=gnu-0.21.10','--html','--noremap','input'],{'/vfs/input':'{\\rtf1 <&>}'});
+  const f = await fixture(['--profile=gnu-0.21.10','--html','--noremap','input'],{'/vfs/input':'{\\rtf1 <&>}'});
   assert.equal((await createUnrtfCommand().execute(f.context)).exitCode,0);
   assert.ok(new TextDecoder().decode(Uint8Array.from(f.stdout)).includes('<body><&></body>'));
 });
 test('GNU profile retains strict Unicode failures, inert destinations and output budgets', async () => {
   for (const input of ['{\\rtf1\\uc0\\u-10240 X}', '{\\rtf1 PREFIX']) {
-    const f = fixture(['--profile=gnu-0.21.10','--text','input'],{'/vfs/input':input});
+    const f = await fixture(['--profile=gnu-0.21.10','--text','input'],{'/vfs/input':input});
     assert.equal((await createUnrtfCommand().execute(f.context)).exitCode,1);
     assert.match(new TextDecoder().decode(Uint8Array.from(f.stderr)),/E_ENCODING|E_PARSE/);
   }
-  const f = fixture(['--profile=gnu-0.21.10','--text','input'],{'/vfs/input':'{\\rtf1 A{\\*\\fldinst SECRET}{\\pict 00}Z}'});
+  const f = await fixture(['--profile=gnu-0.21.10','--text','input'],{'/vfs/input':'{\\rtf1 A{\\*\\fldinst SECRET}{\\pict 00}Z}'});
   assert.equal((await createUnrtfCommand().execute(f.context)).exitCode,0);
   assert.ok(new TextDecoder().decode(Uint8Array.from(f.stdout)).endsWith('AZ'));
-  const limited = fixture(['--profile=gnu-0.21.10','--text']);
+  const limited = await fixture(['--profile=gnu-0.21.10','--text']);
   assert.equal((await createUnrtfCommand({limits:{outputBytes:1}}).execute(limited.context)).exitCode,1);
   assert.deepEqual(limited.stdout,[]);
   assert.match(new TextDecoder().decode(Uint8Array.from(limited.stderr)),/E_LIMIT.*outputBytes/);
 });
 test('missing VFS input fails without emitting an HTML document in CLI and SDK', async () => {
   for (const cli of [true,false]) {
-    const f = fixture(cli ? ['missing'] : []);
+    const f = await fixture(cli ? ['missing'] : []);
     const result = cli
       ? await createUnrtfCommand().execute(f.context)
       : await unrtf(f.context,{file:'missing'});
@@ -118,27 +137,27 @@ test('missing VFS input fails without emitting an HTML document in CLI and SDK',
     assert.deepEqual(f.opened,['/vfs/missing','/vfs/missing.rtf']);
     assert.deepEqual(f.stdout,[]);
     assert.equal(new TextDecoder().decode(Uint8Array.from(f.stderr)),
-      "unrtf: ENOENT: ENOENT: no such file or directory '/vfs/missing.rtf'\n");
+      "unrtf: ENOENT: ENOENT: no such file or directory, lookup '/vfs/missing.rtf'\n");
     await Promise.all(f.cleanups.map(callback => callback()));
   }
 });
 test('unadmitted profiles/options and multiple files fail before I/O', async () => {
   for (const args of [['-t'],['-t='],['-t','pdf'],['-t=pdf'],['--profile=native-legacy'],['--profile=standards-strict','--latex'],['--noremap','--profile=standards-strict'],['-P','/ambient'],['a','b']]) {
-    const f = fixture(args);
+    const f = await fixture(args);
     assert.equal((await createUnrtfCommand().execute(f.context)).exitCode,1);
     assert.deepEqual(f.opened,[]); assert.deepEqual(f.stdout,[]); assert.ok(f.stderr.length);
   }
 });
 test('option terminator admits a literal option-shaped VFS path with SDK parity', async () => {
   const files = {'/vfs/--text':'{\\rtf1 literal}'};
-  const cli = fixture(['--text','--','--text'],files), sdk = fixture([],files);
+  const cli = await fixture(['--text','--','--text'],files), sdk = await fixture([],files);
   assert.equal((await createUnrtfCommand().execute(cli.context)).exitCode,0);
   assert.equal((await unrtf(sdk.context,{format:'text',file:'--text'})).exitCode,0);
   assert.deepEqual(cli.opened,['/vfs/--text']);
   assert.deepEqual(cli.stdout,sdk.stdout);
 });
 test('invocation cleanup is registered before reading output capabilities', async () => {
-  const f = fixture(['--text']);
+  const f = await fixture(['--text']);
   const destination = f.context.stdout;
   Object.defineProperty(f.context,'stdout',{get() {
     assert.ok(f.cleanups.length,'invocation cleanup must already be registered');
@@ -148,14 +167,14 @@ test('invocation cleanup is registered before reading output capabilities', asyn
 });
 test('invalid SDK formats and NUL operands fail before input access', async () => {
   for (const options of [{format:'pdf' as 'text'}, {file:'bad\0path'}]) {
-    const f = fixture([]);
+    const f = await fixture([]);
     assert.equal((await unrtf(f.context,options)).exitCode,1);
     assert.deepEqual(f.opened,[]);
     assert.deepEqual(f.stdout,[]);
   }
 });
 test('output backpressure is awaited before the invocation completes', async () => {
-  const f = fixture(['--text']);
+  const f = await fixture(['--text']);
   let started!:() => void, finish!:() => void;
   const writing = new Promise<void>(resolve => { started = resolve; });
   const released = new Promise<void>(resolve => { finish = resolve; });
@@ -172,7 +191,7 @@ test('output backpressure is awaited before the invocation completes', async () 
   assert.equal(new TextDecoder().decode(Uint8Array.from(f.stdout)),'<A>\nB');
 });
 test('external invocation cleanup cancels a pending pull and requests source return', async () => {
-  const f = fixture(['--text']);
+  const f = await fixture(['--text']);
   let start!:() => void, returned = false;
   const started = new Promise<void>(resolve => { start = resolve; });
   Object.assign(f.context,{stdin:{[Symbol.asyncIterator]() { return {next() { start(); return new Promise<IteratorResult<Uint8Array>>(() => {}); },async return() { returned = true; return {done:true,value:undefined}; }}; }}});
@@ -185,7 +204,7 @@ test('external invocation cleanup cancels a pending pull and requests source ret
 });
 
 test('cancellation during output closes the parser and permits a clean next invocation', async () => {
-  const f = fixture(['--text']);
+  const f = await fixture(['--text']);
   const controller = new AbortController(), reason = new Error('output cancelled');
   let closed = false;
   Object.assign(f.context,{signal:controller.signal,
@@ -194,13 +213,13 @@ test('cancellation during output closes the parser and permits a clean next invo
   await assert.rejects(Promise.resolve(createUnrtfCommand().execute(f.context)), error => error === reason);
   assert.equal(closed,true);
   await Promise.all(f.cleanups.map(callback => callback()));
-  const next = fixture(['--text']);
+  const next = await fixture(['--text']);
   assert.equal((await createUnrtfCommand().execute(next.context)).exitCode,0);
   assert.equal(new TextDecoder().decode(Uint8Array.from(next.stdout)),'<A>\nB');
 });
 
 test('output quotas report failure with an admitted prefix and close input', async () => {
-  const f = fixture(['--text']);
+  const f = await fixture(['--text']);
   let closed = false;
   Object.assign(f.context,{stdin:(async function* () {
     try { yield new TextEncoder().encode('{\\rtf1 ABCDE}'); } finally { closed = true; }
@@ -213,15 +232,14 @@ test('output quotas report failure with an admitted prefix and close input', asy
 });
 
 test('a mid-stream VFS error never retries a second document', async () => {
-  const f = fixture(['--text','input']);
-  let closed = false;
-  Object.assign(f.context,{fs:{readStream(path:string) {
-    f.opened.push(path);
-    return (async function* () {
-      try { yield new TextEncoder().encode('{\\rtf1 PREFIX'); throw new FsError('ENOENT',{path}); }
-      finally { closed = true; }
-    })();
-  }}});
+  const f = await fixture(['--text','input'], { '/vfs/input': '' });
+  let closed = false, reads = 0;
+  f.context.fs.read = async () => {
+    if (reads++ === 0) return new TextEncoder().encode('{\\rtf1 PREFIX');
+    throw new FsError('ENOENT', { path: '/vfs/input' });
+  };
+  const release = f.context.fs.release.bind(f.context.fs);
+  f.context.fs.release = async (...args) => { closed = true; await release(...args); };
   assert.equal((await createUnrtfCommand().execute(f.context)).exitCode,1);
   assert.deepEqual(f.opened,['/vfs/input']);
   assert.equal(new TextDecoder().decode(Uint8Array.from(f.stdout)),'PREFIX');
@@ -229,7 +247,7 @@ test('a mid-stream VFS error never retries a second document', async () => {
 });
 
 test('stdin conversion needs neither environment credentials nor filesystem authority', async () => {
-  const f = fixture(['--text']);
+  const f = await fixture(['--text']);
   for (const name of ['env','fs']) Object.defineProperty(f.context,name,{get() {
     throw new Error(name + ' capability denied');
   }});
@@ -240,7 +258,7 @@ test('stdin conversion needs neither environment credentials nor filesystem auth
 test('invalid RTF headers emit no HTML, including fragmented input', async () => {
   for (const input of ['{"a":1}', '{\\b not rtf}', '{', '{{\\rtf1 nested}}', '{\\rtf2 nope}']) {
     for (const fragmented of [false,true]) {
-      const f = fixture(['--html']);
+      const f = await fixture(['--html']);
       Object.assign(f.context, {stdin:(async function* () {
         for (const chunk of fragmented ? [...input] : [input]) yield new TextEncoder().encode(chunk);
       })()});

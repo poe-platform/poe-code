@@ -18,7 +18,7 @@ for (const mode of ["sync", "public"] as const) {
                 const argumentValues = createCommandArguments(argv);
                 ({ exitCode } = await createMagickCommand().execute({
                     command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-                    fs: new MemoryFileSystem(), signal: new AbortController().signal,
+                    fs: (new MemoryFileSystem()).fuse!, signal: new AbortController().signal,
                     stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

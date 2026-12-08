@@ -34,7 +34,7 @@ for (const mode of ["buffered", "retained", "sync", "composite"] as const) {
         const args = ["/dst.png", "/src.png", ...settings, "-composite", "/out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
             : mode === "composite" ? await runCompositeCli([...settings, "/src.png", "/dst.png", "/out.png"], files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect([...decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!).data]).toEqual(expected(test));
     });

@@ -11,7 +11,7 @@ describe("compiled shell byte-array foundations", { skip: selected === undefined
       const { createMemoryFileSystem } = await import("poe-code/safe-fs");
       const fs = createMemoryFileSystem();
       await fs.writeFile("/child.sh", Buffer.from('#!/bin/bash\nprintf "<%s>" "$@"\n'), { mode: 0o755 });
-      const shell = new Shell({ fs }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
       try {
         const result = await shell.exec(`a=($'\\xff' $'\\xfe' '�'); f() { local -a a=$'\\xfd'; printf '<%s>' "\${a[@]}"; }; f; ${command} "\${a[@]}"; printf '<%s>' "\${a[@]}"`);
         assert.equal(result.exitCode, 0, result.stderr);
@@ -26,7 +26,7 @@ describe("compiled shell byte-array foundations", { skip: selected === undefined
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input", Uint8Array.of(255, 10));
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(`IFS= read -r value < /input; a=("$value"); bash -c 'printf "%s" "$0"' "\${a[0]}"`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -42,7 +42,7 @@ describe("compiled shell byte-array foundations", { skip: selected === undefined
     test(`public array joins and lengths honor byte identity in ${locale}`, async () => {
       const { Shell, agentCommands } = await import("poe-code/safe-bash");
       const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-      const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
       try {
         const result = await shell.exec(`a=(A B); IFS='é'; printf '<%s>' "\${a[*]}"; a=($'\\xe2\\x82' 'é'); printf '<%s>' "\${#a[0]}" "\${#a[1]}"`, { env: { LC_ALL: locale } });
         assert.equal(result.exitCode, 0, result.stderr);

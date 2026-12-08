@@ -7,7 +7,7 @@ import { createLlmTemplateStore, type LlmTemplateLoader } from "./templates.js";
 
 test("remote template loading accepts an unlimited byte quota", async () => {
   const store = createLlmTemplateStore({
-    command: "llm", args: [], fs: new MemoryFileSystem(), cwd: "/", env: {},
+    command: "llm", args: [], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     fetch: async () => new Response("prompt: remote\n"),
@@ -74,7 +74,7 @@ test("template loaders support URL fetch, plugin prefixes, byte limits, and inde
       {
         command: "llm",
         args: [],
-        fs,
+        fs: fs.fuse!,
         cwd: "/",
         env: { LLM_USER_PATH: "/settings" },
         signal: new AbortController().signal,
@@ -105,7 +105,7 @@ test("template loaders support URL fetch, plugin prefixes, byte limits, and inde
     {
       command: "llm",
       args: [],
-      fs: new MemoryFileSystem(),
+      fs: new MemoryFileSystem().fuse!,
       cwd: "/",
       env: { LLM_USER_PATH: "/settings" },
       signal: controller.signal,
@@ -145,7 +145,7 @@ test("templates CLI subcommands match reference loader listing, YAML formatting,
     const res = await command.execute({
       command: "llm",
       args,
-      fs,
+      fs: fs.fuse!,
       cwd: "/",
       env: { LLM_USER_PATH: "/settings", ...env },
       signal: new AbortController().signal,
@@ -192,7 +192,7 @@ test("remote template command defaults are unlimited and finite caps remain enfo
     });
     const result = await command.execute({
       command: "llm", args: ["-t", "https://fixture.test/template", "--no-log"],
-      fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+      fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: toByteSource(""), ...{ fetch: async () => new Response(`prompt: ${prompt}\n`) },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -211,13 +211,13 @@ test("remote template command defaults are unlimited and finite caps remain enfo
 for(const limit of [Infinity,1])test(`template loader output is forwarded within command limit ${limit}`,async()=>{
  const fs=new MemoryFileSystem();let output='',error='';
  const loader:LlmTemplateLoader=async(value,signal,context)=>{
-  assert.equal(value,'value');assert.ok(context);assert.equal(context.fs,fs);assert.equal(context.signal,signal);assert.equal(context.cwd,'/');assert.ok(context.maxBytes>0);
+  assert.equal(value,'value');assert.ok(context);assert.equal(context.fs,fs.fuse!);assert.equal(context.signal,signal);assert.equal(context.cwd,'/');assert.ok(context.maxBytes>0);
   await context.stdout?.write(new TextEncoder().encode('plugin output\n'));
   await context.stderr?.write(new TextEncoder().encode('plugin diagnostic\n'));
   return {name:'native',prompt:'$input',system:'native system'};
  };
  const command=createLlmCommand({templateLoaders:new Map([['native',loader]]),limits:{maxOutputBytes:limit},defaultModel:'fixture',providers:[{name:'fixture',models:[{id:'fixture'}],async *complete(request){assert.equal(request.system,'native system');yield request.prompt;}}]});
- const result=await command.execute({command:'llm',args:['-t','native:value','question'],fs,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){output+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){error+=new TextDecoder().decode(bytes);}}});
+ const result=await command.execute({command:'llm',args:['-t','native:value','question'],fs: fs.fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){output+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){error+=new TextDecoder().decode(bytes);}}});
  if(limit===Infinity){assert.equal(result.exitCode,0,error);assert.equal(output,'plugin output\nquestion\n');assert.equal(error,'plugin diagnostic\n');}
  else{assert.equal(result.exitCode,1);assert.equal(output,'');assert.match(error,/output byte limit exceeded/);}
 });

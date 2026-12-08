@@ -13,7 +13,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             await filesystem.writeFile(`/${name}`, bytes);
         }
         const args = [...names, "-combine", ...options, "out.tiff"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const bytes = mode === "retained" ? await filesystem.readFile("/out.tiff") : files.get("out.tiff")!;
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), little = bytes[0] === 73;

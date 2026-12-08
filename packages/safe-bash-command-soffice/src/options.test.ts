@@ -23,8 +23,8 @@ for (const route of ["map", "sync", "file", "command"]) {
         };
         const result = route === "map" ? await runSofficeCli(args, files)
           : route === "sync" ? runSofficeCliSync(args, files)
-          : route === "file" ? await runSofficeFileCli(args, { filesystem: fs, ...io })
-          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+          : route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
+          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
             ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
         assert.equal(result.exitCode, 1, option);
         assert.equal("stderr" in result ? result.stderr : stderr, `Error in option: ${option}\n`);

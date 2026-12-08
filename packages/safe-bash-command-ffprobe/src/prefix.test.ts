@@ -22,7 +22,7 @@ for (const explicit of [false, true]) for (const prefix of [false, true]) {
         "-of", writer, "-show_entries", "stream=sample_rate,duration,bit_rate:format=size", "/large.wav"];
       let output = "", error = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

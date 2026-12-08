@@ -43,9 +43,9 @@ for (const mode of ["command", "retained"] as const) {
         const timer = setTimeout(() => controller.abort(reason), 10);
         const args = ["-size", "100000x100000", "xc:blue", "out.ppm"];
         try {
-            const run = mode === "retained" ? runConvertCli(args, { filesystem, cwd: "/" }, undefined, controller.signal)
+            const run = mode === "retained" ? runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" }, undefined, controller.signal)
                 : createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                     stdin: (async function* () {})(), signal: controller.signal,
                     stdout: { async write() {} }, stderr: { async write() {} },
                 });

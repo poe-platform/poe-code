@@ -1,3 +1,4 @@
+import { readFuseFile, statFusePath, mkdirFusePath, writeFuseFile } from "safe-bash-contracts/filesystem";
 import { dirname, isFsError, joinPath, resolvePath } from "@poe-code/safe-fs/core";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
 import type { CommandContext } from "safe-bash-contracts";
@@ -40,7 +41,7 @@ export async function readGhConfig(context: CommandContext, dir: string) {
     const display = joinPath(dir, name);
     let bytes: Uint8Array;
     try {
-      bytes = await context.fs.readFile(resolvePath(context.cwd, display), { signal: context.signal });
+      bytes = await readFuseFile(context.fs, resolvePath(context.cwd, display), { signal: context.signal });
     } catch (error) {
       if (!isFsError(error)) throw error;
       if (error.code === "ENOENT") continue;
@@ -92,7 +93,7 @@ export async function writeGhConfig(context: CommandContext, dir: string, writes
   try {
     for (;;) {
       try {
-        const stat = await context.fs.stat(resolvePath(context.cwd, display), options);
+        const stat = await statFusePath(context.fs, resolvePath(context.cwd, display), options);
         if (stat.type !== "directory") return `mkdir ${display}: not a directory`;
         break;
       } catch (error) {
@@ -107,15 +108,15 @@ export async function writeGhConfig(context: CommandContext, dir: string, writes
     for (display of missing.reverse()) {
       const path = resolvePath(context.cwd, display);
       try {
-        await context.fs.mkdir(path, { ...options, mode: 0o771 & ~umask });
+        await mkdirFusePath(context.fs, path, { ...options, mode: 0o771 & ~umask });
       } catch (error) {
-        if (!isFsError(error) || error.code !== "EEXIST" || (await context.fs.lstat(path, options)).type !== "directory") throw error;
+        if (!isFsError(error) || error.code !== "EEXIST" || (await statFusePath(context.fs, path, {...(options), followFinal: false})).type !== "directory") throw error;
       }
     }
     op = "open";
     for (const [name, contents] of writes) {
       display = joinPath(dir, name);
-      await context.fs.writeFile(resolvePath(context.cwd, display), new TextEncoder().encode(contents), { ...options, mode: 0o600 & ~umask });
+      await writeFuseFile(context.fs, resolvePath(context.cwd, display), new TextEncoder().encode(contents), { ...options, mode: 0o600 & ~umask });
     }
   } catch (error) {
     if (!isFsError(error)) throw error;

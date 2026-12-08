@@ -25,7 +25,7 @@ for (const kind of ["link", "image"] as const) {
       let stdout = "", stderr = "";
       const argv = ["-o", format, "--link-format", "inline", fixture.query];
       const context: CommandContext = {
-        command: "mdq", args: argv, cwd: "/", env: {}, fs: createMemoryFileSystem(),
+        command: "mdq", args: argv, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
         signal: new AbortController().signal,
         stdin: toByteSource(new TextEncoder().encode(fixture.stdin)),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

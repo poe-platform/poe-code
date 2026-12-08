@@ -13,9 +13,9 @@ it.each(["markdown", "md", "gfm+native_divs"])("preserves native div attributes 
   const input = {bytes: new TextEncoder().encode(source)};
   const result = await convert([input], {from, to: "json"}, {});
   expect(result.kind === "text" && JSON.parse(result.text).blocks).toEqual(expected);
-  const fs = new MemoryFileSystem(); let text = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
   await convertToOutput([input], {from, to: "json"}, {
-    workingFiles: {fs, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   expect(JSON.parse(text).blocks).toEqual(expected);
@@ -61,9 +61,9 @@ it.each(["markdown", "md", "gfm+native_divs", "commonmark_x+native_divs", "markd
   const expected = [{t: "RawBlock", c: ["html", source]}];
   const result = await convert([input], {from, to: "json"}, {});
   expect(result.kind === "text" && JSON.parse(result.text).blocks).toEqual(expected);
-  const fs = new MemoryFileSystem(); let text = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
   await convertToOutput([input], {from, to: "json"}, {
-    workingFiles: {fs, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   expect(JSON.parse(text).blocks).toEqual(expected);
@@ -112,9 +112,9 @@ it.each(["markdown", "gfm+native_divs"])("preserves native containers around cod
   const input = {bytes: new TextEncoder().encode(source)};
   const result = await convert([input], {from, to: "json"}, {});
   expect(result.kind === "text" && JSON.parse(result.text).blocks).toEqual(expected);
-  const fs = new MemoryFileSystem(); let text = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
   await convertToOutput([input], {from, to: "json"}, {
-    workingFiles: {fs, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   expect(JSON.parse(text).blocks).toEqual(expected);

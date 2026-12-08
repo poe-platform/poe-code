@@ -1,3 +1,4 @@
+import { accessFusePath } from "@poe-code/safe-fs/runtime-core";
 import { compareUtf8 } from "../byte-encoding.js";
 import { FsError, type CommandDefinition, type CommandHandler } from "../contracts/index.js";
 import { codeOf, define, pathOf, UsageError } from "./internal.js";
@@ -116,9 +117,7 @@ export function predicateCommands(identity: { readonly effectiveUid?: number; re
           if (["-r", "-w", "-x"].includes(token)) {
             assertCommandRequirements(context, predicateRequirements, ["access"]);
             try {
-              if (context.fs.capabilitiesFor) assertCommandRequirements(context, predicateRequirements, ["access"],
-                await context.fs.capabilitiesFor(pathOf(context, operand), { signal: context.signal }));
-              await context.fs.access(pathOf(context, operand), token === "-r" ? 4 : token === "-w" ? 2 : 1, { signal: context.signal });
+              await accessFusePath(context.fs, pathOf(context, operand), token === "-r" ? 4 : token === "-w" ? 2 : 1, { signal: context.signal });
               return true;
             }
             catch (error) { context.signal.throwIfAborted(); if (["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP", "EROFS"].includes(codeOf(error) ?? "")) return false; throw error; }

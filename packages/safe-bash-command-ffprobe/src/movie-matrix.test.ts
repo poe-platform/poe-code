@@ -13,7 +13,7 @@ for (const file of ["movie-rotation.mp4", "movie-rotation-cancel.mp4"]) {
       const args = ["-v", "error", "-show_streams", "-of", "json", target];
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () { if (target === "pipe:0") yield bytes; })(),
         stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }

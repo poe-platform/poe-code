@@ -26,11 +26,11 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             let stdout = "", stderr = "";
             const result = mode === "sync" ? runConvertCliSync(args, files)
                 : mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                     stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-                }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect({ stdout, stderr, ...result }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
             const output = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
             const quantized = depth === 8 && channel !== "A";

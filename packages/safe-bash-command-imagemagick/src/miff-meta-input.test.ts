@@ -22,10 +22,10 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             const args = ["/in.miff", ...options, "-depth", String(fixture.depth), "-endian", "MSB", `${format}:/out`];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-            }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
             expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
             const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
             expect(Buffer.from(output).toString(format === "info" ? "utf8" : "hex")).toBe(expected);

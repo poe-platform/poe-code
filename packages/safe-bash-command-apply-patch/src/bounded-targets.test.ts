@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { toByteSource, type FileSystem } from "safe-bash-contracts";
+import { toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { createApplyPatchCommand } from "./index.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 
@@ -30,7 +30,7 @@ test("many live targets share a fixed aggregate document cache", async t => {
   }
   let diagnostic = "", summary = "";
   const result = await createApplyPatchCommand().execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs,
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource(patch), signal: new AbortController().signal,
     stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); await Promise.resolve(); summary += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },
@@ -55,37 +55,30 @@ for (const failure of ["none", "write", "cancel"] as const) test(`target process
     yield new TextEncoder().encode("\nold\n");
   } });
   let opens = 0, closes = 0, publications = 0, supplied = 0, storage = 0;
-  const wrap = (backing: FileSystem): FileSystem => new Proxy(backing, { get(target, key) {
-    if (key === "readFile" || key === "writeFileConditional") return () => assert.fail("whole-target operation");
-    if (key === "confineExtraction") return async (...args: Parameters<NonNullable<FileSystem["confineExtraction"]>>) => wrap(await target.confineExtraction!(...args));
-    if (key === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => { storage++; return target.open!(...args); };
-    if (key === "openReadFile") return async (...args: Parameters<NonNullable<FileSystem["openReadFile"]>>) => {
-      opens++;
-      const handle = await target.openReadFile!(...args);
-      return { ...handle,
-        async read(...params: Parameters<typeof handle.read>) { assert.ok(params[1] <= 16384); return handle.read(...params); },
-        async close() { closes++; await handle.close(); },
-      };
-    };
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<FileSystem["createStagedFile"]>>) => {
-      const staging = await target.createStagedFile!(...args);
-      return { ...staging, writer: { ...staging.writer!, async write(...params: Parameters<NonNullable<typeof staging.writer>["write"]>) {
-        assert.ok(params[0].length <= 16384);
-        if (++supplied === 3 && failure === "write") throw new Error("publication source failed");
-        if (supplied === 3 && failure === "cancel") controller.abort(new Error("publication source failed"));
-        await Promise.resolve();
-        await staging.writer!.write(...params);
-      } } };
-    };
-    if (key === "publishStagedFile") return async (...args: Parameters<NonNullable<FileSystem["publishStagedFile"]>>) => {
-      publications++; return target.publishStagedFile!(...args);
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const backing = fs.fuse!;
+  const target = await backing.lookup(backing.root, new TextEncoder().encode("file"));
+  const view: FuseFileSystem = {
+    ...backing,
+    async createAnonymous(...args) { storage++; return backing.createAnonymous!(...args); },
+    async open(...args) { if (args[0] === target.ino) opens++; return backing.open(...args); },
+    async release(...args) { if (args[0] === target.ino) closes++; return backing.release(...args); },
+    async read(...args) { assert.ok(args[3] <= 16384); return backing.read(...args); },
+    async publish(parent, name, source, options) {
+      const streamed = { async *[Symbol.asyncIterator]() {
+        for await (const chunk of source) {
+          assert.ok(chunk.length <= 16384);
+          if (++supplied === 3 && failure === "write") throw new Error("publication source failed");
+          if (supplied === 3 && failure === "cancel") controller.abort(new Error("publication source failed"));
+          await Promise.resolve(); yield chunk;
+        }
+      } };
+      const entry = await backing.publish!(parent, name, streamed, options);
+      publications++; return entry;
+    },
+  };
   let diagnostic = "";
   const operation = Promise.resolve(createApplyPatchCommand().execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs: wrap(fs),
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: view,
     stdin: toByteSource("*** Begin Patch\n*** Update File: /file\n@@\n-old\n+new\n*** End Patch\n"),
     signal: controller.signal,
     stdout: { async write() {} }, stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },
@@ -99,6 +92,7 @@ for (const failure of ["none", "write", "cancel"] as const) test(`target process
   assert.equal(result.length, 32 * 16384 + 5);
   assert.equal(new TextDecoder().decode(result.subarray(-5)), failure !== "none" ? "\nold\n" : "\nnew\n");
   assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["file"]);
+  await backing.forget(target.ino, 1);
 });
 
 test("staged updates preserve hardlink identity and mode", async () => {
@@ -108,7 +102,7 @@ test("staged updates preserve hardlink identity and mode", async () => {
   const before = await fs.stat("/file");
   let diagnostic = "";
   const result = await createApplyPatchCommand().execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs,
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!,
     stdin: toByteSource("*** Begin Patch\n*** Update File: /file\n@@\n-old\n+new\n*** End Patch\n"),
     signal: new AbortController().signal, stdout: { async write() {} },
     stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },
@@ -124,24 +118,17 @@ test("retained target version changes reject before staging publication", async 
   const fs = createMemoryFileSystem();
   await fs.writeFile("/file", new TextEncoder().encode("old\n"));
   let closed = 0, publications = 0;
-  const view = new Proxy(fs, { get(target, key) {
-    if (key === "openReadFile") return async (...args: Parameters<typeof fs.openReadFile>) => {
-      const handle = await target.openReadFile(...args);
-      return { ...handle,
-        async read(...params: Parameters<typeof handle.read>) {
-          const bytes = await handle.read(...params);
-          await fs.writeFile("/file", new TextEncoder().encode("external\n"));
-          return bytes;
-        },
-        async close() { closed++; await handle.close(); },
-      };
-    };
-    if (key === "createStagedFile") return async (...args: Parameters<typeof fs.createStagedFile>) => {
-      publications++; return target.createStagedFile(...args);
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const backing = fs.fuse!;
+  const target = await backing.lookup(backing.root, new TextEncoder().encode("file"));
+  const view: FuseFileSystem = { ...backing,
+    async read(...args) {
+      const bytes = await backing.read(...args);
+      if (args[0] === target.ino) await fs.writeFile("/file", new TextEncoder().encode("external\n"));
+      return bytes;
+    },
+    async release(...args) { if (args[0] === target.ino) closed++; return backing.release(...args); },
+    async publish(...args) { publications++; return backing.publish!(...args); },
+  };
   let diagnostic = "";
   const result = await createApplyPatchCommand().execute({
     command: "apply_patch", args: [], cwd: "/", env: {}, fs: view,
@@ -153,4 +140,5 @@ test("retained target version changes reject before staging publication", async 
   assert.equal(result.exitCode, 1); assert.match(diagnostic, /target changed while reading/u);
   assert.equal(closed, 1); assert.equal(publications, 0);
   assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "external\n");
+  await backing.forget(target.ino, 1);
 });

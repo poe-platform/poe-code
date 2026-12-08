@@ -50,13 +50,13 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
             const args = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...argv]);
             let stdout = "", stderr = "";
             result = { ...await command.execute({ command: command.name, args: args.args, argumentValues: args,
-                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }), stdout, stderr };
         } else result = mode === "sync" ? runCompareCliSync(argv, files)
-            : await runCompareCli(argv, mode === "memory" ? files : { filesystem, cwd: "/" });
+            : await runCompareCli(argv, mode === "memory" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result).toEqual({ exitCode: equal ? 0 : 1, stdout: "", stderr: equal ? "0 (0)" : "5879.96 (0.0897224)" });
         const read = (name: string) => mode === "sync" || mode === "memory" ? files.get(name)! : filesystem.readFile(`/${name}`);
         const bytes = await read("diff.tif");

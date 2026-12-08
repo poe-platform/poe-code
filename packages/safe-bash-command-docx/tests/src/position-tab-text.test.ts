@@ -35,7 +35,7 @@ for (const strict of [false, true]) for (const route of ["sdk", "shell"] as cons
         else await editDocumentParagraphs(input, { operation: "runs.add", options: { select: select!, text: "X", output: "-" } }, context);
       } else {
         const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-        const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+        const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
         const command = action === "read" ? "text /input --json" : action === "replace" || action === "range"
           ? `text replace /input --find 'A\tB' --with Shore --all${select ? ` --select '${select}'` : ""}`
           : action === "format" ? `runs set /input --select '${select}' --italic true`

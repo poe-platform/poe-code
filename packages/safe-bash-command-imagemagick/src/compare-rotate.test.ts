@@ -41,10 +41,10 @@ for (const mode of ["sync", "async", "magick", "retained", "command"] as const) 
             const result = mode === "sync" ? runCompareCliSync(argv, files)
                 : mode === "magick" ? await runMagickCli(["compare", ...argv], files)
                 : mode === "command" ? await createMagickCommand().execute({ command: "magick", args: commandArgs.args, argumentValues: commandArgs,
-                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(),
+                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
-                : await runCompareCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runCompareCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(mode === "command" ? { ...result, stdout, stderr } : result, args.join(" ")).toMatchObject({ exitCode: metric === "0 (0)" ? 0 : 1, stdout: "", stderr: metric });
             const output = (mode === "retained" || mode === "command") ? await filesystem.readFile("/diff.ppm") : files.get("diff.ppm")!;
             expect(await sharp(output).metadata()).toMatchObject({ width, height });
@@ -65,7 +65,7 @@ for (const retained of [false, true]) {
             const files = new Map([...fixtures, ["diff.ppm", keep]]);
             const filesystem = new MemoryFileSystem();
             for (const [name, data] of files) await filesystem.writeFile(`/${name}`, data);
-            expect((await runCompareCli(args, retained ? { filesystem, cwd: "/" } : files)).exitCode).toBe(2);
+            expect((await runCompareCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).exitCode).toBe(2);
             expect(retained ? await filesystem.readFile("/diff.ppm") : files.get("diff.ppm")).toEqual(keep);
         }
     });

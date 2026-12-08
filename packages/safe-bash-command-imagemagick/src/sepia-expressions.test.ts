@@ -13,7 +13,7 @@ it.each(["80%", "52428", "%[fx:w*20]%", "%[fx:w*13107]"])(`resolves image-depend
     const args = ["input.png", "-sepia-tone", threshold, "PNG32:out.png"];
     const result = retained ? await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} }
     }) : await runConvertCli(args, files);
     expect(result.exitCode).toBe(0);

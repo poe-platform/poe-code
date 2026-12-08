@@ -34,7 +34,7 @@ it(`rejects inserted core MCE before publication and retains namespace-only XML;
   for (const dryRun of [false, true]) await expect(replaceDocumentXmlPart(input, replacement, {part: "/metadata/core.xml", ...(dryRun ? {dryRun} : {output: "-"})}, {...chartContext, encoding: {order: "input", compression: "store"}, stdout: sink})).rejects.toMatchObject({code: "invalid-package"});
   expect(memory.readFileSync("/output").length).toBe(0);
   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement);
-  const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
+  const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
   const rejected = await shell.exec("docx xml set /input --part /metadata/core.xml --file /replacement --dry-run --json");
   expect(rejected.exitCode).toBe(1); expect(JSON.parse(rejected.stdout).errors[0].code).toBe("invalid-package");
   const binary = await shell.exec("docx xml set /input --part /metadata/core.xml --file /replacement --output - > /rejected");

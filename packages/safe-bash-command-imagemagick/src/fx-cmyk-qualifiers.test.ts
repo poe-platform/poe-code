@@ -16,7 +16,7 @@ for (const [label, pixels, expected] of [
         let stderr = "";
         const result = await createMagickCommand().execute({
             command: "magick", args: argumentValues.args, argumentValues,
-            fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal,
+            fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
             stdin: (async function* () {})(), registerCleanup() {},
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -36,7 +36,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     ])(`${mode}: evaluates bare CMYK symbols $operation $format`, async ({ operation, format, expected }) => {
         const args = ["xc:cmyk(10%,20%,30%,40%)", ...operation, "-format", format, "info:"];
         const result = mode === "sync" ? runConvertCliSync(args, new Map())
-            : await runConvertCli(args, mode === "retained" ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+            : await runConvertCli(args, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
         expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: expected });
     });
 }

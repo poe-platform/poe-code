@@ -21,7 +21,7 @@ for (const mode of ["map", "public"] as const) {
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
       const result = mode === "map" ? await runMagickCli(args, files) : await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes); } },
         stderr: { async write(bytes) { stderr.push(bytes); } },
       });
@@ -43,7 +43,7 @@ it.each([false, true])("writes fractional color and alpha across chunks without 
   const result = await runMagickCli([
     "-size", "513x2", "xc:white", "-alpha", "set", "-evaluate", "Divide", "2",
     "-write", "PNG64:/half.png", "-evaluate", "Multiply", "2", "PNG64:/full.png",
-  ], retained ? { filesystem: fs, cwd: "/" } : files);
+  ], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
   expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   for (const [path, value] of [["/half.png", 32768], ["/full.png", 65535]] as const) {
     const image = decodeImage(retained ? await fs.readFile(path) : files.get(path)!);

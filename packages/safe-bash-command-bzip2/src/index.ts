@@ -76,6 +76,7 @@ function createNamedBzip2Command(
           const label = operand === "-" ? "(stdin)" : operand;
           try {
             const plans = await planOperands(context, { ...parsed, operands: [operand] });
+            try {
             for (const plan of plans) {
               const statistics = { inputBytes: 0, outputBytes: 0 };
               const warned = await runOperand(context, plan, parsed.bzip2Verbose ? { ...parsed, statistics } : parsed, decodedBudget);
@@ -92,6 +93,7 @@ function createNamedBzip2Command(
                 }
               }
             }
+            } finally { await Promise.all(plans.map(plan => plan.release())); }
           } catch (error) {
             context.signal.throwIfAborted();
             if (parsed.quiet < 2) {

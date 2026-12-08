@@ -16,7 +16,7 @@ it("preserves the offline price cache through ssconvert saves", async () => {
   try {
     for (const [input, output] of [["quote.xlsx", "saved.xlsx"], ["saved.xlsx", "saved-again.xlsx"]]) {
       const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-        command: "ssconvert", cwd: "/", env: {}, fs,
+        command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
         ...createCommandArguments([input!, output!]), signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
         registerCleanup(cleanup) { cleanups.push(cleanup); }

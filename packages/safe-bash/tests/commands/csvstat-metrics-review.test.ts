@@ -10,7 +10,7 @@ import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 
 async function observe(stdin: string, argv: readonly string[]) {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands({
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({
     codecs: [utf8Codec],
     locale: { profile: "C", timezone: "UTC", formatNumber(value, locale, format, grouping) {
       assert.equal(locale, "C");

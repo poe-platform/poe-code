@@ -16,7 +16,7 @@ const cases = [
 for (const runtime of ["TypeScript", "Rust"]) for (const [char, locale, raw, expected] of cases) {
   test(`${runtime} read IFS=${char}, ${locale}, raw=${raw}`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem(), env: {LC_ALL: locale}}).use(agentCommands())
+    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem().fuse, env: {LC_ALL: locale}}).use(agentCommands())
       : new RustWasmBash({cwd: "/", env: {LC_ALL: locale}, forceNative: true});
     try {
       const bytes = Buffer.from(`a\\${char}b${char}c${char}d\ntail`);

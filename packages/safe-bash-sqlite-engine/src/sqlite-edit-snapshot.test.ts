@@ -8,7 +8,7 @@ import type {SqliteEditSnapshot} from './sqlite-edit-snapshot.js';
 import type {ByteSource} from 'safe-bash-contracts';
 
 const signal=new AbortController().signal;
-const options=(fs:MemoryFileSystem)=>({fs,path:'/data.db',signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:16});
+const options=(fs:MemoryFileSystem)=>({fs:fs.fuse!,path:'/data.db',signal,maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:16});
 test('edit snapshot preserves source records across native target mutations and expires streams',async()=>{
  const fs=new MemoryFileSystem();let root=0,escaped:SqliteEditSnapshot|undefined,bytes:ByteSource|undefined;
  await transactSqlite({...options(fs),async finalize(editor){

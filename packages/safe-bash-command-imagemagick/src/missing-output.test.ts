@@ -4,7 +4,7 @@ import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
-for (const mode of ["buffered", "sync", "retained", "command", "fallback"] as const) {
+for (const mode of ["buffered", "sync", "retained", "command"] as const) {
     for (const command of ["magick", "convert"] as const) {
         it(`rejects omitted outputs without touching files and preserves valid destinations (${command}, ${mode})`, async () => {
             const input = await sharp(Uint8Array.from([255, 0, 0, 255, 0, 255, 0, 255]), { raw: { width: 2, height: 1, channels: 4 } }).png().toBuffer();
@@ -15,25 +15,21 @@ for (const mode of ["buffered", "sync", "retained", "command", "fallback"] as co
                     const files = new Map<string, Uint8Array>([["/input.png", input], ["/sentinel", sentinel]]);
                     if (seeded) files.set(target, sentinel);
                     const originalFiles = new Map(files);
-                    const memory = new MemoryFileSystem();
-                    const filesystem = mode === "fallback" ? new Proxy(memory, { get(target, key) {
-                        if (key === "capabilities") return undefined;
-                        const value = Reflect.get(target, key, target);
-                        return typeof value === "function" ? value.bind(target) : value;
-                    } }) : memory;
+
+                    const filesystem = new MemoryFileSystem();
                     await filesystem.mkdir("/out", { recursive: true });
                     for (const [path, bytes] of files) await filesystem.writeFile(path.startsWith("/") ? path : `/${path}`, bytes);
                     const args = ["/input.png", ...tail];
                     const argumentValues = createCommandArguments(args);
                     let stderr = "", stdout = "";
-                    const result = (mode === "command" || mode === "fallback") ? await (command === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                        command, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                    const result = (mode === "command") ? await (command === "magick" ? createMagickCommand() : createConvertCommand()).execute({
+                        command, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                         signal: new AbortController().signal, stdin: (async function* () {})(),
                         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                     }) : mode === "sync" ? (command === "magick" ? runMagickCliSync : runConvertCliSync)(args, files)
-                        : await (command === "magick" ? runMagickCli : runConvertCli)(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
-                    const read = async (path: string) => mode === "retained" || mode === "command" || mode === "fallback"
+                        : await (command === "magick" ? runMagickCli : runConvertCli)(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    const read = async (path: string) => mode === "retained" || mode === "command"
                         ? filesystem.readFile(path.startsWith("/") ? path : `/${path}`) : files.get(path);
                     const valid = ["/out/-strip", "null:", "info:", "/resized.png", "/cropped.png"].includes(target) || seeded && tail.length === 1;
                     expect(result.exitCode === 0, JSON.stringify({ tail, seeded })).toBe(valid);
@@ -47,7 +43,7 @@ for (const mode of ["buffered", "sync", "retained", "command", "fallback"] as co
                         }
                         expect("stderr" in result ? result.stderr : stderr).toContain("missing");
                         if (seeded) expect(await read(target)).toEqual(sentinel);
-                        else if (mode === "retained" || mode === "command" || mode === "fallback") await expect(read(target)).rejects.toThrow();
+                        else if (mode === "retained" || mode === "command") await expect(read(target)).rejects.toThrow();
                         else expect(files.has(target)).toBe(false);
                     } else if (target === "info:") expect("stdout" in result ? result.stdout : stdout).toBe("2x1");
                     else if (target !== "null:") {

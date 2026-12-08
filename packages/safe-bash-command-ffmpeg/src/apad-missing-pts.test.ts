@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -21,19 +22,15 @@ for (const graph of [false, true]) {
           + (mode === "trim" || mode === "no-pad" ? ",atrim=start=0.010:end=0.018" : "")
           + (mode === "ashowinfo" ? ",ashowinfo" : "");
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-v", mode === "ashowinfo" ? "info" : "error", "-f", "s16le", "-ac", "1", "-ar", "1000", "-i", "/in.raw",
             ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
             "-c:a", "pcm_s16le", "-f", mode === "framecrc" ? "framecrc" : "s16le", "/out"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
         const output = volume.readFileSync("/out") as Buffer;
         if (mode === "framecrc") {

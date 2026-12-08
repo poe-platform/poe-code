@@ -43,7 +43,7 @@ for (const [style, expected] of [
 
 test("ls reproduces quoted files and slash directory indicators through Shell and agentCommands", async context => {
   const fs = await fixture({ input: "a" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   for (const [source, expected] of [
     ["ls --quote-name -1 input", '"input"\n'],

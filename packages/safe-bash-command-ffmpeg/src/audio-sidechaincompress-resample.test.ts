@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -23,18 +24,14 @@ for (const [programRate, keyRate, programLength, keyLength, stereo, length, hash
       channels: stereo ? [program, program.map(value => -value / 2)] : [program] }));
     fs.writeFileSync("/key.wav", encodeWav({ sampleRate: keyRate, channels: [key] }));
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-i", "/program.wav", "-i", "/key.wav", "-filter_complex", "[0:a][1:a]sidechaincompress[o]",
         "-map", "[o]", "-c:a", "pcm_s16le", "/out.wav"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return fs.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-        async stat(path: string) { return fs.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, fs);
     assert.equal(result.exitCode, 0, stderr);
     const audio = parseWav(fs.readFileSync("/out.wav") as Buffer).tracks[0]!.decodedAudio!;
     assert.equal(audio.sampleRate, programRate);
@@ -53,18 +50,14 @@ it("sidechaincompress bounds the resampled detector before replacing output", as
   fs.writeFileSync("/program.wav", encodeWav({ sampleRate: 16000, channels: [new Float64Array(64)] }));
   fs.writeFileSync("/key.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array(128)] }));
   let stderr = "";
-  const result = await createFfmpegCommand({ limits: { maxSamplesPerTrack: 128 } }).execute({
+  const result = await executeWithVolume(createFfmpegCommand({ limits: { maxSamplesPerTrack: 128 } }), {
     args: ["-y", "-i", "/program.wav", "-i", "/key.wav", "-filter_complex", "[0:a][1:a]sidechaincompress[o]",
       "-map", "[o]", "-c:a", "pcm_s16le", "/out.wav"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return fs.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { fs.writeFileSync(path, bytes); },
-      async stat(path: string) { return fs.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, fs);
   assert.equal(result.exitCode, 1);
   assert.ok(stderr.includes("maxSamplesPerTrack"), stderr);
   assert.equal(fs.readFileSync("/out.wav", "utf8"), "keep");

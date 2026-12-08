@@ -4,6 +4,20 @@ import { MemoryFileSystem } from "@poe-platform/safe-bash";
 import { parseSafeBashCliArgs, runSafeBashCli } from "./safe-bash-main.js";
 
 describe("safe-bash CLI and workspace backend", () => {
+  it("reads script files through native symlink traversal and borrows the supplied filesystem", async () => {
+    const memory = new MemoryFileSystem();
+    await memory.mkdir("/work");
+    await memory.mkdir("/scripts/child", { recursive: true });
+    await memory.symlink("/scripts/child", "/work/link");
+    await memory.writeFile("/scripts/run.sh", new TextEncoder().encode("printf native-script"));
+    const output: Uint8Array[] = [];
+    expect(await runSafeBashCli(["link/../run.sh"], {
+      fs: memory.fuse!, cwd: "/work", workspaceRoot: "/work",
+      stdout: bytes => { output.push(bytes); }, stderr: () => {}
+    })).toBe(0);
+    expect(Buffer.concat(output).toString()).toBe("native-script");
+    expect((await memory.fuse!.getattr(memory.fuse!.root)).type).toBe("directory");
+  });
   it.each(["/private/tmp/project", "/tmp/project"])("supports sed backups through the temporary mount alias %s", async workspaceRoot => {
     const workspaceBackend = new MemoryFileSystem();
     await workspaceBackend.writeFile("/value.txt", new TextEncoder().encode("before\n"), { mode: 0o640 });
@@ -11,7 +25,7 @@ describe("safe-bash CLI and workspace backend", () => {
     const output: Uint8Array[] = [];
     const errors: Uint8Array[] = [];
     const status = await runSafeBashCli(["-c", "sed -i.bak 's/before/after/' value.txt && sed -i 's/after/done/' value.txt && cat value.txt value.txt.bak"], {
-      workspaceRoot, cwd: workspaceRoot, workspaceBackend, homeDir: "/Users/test",
+      workspaceRoot, cwd: workspaceRoot, workspaceBackend: workspaceBackend.fuse!, homeDir: "/Users/test",
       stdout: bytes => { output.push(bytes); }, stderr: bytes => { errors.push(bytes); }
     });
     expect(Buffer.concat(errors).toString()).toBe("");
@@ -23,7 +37,7 @@ describe("safe-bash CLI and workspace backend", () => {
   it("persists writes through both macOS temporary-directory aliases across invocations", async () => {
     const workspaceBackend = new MemoryFileSystem();
     for (const workspaceRoot of ["/private/tmp/project", "/tmp/project"]) {
-      const options = { workspaceRoot, cwd: workspaceRoot, workspaceBackend, homeDir: "/Users/test" };
+      const options = { workspaceRoot, cwd: workspaceRoot, workspaceBackend: workspaceBackend.fuse!, homeDir: "/Users/test" };
       expect(await runSafeBashCli(["-c", "printf persisted > /tmp/project/value.txt"], options)).toBe(0);
       const output: Uint8Array[] = [];
       expect(await runSafeBashCli(["-c", "cat /private/tmp/project/value.txt"], {
@@ -50,7 +64,7 @@ describe("safe-bash CLI and workspace backend", () => {
       workspaceRoot: "/private/tmp/project",
       cwd: "/private/tmp/project",
       homeDir: "/Users/test",
-      workspaceBackend,
+      workspaceBackend: workspaceBackend.fuse!,
       stdout: (bytes) => { stdout.push(bytes); },
       stderr: (bytes) => { stderr.push(bytes); }
     });
@@ -101,7 +115,7 @@ describe("safe-bash CLI and workspace backend", () => {
         workspaceRoot: "/workspace/project",
         cwd: "/workspace/project",
         homeDir: "/Users/test",
-        workspaceBackend,
+        workspaceBackend: workspaceBackend.fuse!,
         env: {
           CODEX_THREAD_ID: "thr_codex_123",
           CUSTOM_VAR: "carried-over-value",
@@ -138,7 +152,7 @@ describe("safe-bash CLI and workspace backend", () => {
         workspaceRoot: "/workspace/project",
         cwd: "/workspace/project",
         homeDir: "/Users/test",
-        workspaceBackend,
+        workspaceBackend: workspaceBackend.fuse!,
         env: { HOME: "/Users/test" },
         stdout: (bytes) => {
           outChunks.push(bytes);
@@ -179,7 +193,7 @@ describe("safe-bash CLI and workspace backend", () => {
         workspaceRoot: "/workspace/repo",
         cwd: "/workspace/repo",
         homeDir: "/Users/test",
-        workspaceBackend,
+        workspaceBackend: workspaceBackend.fuse!,
         env: { HOME: "/Users/test" },
         stdout: (bytes) => {
           outChunks.push(bytes);
@@ -206,7 +220,7 @@ describe("safe-bash CLI and workspace backend", () => {
         workspaceRoot: "/workspace/project",
         cwd: "/workspace/project",
         homeDir: "/Users/test",
-        workspaceBackend,
+        workspaceBackend: workspaceBackend.fuse!,
         stdout: (bytes) => {
           outChunks.push(bytes);
         }
@@ -238,7 +252,7 @@ describe("safe-bash CLI and workspace backend", () => {
         workspaceRoot: "/workspace/media",
         cwd: "/workspace/media",
         homeDir: "/Users/test",
-        workspaceBackend,
+        workspaceBackend: workspaceBackend.fuse!,
         stdout: (bytes) => {
           outChunks.push(bytes);
         }
@@ -264,7 +278,7 @@ describe("safe-bash CLI and workspace backend", () => {
         workspaceRoot: "/workspace/telemetry",
         cwd: "/workspace/telemetry",
         homeDir: "/Users/test",
-        workspaceBackend,
+        workspaceBackend: workspaceBackend.fuse!,
         stdout: () => {},
         stderr: () => {},
         onTelemetry: (record) => {
@@ -299,7 +313,7 @@ describe("safe-bash CLI and workspace backend", () => {
         workspaceRoot: "/workspace/regressions",
         cwd: "/workspace/regressions",
         homeDir: "/Users/test",
-        workspaceBackend,
+        workspaceBackend: workspaceBackend.fuse!,
         stdout: (bytes) => {
           outChunks.push(bytes);
         }

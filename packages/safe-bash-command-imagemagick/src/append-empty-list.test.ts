@@ -17,12 +17,12 @@ for (const mode of ["public", "sync", "buffered", "retained"] as const) {
             ]);
             let stderr = "";
             const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { expect(chunk.byteLength).toBe(0); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             }) : mode === "sync" ? runMagickCliSync(argumentValues.args, files)
-                : await runMagickCli(argumentValues.args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                : await runMagickCli(argumentValues.args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
             // Native magick rejects the empty current list, even if a later input follows.
             const valid = scenario === "single";
             expect.soft(result.exitCode).toBe(valid ? 0 : 1);

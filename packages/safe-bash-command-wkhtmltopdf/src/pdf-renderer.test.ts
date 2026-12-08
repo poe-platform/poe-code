@@ -18,7 +18,7 @@ test("the built-in renderer admits more than the former implicit page ceiling", 
   const addPage = t.mock.method(doc, "addPage", () => page);
   t.mock.method(doc, "save", () => new TextEncoder().encode("%PDF-test"));
   const result = await runWkhtmltopdf({
-    args: ["--copies", "4097", "-", "-"], fs: new MemoryFileSystem(), cwd: "/",
+    args: ["--copies", "4097", "-", "-"], fs:new MemoryFileSystem().fuse!, cwd: "/",
     signal: new AbortController().signal, stdin: toByteSource("<html><body></body></html>"),
     stdout: { async write() {} }, stderr: { async write() {} }
   });
@@ -77,7 +77,7 @@ test("createPdfAstRenderer converts multi-section HTML with tables, lists, links
         "/report.html",
         "/report.pdf",
       ],
-      fs,
+      fs:fs.fuse!,
       cwd: "/",
       signal: new AbortController().signal,
       stdin: toByteSource(""),
@@ -143,7 +143,7 @@ test("createPdfAstRenderer renders inline <svg>, <blockquote>, <dl> definition l
         "/complex.html",
         "/complex.pdf",
       ],
-      fs,
+      fs:fs.fuse!,
       cwd: "/",
       signal: new AbortController().signal,
       stdin: toByteSource(""),
@@ -177,7 +177,7 @@ test("wkhtmltopdf preserves &amp;lt; entities, recurses into nested containers, 
   const result = await runWkhtmltopdf(
     {
       args: ["/issue1037.html", "/issue1037.pdf"],
-      fs,
+      fs:fs.fuse!,
       cwd: "/",
       signal: new AbortController().signal,
       stdin: toByteSource(""),
@@ -197,7 +197,7 @@ test("the built-in renderer honors optional page limits for CLI and SDK", async 
   for (const maxPages of [undefined, Infinity, 2, 1, 0, -1, NaN, -Infinity, 1.5]) {
     for (const cli of [false, true]) {
       const context = {
-        args: ["--copies", "2", "-", "-"], fs: new MemoryFileSystem(), cwd: "/",
+        args: ["--copies", "2", "-", "-"], fs:new MemoryFileSystem().fuse!, cwd: "/",
         signal: new AbortController().signal, stdin: toByteSource("<p>Page</p>"),
         stdout: { async write() {} }, stderr: { async write() {} },
       };
@@ -213,7 +213,7 @@ test("the built-in renderer honors optional page limits for CLI and SDK", async 
 async function renderHtml(html: string): Promise<PdfDocument> {
   const fs = new MemoryFileSystem();
   const result = await runWkhtmltopdf({
-    args: ["-", "/output.pdf"], fs, cwd: "/",
+    args: ["-", "/output.pdf"], fs:fs.fuse!, cwd: "/",
     signal: new AbortController().signal, stdin: toByteSource(html),
     stdout: { async write() {} }, stderr: { async write() {} },
   });

@@ -25,13 +25,13 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
         const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
         let stdout = "", stderr = "";
         result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-          cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stdout, stderr };
       } else result = mode === "sync" ? runCompareCliSync(args, files)
-        : await runCompareCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: equal ? 0 : 1, stdout: "", stderr: equal ? "0 (0)" : "2098.4 (0.0320195)" });
       for (const [path, expected] of [["snapshot.pgm", equal || position === "second" ? other : samples],
         ["diff.pgm", [208, 224, 246, 216, equal ? 232 : 56, 250]]] as const) {
@@ -51,7 +51,7 @@ for (const retained of [false, true]) {
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile("/input.pgm", input);
     const result = await runCompareCli(["(", "input.pgm", "-write", "snapshot.png", ")", "snapshot.png", "null:"],
-      retained ? { filesystem, cwd: "/" } : files);
+      retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });
     const snapshot = decodeImage(retained ? await filesystem.readFile("/snapshot.png") : files.get("snapshot.png")!);
     expect([...snapshot.data16!]).toEqual([0x1234, 0x1234, 0x1234, 65535]);
@@ -59,7 +59,7 @@ for (const retained of [false, true]) {
 
   it(`rejects -write without a destination (retained=${retained})`, async () => {
     expect(await runCompareCli(["xc:red", "xc:red", "-write"], retained
-      ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map())).toEqual({
+      ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map())).toEqual({
         exitCode: 2, stdout: "", stderr: "compare: missing an argument for option '-write'\n"
       });
   });
@@ -74,7 +74,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       await filesystem.writeFile("/input.pgm", input);
       const args = ["(", "input.pgm", "-write", "pgm:-", ")", "input.pgm", output];
       const result = mode === "sync" ? runCompareCliSync(args, files)
-        : await runCompareCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "0 (0)" });
       expect([...decodeImage(result.stdoutBytes!).data]).toEqual([37, 37, 37, 255]);
     });

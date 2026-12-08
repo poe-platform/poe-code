@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -23,15 +24,12 @@ for (const mode of ["input", "update", "both", "stdin", "empty", "missing", "roo
   const expected = await runQpdfCli(args, expectedFiles);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
   let pending = 0, peak = 0;
-  const guarded = new Proxy(fs, { get(owner, key) {
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file JSON I/O forbidden"); };
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const staged = await fs.createStagedFile!(...args), writer = staged.writer; if (!writer) return staged;
-      return { ...staged, writer: { ...writer, async write(bytes: Uint8Array, options: Parameters<typeof writer.write>[1]) {
+    if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const bytes=nativeArgs[3];
         pending += bytes.length; peak = Math.max(peak, pending);
-        try { await Promise.resolve(); return await writer.write(bytes, options); } finally { pending -= bytes.length; }
-      } } };
-    };
+        try { await Promise.resolve(); return await fs.fuse!.write!(...nativeArgs); } finally { pending -= bytes.length; }
+      };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const carrier = createCommandArguments(args), errors: Uint8Array[] = [], output: Uint8Array[] = [];
@@ -56,7 +54,7 @@ for (const option of [[], ["--qdf"], ["--linearize"], ["--object-streams=generat
   const args = ["in.json", "out.pdf", "--json-input", "--update-from-json=update.json", ...option];
   const files = new Map([["in.json", input], ["update.json", update], ["in.pdf", pdf.save()]]), expected = await runQpdfCli(args, files);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.json", input); await fs.writeFile("/update.json", update); await fs.writeFile("/in.pdf", files.get("in.pdf")!);
-  const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file JSON I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file JSON I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args), output: Uint8Array[] = [], errors: Uint8Array[] = [];
   random = 0;
   const actual = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
@@ -70,15 +68,12 @@ for (const mode of ["slow", "cancel", "write", "input-limit", "output-limit"]) i
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/out.pdf", encode("original"));
   const controller = new AbortController(), reason = new Error("cancel JSON"), chunk = encode("cQpRCgAA".repeat(512));
   let outstanding = 0, peak = 0, writes = 0, opened = 0, closed = 0, output = 0, injected = false;
-  const guarded = new Proxy(fs, { get(owner, key) {
+  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file JSON I/O forbidden"); };
-    if (key === "openReadFile") return async (...args: Parameters<NonNullable<typeof fs.openReadFile>>) => {
-      const handle = await fs.openReadFile!(...args); opened++;
-      return { ...handle, async close() { closed++; await handle.close(); } };
-    };
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const staged = await fs.createStagedFile!(...args), writer = staged.writer; if (!writer) return staged;
-      return { ...staged, writer: { ...writer, async write(bytes: Uint8Array, options: Parameters<typeof writer.write>[1]) {
+    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await fs.fuse!.open(...args); opened++; return handle; };
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await fs.fuse!.createAnonymous!(...args); opened++; return entry; };
+    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closed++; await fs.fuse!.release(...args); };
+    if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const bytes=nativeArgs[3];
         outstanding += bytes.length; peak = Math.max(peak, outstanding); writes++;
         assert.ok(bytes.buffer.byteLength <= 65536);
         try {
@@ -86,10 +81,9 @@ for (const mode of ["slow", "cancel", "write", "input-limit", "output-limit"]) i
             if (mode === "cancel") { injected = true; controller.abort(reason); }
             if (mode === "write") { injected = true; throw new FsError("EIO", { message: "JSON staging I/O failed" }); }
           }
-          await Promise.resolve(); return await writer.write(bytes, options);
+          await Promise.resolve(); return await fs.fuse!.write!(...nativeArgs);
         } finally { outstanding -= bytes.length; }
-      } } };
-    };
+      };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const carrier = createCommandArguments(["-", mode === "slow" ? "-" : "out.pdf", "--json-input", "--stream-data=preserve"]);

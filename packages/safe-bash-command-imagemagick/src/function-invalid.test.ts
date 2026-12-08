@@ -15,7 +15,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         }
         const args = ["in.png", "-function", "Bogus", "1", "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("unrecognized function '-function' 'Bogus'");
         if (existing) {
@@ -35,7 +35,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         await filesystem.writeFile("/out.png", destination);
         const args = ["in.png", "-function", "Polynomial", parameters, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("-function");
         expect(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")).toEqual(destination);
@@ -52,7 +52,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const filesystem = new MemoryFileSystem();
         const args = ["-size", "1x1", "xc:black", "-function", name, parameters, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data]).toEqual([expected, expected, expected, 255]);

@@ -22,11 +22,8 @@ for (const route of ["sync", "async", "file"]) for (const option of [undefined, 
     if (route === "file") {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/calc.xlsx", source);
-      const filesystem = new Proxy(fs, { get(target, key) {
-        if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-        const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-      } });
-      const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
+      const filesystem = fs;
+      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
       output = await fs.readFile("/calc.csv");
       assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["calc.csv", "calc.xlsx"]);

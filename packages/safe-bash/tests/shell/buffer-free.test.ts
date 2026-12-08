@@ -39,7 +39,7 @@ for (const bootstrapBuffer of [false, true]) test(`reported commands execute wit
   for (const [source, exitCode, stdout] of cases) {
     await context.test(source, async () => {
       const commands = new core.CommandRegistry();
-      const shell = new core.Shell({ fs: new core.MemoryFileSystem(), commands }).use(core.agentCommands());
+      const shell = new core.Shell({ fs: (new core.MemoryFileSystem()).fuse!, commands }).use(core.agentCommands());
       try {
         const result = await shell.exec(source);
         assert.equal(result.exitCode, exitCode, result.stderr);

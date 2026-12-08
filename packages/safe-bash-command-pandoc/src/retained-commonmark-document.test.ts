@@ -25,8 +25,8 @@ const samples = [
   "[ref]\n\n[ref]: /target 'title'\n", "a".repeat(65537), "> ".repeat(100) + "*body*",
 ];
 it.each(samples.map((text, index) => ({text, index})))("assembles backed Markdown body $index", async ({text}) => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
-  const store = () => {const value = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
+  const store = () => {const value = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
   try {
     const source = new RetainedSourceText(store(), units => context.cooperate(units)); await source.append([text]);
     const extensions = {pandoc_task_groups: true, pandoc_code_blocks: true, simple_tables: true, citations: true, pipe_tables: true, raw_html: true, strikeout: true, task_lists: true, autolink_bare_uris: true, gfm_auto_identifiers: true};
@@ -50,8 +50,8 @@ const originSamples = [
   "prefix\r\n![crlf](x.png)\r![cr](y.png)",
 ];
 it.each(originSamples)("preserves image source lines for %j", async text => {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
-  const store = () => {const value = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {}), stores: PagedStorage[] = [];
+  const store = () => {const value = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1); stores.push(value); return value;};
   try {
     const source = new RetainedSourceText(store(), units => context.cooperate(units)); await source.append([text]);
     const extensions = {pipe_tables: true, task_lists: true, header_attributes: true};

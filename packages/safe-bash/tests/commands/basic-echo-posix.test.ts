@@ -18,7 +18,7 @@ for (const posix of ["", "1"]) for (const entry of [
   { flags: "-n -x", expected: "2d78200a" },
   { flags: "-n --", expected: "2d2d200a" },
 ]) test(`external POSIX echo ${entry.flags} with POSIXLY_CORRECT=${JSON.stringify(posix)}`, async () => {
-  const shell = new Shell({ fs: await fixture(), commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
   try {
     const result = await shell.exec(`env echo ${entry.flags} '\\n'`, { env: { POSIXLY_CORRECT: posix } });
     assert.equal(result.exitCode, 0);

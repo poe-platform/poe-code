@@ -1,4 +1,4 @@
-import type { FileSystem } from "safe-bash-contracts/filesystem";
+import type { FuseFileSystem } from "safe-bash-contracts/filesystem";
 
 const messages = {
   'executor-unavailable': 'Python executor is unavailable; configure exactly one supported executor or interpreter worker.',
@@ -48,12 +48,14 @@ export function reportPythonFailure(category: PythonFailureCategory, cause: unkn
 export interface PythonCapabilityOptions {
   readonly createWorker?: () => unknown;
   readonly createExecutor?: () => unknown;
-  readonly fs?: FileSystem;
+  readonly fs?: FuseFileSystem;
   readonly requiredFileSystem?: readonly PythonFileSystemRequirement[];
   readonly runtimeVersion?: string;
 }
 
 export interface PythonCapabilityReport {
+  /** Checks configuration and method presence only; inode access and optional
+   * mutation support are determined by the actual filesystem operation. */
   readonly configurationValid: boolean;
   readonly failures: readonly PythonFailure[];
 }
@@ -73,10 +75,10 @@ export function inspectPythonCapabilities(options: PythonCapabilityOptions = {})
     try {
       const fs = options.fs;
       if (requirement === 'directory') {
-        failures.add(category);
-      } else if (!fs || typeof fs.open !== 'function' || fs.capabilities.open === false) failures.add('filesystem-open');
-      else if (requirement === 'write' && (fs.capabilities.readOnly === true || fs.capabilities.write === false)) failures.add(category);
-      else if (requirement === 'read' && fs.capabilities.read === false) failures.add(category);
+        if (!fs || typeof fs.opendir !== 'function' || typeof fs.readdir !== 'function' || typeof fs.releasedir !== 'function') failures.add(category);
+      } else if (!fs || typeof fs.open !== 'function' || typeof fs.release !== 'function') failures.add('filesystem-open');
+      else if (requirement === 'write' && typeof fs.write !== 'function') failures.add(category);
+      else if (requirement === 'read' && typeof fs.read !== 'function') failures.add(category);
     } catch { failures.add(category); }
   }
   return Object.freeze({ configurationValid: failures.size === 0,

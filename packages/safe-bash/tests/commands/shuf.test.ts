@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Volume } from "memfs";
-import { CommandRegistry, createCommandArguments, FsError, toByteSource, type ByteSource, type CommandContext, type FileStat, type InvocationCleanup } from "../../src/contracts/index.js";
+import { CommandRegistry, createCommandArguments, FsError, toByteSource, type ByteSource, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
+import type { FileStat } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { Shell } from "../../src/shell/index.js";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
@@ -466,7 +467,7 @@ for (const phase of ["capabilities", "path-stat", "retained-open", "reentrant-op
             });
           } });
         } };
-        const shell = new Shell({ fs, commands: new CommandRegistry([command]) });
+        const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([command]) });
         const execution = shell.exec(input === "ordinary" ? "shuf file" : "shuf -e a b --random-source=rng", { signal: controller.signal })
           .then(result => { settled = true; return { result }; }, error => { settled = true; return { error }; });
         await entered;

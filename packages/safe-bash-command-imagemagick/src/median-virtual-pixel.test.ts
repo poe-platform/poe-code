@@ -27,11 +27,11 @@ it.each(cases)(`${route}: ${operation.join(" ")} honors $name borders`, async ({
     const stderr: string[] = [];
     const arguments_ = createCommandArguments(args);
     const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs,
+        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs.fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(String(chunk)); } },
     }) : route === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        : await runConvertCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     expect(stderr).toEqual([]);
     if (route !== "command") expect(result).toMatchObject({ stdout: "", stderr: "" });

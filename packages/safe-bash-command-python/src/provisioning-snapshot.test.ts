@@ -1,3 +1,4 @@
+import {mkdirFusePath,writeFuseFile,readFuseFile} from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MemoryFileSystem } from '@poe-code/safe-fs';
@@ -5,7 +6,7 @@ import { createPythonPackageEnvironment } from './provisioning.js';
 import { createPythonPackageManifestStore } from './manifest.js';
 import {pythonPackageRuntimeKey} from './cache.js';
 
-const context = () => ({fs:new MemoryFileSystem(),cwd:'/',signal:new AbortController().signal});
+const context = () => ({fs:new MemoryFileSystem().fuse!,cwd:'/',signal:new AbortController().signal});
 
 for(const mutation of ['bom','invalid-utf8'] as const)test(`cache manifest publication detects ${mutation} byte changes with identical decoded text`,async()=>{
  const encoder=new TextEncoder();
@@ -14,9 +15,9 @@ for(const mutation of ['bom','invalid-utf8'] as const)test(`cache manifest publi
  let publications=0,installed=0;
  const env=createPythonPackageEnvironment({cacheDirectory:'/cache',onProgress(event){if(event.phase==='installed')installed++;}});
  const base=context(),directory='/cache/'+pythonPackageRuntimeKey,path=directory+'/'+pythonPackageRuntimeKey+'-environment';
- await base.fs.mkdir(directory,{recursive:true});await base.fs.writeFile(path,original);
+ await mkdirFusePath(base.fs,directory,{recursive:true});await writeFuseFile(base.fs,path,original);
  const fs=new Proxy(base.fs,{get(target,key){
-  if(key==='publishStagedFile')return async(...args:Parameters<typeof target.publishStagedFile>)=>{await target.publishStagedFile(...args);publications++;};
+  if(key==='publish')return async(...args:Parameters<NonNullable<typeof target.publish>>)=>{const result=await target.publish!(...args);publications++;return result;};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  const ctx={...base,fs},start=await env.prepare(ctx);
@@ -28,10 +29,10 @@ for(const mutation of ['bom','invalid-utf8'] as const)test(`cache manifest publi
   }
   assert.notDeepEqual(stored,original);
   assert.equal(new TextDecoder().decode(stored),new TextDecoder().decode(original));
-  const changed=stored;await base.fs.writeFile(path,changed);
+  const changed=stored;await writeFuseFile(base.fs,path,changed);
   await assert.rejects(env.dispatch('package-commit',[start.session,{version:1,installed:[]}],ctx),{code:'EPACKAGECONFLICT',retryable:true});
-  assert.deepEqual(await base.fs.readFile(path),changed);assert.equal(publications,0);assert.equal(installed,0);
-  await base.fs.writeFile(path,original);
+  assert.deepEqual(await readFuseFile(base.fs,path),changed);assert.equal(publications,0);assert.equal(installed,0);
+  await writeFuseFile(base.fs,path,original);
   const fresh=await env.prepare(ctx);
   try{await env.dispatch('package-commit',[fresh.session,{version:1,installed:[]}],ctx);}finally{await env.finish(fresh);}
   assert.equal(publications,1);assert.equal(installed,1);

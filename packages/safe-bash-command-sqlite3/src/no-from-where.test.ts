@@ -10,7 +10,7 @@ for (const c of cases) {
     let stdout = "", stderr = "";
     const result = await createSqlite3Command().execute({
       command: "sqlite3", ...createCommandArguments([":memory:"]),
-      cwd: "/", env: {}, fs: createMemoryFileSystem(),
+      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
       stdin: toByteSource(c.sql), signal: new AbortController().signal,
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

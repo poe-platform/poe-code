@@ -1,3 +1,4 @@
+import {openFuseFile} from '@poe-code/safe-fs/runtime-core';
 import type { HttpTransport } from "safe-bash-network-engine/types";
 import type { CommandContext } from "safe-bash-contracts";
 import type { LlmService, LlmServiceModel, LlmServiceRequest, LlmServiceSourceRequest } from "safe-bash-command-llm/service";
@@ -223,31 +224,30 @@ export function createPythonLlmCapability(context: PythonLlmContext, service: Ll
       if (typeof input.path !== 'string' || !input.path || input.path.includes('\0') || input.path.includes('://')) throw new TypeError('LLM source requires a canonical filesystem path');
       if (input.mimeType !== undefined && typeof input.mimeType !== 'string') throw new TypeError('Invalid attachment MIME type');
       const path = pathOf(requestContext, input.path);
-      const capabilities = await context.fs.capabilitiesFor?.(path, {signal}) ?? context.fs.capabilities;
-      signal.throwIfAborted();
-      if (capabilities.retainedRead !== true || !context.fs.openReadFile) throw new TypeError('Canonical LLM filesystem requires retained reads');
-      const handle = await context.fs.openReadFile(path, {signal});
+      const handle = await openFuseFile(context.fs,path,{flag:'r',signal});
       const controller = new AbortController();
       const readSignal = AbortSignal.any([signal, controller.signal]);
       let closing: Promise<void> | undefined;
       const source: LlmInputSource = {bytes:(async function* () {
         for (let offset = 0;;) {
           readSignal.throwIfAborted();
-          const chunk = await handle.read(offset, Math.min(16384, inputLimit - consumed + 1), {signal:readSignal});
+          const chunk = await context.fs.read(handle.ino,handle.fh,BigInt(offset), Math.min(16384, inputLimit - consumed + 1), {signal:readSignal});
           readSignal.throwIfAborted();
           if (!chunk.byteLength) break;
           consume(chunk.byteLength);
           offset += chunk.byteLength;
           yield chunk;
         }
-      })(), dispose() { controller.abort(); return closing ??= handle.close(); }};
+      })(), dispose() { controller.abort(); return closing ??= handle.release(); }};
       sources.push(source);
-      const stat = await handle.stat({signal});
-      admit(stat.size);
+      const stat = await context.fs.getattr(handle.ino,handle.fh,{signal});
+      if(stat.size>BigInt(Number.MAX_SAFE_INTEGER))throw new RangeError('LLM input byte limit exceeded');
+      const size=Number(stat.size);
+      admit(size);
       let mimeType = input.mimeType as string | undefined;
       if (sniff && mimeType === undefined) {
-        const remaining = inputLimit - (admitted - stat.size);
-        const prefix = await handle.read(0, Math.min(4096, remaining + 1), {signal});
+        const remaining = inputLimit - (admitted - size);
+        const prefix = await context.fs.read(handle.ino,handle.fh,0n, Math.min(4096, remaining + 1), {signal});
         if (prefix.byteLength > remaining) throw new RangeError('LLM input byte limit exceeded');
         mimeType = sniffMimeType(path, prefix);
       }

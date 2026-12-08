@@ -15,7 +15,7 @@ for (const input of [
     test(`xmllint substitution preserves namespaces: ${flags} ${input}`, async () => {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/doc.xml", new TextEncoder().encode(input));
-      const shell = new Shell({ fs, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
+      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
       try {
         const direct = await shell.exec(`xmllint ${flags} /doc.xml`);
         assert.equal(direct.exitCode, 0, direct.stderr);
@@ -45,7 +45,7 @@ for (const [input, serialized, canonical] of [
     test(`xmllint substitution preserves document comments and processing instructions: ${flags} ${input}`, async () => {
       const fs = new MemoryFileSystem();
       await fs.writeFile("/doc.xml", new TextEncoder().encode(input));
-      const shell = new Shell({ fs, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
+      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
       try {
         const body = flags === "--format" ? serialized
           .replace("<r><!--inside--></r>", "<r>\n  <!--inside-->\n</r>")

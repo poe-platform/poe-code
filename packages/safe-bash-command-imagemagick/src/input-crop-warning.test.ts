@@ -21,12 +21,12 @@ for (const mode of ["buffered", "sync", "retained", "stream", "command"] as cons
             let stderr = "";
             const sink = { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } };
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: sink
             }) : mode === "sync" ? runMagickCliSync(args, files)
                 : await runMagickCli(args, mode === "buffered" ? files : {
-                    filesystem, cwd: "/", ...(mode === "stream" ? { stderr: sink } : {})
+                    filesystem:filesystem.fuse!, cwd: "/", ...(mode === "stream" ? { stderr: sink } : {})
                 });
             expect(result.exitCode).toBe(0);
             if ("stderr" in result) stderr += result.stderr;

@@ -7,7 +7,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} pdftotext -nodiag retains quarter-turn and near-axis text`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       for (const [x, y, keep] of [[1, 0, true], [0, 1, true], [-1, 0, true], [0, -1, true], [Math.sqrt(1 - 0.099 ** 2), 0.099, true], [Math.sqrt(1 - 0.101 ** 2), 0.101, false], [-Math.SQRT1_2, Math.SQRT1_2, false]]) {
@@ -27,7 +27,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} pdftotext discards diagonal stamps while preserving ordinary CropBox bleed`, {skip: !WebAssembly.Suspending}, async () => {
     const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       const doc = PdfDocument.create(), page = doc.addPage([200, 200]);

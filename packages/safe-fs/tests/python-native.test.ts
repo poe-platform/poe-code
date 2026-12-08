@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createPythonNativeSyscalls } from '../src/python/native.js';
 import { MemoryFileSystem } from '../src/fs/memory/index.js';
-import { PythonFileSystem } from '../src/python/filesystem.js';
+import { PythonFileSystem, PythonStatTranslator } from '../src/python/index.js';
 
 function fixture(dispatch: (request: { op: string; args: unknown[] }) => Promise<unknown>, signal = new AbortController().signal, getUmask?: () => number, maxTransferBytes = 2) {
   const memory = new Uint8Array(65536);
@@ -30,7 +30,7 @@ test('native open/read uses retained canonical bytes and bounded requests', asyn
   const backend = new MemoryFileSystem();
   await backend.mkdir('/work');
   await backend.writeFile('/work/input', new Uint8Array([0, 255, 42]));
-  const filesystem = new PythonFileSystem(backend, { cwd: '/work', maxTransferBytes: 2 });
+  const filesystem = new PythonFileSystem( backend.fuse!, { cwd: '/work', maxTransferBytes: 2 });
   const requests: string[] = [];
   const native = fixture(async request => { requests.push(request.op); await Promise.resolve(); return filesystem.dispatch(request); });
   try {
@@ -42,7 +42,7 @@ test('native open/read uses retained canonical bytes and bounded requests', asyn
     assert.deepEqual(Array.from(native.memory.slice(1024, 1027)), [0, 255, 42]);
     assert.equal(new DataView(native.memory.buffer).getUint32(600, true), 3);
     assert.equal(await native.invoke('fd_close', [fd]), 0);
-    assert.deepEqual(requests, ['open', 'descriptorCapabilities', 'read', 'read', 'close']);
+    assert.deepEqual(requests, ['open', 'fileInfo', 'read', 'read', 'close']);
   } finally { await filesystem.close(); }
 });
 
@@ -50,7 +50,7 @@ test('native reads accept Infinity and keep request lengths finite', async () =>
   const backend = new MemoryFileSystem();
   await backend.mkdir('/work');
   await backend.writeFile('/work/input', Uint8Array.of(1, 2, 3));
-  const filesystem = new PythonFileSystem(backend, { cwd: '/work' });
+  const filesystem = new PythonFileSystem( backend.fuse!, { cwd: '/work' });
   const native = fixture(request => filesystem.dispatch(request), undefined, undefined, Infinity);
   try {
     const fd = await native.invoke('__syscall_openat', [-100, native.text('input'), 0, 0]);
@@ -101,8 +101,12 @@ test('native seek controls subsequent reads without reopening the path', async (
   const backend = new MemoryFileSystem();
   await backend.mkdir('/work');
   await backend.writeFile('/work/input', new Uint8Array([0, 255, 42]));
-  const filesystem = new PythonFileSystem(backend, { cwd: '/work', maxTransferBytes: 2 });
-  const native = fixture(request => filesystem.dispatch(request));
+  const filesystem = new PythonFileSystem( backend.fuse!, { cwd: '/work', maxTransferBytes: 2 });
+  const metadata = new PythonStatTranslator();
+  const native = fixture(async request => {
+    const value = await filesystem.dispatch(request);
+    return ["stat", "lstat", "fstat"].includes(request.op) ? metadata.translate(value as Parameters<typeof metadata.translate>[0]) : value;
+  });
   try {
     const fd = await native.invoke('__syscall_openat', [-100, native.text('input'), 0, 0]);
     assert.equal(await native.invoke('fd_seek', [fd, 2n, 0, 608]), 0);
@@ -123,7 +127,7 @@ test('retirement closes all native descriptors using serial canonical dispatch',
     try {
       await Promise.resolve();
       if (request.op === 'open') return next++;
-      if (request.op === 'descriptorCapabilities') return {};
+      if (request.op === 'fileInfo') return {};
       if (request.op === 'close') closed.push(request.args[0] as number);
     } finally { active = false; }
   });
@@ -208,7 +212,7 @@ test('native retirement closes only its invocation on a borrowed filesystem', as
   const backend = new MemoryFileSystem();
   await backend.mkdir('/work');
   await backend.writeFile('/work/input',new Uint8Array([42]));
-  const filesystem = new PythonFileSystem(backend,{cwd:'/work'});
+  const filesystem = new PythonFileSystem( backend.fuse!,{cwd:'/work'});
   const first = fixture(request => filesystem.dispatch(request));
   const sibling = fixture(request => filesystem.dispatch(request));
   try {
@@ -239,7 +243,7 @@ test('an admitted metadata failure cannot bypass descriptor retirement', async (
   const closed: unknown[] = [];
   const native = fixture(async request => {
     if (request.op === 'open') return 1;
-    if (request.op === 'descriptorCapabilities') return {};
+    if (request.op === 'fileInfo') return {};
     if (request.op === 'stat') return held;
     if (request.op === 'close') closed.push(request.args[0]);
   });
@@ -255,7 +259,7 @@ test('an admitted metadata failure cannot bypass descriptor retirement', async (
 test('native read seek needs positioned reads, not an unrelated backend cursor query', async () => {
   const native = fixture(async request => {
     if (request.op === 'open') return 1;
-    if (request.op === 'descriptorCapabilities') return {positionedRead:true};
+    if (request.op === 'fileInfo') return {seekable:true};
     if (request.op === 'read') { assert.equal(request.args[2],2); return new Uint8Array([42]); }
   });
   const fd = await native.invoke('__syscall_openat',[-100,native.text('input'),0,0]);
@@ -270,7 +274,7 @@ test('native append refuses unavailable cursor semantics before any writes', asy
   const closed: unknown[] = [];
   const native = fixture(async request => {
     if (request.op === 'open') return 1;
-    if (request.op === 'descriptorCapabilities') return {positionedWrite:true};
+    if (request.op === 'fileInfo') return {seekable:true};
     assert.equal(request.op,'close'); closed.push(request.args[0]);
   });
   assert.equal(await native.invoke('__syscall_openat',[-100,native.text('output'),1025,0]),-138);
@@ -280,7 +284,7 @@ test('native append refuses unavailable cursor semantics before any writes', asy
 test('native creation syscalls use the invocation guest mask', async () => {
   const backend = new MemoryFileSystem();
   await backend.mkdir('/work');
-  const filesystem = new PythonFileSystem(backend, {cwd:'/work'});
+  const filesystem = new PythonFileSystem( backend.fuse!, {cwd:'/work'});
   let mask = 0o22;
   const native = fixture(request => filesystem.dispatch(request), undefined, () => mask);
   try {
@@ -324,8 +328,12 @@ test('native stat accepts caller storage without optional allocation observation
   const backend = new MemoryFileSystem();
   await backend.mkdir('/work');
   await backend.writeFile('/work/library.so', Uint8Array.of(0, 97, 115, 109));
-  const filesystem = new PythonFileSystem(backend, {cwd:'/work',maxTransferBytes:2});
-  const native = fixture(request => filesystem.dispatch(request));
+  const filesystem = new PythonFileSystem( backend.fuse!, {cwd:'/work',maxTransferBytes:2});
+  const metadata = new PythonStatTranslator();
+  const native = fixture(async request => {
+    const value = await filesystem.dispatch(request);
+    return ["stat", "lstat", "fstat"].includes(request.op) ? metadata.translate(value as Parameters<typeof metadata.translate>[0]) : value;
+  });
   try {
     assert.equal(await native.invoke('__syscall_stat64', [native.text('library.so'), 1024]), 0);
     const view = new DataView(native.memory.buffer);
@@ -338,7 +346,7 @@ test('native stat accepts caller storage without optional allocation observation
 test('seekable native reads fill the guest buffer through bounded host fragments', async () => {
  const backend=new MemoryFileSystem();await backend.mkdir('/work');
  await backend.writeFile('/work/input',Uint8Array.of(1,2,3,4,5));
- const filesystem=new PythonFileSystem(backend,{cwd:'/work',maxTransferBytes:2});
+ const filesystem=new PythonFileSystem( backend.fuse!,{cwd:'/work',maxTransferBytes:2});
  const reads:unknown[][]=[];
  const native=fixture(request=>{if(request.op==='read')reads.push(request.args.slice(1));return filesystem.dispatch(request);});
  try{

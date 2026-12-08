@@ -1,7 +1,6 @@
 import { strict as assert } from "node:assert";
-import {
-  toByteSource, type ByteSink, type ByteSource, type CommandContext, type FileSystem,
-} from "../../../../src/contracts/index.js";
+import { toByteSource, type ByteSink, type ByteSource, type CommandContext } from "../../../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
 import { createCompressionCommands } from "../../../../src/commands/bytes/compression/index.js";
 

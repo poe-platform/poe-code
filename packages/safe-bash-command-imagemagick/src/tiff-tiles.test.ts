@@ -12,7 +12,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         await filesystem.writeFile("/in.png", input);
         const height = width === 64 ? 64 : 16;
         const args = ["/in.png", "-define", `tiff:tile-geometry=${width}x${height}`, "-write", "/copy.tif", "/out.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
             const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
@@ -45,7 +45,7 @@ for (const mode of ["sync", "retained"] as const) for (const method of ["LZW", "
         const filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
         const args=["/in.png", "-define", "tiff:tile-geometry=32x16", "-compress", method, "/out.tif"],files=new Map([["/in.png",input]]);
-        expect(mode === "sync" ? runConvertCliSync(args,files) : await runConvertCli(args, {filesystem, cwd:"/"})).toMatchObject({exitCode:0,stderr:""});
+        expect(mode === "sync" ? runConvertCliSync(args,files) : await runConvertCli(args, {filesystem:filesystem.fuse!, cwd:"/"})).toMatchObject({exitCode:0,stderr:""});
         const decoded = decodeImage(mode === "sync" ? files.get("/out.tif")! : await filesystem.readFile("/out.tif"));
         expect([decoded.width,decoded.height]).toEqual([48,40]);
         if(method !== "JPEG") expect(decoded.data).toEqual(pixels);
@@ -60,7 +60,7 @@ it("resets tiling for later outputs", () => {
 });
 it.each(["0x16", "17x16", "16x-16", "16x16x16"])("rejects invalid tile geometry %s without replacing output", async geometry => {
     const filesystem=new MemoryFileSystem();await filesystem.writeFile("/in.png",input);await filesystem.writeFile("/out.tif",Uint8Array.of(42));
-    expect((await runConvertCli(["/in.png","-define",`tiff:tile-geometry=${geometry}`,"/out.tif"],{filesystem,cwd:"/"})).exitCode).toBe(1);
+    expect((await runConvertCli(["/in.png","-define",`tiff:tile-geometry=${geometry}`,"/out.tif"],{filesystem:filesystem.fuse!,cwd:"/"})).exitCode).toBe(1);
     expect(await filesystem.readFile("/out.tif")).toEqual(Uint8Array.of(42));
 });
 
@@ -69,7 +69,7 @@ it.each(["sync", "retained"])("preserves RGB alpha, comments, and page links in 
     const input=sharp(data,{raw:{width:19,height:17,channels:4}}).png().toBufferSync();
     const files=new Map([["/in.png",input]]),filesystem=new MemoryFileSystem();await filesystem.writeFile("/in.png",input);
     const args=["/in.png","/in.png","-set","comment","tiled pages","-define","tiff:tile-geometry=16x16","/out.tif"];
-    expect(mode === "sync" ? runConvertCliSync(args,files) : await runConvertCli(args,{filesystem,cwd:"/"})).toMatchObject({exitCode:0,stderr:""});
+    expect(mode === "sync" ? runConvertCliSync(args,files) : await runConvertCli(args,{filesystem:filesystem.fuse!,cwd:"/"})).toMatchObject({exitCode:0,stderr:""});
     const bytes=mode === "sync" ? files.get("/out.tif")! : await filesystem.readFile("/out.tif"),view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     let offset=view.getUint32(4,true);
     for(let page=0;page<2;page++) {

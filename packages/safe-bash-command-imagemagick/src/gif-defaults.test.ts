@@ -15,7 +15,7 @@ for (const retained of [false, true]) {
       files.set(`${index}.png`, bytes);
       await filesystem.writeFile(`/${index}.png`, bytes);
     }
-    const backend = retained ? { filesystem, cwd: "/" } : files;
+    const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     expect(await runMagickCli([...(delay === undefined ? [] : ["-delay", String(delay)]), "0.png", "1.png", "out.gif"], backend))
       .toMatchObject({ exitCode: 0 });
     // Native ImageMagick writes zero delay and Undefined disposal unless requested.

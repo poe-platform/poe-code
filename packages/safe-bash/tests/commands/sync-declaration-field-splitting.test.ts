@@ -38,7 +38,7 @@ for (const [name, source, expected] of cases) test(name, async () => {
   const oracle = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? '/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'en_US.UTF-8' } });
   assert.equal(oracle.error, undefined);
   assert.equal(oracle.status, 0);
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(source);

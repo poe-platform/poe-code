@@ -16,12 +16,12 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
                 await fs.writeFile("/out", files.get("out")!);
                 let stdout = "", stderr = "";
                 const result = mode === "command" ? { ...await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                    : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
                 expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
                 const bytes = mode === "buffered" || mode === "sync" ? files.get("out")! : await fs.readFile("/out");
                 if (output === "info") expect(new TextDecoder().decode(bytes)).toBe(colorspace === "CMYK" ? "CMYK cmyk  4.0" : count === 4 ? "sRGB srgba 4.0" : "sRGB srgb  3.0");
@@ -35,7 +35,7 @@ for (const retained of [false, true]) {
     it.each([3, 4])(`combines ink planes across chunk boundaries, retained=${retained}, operands=%i`, async count => {
         const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
         const inputs = ["xc:cmyk(100%,100%,100%,20%)", "xc:cmyk(0%,0%,0%,80%)", "xc:cmyk(100%,100%,100%,60%)", "xc:cmyk(0%,0%,0%,40%)"].slice(0, count);
-        const result = await runMagickCli(["-size", "2051x1", ...inputs, "-combine", "-colorspace", "sRGB", "-depth", "16", "-endian", "MSB", "rgba:out"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(["-size", "2051x1", ...inputs, "-combine", "-colorspace", "sRGB", "-depth", "16", "-endian", "MSB", "rgba:out"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
         const output = retained ? await fs.readFile("/out") : files.get("out")!;
         // C=1, M=0, Y=1; three operands retain K=0.2, four replace K with zero.

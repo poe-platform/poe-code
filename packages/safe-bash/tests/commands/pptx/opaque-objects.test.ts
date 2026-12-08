@@ -19,7 +19,7 @@ function setup() {
     options?.signal?.throwIfAborted();
     yield new Uint8Array(volume.readFileSync(path) as Buffer);
   };
-  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
   return { shell, volume, fixture };
 }
 
@@ -61,7 +61,7 @@ test("pptx identifies parameterized active media types through an unknown relati
     yield new Uint8Array(volume.readFileSync(path) as Buffer);
   };
   const fetch = t.mock.method(globalThis, "fetch", () => { throw new Error("Network access denied"); });
-  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
   const result = await shell.exec("pptx objects list deck.pptx --json");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   assert.equal(result.stderr, "");
@@ -146,7 +146,7 @@ test("pptx extracts exact closure bytes to the supplied virtual filesystem", asy
   await fs.mkdir("/work", { recursive: true });
   await fs.mkdir("/work/extracted objects", { recursive: true });
   await fs.writeFile("/work/deck.pptx", new Uint8Array(volume.readFileSync("/deck.pptx") as Buffer));
-  const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context: opaqueContext, maxOutputBytes: 131072, maxArgumentBytes: 8192 }) }));
   const result = await shell.exec("pptx objects extract deck.pptx --part /ppt/embeddings/capsule.bin --output-dir 'extracted objects' --allow-partial-output --json");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   assert.equal(result.stderr, "");

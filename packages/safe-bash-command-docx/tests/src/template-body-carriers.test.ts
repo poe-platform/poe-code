@@ -50,7 +50,7 @@ it(`${route} template ${action} retains ${site} carrier ${carrier}; ${kind} stri
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
     const quote = (word: string) => "'" + word.split("'").join("'\\''") + "'";
     const command = route === "block-shell" ? "docx " + (action === "paragraph" ? "paragraphs add /input --text 'Added coast'" : "tables add /input --rows 1 --cols 2") + " --output - > /output" : "docx create --template /input --content-json " + quote(JSON.stringify(options.content)) + " --output - > /output";
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(command);
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(command);
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);

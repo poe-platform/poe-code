@@ -32,7 +32,7 @@ for (const route of ["sync", "buffered", "retained"] as const) {
         if (route === "buffered") return runIdentifyCli(args, files);
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
-        const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
+        const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
         return { ...result, stdout, stderr };
       };
       const properties = { OffsetTime: offsets[0]!, OffsetTimeOriginal: offsets[1]!, OffsetTimeDigitized: offsets[2]!, DateTimeOriginal: "2023:10:06 22:53:51", SubSecTimeOriginal: "724", Make: "Google", Model: "Pixel 8 Pro" };

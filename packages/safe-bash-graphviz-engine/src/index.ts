@@ -1,3 +1,4 @@
+import { readFuseFileStream, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {
   FsError,
   readBytes,
@@ -37,12 +38,7 @@ export function settings(options: GraphvizCommandsOptions): GraphvizLimits {
   return Object.freeze(limits);
 }
 function resolve(cwd: string, name: string): string {
-  const parts: string[] = [];
-  for (const part of (name.startsWith("/") ? name : cwd + "/" + name).split("/")) {
-    if (part === "..") parts.pop();
-    else if (part && part !== ".") parts.push(part);
-  }
-  return "/" + parts.join("/");
+  return name.startsWith("/") ? name : `${cwd}/${name}`;
 }
 export function inputReader(
   context: CommandContext,
@@ -57,12 +53,7 @@ export function inputReader(
         ? [new TextEncoder().encode(literal)]
         : name === "-"
           ? readBytes(context.stdin, context.signal)
-          : [
-              await context.fs.readFile(resolve(context.cwd, name), {
-                signal: context.signal,
-                maxBytes: limits.maxInputBytes - total
-              })
-            ];
+          : readFuseFileStream(context.fs, resolve(context.cwd, name), { signal: context.signal, maxBytes: limits.maxInputBytes - total });
     for await (const bytes of source) {
       context.signal.throwIfAborted();
       total += bytes.length;
@@ -91,7 +82,7 @@ export async function output(
   if (path === "-") await writeBytes(context.stdout, bytes, context.signal);
   else
     await writeFileOutput(context, bytes, (data) =>
-      context.fs.writeFile(resolve(context.cwd, path), data, { signal: context.signal })
+      writeFuseFile(context.fs, resolve(context.cwd, path), data, { signal: context.signal })
     );
 }
 export async function diagnostic(

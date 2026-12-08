@@ -1,3 +1,5 @@
+import { streamingFixture } from "../fixtures/streaming-filesystem.js";
+import { statFusePath } from '@poe-code/safe-fs/core';
 import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
@@ -517,11 +519,11 @@ async function command(
     ].map((arg) => new TextEncoder().encode(arg)),
     cwd: "/",
     signal: textContext.signal,
-    filesystem: {
+    filesystem: streamingFixture({
       readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) {
         return new Uint8Array(volume.readFileSync(path) as Buffer);
       }
-    },
+    }),
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: {
       async write(bytes) {
@@ -598,10 +600,10 @@ it.each(["sdk", "cli"])(
   "publishes creation once through conditional VFS staging: %s",
   async (route) => {
     const input = await textFixture(paragraph("Published ledger")),
-      env = publication(input);
-    const publish = env.fs.publishStagedFile!.bind(env.fs);
+      env = (await publication(input));
+    const publish = env.fs.publish!.bind(env.fs);
     let publications = 0;
-    env.fs.publishStagedFile = async (...args) => {
+    env.fs.publish = async (...args) => {
       publications++;
       return publish(...args);
     };
@@ -610,7 +612,7 @@ it.each(["sdk", "cli"])(
       await batch.publish(
         {
           output: "/out/result.docx",
-          input: { path: "/input.docx", stat: await env.fs.lstat("/input.docx") }
+          input: { path: "/input.docx", stat: await statFusePath(env.fs,"/input.docx") }
         },
         {
           ...textContext,
@@ -640,11 +642,11 @@ it.each(["sdk", "cli"])(
       expect(result.exitCode).toBe(0);
     }
     expect(publications).toBe(1);
-    expect(env.volume.readdirSync("/out")).toEqual(["result.docx"]);
-    expect(env.volume.readFileSync("/input.docx")).toEqual(Buffer.from(input));
+    expect((await env.volume.readdir("/out")).map(entry => entry.name)).toEqual(["result.docx"]);
+    expect(Buffer.from(await env.volume.readFile("/input.docx"))).toEqual(Buffer.from(input));
     preserved(
       readPackage(input),
-      readPackage(new Uint8Array(env.volume.readFileSync("/out/result.docx") as Buffer)),
+      readPackage(new Uint8Array(Buffer.from(await env.volume.readFile("/out/result.docx")) as Buffer)),
       ["[Content_Types].xml", "word/_rels/document.xml.rels"]
     );
   }

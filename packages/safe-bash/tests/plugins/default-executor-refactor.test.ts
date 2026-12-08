@@ -32,7 +32,7 @@ type Installation = readonly CommandDefinition[] | VirtualShellPlugin;
 type Factory = (options: { readonly regexExecutor?: BoundedRegexProvider }) => Installation;
 
 function install(commands: Installation): Shell {
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   if ("setup" in commands) shell.use(commands);
   else for (const command of commands) shell.register(command);
   return shell;

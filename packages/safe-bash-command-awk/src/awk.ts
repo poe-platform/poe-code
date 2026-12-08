@@ -1,3 +1,4 @@
+import { writeFuseFile } from "safe-bash-contracts/filesystem";
 import { AwkInspection,type AwkInspectionOptions } from "./awk-inspection.js";
 import { prettyAwk } from "./awk-pretty.js";
 import { quoteAwk } from "./awk-quote.js";
@@ -216,7 +217,7 @@ function executeAwkSlow(
     if (pretty !== undefined) {
       const output = prettyAwk(program, budget);
       const destination = virtualPath(context, pretty);
-      await writeFileOutput(context, bytes(output), chunk => context.fs.writeFile(destination, chunk, { signal: context.signal }));
+      await writeFileOutput(context, bytes(output), chunk => writeFuseFile(context.fs, destination, chunk, { signal: context.signal }));
       if (inspection.profile === undefined) return 0;
     }
     if (generatePot) {

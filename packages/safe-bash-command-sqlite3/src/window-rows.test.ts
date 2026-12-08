@@ -76,7 +76,7 @@ test("sqlite3 command reports ROWS results and invalid-bound failures", async ()
       `SELECT count(*) OVER(ORDER BY id ROWS ${bound}) FROM t ORDER BY id`]).args;
     const result = await createSqlite3Command().execute({
       command: "sqlite3", args, stdin: stdin.readable, stdout: stdout.writable,
-      stderr: stderr.writable, fs: createMemoryFileSystem(), cwd: "/", env: {},
+      stderr: stderr.writable, fs: createMemoryFileSystem().fuse!, cwd: "/", env: {},
       signal: new AbortController().signal
     });
     await stdout.close();

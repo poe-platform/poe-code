@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -6,19 +7,15 @@ import { createFfmpegCommand } from "./index.js";
 async function run(filter: string) {
   const fs = Volume.fromJSON({ "/in.raw": Buffer.from([40, 40, 100, 160, 200, 200, 240]), "/out.raw": "KEEP" });
   let stderr = "";
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-hide_banner", "-nostats", "-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "gray",
       "-video_size", "1x1", "-framerate", "4", "-i", "/in.raw", "-vf", `${filter},showinfo`,
       "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "/out.raw"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return fs.readFileSync(path); },
-      async writeFile(path: string, data: Uint8Array) { fs.writeFileSync(path, data); },
-      async stat(path: string) { return fs.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-  } as never);
+  } as never, fs);
   return { ...result, stderr, output: fs.readFileSync("/out.raw") as Buffer };
 }
 

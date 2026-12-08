@@ -22,7 +22,7 @@ for (const [name, {pdf}] of Object.entries(cases)) it(`preserves both JavaScript
       [zero && bufferedWant.status === 3 ? 0 : bufferedWant.status, bufferedWant.stderr, Buffer.from(bufferedWant.stdout, "base64")], `${flags}/${zero}/buffered`);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], carrier = createCommandArguments(args);
     const result = await createQpdfCommand().execute({
-      command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {TMPDIR: "/scratch"}, fs,
+      command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
       stdout: {async write(bytes) {stdout.push(bytes.slice());}},
       stderr: {async write(bytes) {stderr.push(bytes.slice());}}

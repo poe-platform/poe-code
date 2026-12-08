@@ -21,11 +21,11 @@ for (const format of ["gif", "tiff"] as const) {
             const args = [spec ? `${input}[${spec}]` : input, output];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+                : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
             const actual = mode === "buffered" || mode === "sync" ? files.get(output)! : await filesystem.readFile(`/${output}`);
             const valid = ["1-9", "-1", "3-1", ""].includes(spec);

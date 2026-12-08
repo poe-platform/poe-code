@@ -1,15 +1,16 @@
-import { FsError, isFsError } from "./contracts/errors.js";
-import type { FileDescriptor, FileStat, FileSystem } from "./contracts/filesystem.js";
+import { FsError } from "./contracts/errors.js";
+import type { FuseCreatedEntry, FuseFileSystem } from "./contracts/fuse.js";
+import { resolveFusePath } from "./fs/fuse-runtime.js";
 
 export interface PagedStorageContext {
-  readonly fs: FileSystem;
+  readonly fs: FuseFileSystem;
   readonly cwd: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly signal: AbortSignal;
+  readonly registerCleanup?: (cleanup: () => Promise<void>) => void;
 }
 
 const defaultPageBytes = 16 * 1024;
-let serial = 0;
 type Page = { bytes: Uint8Array; dirty: boolean };
 
 /** Shares one resident-page limit across stores, retaining each store's caller
@@ -62,12 +63,8 @@ export class PagedStorage {
   private readonly pageBytes: number;
   private readonly controller = new AbortController();
   private readonly signal: AbortSignal;
-  private descriptor: FileDescriptor | undefined;
-  private parent: FileStat | undefined;
-  private initial: FileStat | undefined;
-  private path: string | undefined;
+  private descriptor: FuseCreatedEntry | undefined;
   private diskLength = 0;
-  private unlinked = false;
   private end = 8; // Zero is the absent-pointer sentinel.
   private active: Promise<unknown> = Promise.resolve();
   private closing: Promise<void> | undefined;
@@ -76,6 +73,7 @@ export class PagedStorage {
     if (!Number.isSafeInteger(maxPages) || maxPages < 1) throw new RangeError("Invalid storage page cache size");
     this.pageBytes = cache?.pageBytes ?? defaultPageBytes;
     this.signal = AbortSignal.any([context.signal, this.controller.signal]);
+    context.registerCleanup?.(() => this.close());
   }
 
   allocate(length: number): number {
@@ -104,32 +102,16 @@ export class PagedStorage {
 
   private async spill(): Promise<void> {
     const { fs, cwd, env } = this.context;
-    if (!fs.open || !fs.removeFileConditional) throw new FsError("ENOTSUP", { message: "spill storage requires retained read/write handles and conditional removal" });
+    if (!fs.createAnonymous || !fs.write) throw new FsError("ENOTSUP", { message: "spill storage requires anonymous retained files" });
     const selected = env.TMPDIR || cwd;
     const directory = selected.startsWith("/") ? selected : `${cwd}/${selected}`;
-    this.parent = await fs.stat(directory, { signal: this.signal });
-    this.signal.throwIfAborted();
-    if (this.parent.type !== "directory") throw new FsError("ENOTDIR", { path: directory });
-    for (let attempt = 0; attempt < 128; attempt++) {
-      const path = `${directory.endsWith("/") ? directory : directory + "/"}.storage-${++serial}`;
-      try {
-        this.descriptor = await fs.open(path, { access: "readwrite", creation: "exclusive", mode: 0o600, signal: this.signal });
-        this.path = path;
-        break;
-      } catch (error) {
-        this.signal.throwIfAborted();
-        if (!isFsError(error) || error.code !== "EEXIST") throw error;
-      }
-    }
-    if (!this.descriptor) throw new FsError("EEXIST", { path: directory });
-    // Retain the acquisition receipt even if cancellation wins immediately after open.
-    this.initial = await this.descriptor.stat();
-    this.signal.throwIfAborted();
-    if (!this.descriptor.capabilities.positionedRead || !this.descriptor.capabilities.positionedWrite) throw new FsError("ENOTSUP");
-    // Detach the name before storing input. A later output or random-source path
-    // cannot alias our scratch file; the retained descriptor owns its lifetime.
-    await fs.removeFileConditional(this.path!, { parent: this.parent, expected: this.initial, signal: this.signal });
-    this.unlinked = true;
+    const parent = await resolveFusePath(fs, directory, { signal: this.signal });
+    try {
+      this.signal.throwIfAborted();
+      if (parent.attr.type !== "directory") throw new FsError("ENOTDIR", { path: directory });
+      this.descriptor = await fs.createAnonymous(parent.ino, 0o600, { signal: this.signal });
+      this.signal.throwIfAborted();
+    } finally { await parent.forget(); }
     for (const [number, page] of this.pages) await this.flush(number, page);
   }
 
@@ -138,7 +120,7 @@ export class PagedStorage {
     let offset = 0;
     while (offset < this.pageBytes) {
       this.signal.throwIfAborted();
-      const count = await this.descriptor!.write(page.bytes.subarray(offset), number * this.pageBytes + offset, { signal: this.signal });
+      const count = await this.context.fs.write!(this.descriptor!.ino, this.descriptor!.fh, BigInt(number * this.pageBytes + offset), page.bytes.subarray(offset), { signal: this.signal });
       this.signal.throwIfAborted();
       if (!Number.isSafeInteger(count) || count <= 0 || count > this.pageBytes - offset) throw new FsError("EIO");
       offset += count;
@@ -174,10 +156,12 @@ export class PagedStorage {
     if (number * this.pageBytes < this.diskLength) {
       let offset = 0;
       while (offset < this.pageBytes) {
-        const count = await this.descriptor!.read(page.bytes.subarray(offset), number * this.pageBytes + offset, { signal: this.signal });
+        const bytes = await this.context.fs.read(this.descriptor!.ino, this.descriptor!.fh,
+          BigInt(number * this.pageBytes + offset), this.pageBytes - offset, { signal: this.signal });
         this.signal.throwIfAborted();
-        if (!Number.isSafeInteger(count) || count <= 0 || count > this.pageBytes - offset) throw new FsError("EIO");
-        offset += count;
+        if (!(bytes instanceof Uint8Array) || bytes.length <= 0 || bytes.length > this.pageBytes - offset) throw new FsError("EIO");
+        page.bytes.set(bytes, offset);
+        offset += bytes.length;
       }
     }
     this.pages.set(number, page);
@@ -233,21 +217,9 @@ export class PagedStorage {
         this.pages.clear();
         const descriptor = this.descriptor;
         if (!descriptor) return;
-        const cancellation = new FsError("ECANCELED");
-        try {
-          if (!this.unlinked) {
-            const expected = this.initial ?? await descriptor.stat();
-            await this.context.fs.removeFileConditional!(this.path!, { parent: this.parent!, expected }).catch(error => {
-              if (!isFsError(error) || error.code !== "ENOENT") throw error;
-            });
-          }
-        } finally {
-          // Conditional descriptors must discard their private staged writes, not
-          // publish the scratch data when the command retires its handle.
-          await descriptor.close({ signal: AbortSignal.abort(cancellation) }).catch(error => {
-            if (error !== cancellation) throw error;
-          });
-        }
+        this.descriptor = undefined;
+        try { await this.context.fs.release(descriptor.ino, descriptor.fh); }
+        finally { await this.context.fs.forget(descriptor.ino, 1); }
       };
       await (this.cache ? this.cache.run(retire) : retire());
     })();

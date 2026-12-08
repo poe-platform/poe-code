@@ -1,3 +1,4 @@
+import type { FuseFileHandle, FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
@@ -23,15 +24,28 @@ async function run(route: "stdin" | "file", options: { maxInput?: number; source
       }
     } finally { closed = true; }
   }
-  const capabilities = { ...base.capabilities, retainedRead: false, streamingRead: true };
-  const fs = new Proxy(base, { get(target, key) {
-    if (key === "capabilities") return capabilities;
-    if (key === "capabilitiesFor") return async () => capabilities;
-    if (key === "openReadFile") return undefined;
-    if (key === "readFile" || key === "open" || key === "writeFile") return () => { throw new Error("whole-file and spill access forbidden"); };
-    if (key === "readStream") return (path: string) => { expect(path).toBe("/input.wav"); return source(); };
+  if (route === "file") await base.writeFile("/input.wav", new Uint8Array());
+  const sources = new Map<FuseFileHandle, AsyncGenerator<Uint8Array>>();
+  const fs = new Proxy(base.fuse!, { get(target, key) {
+    if (key === "fileInfo") return async (...args: Parameters<NonNullable<FuseFileSystem["fileInfo"]>>) => {
+      const info = await target.fileInfo!(...args); return sources.has(args[1]) ? { ...info, seekable: false } : info;
+    };
+    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => {
+      const handle = await target.open(...args); sources.set(handle, source()); return handle;
+    };
+    if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
+      const input = sources.get(args[1]);
+      if (!input) return target.read(...args);
+      const next = await input.next();
+      if (next.done) return new Uint8Array();
+      expect(next.value.length).toBeLessThanOrEqual(args[3]); return next.value;
+    };
+    if (key === "createAnonymous" || key === "write") return () => { throw new Error("spill access forbidden"); };
+    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => {
+      const input = sources.get(args[1]); sources.delete(args[1]); await input?.return(undefined); await target.release(...args);
+    };
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
-  }});
+  } });
   const context: CommandContext = {
     command: "ffprobe", ...createCommandArguments(["-f", "wav", "-of", "json", "-show_entries", "stream=duration,nb_frames", route === "stdin" ? "-" : "/input.wav"]),
     cwd: "/", env: {}, fs, signal: controller.signal,

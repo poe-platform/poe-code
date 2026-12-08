@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FsError } from "../../../src/contracts/errors.js";
-import type { FileSystem } from "../../../src/contracts/filesystem.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { MockS3Client, S3FileSystem } from "../../../src/fs/s3/index.js";
 import type { MockS3Request } from "../../../src/fs/s3/index.js";

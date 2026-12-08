@@ -1,7 +1,7 @@
 import {createHash} from "node:crypto";
 import {expect,it,vi} from "vitest";
 import {MemoryFileSystem} from "@poe-code/safe-fs/core";
-import type {FileDescriptor,FileSystem} from "@poe-code/safe-fs/contracts";
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import type {RgbaImage} from "../ast.js";
 import sharp from "../index.js";
 import {normalizeImage} from "./transform.js";
@@ -71,12 +71,13 @@ it("preserves output and closes scratch handles when normalization backing fails
   const fs=new MemoryFileSystem(),reason=new Error("normalization read failed");let sourceClosed=false,opened=0,closed=0;
   const data=Uint8Array.from({length:513*513*4},(_,i)=>(i*43+Math.floor(i/257)*17)%256);
   await fs.writeFile("/in.png",await sharp(data,{raw:{width:513,height:513,channels:4}}).png().toBuffer());await fs.writeFile("/out.png",Uint8Array.of(42));
-  const overrides:Partial<FileSystem>={openReadFile:async(...args)=>{const handle=await fs.openReadFile(...args);return {...handle,close:async()=>{sourceClosed=true;await handle.close();}};},open:async(...args)=>{
-    const descriptor=await fs.open(...args);opened++;
-    const methods:Partial<FileDescriptor>={read:async(...readArgs)=>{if(sourceClosed)throw reason;return descriptor.read(...readArgs);},close:async()=>{closed++;await descriptor.close();}};
-    return new Proxy(descriptor,{get(target,key){if(Object.hasOwn(methods,key))return Reflect.get(methods,key);const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
-  }};
-  const filesystem=new Proxy(fs,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile" || key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+  const native=fs.fuse!,scratch=new Set<unknown>();
+  const overrides:Partial<FuseFileSystem>={
+    createAnonymous:async(...args)=>{opened++;const entry=await native.createAnonymous!(...args);scratch.add(entry.fh);return entry;},
+    read:async(...args)=>{if(sourceClosed&&scratch.has(args[1]))throw reason;return native.read(...args);},
+    release:async(...args)=>{if(scratch.has(args[1]))closed++;else sourceClosed=true;await native.release(...args);}
+  };
+  const filesystem=new Proxy(fs.fuse!,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile" || key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
   await expect(sharp("/in.png",{filesystem}).normalize().png().toFile("/out.png")).rejects.toBe(reason);
   expect(opened).toBeGreaterThan(0);expect(closed).toBe(opened);expect(sourceClosed).toBe(true);
   expect(await fs.readFile("/out.png")).toEqual(Uint8Array.of(42));

@@ -22,7 +22,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const file of [false, true]) 
     test(`${runtime} Bash 5.3 malformed prefix, delimiter=${delimiter}, ${flags}, file=${file}`, {skip: !WebAssembly.Suspending}, async () => {
       const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
       const memory = createMemoryFileSystem();
-      const shell = runtime === "TypeScript" ? new Shell({fs: memory, cwd: "/", env: {LC_ALL: "C.UTF-8"}}).use(agentCommands())
+      const shell = runtime === "TypeScript" ? new Shell({fs: memory.fuse, cwd: "/", env: {LC_ALL: "C.UTF-8"}}).use(agentCommands())
         : new RustWasmBash({cwd: "/", env: {LC_ALL: "C.UTF-8"}, forceNative: true});
       try {
         const bytes = Uint8Array.from([97, 195, delimiter, 98, delimiter, 90, delimiter]);
@@ -50,7 +50,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const locale of ["C", "en_US.
     test(`${runtime} read ${name}, ${locale}, file=${file}`, {skip: !WebAssembly.Suspending}, async () => {
       const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
       const memory = createMemoryFileSystem();
-      const shell = runtime === "TypeScript" ? new Shell({fs: memory, cwd: "/", env: {LC_ALL: locale}}).use(agentCommands())
+      const shell = runtime === "TypeScript" ? new Shell({fs: memory.fuse, cwd: "/", env: {LC_ALL: locale}}).use(agentCommands())
         : new RustWasmBash({cwd: "/", env: {LC_ALL: locale}, forceNative: true});
       try {
         const bytes = Buffer.from(hex, "hex");

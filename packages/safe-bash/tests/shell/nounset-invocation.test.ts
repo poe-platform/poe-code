@@ -6,7 +6,7 @@ for (const command of ["sh", "bash"]) {
   for (const flags of ["-u", "-eu", "-ue", "-o nounset"]) {
     test(`${command} ${flags} runs defined variables and preserves arguments`, async () => {
       const fs = createMemoryFileSystem();
-      const shell = new Shell({ fs }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
       await fs.writeFile("/owned.sh", Buffer.from('owned=Independent; printf "%s\\n" "$owned"; printf "<%s>" "$0" "$1" "$2"; printf "[%s]" "$-"'));
       try {
         const result = await shell.exec(`${command} ${flags} /owned.sh arg ''`);
@@ -18,7 +18,7 @@ for (const command of ["sh", "bash"]) {
     for (const mode of ["file", "command", "stdin"]) {
       test(`${command} ${flags} enables nounset for ${mode}`, async () => {
         const fs = createMemoryFileSystem();
-        const shell = new Shell({ fs }).use(agentCommands());
+        const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
         const invoke = mode === "file" ? `${command} ${flags} /owned.sh arg` : mode === "command" ? `${command} ${flags} -c 'owned=Independent; printf "%s\\n" "$owned"; printf "%s" "$missing"; printf BAD' probe arg` : `${command} ${flags} -s arg`;
         const source = 'owned=Independent; printf "%s\\n" "$owned"; printf "%s" "$missing"; printf BAD';
         await fs.writeFile("/owned.sh", Buffer.from(source));
@@ -33,7 +33,7 @@ for (const command of ["sh", "bash"]) {
   }
   for (const flags of ["-u +u", "-o nounset +o nounset", "-eu +eu"]) {
     test(`${command} ${flags} disables nounset without changing parent options`, async () => {
-      const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
       try {
         const result = await shell.exec(`${command} ${flags} -c 'printf "<%s>" "$missing"'; printf "<%s>" "$missing"`);
         assert.equal(result.exitCode, 0);
@@ -43,7 +43,7 @@ for (const command of ["sh", "bash"]) {
     });
   }
   test(`${command} nounset does not leak into parent`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(`${command} -uc 'printf "%s" "$missing"'; printf '<%s>' "$missing"`);
       assert.equal(result.exitCode, 0);
@@ -64,7 +64,7 @@ for (const [invocation, status, diagnostic] of [
   [`bash -uc 'bash -uc "echo \\$MISSING_SAMPLE"'`, 127, "MISSING_SAMPLE"],
 ] as const) {
   test(`nounset reports the child status to its parent: ${invocation}`, async t => {
-    const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`${invocation}; printf "status=%s\\n" "$?"; printf parent`);
     assert.equal(result.exitCode, 0);
@@ -74,7 +74,7 @@ for (const [invocation, status, diagnostic] of [
 }
 
 test("literal command invocation returns the nounset status", async t => {
-  const shell = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
   t.after(() => shell.dispose());
   shell.register({ name: "child", async execute(context) {
     return context.invoke!("bash", ["-uc", 'echo "$1"; echo BAD']);
@@ -100,7 +100,7 @@ for (const mode of ["command", "file"] as const) {
   ]) {
     test(`nounset preserves parameter spelling in ${mode}: ${expansion}`, async t => {
       const fs = createMemoryFileSystem();
-      const shell = new Shell({ fs }).use(agentCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
       t.after(() => shell.dispose());
       const source = `set -u; printf "[%s]" "${expansion}"; echo reached`;
       await fs.writeFile("/noun.sh", Buffer.from(source));
@@ -115,7 +115,7 @@ for (const mode of ["command", "file"] as const) {
 for (const mode of ["command", "file", "stdin"] as const) {
   test(`multiline nounset retains ${mode} execution status`, async t => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     t.after(() => shell.dispose());
     const source = 'set -u\necho "$MISSING_SAMPLE"\necho BAD\n';
     await fs.writeFile("/noun.sh", Buffer.from(source));
@@ -137,7 +137,7 @@ for (const mode of ["command", "file"] as const) {
     ]) {
       test(`array nounset preserves the written subscript: ${mode}, ${initialize}, ${setup}, ${subscript}`, async t => {
         const fs = createMemoryFileSystem();
-        const shell = new Shell({ fs }).use(agentCommands());
+        const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
         t.after(() => shell.dispose());
         const source = `${setup}; ${initialize}; set -u; printf "[%s]" "\${arr[${subscript}]}"; echo reached`;
         await fs.writeFile("/noun.sh", Buffer.from(source));

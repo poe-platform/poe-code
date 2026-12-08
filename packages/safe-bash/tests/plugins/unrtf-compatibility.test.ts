@@ -6,7 +6,7 @@ import { unrtf } from '../../src/commands/unrtf/index.js';
 const encoder = new TextEncoder();
 test('independent RTF extraction composes with rg and fmt through VFS CLI and SDK', async t => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({fs}).use(agentCommands());
+  const shell = new Shell({fs: fs.fuse!}).use(agentCommands());
   t.after(() => shell.dispose());
   await fs.writeFile('/document.rtf', encoder.encode('{\\rtf1 alpha beta gamma\\par other line\\par alpha delta\\par}'));
   shell.use({name:'unrtf-sdk-compatibility',setup(host) {

@@ -30,7 +30,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         const args = ["/ink.pam", "-liquid-rescale", geometry, "-depth", String(depth), "-endian", "MSB", `${coder}:/out`];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs,
+            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

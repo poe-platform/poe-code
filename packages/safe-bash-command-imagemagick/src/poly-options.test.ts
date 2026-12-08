@@ -38,7 +38,7 @@ for (const mode of ["sync", "retained"] as const) {
             await fs.writeFile(`/${name}.png`, bytes);
         }
         const argv = [...args, "PNG64:/out.png"];
-        const result = mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" });
         expect(result, JSON.stringify(result)).toMatchObject({ exitCode: 0 });
         const output = decodeImage(mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
         expect([output.width, output.height]).toEqual([width, 1]);
@@ -49,7 +49,7 @@ for (const mode of ["sync", "retained"] as const) {
         const previous = new Uint8Array([1, 2, 3]), files = new Map([["/out.png", previous]]), fs = createMemoryFileSystem();
         await fs.writeFile("/out.png", previous);
         const args = ["xc:red", "-poly", value, "/out.png"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("invalid list of numbers");
         expect(mode === "sync" ? files.get("/out.png") : await fs.readFile("/out.png")).toEqual(previous);

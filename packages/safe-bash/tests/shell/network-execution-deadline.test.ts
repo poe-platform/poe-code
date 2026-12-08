@@ -24,7 +24,7 @@ for (const script of [
     let now = 0;
     context.mock.method(performance, "now", () => now);
     let requests = 0;
-    const shell = new Shell({ fs: new MemoryFileSystem(), limits: { maxWallClockMs: 600_000 } }).use(standardCommands()).use(networkCommands({
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxWallClockMs: 600_000 } }).use(standardCommands()).use(networkCommands({
       authorize: () => true, limits: { maxTotalTimeMs: 100 },
       async transport() {
         requests++;
@@ -44,7 +44,7 @@ test("new Shell.exec starts a fresh network scope at first curl admission", asyn
   let now = 0;
   context.mock.method(performance, "now", () => now);
   let requests = 0;
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(networkCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(networkCommands({
     authorize: () => true, limits: { maxTotalTimeMs: 100 },
     async transport() {
       requests++;
@@ -66,7 +66,7 @@ test("parallel pipeline curls share a deadline while concurrent Shell.exec is in
   const admissions = [gate<AbortSignal>(), gate<AbortSignal>(), gate<AbortSignal>()];
   const pending = gate<void>();
   let requests = 0;
-  const shell = new Shell({ fs: new MemoryFileSystem(), limits: { maxWallClockMs: 600_000 } }).use(networkCommands({
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxWallClockMs: 600_000 } }).use(networkCommands({
     authorize: () => true, limits: { maxTotalTimeMs: 100 }, async transport(request) {
       admissions[requests++]!.resolve(request.signal);
       await pending.promise;
@@ -97,7 +97,7 @@ test("parallel pipeline curls share a deadline while concurrent Shell.exec is in
 
 test("actual runtime contexts expose one frozen opaque token per exec", async () => {
   const scopes: (object | undefined)[] = [];
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
   shell.register({ name: "capture", execute(context) { scopes.push(context.executionScope); return { exitCode: 0 }; } });
   try {
     await shell.exec("capture; sh -c capture; capture | capture");

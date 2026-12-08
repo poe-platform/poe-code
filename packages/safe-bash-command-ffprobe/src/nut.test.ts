@@ -14,7 +14,7 @@ for (const stdin of [false, true]) {
       command: 'ffprobe', ...createCommandArguments(['-v', 'error', '-show_packets', '-show_entries',
         'stream=codec_name,pix_fmt,width,height,avg_frame_rate:packet=pts,size',
         '-of', 'json', stdin ? '-' : '/clip.nut']),
-      cwd: '/', env: {}, fs, signal: new AbortController().signal,
+      cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

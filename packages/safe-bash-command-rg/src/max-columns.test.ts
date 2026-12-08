@@ -25,7 +25,7 @@ test("max-columns preserves file prefixes, match limits and JSON records", async
     const values = createCommandArguments(["-Hn", "-m", "2", "-M", "240", ...(json ? ["--json"] : []), "FAIL", "/ci.log"]);
     let stdout = "", stderr = "";
     const result = await command.execute({
-      command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
+      command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

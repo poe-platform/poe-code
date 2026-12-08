@@ -68,7 +68,7 @@ test("mount actual Shell preserves a late child after snapshot delegate success"
       await storage.writeFile("/empty/late", new Uint8Array([0, 128, 255]), options);
     });
     const filesystem = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/disk": backend } });
-    const shell = new Shell({ fs: filesystem }).use(agentCommands());
+    const shell = new Shell({ fs: filesystem.fuse! }).use(agentCommands());
     try {
       assert.equal(filesystem.capabilities.snapshotRmdir, true);
       const result = await shell.exec(`${command} /disk/empty`);

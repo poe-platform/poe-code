@@ -28,7 +28,7 @@ for (const kind of ["generic-stream.bin", "mmr-stream.bin", "symbols.0000"]) for
     const raw = new Uint8Array(256);
     for (let p = 0; p < 2048; p++) if (source.data[p * 4]) raw[p >> 3] |= 128 >> (p % 8);
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({ fs: memory }).use(pdftoppmCommands()).use(pdfimagesCommands()) : new RustWasmBash({ cwd: "/", forceNative: true });
+    const shell = memory ? new Shell({ fs: memory.fuse }).use(pdftoppmCommands()).use(pdfimagesCommands()) : new RustWasmBash({ cwd: "/", forceNative: true });
     const fs = memory ?? shell.fs;
     try {
       await fs.mkdir("/scratch", { recursive: true });

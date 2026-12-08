@@ -13,7 +13,7 @@ it("preserves inline-image bytes while normalizing content line endings", async 
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
   async function* input() { for (const byte of bytes) yield Uint8Array.of(byte); }
   const chunks = [];
-  for await (const chunk of normalizeContentChunks(input(), { fs, directory: "/scratch" })) chunks.push(chunk);
+  for await (const chunk of normalizeContentChunks(input(), { fs: fs.fuse!, directory: "/scratch" })) chunks.push(chunk);
   expect(new Uint8Array(Buffer.concat(chunks))).toEqual(encode(normalized));
   expect(await fs.readdir("/scratch")).toEqual([]);
   expect(bytes).toEqual(encode(content));
@@ -24,7 +24,7 @@ it("normalizes CRLF spanning retained read chunks", async () => {
   const bytes = encode(" ".repeat(16383) + "\r\nq\rQ");
   async function* input() { yield bytes; }
   const chunks = [];
-  for await (const chunk of normalizeContentChunks(input(), { fs, directory: "/scratch" })) chunks.push(chunk);
+  for await (const chunk of normalizeContentChunks(input(), { fs: fs.fuse!, directory: "/scratch" })) chunks.push(chunk);
   expect(new Uint8Array(Buffer.concat(chunks))).toEqual(encode(" ".repeat(16383) + "\nq\nQ"));
   expect(await fs.readdir("/scratch")).toEqual([]);
 });

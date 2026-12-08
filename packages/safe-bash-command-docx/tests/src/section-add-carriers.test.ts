@@ -39,7 +39,7 @@ it(`${route} adds ${start} section through ${carrier} with inherited bindings; $
     const result = await api.editDocumentSections(input, { operation: "sections.add", options: { ...options, output: "-" } }, { ...context, stdout: sink }); expect(result.changes).toHaveLength(1); afterPath = result.changes[0]!.after.value.path;
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec(route === "shell" ? "docx batch /input --ops-file /ops --output /output --json" : `docx sections add /input${start === "default" ? "" : " --start-type EVEN_PAGE"} --output /output --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); expect(envelope.errors).toEqual([]);
@@ -76,7 +76,7 @@ it(`${route} adds a section to an implicit terminal section; ${kind} strict=${st
   else if (route === "utility-sdk") await api.editDocumentSections(input, { operation: "sections.add", options: { output: "-" } }, { ...context, stdout: sink });
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try { const result = await shell.exec(route === "shell" ? "docx batch /input --ops-file /ops --output /output --json" : "docx sections add /input --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }

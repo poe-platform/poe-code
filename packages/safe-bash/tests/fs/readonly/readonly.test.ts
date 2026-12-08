@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ACCESS_MODES, collectBytes, FsError } from "../../../src/contracts/index.js";
-import type {
-  ByteSource, DirectoryEntry, FileStat, FileSystem, FsOptions, WriteFileOptions,
-} from "../../../src/contracts/index.js";
+import type { ByteSource, DirectoryEntry, FsOptions, WriteFileOptions } from "../../../src/contracts/index.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createReadOnlyFileSystem, ReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
 import { createFixture } from "./fixture.js";
 

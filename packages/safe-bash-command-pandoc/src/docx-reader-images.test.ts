@@ -42,7 +42,7 @@ it.each(["json", "html", "markdown"].flatMap(to => ["docx", "json"].map(from => 
   const input = {bytes: from === "docx" ? bytes : new TextEncoder().encode(fixture("json"))};
   let output = "";
   await convertToOutput([input], {from, to}, {
-    workingFiles: {fs: new MemoryFileSystem(), directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   const result = await convert([input], {from, to}, {});

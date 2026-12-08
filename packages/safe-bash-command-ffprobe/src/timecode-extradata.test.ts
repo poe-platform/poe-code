@@ -26,7 +26,7 @@ for (const [name, hex, dump] of [
           await fs.writeFile("/in.mp4", bytes);
           if (route === "readFile") Object.defineProperty(fs, "openFile", { value: undefined });
           const result = await createFfprobeCommand().execute({
-            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal,
             stdin: { async *[Symbol.asyncIterator]() { if (route === "stdin") yield bytes; } },
             stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

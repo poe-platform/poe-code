@@ -6,7 +6,7 @@ import {transactSqlite,withSqliteStatement,type PrivateSqliteSession} from 'safe
 import {withLlmCollections} from './collections.js';
 
 const signal=new AbortController().signal;
-const options=(fs:MemoryFileSystem)=>({fs,path:'/embeddings.db',signal,maxFileBytes:2097152,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date('2026-10-02T00:00:00Z')});
+const options=(fs:MemoryFileSystem)=>({fs: fs.fuse!,path:'/embeddings.db',signal,maxFileBytes:2097152,maxIndexBytes:1048576,maxOpenFiles:8,now:()=>new Date('2026-10-02T00:00:00Z')});
 const names=['m001_create_tables','m002_foreign_key','m003_add_updated','m004_store_content_hash','m005_add_content_blob'];
 // Column order and foreign keys captured from llm==0.27.1 embeddings_migrations.
 async function seed(session:PrivateSqliteSession,version:number){

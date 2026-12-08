@@ -34,7 +34,7 @@ for (const mode of ["sync", "async", "retained"]) it(`prints sorted destination 
   if (mode === "async") return assert.deepEqual(await runPdfinfoCli(["-dests", "-"], new Map(), bytes), expected);
   const fs = createMemoryFileSystem(); let stdout = "", stderr = "";
   const result = await createPdfinfoCommand().execute({
-    command: "pdfinfo", args: ["-dests", "-"], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    command: "pdfinfo", args: ["-dests", "-"], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -49,7 +49,7 @@ it("sorts multiple backed destination runs and cleans up after early return", as
   async function* input() {
     for (let index = 129; index >= 0; index--) yield { name: String(index).padStart(3, "0"), target: { pageNumber: 1, kind: "Fit", operands: [] } };
   }
-  const storage = { fs, directory: "/scratch" }, signal = new AbortController().signal;
+  const storage = { fs:fs.fuse!, directory: "/scratch" }, signal = new AbortController().signal;
   const names = [];
   for await (const row of sortedDestinations(input(), storage, signal)) names.push(row.name);
   assert.deepEqual(names, Array.from({ length: 130 }, (_, index) => String(index).padStart(3, "0")));

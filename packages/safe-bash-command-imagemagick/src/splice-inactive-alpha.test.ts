@@ -22,13 +22,13 @@ for (const execution of ["buffered", "retained", "command"]) {
                         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
                         let stderr = "";
                         const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                             stdin: (async function* () {})(), stdout: { async write() {} },
                             stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
                         expect(result.exitCode).toBe(0);
                         expect(stderr).toBe("");
                     } else {
-                        const result = await runMagickCli(args, execution === "buffered" ? files : { filesystem, cwd: "/" });
+                        const result = await runMagickCli(args, execution === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
                         expect(result.exitCode).toBe(0);
                         expect(result.stderr).toBe("");
                     }

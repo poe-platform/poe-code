@@ -1,3 +1,5 @@
+import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PdfError, PdfFileSource, PdfRetainedDocument, copyRetainedPagesChunks, dictGet } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { FsError, isFsError } from "safe-bash-contracts/errors";
@@ -61,7 +63,7 @@ export async function executeRetainedUnite(context: CommandContext, argv: readon
   }
   let output: PdfFileSource | undefined, failed = false;
   try {
-    await context.fs.mkdir(storage.directory, { recursive: true, signal });
+    await mkdirFusePath(context.fs, storage.directory, { recursive: true, signal });
     const producer = copyRetainedPagesChunks(sources(), storage, { metadata: null, includeAttachments: true, includePageLabels: true, includeOutlines: true,
       signal, maxPages: limits.maxPages, maxOutputBytes: limits.maxOutputBytes, maxRecursionDepth: 128 });
     try { output = await PdfFileSource.fromStream(context.fs, storage.directory, producer, { signal, maxInputBytes: limits.maxOutputBytes }); }
@@ -74,43 +76,5 @@ export async function executeRetainedUnite(context: CommandContext, argv: readon
     if (error instanceof MergeInputError) return await diagnostic(error.message);
     throw error;
   } finally { await output?.close().catch(error => { if (!failed) throw error; }); }
-}
-
-async function publish(context: CommandContext, path: string, chunks: AsyncIterable<Uint8Array>, signal: AbortSignal): Promise<void> {
-  const fs = context.fs;
-  const capabilities = await fs.capabilitiesFor?.(path, { signal, create: true, stagingAncestry: true }) ?? fs.capabilities;
-  if (!capabilities.atomicFileStaging || !capabilities.retainedStagingWrite || !capabilities.retainedStagingCleanup ||
-      !fs.createStagedFile || !fs.publishStagedFile) {
-    throw new FsError("ENOTSUP", { path, message: "PDF output requires retained atomic staging" });
-  }
-  // Remote providers can atomically compare parent and destination receipts,
-  // even though they cannot execute a synchronous JavaScript commit callback.
-  const resolution = capabilities.atomicStagingAncestry && capabilities.synchronousStagingResolution && capabilities.guardedStagingPublication && fs.prepareStagingResolution
-    ? await fs.prepareStagingResolution(path, { signal })
-    : await (async () => {
-      if (!fs.realpath) throw new FsError("ENOTSUP", { path });
-      const parentPath = await fs.realpath(resolvePath(path, ".."), { signal });
-      const target = resolvePath(parentPath, path.slice(path.lastIndexOf("/") + 1));
-      const parent = await fs.stat(parentPath, { signal });
-      let destination = null;
-      try { destination = await fs.lstat(target, { signal }); }
-      catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
-      if (destination && destination.type !== "file") throw new FsError("EINVAL", { path });
-      return { path: target, parent, destination, ancestors: undefined, validate: undefined };
-    })();
-  const directory = resolvePath(resolution.path, "..");
-  const staging = await fs.createStagedFile(`${directory}/.pdf-${crypto.randomUUID()}`, "output", { type: "file", data: new Uint8Array() },
-    { parent: resolution.parent, retainCleanup: true, signal });
-  let failed = false;
-  try {
-    if (!staging.writer || !staging.cleanup) throw new FsError("ENOTSUP", { path, message: "PDF backend omitted retained staging handles" });
-    for await (const bytes of chunks) await writeFileOutput({ ...context, signal }, bytes, data => staging.writer!.write(data, { signal }));
-    const stat = await staging.writer.finish({ signal });
-    await fs.publishStagedFile({ ...staging, file: { ...staging.file, stat } }, resolution.path,
-      { parent: resolution.parent, destination: resolution.destination, ...(resolution.ancestors && resolution.validate ? { ancestors: resolution.ancestors, commitGuard: resolution.validate } : {}), signal });
-  } catch (failure) { failed = true; throw failure; } finally {
-    const cleanup = async () => { try { await staging.cleanup?.remove(); } finally { await staging.cleanup?.close(); } };
-    await cleanup().catch(failure => { if (!failed) throw failure; });
-  }
 }
 

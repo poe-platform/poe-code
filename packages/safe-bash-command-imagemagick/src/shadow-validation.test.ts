@@ -6,7 +6,7 @@ import { runMagickCli, runMagickCliSync } from "./index.js";
 for (const mode of ["buffered", "retained", "sync"] as const) {
     it.each(["junk", "+2+3", "60xjunk", "junkx2", "x", "", "Infinity"])(`rejects invalid shadow geometry %s without writing output (${mode})`, async geometry => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = mode === "retained" ? { filesystem, cwd: "/" } : files;
+        const backend = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         for (const existing of [false, true]) {
             const original = Uint8Array.of(1, 2, 3);
             if (existing) {
@@ -27,7 +27,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     it.each(["60x0+1+2", "6e1x0+1+2"])(`preserves valid shadow geometry %s (${mode})`, async geometry => {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
         const args = ["-size", "5x4", "xc:none", "-fill", "red", "-draw", "rectangle 1,1 3,2", "-shadow", geometry, "/out.png"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const image = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         expect([image.width, image.height]).toEqual([5, 4]);

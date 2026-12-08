@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
@@ -10,19 +11,15 @@ const grayFrames = (values: readonly number[]) => Buffer.concat(values.map(value
 async function run(filter: string, input = grayFrames(source), options: Parameters<typeof createFfmpegCommand>[0] = {}, pixelFormat = "gray", size = "16x16", fps = "4") {
   const volume = Volume.fromJSON({ "/in.gray": input, "/out.gray": "KEEP" });
   let stderr = "";
-  const result = await createFfmpegCommand(options).execute({
+  const result = await executeWithVolume(createFfmpegCommand(options), {
     args: ["-v", "info", "-y", "-f", "rawvideo", "-pix_fmt", pixelFormat, "-s", size, "-r", fps,
       "-i", "/in.gray", "-vf", filter, "-fps_mode", "passthrough", "-pix_fmt", pixelFormat,
       "-bitexact", "-f", "rawvideo", "/out.gray"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-  } as never);
+  } as never, volume);
   assert.deepEqual(volume.readFileSync("/in.gray"), input);
   return { ...result, stderr, output: volume.readFileSync("/out.gray") };
 }

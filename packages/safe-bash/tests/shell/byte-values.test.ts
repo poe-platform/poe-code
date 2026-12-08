@@ -15,7 +15,7 @@ import { setup } from "./helpers.js";
 const hasNativeEnvsubst = spawnSync("envsubst", ["--version"]).status === 0;
 
 test("envsubst uses middleware string replacements without stale export bytes", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(envsubstCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(envsubstCommands());
   shell.use((context, next) => {
     if (context.command === "envsubst") context.env.A = "�";
     return next();
@@ -30,7 +30,7 @@ test("envsubst uses middleware string replacements without stale export bytes", 
 for (const filter of ["", " '$A ${B}'"]) {
   for (const capture of [false, true]) {
     test(`envsubst preserves exported bytes (filter=${filter}, capture=${capture})`, async t => {
-      const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(envsubstCommands());
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(envsubstCommands());
       const command = "printf '%s' '[$A][${B}][$TEXT]' | envsubst" + filter;
       const source = `export A=$'\\xff' B=$'\\xfe' TEXT='é'; ${capture ? `value=$(${command}); printf '%s' "$value"` : command}`;
       try {
@@ -53,7 +53,7 @@ for (const [assignment, bytes] of [
   ["A=$'\\xff' envsubst <<<'$A'", [255, 10]],
 ] as const) {
   test(`envsubst preserves bytes from scoped exports: ${assignment}`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(envsubstCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(envsubstCommands());
     try {
       const result = await shell.exec(assignment);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -69,7 +69,7 @@ for (const [assignment, bytes] of [
 
 for (const size of [5, 128, 65540]) test(`warm shell preserves binary output and retained results: ${size} bytes`, async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(standardCommands()).use(textProgramCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(textProgramCommands());
   const bytes = new Uint8Array(size).fill(65);
   bytes.set([128, 255, 254]);
   bytes[size - 1] = 10;
@@ -95,7 +95,7 @@ for (const [format, bytes] of [
   ["ASCII\\000\\n", Uint8Array.of(65, 83, 67, 73, 73, 0, 10)],
   ["\\357\\273\\277\\303\\251\\000", Uint8Array.of(239, 187, 191, 195, 169, 0)],
 ] as const) test(`warm shell preserves ASCII and valid UTF-8 output: ${format}`, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   try {
     await shell.exec("true");
     await Promise.resolve();
@@ -112,7 +112,7 @@ for (const [format, bytes] of [
 
 test("plugin file commands receive admitted string paths for byte-valued arguments", async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
   const bytes = Uint8Array.of(0, 255, 65);
   await fs.writeFile("/�", bytes);
   try {
@@ -797,7 +797,7 @@ for (const expression of ["cat /raw", "cat </raw", "</raw", "cat /raw | tr A B",
       ["ASCII", Uint8Array.of(65, 90, 10, 10)],
     ] as const) test(`file substitution ${expression}: ${name}, saved=${saved}`, async () => {
       const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs }).use(standardCommands());
+      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
       await fs.writeFile("/raw", payload);
       const script = `value=$(${expression}); printf '%s' "$value"`;
       const expected = payload.filter(byte => byte !== 0);
@@ -819,7 +819,7 @@ for (const expression of ["cat /raw", "cat </raw", "</raw", "cat /raw | tr A B",
 for (const expression of ["cat /raw", "cat </raw", "</raw", "cat /raw | tr A B"]) {
   test(`binary file substitution keeps output admission: ${expression}`, async () => {
     const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs }).use(standardCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
     await fs.writeFile("/raw", Uint8Array.of(128, 255, 10));
     try {
       await assert.rejects(shell.exec(`value=$(${expression})`, { limits: { maxOutputBytes: 1 } }),
@@ -836,7 +836,7 @@ for (const [format, value, expected] of [
   ["%4s", "é", Uint8Array.of(32, 32, 195, 169)],
   ["%.3s", "🙂", Uint8Array.of(240, 159, 153)],
 ] as const) test(`UTF-8 printf uses byte precision and padding: ${format}`, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
   try {
     const result = await shell.exec(`printf '${format}' '${value}'`);
     assert.equal(result.exitCode, 0, result.stderr);

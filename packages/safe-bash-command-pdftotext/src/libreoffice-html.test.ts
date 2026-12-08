@@ -17,7 +17,7 @@ for (const retained of [false, true]) test(`extracts visible LibreOffice text as
       const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", bytes);
       const carrier = createCommandArguments(args), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
       const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier,
-        cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+        cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write(value) { stdout.push(value.slice()); } },
         stderr: { async write(value) { stderr.push(value.slice()); } } });
       assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(stderr).toString(), "");

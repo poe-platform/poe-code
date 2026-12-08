@@ -33,7 +33,7 @@ test("less preserves leading UTF-8 BOM in pattern search and line-number modes a
       args: createCommandArguments(rawArgs).args,
       cwd: "/",
       env: {},
-      fs,
+      fs: fs.fuse!,
       signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } },

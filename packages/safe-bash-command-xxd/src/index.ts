@@ -1,5 +1,6 @@
 import { openCommandFile } from "safe-bash-contracts/filesystem-descriptor";
-import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
+import { openFileOutput, type FileOutput } from "safe-bash-contracts/filesystem-output";
+import { readFuseFileStream, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { isAbsolutePath, validatePath } from "@poe-code/safe-fs/core";
 import {
   CommandArgumentIdentityError,
@@ -221,12 +222,7 @@ async function* sources(context: CommandContext, operands: readonly string[], ma
       source = context.stdin;
     } else {
       const path = pathOf(context, operand);
-      if (context.fs.readStream && context.fs.capabilities?.streamingRead !== false) {
-        source = context.fs.readStream(path, { signal: context.signal, chunkSize: blockSize });
-      } else {
-        const bytes = await context.fs.readFile(path, { signal: context.signal });
-        source = (async function* () { yield bytes; })();
-      }
+      source = readFuseFileStream(context.fs, path, { signal: context.signal, chunkSize: blockSize });
     }
     let slicesSinceYield = 0;
     for await (const chunk of budget.read(source, context.signal)) {
@@ -521,18 +517,12 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
     }, "never");
     const color = colorMode === "always" || (colorMode === "auto" &&
       (parsed.operands[1] === undefined || parsed.operands[1] === "-") && context.shellPredicates?.terminal(1) === true);
-    if (!parsed.flags.has("r") && parsed.operands[1] !== undefined && parsed.operands[1] !== "-") {
-      const original = context;
-      const path = pathOf(context, parsed.operands[1]);
-      let started = false;
-      context = { ...original, stdout: { async write(bytes) {
-        await writeFileOutput(original, bytes, data => started
-          ? original.fs.appendFile(path, data, { signal: original.signal })
-          : original.fs.writeFile(path, data, { signal: original.signal }));
-        started = true;
-      } } };
-      await writeBytes(context.stdout, new Uint8Array(), context.signal);
-    }
+    let fileOutput: FileOutput | undefined;
+    try {
+      if (!parsed.flags.has("r") && parsed.operands[1] !== undefined && parsed.operands[1] !== "-") {
+        fileOutput = await openFileOutput(context, pathOf(context, parsed.operands[1]), { flag: "w" });
+        context = { ...context, stdout: fileOutput.sink };
+      }
     const files = parsed.operands.slice(0, 1);
     const plain = parsed.flags.has("p");
     const reverse = parsed.flags.has("r");
@@ -577,16 +567,16 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
     if (reverse) {
       const outfile = parsed.operands[1];
       const descriptor = outfile !== undefined && outfile !== "-"
-        ? await openCommandFile(context, pathOf(context, outfile), { access: "write", creation: "ifMissing" })
+        ? await openCommandFile(context, pathOf(context, outfile), { access: "write", flag: "a" })
         : undefined;
       try {
         let position = 0;
         let seekOutput: ((address: number) => void) | undefined;
         if (descriptor) {
-          if (descriptor.capabilities.positionedWrite) seekOutput = address => { position = address; };
+          if ((await descriptor.fileInfo())?.seekable) seekOutput = address => { position = address; };
           context = { ...context, stdout: { async write(bytes) {
             for (let offset = 0; offset < bytes.length;) {
-              const count = await descriptor.write(bytes.subarray(offset), seekOutput ? position : null);
+              const count = await descriptor.write(BigInt(position), bytes.subarray(offset));
               if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length - offset) {
                 throw new FsError("EIO", { syscall: "write", message: "invalid descriptor write count" });
               }
@@ -599,14 +589,16 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
         else await reverseNormal(context, files, columns, maxInputBytes, skip, seekOutput);
         return { exitCode: 0 };
       } finally {
-        await descriptor?.close();
+        await descriptor?.release();
       }
     }
     const input = sources(context, files, maxInputBytes);
     if (skip < 0) {
       if (!files[0] || files[0] === "-") throw new UsageError("negative seek requires an input file");
-      const size = (await context.fs.stat(pathOf(context, files[0]), { signal: context.signal })).size;
-      skip = size + skip;
+      const size = (await statFusePath(context.fs, pathOf(context, files[0]), { signal: context.signal })).size;
+      const target = size + BigInt(skip);
+      if (target > BigInt(Number.MAX_SAFE_INTEGER)) throw new SeekError("Sorry, cannot seek.");
+      skip = Number(target);
       if (skip < 0) throw new SeekError("Sorry, cannot seek.");
     }
     let offset = addOffset(skip, displacement);
@@ -740,7 +732,12 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
     }
     if (plain && !columns && any) await writeOut("\n");
     if (outBuf) await output(context, outBuf);
+    await fileOutput?.finish();
     return { exitCode: 0 };
+    } catch (error) {
+      await fileOutput?.abort(error);
+      throw error;
+    }
   });
 }
 

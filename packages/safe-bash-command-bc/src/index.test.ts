@@ -32,7 +32,7 @@ test("bc evaluates exponents above the former implicit ceiling", async () => {
   await stdin.close();
   const result = await createBcCommand().execute({
     command: "bc", args: createCommandArguments([]).args, cwd: "/", env: { BC_LINE_LENGTH: "0" },
-    fs: createMemoryFileSystem(), stdin: stdin.readable,
+    fs: createMemoryFileSystem().fuse, stdin: stdin.readable,
     stdout: stdout.writable, stderr: stderr.writable, signal: new AbortController().signal,
   });
   await stdout.close();
@@ -56,7 +56,7 @@ async function evaluate(
   await stdin.close();
   const result = await createBcCommand(options).execute({
     command: "bc", args: createCommandArguments(args).args, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: stdin.readable,
+    fs: createMemoryFileSystem().fuse, stdin: stdin.readable,
     stdout: stdout.writable, stderr: stderr.writable, signal: new AbortController().signal,
     ...context,
   });
@@ -93,7 +93,7 @@ for (const [args, file, input, stdout] of [
     const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
     const fs = createMemoryFileSystem();
     await fs.writeFile("/f", new TextEncoder().encode(file));
-    assert.deepEqual(await evaluate(input, {}, [...args], { fs }), { exitCode: 0, stdout, stderr: "" });
+    assert.deepEqual(await evaluate(input, {}, [...args], { fs: fs.fuse }), { exitCode: 0, stdout, stderr: "" });
   });
 }
 
@@ -102,7 +102,7 @@ test("bc does not read stdin after a file quits", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/f", new TextEncoder().encode("1+1\nquit\n"));
   assert.deepEqual(await evaluate("", {}, ["f"], {
-    fs, stdin: { [Symbol.asyncIterator]() { throw new Error("stdin must not be read"); } },
+    fs: fs.fuse, stdin: { [Symbol.asyncIterator]() { throw new Error("stdin must not be read"); } },
   }), { exitCode: 0, stdout: "2\n", stderr: "" });
 });
 
@@ -117,7 +117,7 @@ test("bc rejects pre-aborted execution before input access or output", async (t)
     controller.abort(reason);
     for (const args of [[], ["--expression", "1+1"], ["program.bc"]]) {
       await assert.rejects(evaluate("", {}, args, {
-        fs, stdin: { [Symbol.asyncIterator]: iterator },
+        fs: fs.fuse, stdin: { [Symbol.asyncIterator]: iterator },
         signal: controller.signal, stdout: { write }, stderr: { write },
       }), error => error === controller.signal.reason);
     }
@@ -151,13 +151,14 @@ test("bc checks cancellation after reading a program file", async (t) => {
   const fs = createMemoryFileSystem();
   const controller = new AbortController();
   const reason = new Error("file read cancelled");
-  t.mock.method(fs, "readFile", async () => {
+  await fs.writeFile("/program.bc", new TextEncoder().encode("1+1"));
+  t.mock.method(fs.fuse, "read", async () => {
     controller.abort(reason);
     return new TextEncoder().encode("1+1");
   });
   const write = t.mock.fn(async () => {});
   await assert.rejects(evaluate("", {}, ["program.bc"], {
-    fs, signal: controller.signal, stdout: { write }, stderr: { write },
+    fs: fs.fuse, signal: controller.signal, stdout: { write }, stderr: { write },
   }), error => error === reason);
   assert.equal(write.mock.callCount(), 0);
 });

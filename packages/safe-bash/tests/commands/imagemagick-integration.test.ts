@@ -7,7 +7,7 @@ import { imagemagickCommands } from "../../src/commands/imagemagick/index.js";
 describe("safe-bash imagemagick integration", () => {
   it("runs magick, convert, mogrify, composite, montage, and binary pipes inside virtual Shell", async () => {
     const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs })
+    const shell = new Shell({ fs: fs.fuse! })
       .use(agentCommands())
       .use(imagemagickCommands({ replace: true }));
 

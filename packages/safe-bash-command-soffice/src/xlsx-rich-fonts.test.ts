@@ -24,7 +24,7 @@ async function convert(input: Uint8Array, command: boolean, previous?: Uint8Arra
   const fs = new MemoryFileSystem();
   for (const [name, bytes] of files) { await fs.mkdir(name.slice(0, name.lastIndexOf("/")) || "/", {recursive: true}); await fs.writeFile(name, bytes); }
   let stderr = "";
-  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}} });
   return {...result, stderr, output: await fs.readFile("/out/input.pdf").catch(() => undefined)};

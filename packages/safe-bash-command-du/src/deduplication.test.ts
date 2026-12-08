@@ -15,14 +15,14 @@ test("visited directories are counted once across repeated and overlapping opera
     const result = await run(args, {}, { fs: checked.fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, stdout);
-    assert.equal(checked.calls.filter(call => call.method === "readdir" && call.path === "/tree/sub").length, 1);
+    assert.equal(checked.calls.filter(call => call.method === "opendir" && call.path === "/tree/sub").length, 1);
   }
 });
 
 test("count-links retains repeated directory traversal and inode totals", async () => {
   const fs = createMemoryFileSystem(); await seed(fs);
   for (const flag of ["-l", "--count-links"]) {
-    const result = await run(["--inodes", "-c", flag, "tree", "tree"], {}, { fs });
+    const result = await run(["--inodes", "-c", flag, "tree", "tree"], {}, { fs: fs.fuse! });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "2\ttree/sub\n4\ttree\n2\ttree/sub\n4\ttree\n8\ttotal\n");
   }
@@ -30,7 +30,7 @@ test("count-links retains repeated directory traversal and inode totals", async 
 
 test("unknown directory identities remain independently countable", async () => {
   const base = createMemoryFileSystem(); await seed(base);
-  const fs = metadata(base, stat => { const { identityScope: ignoredScope, ...rest } = stat; return rest; });
+  const fs = metadata(base, stat => { const { identityDomain: ignoredScope, ...rest } = stat; return rest; });
   const result = await run(["--inodes", "-c", "tree", "tree"], {}, { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "2\ttree/sub\n4\ttree\n2\ttree/sub\n4\ttree\n8\ttotal\n");
@@ -41,9 +41,9 @@ test("equal inode numbers in distinct identity scopes or devices stay independen
   await base.mkdir("/first"); await base.mkdir("/second");
   const first = {}, second = {};
   for (const differentScope of [true, false]) {
-    const fs = metadata(base, (stat, path) => ({ ...stat, ino: 0,
-      identityScope: differentScope && path === "/second" ? second : first,
-      dev: !differentScope && path === "/second" ? 1 : 0 }));
+    const fs = metadata(base, (stat, path) => ({ ...stat, ino: 0n,
+      identityDomain: differentScope && path === "/second" ? second : first,
+      dev: !differentScope && path === "/second" ? 1n : 0n }));
     const result = await run(["--inodes", "-c", "first", "second"], {}, { fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "1\tfirst\n1\tsecond\n2\ttotal\n");
@@ -53,12 +53,12 @@ test("equal inode numbers in distinct identity scopes or devices stay independen
 test("followed directory aliases deduplicate while ancestor cycles still fail", async () => {
   const fs = createMemoryFileSystem(); await seed(fs);
   await fs.symlink!("/tree", "/alias");
-  const result = await run(["-Lbc", "tree", "alias"], {}, { fs });
+  const result = await run(["-Lbc", "tree", "alias"], {}, { fs: fs.fuse! });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "5\ttree/sub\n8\ttree\n8\ttotal\n");
   await fs.symlink!("/tree", "/tree/sub/cycle");
   for (const flags of ["-Lbc", "-Llbc"]) {
-    const cycle = await run([flags, "tree"], {}, { fs });
+    const cycle = await run([flags, "tree"], {}, { fs: fs.fuse! });
     assert.equal(cycle.exitCode, 1);
     assert.ok(cycle.stderr.includes("directory cycle detected"));
     assert.ok(!cycle.stdout.includes("\ttotal\n"));
@@ -73,7 +73,7 @@ test("SI formatting, signed positive thresholds and negative zero remain support
     [["-b", "-t", "+1K", "file"], "1025\tfile\n"],
     [["-b", "--threshold=+1026", "file"], ""],
   ] as const) {
-    const result = await run(args, {}, { fs });
+    const result = await run(args, {}, { fs: fs.fuse! });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, stdout);
   }

@@ -18,7 +18,7 @@ for (const [option, expected] of [
     assert.equal(baseline[2], "application/vnd.sqlite3; charset=binary");
     const fs = createMemoryFileSystem();
     await fs.writeFile("/catalog.txt", specimen.bytes);
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     shell.use(fileCommands());
     try {
       for (const input of ["/catalog.txt", "- < /catalog.txt"]) {

@@ -13,7 +13,7 @@ test("pipeline closes its writer when input cleanup settles asynchronously", asy
   t.mock.method(ShellInput.prototype, "close", async function (this: ShellInput) {
     await close.call(this);
   });
-  const shell = new Shell({ fs: await fixture(), cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(standardCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec("uniq | uniq -c", {
     stdin: "a\na\nb\n", signal: AbortSignal.timeout(1000),
@@ -31,7 +31,7 @@ for (const [command, stdin, expected] of [
   ["uniq | uniq -i | uniq -c", "a\na\nA\nb\nb\nB\n", "      1 a\n      1 b\n"],
 ] as const) {
   test(`explicit stdin closes every stage of ${command}`, async t => {
-    const shell = new Shell({ fs: await fixture(), cwd: "/work" }).use(standardCommands());
+    const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(command, { stdin, signal: AbortSignal.timeout(1000) });
     assert.equal(result.exitCode, 0);
@@ -45,7 +45,7 @@ for (const [description, files] of [
   ["unsorted entries", { "/dir/z.ts": "x\n", "/dir/a.ts": "y\n" }],
 ] as const) {
   test(`find pipelines retain asynchronous stage contexts with ${description}`, async t => {
-    const shell = new Shell({ fs: await fixture(files) }).use(standardCommands());
+    const shell = new Shell({ fs: (await fixture(files)).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     for (const source of [
       'find /dir -name "*.ts" | wc -l',
@@ -62,7 +62,7 @@ for (const [description, files] of [
 
 for (const [prefix, status] of [["", 0], ["set -o pipefail; ", 1], ["! ", 1], ["set -o pipefail; ! ", 0]] as const) {
   test(`find pipeline failure preserves diagnostics and downstream stages: ${prefix || "default"}`, async t => {
-    const shell = new Shell({ fs: await fixture() }).use(standardCommands());
+    const shell = new Shell({ fs: (await fixture()).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`${prefix}find /missing -name "*.ts" | sort | wc -l`, {
       signal: AbortSignal.timeout(1000),
@@ -75,7 +75,7 @@ for (const [prefix, status] of [["", 0], ["set -o pipefail; ", 1], ["! ", 1], ["
 
 test("standard tools compose in a filtering, transforming, sorting and tee pipeline", async () => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands());
   const result = await shell.exec("printf '%s\\n' keep:pear skip:bad keep:apple keep:pear keep:kiwi | grep '^keep:' | cut -d : -f 2 | tr 'a-z' 'A-Z' | sort | uniq | tee result.txt | wc -l");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "3\n");
@@ -85,7 +85,7 @@ test("standard tools compose in a filtering, transforming, sorting and tee pipel
 
 test("filesystem tools combine with find -print0 and xargs without reparsing filenames", async () => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands());
   const result = await shell.exec("mkdir -p data; printf 'alpha\\nbeta\\n' >'data/a;literal.txt'; cp 'data/a;literal.txt' 'data/b file.txt'; find data -type f -name '*.txt' -print0 | xargs -0 -n 1 cat | sort | uniq -c");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "      2 alpha\n      2 beta\n");
@@ -99,7 +99,7 @@ test("xargs and env invoke registered commands while retaining literal argv and 
     await writeText(context.stdout, `${context.env.VALUE}|${context.args[0]}\n`);
     return { exitCode: 0 };
   } }]);
-  const shell = new Shell({ fs, commands, cwd: "/work", env: { VALUE: "parent" } }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, commands, cwd: "/work", env: { VALUE: "parent" } }).use(standardCommands());
   shell.use(async (context, next) => { visited.push(context.command); return next(); });
   const result = await shell.exec("printf 'literal;*\\n' | xargs -I '{}' env VALUE=child report '{}'; printf '%s\\n' \"$VALUE\"");
   assert.equal(result.stdout, "child|literal;*\nparent\n");
@@ -117,7 +117,7 @@ test("xargs and env invoke registered commands while retaining literal argv and 
 
 test("find -exec passes command option-looking arguments literally through the shell hook", async () => {
   const fs = await fixture({ "some file": "x" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands());
   const result = await shell.exec("find . -type f -exec printf '%s|%s\\n' -maxdepth '{}' ';'");
   assert.equal(result.stdout, "-maxdepth|./some file\n");
   assert.equal(result.exitCode, 0);
@@ -125,7 +125,7 @@ test("find -exec passes command option-looking arguments literally through the s
 
 test("pipeline bytes stay binary and sequential commands do not replay stdin", async () => {
   const fs = await fixture({ first: "file\n" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands());
   const binary = await shell.exec("printf '%b' '\\000\\0377\\n' | tee bytes | head -c 2");
   assert.deepEqual(binary.stdoutBytes, Uint8Array.of(0, 255));
   assert.equal(binary.exitCode, 0);
@@ -135,7 +135,7 @@ test("pipeline bytes stay binary and sequential commands do not replay stdin", a
 
 test("recursive tool invocation shares shell command limits", async () => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands());
   await assert.rejects(shell.exec("printf 'one two three' | xargs -n 1 echo", { limits: { maxCommands: 3 } }), error => error instanceof ShellLimitError);
 });
 
@@ -149,7 +149,7 @@ test("sed pipeline output remains owned across buffer flushes before the consume
     for await (const chunk of context.stdin) await context.stdout.write(chunk);
     return { exitCode: 0 };
   } }]);
-  const shell = new Shell({ fs, commands, cwd: "/work", limits: { pipeHighWaterMark: 128 * 1024 } })
+  const shell = new Shell({ fs: fs.fuse!, commands, cwd: "/work", limits: { pipeHighWaterMark: 128 * 1024 } })
     .use(standardCommands()).use(textProgramCommands());
   t.after(() => shell.dispose());
   shell.use(async (context, next) => {

@@ -33,8 +33,8 @@ it("preserves PNG, baseline/progressive JPEG validation with caller-backed decod
   for (const bytes of values) {
     const expectedContext = new ExecutionContext("convert", {}), expected = await inspectRtfPicture(bytes, expectedContext).catch(error => error);
     await expectedContext.close();
-    const fs = new MemoryFileSystem(), controller = new AbortController(), context = new ExecutionContext("convert", {signal: controller.signal});
-    const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: controller.signal}, 1);
+    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(), context = new ExecutionContext("convert", {signal: controller.signal});
+    const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: controller.signal}, 1);
     const readFile = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole-resource reads forbidden"));
     let largest = 0;
     const source = {size: bytes.length, async read(offset: number, length: number) {largest = Math.max(largest, length); return bytes.slice(offset, offset + length);}};
@@ -48,9 +48,9 @@ it("preserves PNG, baseline/progressive JPEG validation with caller-backed decod
   }
 });
 it.each(["source", "backing", "cancel"])("preserves %s failures during retained picture validation", async mode => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(), bytes = jpeg();
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(), bytes = jpeg();
   const context = new ExecutionContext("convert", {signal: controller.signal});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: controller.signal}, 1);
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: controller.signal}, 1);
   if (mode === "backing") vi.spyOn(storage, "write").mockRejectedValue(new Error("Backing write failed"));
   let reads = 0;
   const source = {size: bytes.length, async read(offset: number, length: number) {

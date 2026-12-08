@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -16,19 +17,15 @@ async function render(options: string, responseChannels = 4, separate = false, e
     volume.writeFileSync(`/ir${index}.wav`, encodeWav({ sampleRate: 8000, channels }));
   }
   const errors: Uint8Array[] = [];
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-y", "-i", "/in.wav", "-i", "/ir0.wav", ...(separate ? ["-i", "/ir1.wav"] : []),
       "-filter_complex", `[0:a][1:a]${separate ? "[2:a]" : ""}headphone=${options}[o]`,
       "-map", "[o]", "-f", "s16le", "/out.pcm"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: {
-      async readFile(path: string) { return volume.readFileSync(path); },
-      async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-      async stat(path: string) { return volume.statSync(path); }
-    },
+
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-  } as never);
+  } as never, volume);
   return { result, output: volume.readFileSync("/out.pcm") as Buffer, error: Buffer.concat(errors).toString() };
 }
 

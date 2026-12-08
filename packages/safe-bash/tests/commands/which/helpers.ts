@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createWhichCommand, type WhichCommandsOptions } from "../../../src/commands/which/index.js";
-import { ACCESS_MODES, type CommandContext, type FileStat, type FileSystem } from "../../../src/contracts/index.js";
+import { ACCESS_MODES, type CommandContext } from "../../../src/contracts/index.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 
 export const file: FileStat = { type: "file", size: 0, mode: 0, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 };

@@ -25,7 +25,7 @@ it.each(["0.75", "1.5", "1.8x1", "1", "2", "2x2", "2x1"])(`${execution}: accepts
     const chunks: number[] = [];
     let stderr = "";
     const result = await command.execute({
-      command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs,
+      command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { chunks.push(...chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
@@ -34,7 +34,7 @@ it.each(["0.75", "1.5", "1.8x1", "1", "2", "2x2", "2x1"])(`${execution}: accepts
     output = Uint8Array.from(chunks);
   } else {
     const result = execution === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, execution === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, execution === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }

@@ -1,5 +1,6 @@
+import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem, type FileSystem } from '@poe-code/safe-fs';
+import { createMemoryFileSystem } from '@poe-code/safe-fs';
 import { stageRetainedXmlReplacement } from './retained-xml-publication.js';
 import { fixture, xml, tree } from '../tests/fixtures/validation.js';
 import { storedArchive } from '../tests/fixtures/archive.js';
@@ -10,23 +11,20 @@ for (const mode of ['success', 'no-op', 'limit', 'source', 'replacement-source',
   const original = storedArchive(Object.entries(volume.toJSON()).map(([path, text]) => ({ name: path.slice(6), bytes: encode(text!) })));
   const owner = createMemoryFileSystem(), controller = new AbortController(), signal = controller.signal;
   let written = 0, outstanding = 0, peak = 0, handles = 0;
-  const fs = new Proxy(owner, { get(target, key) {
-    if (key === 'readFile') return async () => { throw new Error('whole payload read forbidden'); };
-    if (key === 'open') return async (...args: Parameters<NonNullable<FileSystem['open']>>) => {
-      const handle = await owner.open!(...args); handles++;
+  const fs = owner;
+  observeAnonymousFiles(fs.fuse!, handle => {
+       handles++;
       return new Proxy(handle, { get(target, key) {
         if (key === 'write') return async (...args: Parameters<typeof handle.write>) => {
           if (mode === 'storage') throw new Error('storage failed');
-          outstanding += args[0].length; peak = Math.max(peak, outstanding);
-          try { await Promise.resolve(); written += args[0].length; return await handle.write(...args); }
-          finally { outstanding -= args[0].length; }
+          outstanding += args[3].length; peak = Math.max(peak, outstanding);
+          try { await Promise.resolve(); written += args[3].length; return await handle.write(...args); }
+          finally { outstanding -= args[3].length; }
         };
-        if (key === 'close') return async () => { handles--; await handle.close(); };
+        if (key === "release") return async (...parameters: Parameters<typeof handle.release>) => { handles--; await handle.release(...parameters); };
         const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
       } });
-    };
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } });
+    });
   const reused = new Uint8Array(16384);
   const input = { size: original.length,
     async read(p: number, n: number) { const size = Math.min(n, reused.length, original.length - p); reused.set(original.subarray(p, p + size)); return reused.subarray(0, size); },
@@ -34,7 +32,7 @@ for (const mode of ['success', 'no-op', 'limit', 'source', 'replacement-source',
   };
   const replacement = encode(xml('sld', tree('2')).replace('<p:cSld>', mode === 'no-op' ? '<p:cSld>' : '<p:cSld name="' + '港'.repeat(14000) + '">'));
   const run = stageRetainedXmlReplacement(input, (async function* () { const chunk = new Uint8Array(4096); for (let offset = 0; offset < replacement.length; offset += chunk.length) { if (mode === 'replacement-source') throw new Error('replacement-source failed'); const length = Math.min(chunk.length, replacement.length - offset); chunk.set(replacement.subarray(offset, offset + length)); yield chunk.subarray(0, length); chunk.fill(255); } })(), { part: '/slide.xml' },
-    { signal, validationLimits: { maxBytes: Infinity, maxNodes: Infinity, maxDepth: Infinity, maxEntries: Infinity, maxParts: Infinity, maxRelationships: Infinity }, workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, { json: true, dryRun: false, destination: '-', maxOutputBytes: mode === 'limit' ? 10 : Infinity });
+    { signal, validationLimits: { maxBytes: Infinity, maxNodes: Infinity, maxDepth: Infinity, maxEntries: Infinity, maxParts: Infinity, maxRelationships: Infinity }, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, { json: true, dryRun: false, destination: '-', maxOutputBytes: mode === 'limit' ? 10 : Infinity });
   if (mode === 'replacement-source') await expect(run).rejects.toMatchObject({ code: 'io-failure', phase: 'admit' });
   else if (mode === 'source' || mode === 'storage') await expect(run).rejects.toThrow(`${mode} failed`);
   else if (mode === 'limit') await expect(run).rejects.toMatchObject({ code: 'resource-limit', phase: 'publish' });

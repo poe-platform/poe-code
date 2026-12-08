@@ -18,7 +18,7 @@ async function fixture(options: Partial<ShellOptions> = {}) {
   const fs = new MemoryFileSystem();
   for (const directory of ["/work", "/work/.inner", "/work/outer", "/scripts", "/next", "/dev"]) await fs.mkdir(directory, { recursive: true });
   for (const path of ["/work/visible", "/work/.hidden", "/work/..keep", "/work/.inner/.deep", "/work/.inner/plain", "/work/outer/.deep", "/work/outer/plain"]) await fs.writeFile(path, new Uint8Array());
-  const shell = new Shell({ fs, cwd: "/work", env: { HOME: "/", PATH: "/scripts" }, ...options }).use(standardCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { HOME: "/", PATH: "/scripts" }, ...options }).use(standardCommands());
   shell.register({ name: "argv", async execute({ args, stdout }) { await writeText(stdout, `${JSON.stringify(args)}\n`); return { exitCode: 0 }; } });
   return { shell, fs };
 }

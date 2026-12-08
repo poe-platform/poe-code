@@ -11,7 +11,7 @@ async function parity(blocks: readonly Block[]) {
   if (wire.kind !== "text") throw new Error("Expected text");
   const input = {bytes: new TextEncoder().encode(wire.text)};
   const expected = await convert([input], {from: "json", to: "odt"}, {}).catch(error => error);
-  const fs = new MemoryFileSystem(), working = {fs, directory: "/", cacheBytes: 16384}, chunks: Uint8Array[] = [];
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, working = {fs: nativeFs, directory: "/", cacheBytes: 16384}, chunks: Uint8Array[] = [];
   const context = {workingFiles: working, output: {async write(bytes: Uint8Array) {chunks.push(bytes.slice()); await Promise.resolve();}, async close() {}, async abort() {}}};
   const readFile = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole-file reads forbidden"));
   const acquire = vi.spyOn(ExecutionContext.prototype,"acquire").mockRejectedValue(new Error("Collector forbidden"));

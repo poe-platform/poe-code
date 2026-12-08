@@ -219,7 +219,7 @@ test("sort ordering modes apply to keys, stable ties, uniqueness, reverse and ch
 
 test("reported sort options work through the public agent command shell", async () => {
   const fs = await fixture({ versions: "v10\nv2\nv1\n", numbers: "1e2\n3\n-2e1\n", months: "Dec\nFeb\nJan\n", dictionary: "a-b\naa\na!\n", nonprinting: "ab\na\u0001a\n", input: "a\nc\n", second: "b\nd\n" });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   for (const [command, expected] of [
     ["sort -V versions", "v1\nv2\nv10\n"],
     ["sort --sort=version versions", "v1\nv2\nv10\n"],

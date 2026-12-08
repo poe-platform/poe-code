@@ -9,7 +9,7 @@ for (const [script, expected] of [
   ['date -u -d "$(date -u -d @1700000000 \'+%c\')" +%F', "2023-11-14\n"],
 ] as const) {
   test(`Shell date parses asctime layout: ${script}`, async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.stdout, expected);
@@ -20,7 +20,7 @@ for (const [script, expected] of [
 }
 
 test("Shell date accepts month-name dates and its default UTC output", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("date -u -d 'Jan 5 2024' +%F; date -u -d '5 Jan 2024' +%F; date -u -d '5-Jan-2024' +%F; date -u -d 'January 5, 2024 3pm' +%FT%T; date -u -d 'Fri Jan  5 10:20:30 UTC 2024' +%s");
     assert.equal(result.stdout, "2024-01-05\n2024-01-05\n2024-01-05\n2024-01-05T15:00:00\n1704450030\n");
@@ -35,7 +35,7 @@ test("Shell date accepts month-name dates and its default UTC output", async () 
 
 
 test("Shell date accepts weekday prefixes before explicit dates", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("date -u -d 'Fri, 5 Jan 2024' +%F; date -u -d 'Friday January 5 2024' +%F; date -u -d 'fri 2024-01-05' +%F");
     assert.equal(result.stdout, "2024-01-05\n2024-01-05\n2024-01-05\n");

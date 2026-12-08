@@ -11,7 +11,7 @@ it("preserves split Unicode and backpressure after complete output admission", a
   function* parts() {
     yield "x".repeat(65535); yield "\ud83d"; yield "\ude00é".repeat(2000); complete = true;
   }
-  const context: CommandContext = { command: "ffprobe", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+  const context: CommandContext = { command: "ffprobe", args: [], cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stderr: { async write() {} }, stdout: { async write(bytes) {
       expect(complete).toBe(true); expect(bytes.length).toBeLessThanOrEqual(16384); received.push(bytes);
       if (received.length === 1) { entered(); await pending; }
@@ -27,7 +27,7 @@ it("preserves split Unicode and backpressure after complete output admission", a
 
 it("cleans staged fragments when record enumeration fails before publication", async () => {
   const fs = new MemoryFileSystem(), reason = new Error("record failed"); let writes = 0;
-  const context: CommandContext = { command: "ffprobe", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
+  const context: CommandContext = { command: "ffprobe", args: [], cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stderr: { async write() {} }, stdout: { async write() { writes++; } } };
   function* parts() { yield "x".repeat(100000); throw reason; }
   await expect(writeProbeOutput(context, parts(), () => {})).rejects.toBe(reason);

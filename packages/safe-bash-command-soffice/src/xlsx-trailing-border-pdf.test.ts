@@ -46,7 +46,7 @@ it("CLI and async SDK omit distant border padding while preserving both sheets a
 
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input.xlsx", input);
-    const cli = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+    const cli = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(cli.exitCode, 0);

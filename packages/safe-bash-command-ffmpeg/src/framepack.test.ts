@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
@@ -14,18 +15,14 @@ for (const layout of ["sbs", "tab", "format=sbs", "format=tab", "3", "4", ""]) {
       "/right.mp4": readFileSync(new URL("./fixtures/framepack-right.mp4", import.meta.url))
     });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-v", "error", "-i", "/left.mp4", "-i", "/right.mp4",
         "-filter_complex", `[0:v][1:v]framepack${layout ? `=${layout}` : ""}[v]`, "-map", "[v]", "-c:v", "libx264", "/out.mp4"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += Buffer.from(bytes).toString(); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     const track = parseMp4(volume.readFileSync("/out.mp4") as Buffer).tracks[0]!;
     assert.equal(track.width, vertical ? 16 : 32);
@@ -59,18 +56,14 @@ for (const [filter, secondInput, succeeds] of [
   it(`framepack generated inputs: ${filter}, ${secondInput}`, async () => {
     const volume = Volume.fromJSON({ "/out.mp4": "keep existing output on error" });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-v", "error", "-f", "lavfi", "-i", "color=red:s=16x16:r=2:d=1.5",
         "-f", "lavfi", "-i", secondInput, "-filter_complex", filter, "-map", "[v]", "/out.mp4"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += Buffer.from(bytes).toString(); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, succeeds ? 0 : 1, stderr);
     if (!succeeds) {
       assert.match(stderr, /framepack:/);

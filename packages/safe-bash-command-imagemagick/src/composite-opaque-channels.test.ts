@@ -10,7 +10,7 @@ for (const route of ["sync", "buffered", "retained"] as const) {
                     "(", "xc:blue", ...(alpha === "source" ? ["-alpha", "set"] : []), ")",
                     "-compose", mode, "-composite", "-format", "%[channels]", "info:"];
                 const result = route === "sync" ? runMagickCliSync(args, new Map())
-                    : await runMagickCli(args, route === "retained" ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+                    : await runMagickCli(args, route === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
                 expect(result.exitCode, result.stderr).toBe(0);
                 expect(result.stdout).toBe(alpha === "destination" || ["CopyAlpha", "CopyOpacity", "ChangeMask"].includes(mode)
                     ? "srgba 4.0" : "srgb  3.0");
@@ -28,7 +28,7 @@ for (const route of ["sync", "buffered", "retained"] as const) {
     ])(`${route}: opaque composite followed by $args`, async ({ args, expected }) => {
         const argv = ["-size", "2x1", "xc:rgb(20%,40%,60%)", "xc:gray(50%)", "-compose", "Multiply", "-composite", ...args];
         const result = route === "sync" ? runMagickCliSync(argv, new Map())
-            : await runMagickCli(argv, route === "retained" ? { filesystem: new MemoryFileSystem(), cwd: "/" } : new Map());
+            : await runMagickCli(argv, route === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stdout).toBe(expected);
     });

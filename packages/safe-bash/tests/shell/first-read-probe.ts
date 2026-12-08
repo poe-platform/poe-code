@@ -93,12 +93,12 @@ try {
     || scenario === "first-read-curl-body-acquired"
     || scenario === "first-read-required-destinations";
   if (scenario === "first-read-s3") {
-    ({ fs } = await s3Fixture(trace, { async getObjectStream(_input, options) {
+    ({ fs } = await s3Fixture(trace, { async getObjectStream(input, options) {
       assert.ok(options?.abortSignal);
-      return { Body: fixture.pendingSource(options.abortSignal), ContentLength: 13 };
+      return { Body: fixture.pendingSource(options.abortSignal), ContentLength: 13, ETag: input.IfMatch };
     } }));
   } else if (remote) {
-    const remoteFixture = await httpFixture(trace, (request, response) => {
+    const remoteFixture = await httpFixture(trace, (request, response, mock) => {
       if (request.method !== "GET") return false;
       fixture.serverResponseStarted();
       response.once("close", () => fixture.serverResponseClosed());
@@ -108,7 +108,7 @@ try {
         fixture.started.resolve();
         return true;
       }
-      response.writeHead(200, { "Content-Length": "13" });
+      response.writeHead(200, { "Content-Length": "13", ETag: mock.etag("/input")! });
       response.flushHeaders();
       if (scenario !== "first-read-webdav-body-acquired" && scenario !== "first-read-curl-body-acquired") {
         setImmediate(() => fixture.started.resolve());
@@ -129,7 +129,7 @@ try {
 
   // The process deadline includes startup; load the production stream commands
   // exercised here without the unrelated agent command families.
-  instance = new Shell({ fs }).use(standardCommands());
+  instance = new Shell({ fs: fs.fuse! }).use(standardCommands());
   if (scenario === "first-read-curl-body" || scenario === "first-read-curl-headers"
     || scenario === "first-read-curl-body-acquired" || scenario === "first-read-required-destinations") {
     assert.ok(url);

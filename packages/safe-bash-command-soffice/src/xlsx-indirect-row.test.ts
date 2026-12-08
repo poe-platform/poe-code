@@ -30,7 +30,7 @@ for (const start of [5, 8]) for (const cached of [false, true]) for (const route
       const filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/input.xlsx", source);
       let stderr = "";
-      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs: filesystem,
+      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
       assert.equal(result.exitCode, 0, stderr);

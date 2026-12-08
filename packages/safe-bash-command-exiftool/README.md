@@ -50,7 +50,7 @@ import { exiftoolCommands, inspectPng } from "@poe-platform/safe-bash/commands/e
 const fs = createMemoryFileSystem();
 // imageBytes is a valid PNG supplied by your application.
 await fs.writeFile("/image.png", imageBytes);
-const shell = new Shell({ fs }).use(exiftoolCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(exiftoolCommands());
 try {
   const result = await shell.exec("exiftool -Title=Example /image.png");
   if (result.exitCode) throw new Error(result.stderr);
@@ -108,9 +108,8 @@ metadata or make CSV an import format.
 
 Resource quotas are unlimited by default. Set independent byte/work limits with
 `exiftoolCommands({ limits })` or `createExiftoolCommand({ limits })`.
-`maxArguments`, `maxFiles`, `maxArgfileDepth` and `maxStagingAttempts` explicitly
-limit expanded arguments, file operands, argument-file nesting and staging
-collision attempts. Explicit limits must be nonnegative safe integers; setting
+`maxArguments`, `maxFiles` and `maxArgfileDepth` explicitly limit expanded
+arguments, file operands and argument-file nesting. Explicit limits must be nonnegative safe integers; setting
 one quota leaves all others unlimited. Argument-file cycles remain rejected.
 
 XML emits RDF descriptions with tag-group namespaces and escaped values; `-T` emits

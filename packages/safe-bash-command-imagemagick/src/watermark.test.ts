@@ -26,7 +26,7 @@ for (const retained of [false, true]) {
         files.set(path, bytes);
         await fs.writeFile(path, bytes);
       }
-      const input = retained ? { filesystem: fs, cwd: "/" } : files;
+      const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
       const settings = ["-compose", "Modulate", "-define", `compose:args=${amount}`];
       const result = entry === "sync"
         ? runCompositeCliSync(["-watermark", amount, "/overlay.png", "/base.png", "/out.png"], files)

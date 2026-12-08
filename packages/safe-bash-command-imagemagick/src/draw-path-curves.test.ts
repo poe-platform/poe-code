@@ -18,12 +18,12 @@ for (const mode of ["map", "filesystem", "command"] as const) {
         const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>(), chunks: Uint8Array[] = [];
         const argumentValues = createCommandArguments(args);
         const context: CommandContext = {
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write() {} },
         };
         const result = mode === "command" ? await createMagickCommand().execute(context)
-            : await runConvertCli(args, mode === "filesystem" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const pixels = mode === "command" ? Buffer.concat(chunks) : Buffer.from(mode === "map" ? files.get("/out.gray")! : await filesystem.readFile("/out.gray"));
         expect(pixels.length).toBe(81);

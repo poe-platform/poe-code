@@ -8,7 +8,7 @@ const encoder = new TextEncoder();
 
 test('saved independent fixtures qualify CLI status, bytes and read-only effects', async t => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(htmlqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(htmlqCommands());
   t.after(() => shell.dispose());
   for (const [id, source, argv, expected] of independentFixtures) {
     await fs.writeFile('/fixture', encoder.encode(source));
@@ -24,7 +24,7 @@ test('saved independent fixtures qualify CLI status, bytes and read-only effects
 
 test('independent htmlq extraction composes with sort/uniq and jq without VFS effects', async t => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands()).use(htmlqCommands({ replace: true }));
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(htmlqCommands({ replace: true }));
   t.after(() => shell.dispose());
   await fs.writeFile('/saved.html', encoder.encode('<p>B</p><p>A</p><p>B</p><a href="/b"></a><a href="/a"></a>'));
   const before = await fs.readFile('/saved.html');
@@ -42,7 +42,7 @@ test('independent htmlq extraction composes with sort/uniq and jq without VFS ef
 
 test('htmlq actual pipeline, redirect and VFS script agree with typed SDK', async t => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands()).use(htmlqCommands({ replace: true }));
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(htmlqCommands({ replace: true }));
   t.after(() => shell.dispose());
   await fs.writeFile('/input', encoder.encode('<p>A<b>B</b></p><p>C</p>'));
   await fs.writeFile('/run.sh', encoder.encode('cat /input | htmlq p -t > /output; cat /output'));
@@ -61,7 +61,7 @@ test('htmlq actual pipeline, redirect and VFS script agree with typed SDK', asyn
 
 test('htmlq atomic output reads source aliases fully and rejects destination symlinks', async t => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(htmlqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(htmlqCommands());
   t.after(() => shell.dispose());
   await fs.writeFile('/source', encoder.encode('<p>A</p>'));
   await fs.symlink('/source', '/alias');
@@ -78,7 +78,7 @@ test('htmlq atomic output reads source aliases fully and rejects destination sym
 
 test('htmlq output quota rolls back files while stdout exposes an admitted prefix', async t => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(htmlqCommands({ limits: { outputBytes: 3 } }));
+  const shell = new Shell({ fs: fs.fuse! }).use(htmlqCommands({ limits: { outputBytes: 3 } }));
   t.after(() => shell.dispose());
   await fs.writeFile('/input', encoder.encode('<p>A</p><p>B</p>'));
   await fs.writeFile('/existing', encoder.encode('KEEP'));
@@ -98,7 +98,7 @@ test('htmlq output quota rolls back files while stdout exposes an admitted prefi
 
 test('htmlq shell redirect truncation is distinct from atomic output', async t => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(htmlqCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(htmlqCommands());
   t.after(() => shell.dispose());
   await fs.writeFile('/input', encoder.encode('<p>KEEP</p>'));
   await fs.symlink('/input', '/alias');
@@ -109,7 +109,7 @@ test('htmlq shell redirect truncation is distinct from atomic output', async t =
 
 test('htmlq denied host paths and URLs never fetch or execute inert HTML', async t => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, env: { SECRET: 'denied-credential' } }).use(htmlqCommands());
+  const shell = new Shell({ fs: fs.fuse!, env: { SECRET: 'denied-credential' } }).use(htmlqCommands());
   t.after(() => shell.dispose());
   const network = t.mock.method(globalThis, 'fetch', () => { throw new Error('network denied'); });
   for (const filename of ['/etc/passwd', '/usr/bin/htmlq', 'https://example.invalid/secret']) {
@@ -172,7 +172,7 @@ for (const transport of ['staged', 'buffered'] as const) test(`htmlq ${transport
 
 test('disposing a Shell cancels htmlq pending parsing and awaits producer cleanup once', async () => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs });
+  const shell = new Shell({ fs: fs.fuse! });
   let started!: () => void, returned = 0;
   const reading = new Promise<void>(resolve => { started = resolve; });
   const source = { [Symbol.asyncIterator]() { return {
@@ -197,7 +197,7 @@ test('disposing a Shell cancels htmlq pending parsing and awaits producer cleanu
 
 test('htmlq substitutions preserve inherited stdin and explicit input sources', async t => {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(agentCommands()).use(htmlqCommands({ replace: true }));
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(htmlqCommands({ replace: true }));
   t.after(() => shell.dispose());
   await fs.writeFile('/input.html', encoder.encode('<p>File</p>'));
   for (const [source, expected] of [

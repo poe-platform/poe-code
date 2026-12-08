@@ -27,7 +27,7 @@ it(`${route} rejects ${type === undefined ? "omitted paragraph as run" : "explic
     await expect(editDocumentParagraphs(input, {operation: type === undefined ? "runs.add" : "paragraphs.add", options: {text: "Added coast", style: "Coast", ...(type === undefined ? {paragraph: 1} : {}), output: "-"}}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: {async write(bytes) {memory.appendFileSync("/output", bytes);}}})).rejects.toMatchObject({code: "usage"});
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx ${type === undefined ? "runs" : "paragraphs"} add /input --text 'Added coast' --style Coast ${type === undefined ? "--paragraph 1 " : ""}--output -`);
+    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx ${type === undefined ? "runs" : "paragraphs"} add /input --text 'Added coast' --style Coast ${type === undefined ? "--paragraph 1 " : ""}--output -`);
     expect(result.exitCode).toBe(2); expect(result.stdout).toBe(""); expect(result.stderr).toContain("usage"); expect(await fs.readFile("/input")).toEqual(input);
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input)); expect(memory.readFileSync("/output", "utf8")).toBe("sentinel");

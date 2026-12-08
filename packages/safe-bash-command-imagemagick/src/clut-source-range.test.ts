@@ -22,14 +22,14 @@ it.each([
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         expect(await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         })).toMatchObject({ exitCode: 0 });
         expect(stderr).toBe("");
     } else {
         expect(mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" }))
+            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" }))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
     const bytes = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");

@@ -18,7 +18,7 @@ for (const retained of [false, true]) {
             const filesystem = new MemoryFileSystem();
             for (const [name, bytes] of files)
                 await filesystem.writeFile(`/${name}`, bytes);
-            const result = await runCompareCli(["-metric", "SSIM", "a.png", "b.png", "null:"], retained ? { filesystem, cwd: "/" } : files);
+            const result = await runCompareCli(["-metric", "SSIM", "a.png", "b.png", "null:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result.exitCode).toBe(identical ? 0 : 1);
             expect(result.stderr).toBe(identical ? "0 (0)" : "106.146 (0.00161969)");
         });

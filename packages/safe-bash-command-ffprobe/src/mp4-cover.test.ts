@@ -14,7 +14,7 @@ for (const explicit of [false, true]) for (const selection of [[], ["-select_str
     const args = [...(explicit ? ["-f", "mp4"] : []), "-v", "error", "-show_streams", "-show_format", "-of", "json", ...selection, "/art.m4a"];
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

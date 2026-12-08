@@ -12,7 +12,7 @@ for (const args of [["--data"], ["-d"], ["--target=elf64-x86-64", "-d"], ["-T", 
   test(`strings selects initialized data: ${args.join(" ")}`, async () => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/second.o", object);
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       const result = await shell.exec(`strings ${args.join(" ")} second.o`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -86,18 +86,15 @@ test("strings rejects unsupported targets before reading", async () => {
 
 test("strings object parsing owns reused producer chunks", async () => {
   const memory = createMemoryFileSystem();
-  const fs = new Proxy(memory, { get(target, key) {
-    if (key === "readStream") return async function* () {
-      const buffer = new Uint8Array(17);
-      for (let offset = 0; offset < object.length; offset += buffer.length) {
-        const count = Math.min(buffer.length, object.length - offset);
-        buffer.set(object.subarray(offset, offset + count));
-        yield buffer.subarray(0, count);
-      }
-      buffer.fill(0);
-    };
-    return Reflect.get(target, key);
-  } });
+  const buffer = new Uint8Array(17);
+  memory.fuse!.read = async (_ino, _fh, position, maximum) => {
+    const offset = Number(position);
+    const count = Math.min(buffer.length, maximum, object.length - offset);
+    buffer.fill(0);
+    buffer.set(object.subarray(offset, offset + count));
+    return buffer.subarray(0, count);
+  };
+  const fs = memory;
   const result = await runFixture(fixture("reuse", "strings", ["-d", "second.o"], "", { "second.o": object.toString("hex") }), {}, { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "SECOND_OWNED_DATA\n");

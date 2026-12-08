@@ -11,7 +11,7 @@ const gray16 = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAMAAAABEAAAAABuG5c
 it.each([false, true])("preserves low-order grayscale samples retained=%s", async retained => {
     const filesystem = new MemoryFileSystem(), files = new Map([["gray.png", gray16]]);
     await filesystem.writeFile("/gray.png", gray16);
-    const input = retained ? { filesystem, cwd: "/" } : files;
+    const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
     const expected = "# ImageMagick pixel enumeration: 3,1,0,65535,gray\n" +
         "0,0: (4660)  #123412341234  gray(7.1107%)\n" +
         "1,0: (4661)  #123512351235  gray(7.11223%)\n" +
@@ -28,7 +28,7 @@ it.each([false, true])("preserves low-order grayscale samples retained=%s", asyn
         "2,0: (65535,65535)  #FFFFFFFFFFFFFFFF  graya(255,1)\n" });
     if (retained) {
         const chunks: Uint8Array[] = [];
-        expect(await runConvertCli(["gray.png", "txt:-"], { filesystem, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes.slice()); } } })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+        expect(await runConvertCli(["gray.png", "txt:-"], { filesystem:filesystem.fuse!, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes.slice()); } } })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         expect(new TextDecoder().decode(Buffer.concat(chunks))).toBe(expected);
     }
     expect(await runConvertCli(["gray.png", "txt:out.dat"], input)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
@@ -40,7 +40,7 @@ it.each([false, true].flatMap(retained =>
 ))("selects pixel enumeration for $output retained=$retained", async ({ retained, output }) => {
     const fs = new MemoryFileSystem(), files = new Map([["input.png", png]]);
     await fs.writeFile("/input.png", png);
-    const result = await runConvertCli(["input.png", output], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runConvertCli(["input.png", output], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     const path = output.includes(":") ? output.slice(output.indexOf(":") + 1) : output;

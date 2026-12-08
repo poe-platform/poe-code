@@ -32,7 +32,7 @@ async function convert(input: Uint8Array, route = "async", extension = "xlsx"): 
     const filesystem = new MemoryFileSystem();
     await filesystem.writeFile(inputPath, input);
     let stderr = "";
-    const result = await runSofficeFileCli(args, { filesystem, stdout: { async write() {} },
+    const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, 0, stderr);
     assert.deepEqual(await filesystem.readFile(inputPath), input);

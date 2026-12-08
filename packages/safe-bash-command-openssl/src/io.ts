@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "safe-bash-contracts/filesystem";
 import { encodeBase64, decodePem } from "safe-bash-byte-codec-engine";
 import { FsError, readBytes, writeBytes, type CommandContext } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
@@ -71,7 +72,7 @@ export class Io {
     let size = 0;
     try {
       if (file) {
-        const bytes = await this.context.fs.readFile(this.path(file), { ...(remaining === Infinity ? {} : { maxBytes: remaining }), signal: this.context.signal });
+        const bytes = await readFuseFile(this.context.fs, this.path(file), { ...(remaining === Infinity ? {} : { maxBytes: remaining }), signal: this.context.signal });
         size = bytes.length;
         chunks.push(bytes);
       } else {
@@ -115,7 +116,7 @@ export class Io {
     const data = typeof bytes === "string" ? utf8.encode(bytes) : bytes;
     this.context.signal.throwIfAborted();
     if (data.length > this.maxBytes) throw new PublicDiagnostic(`output exceeds maximum buffered size of ${this.maxBytes} bytes`);
-    if (file) await writeFileOutput(this.context, data, output => this.context.fs.writeFile(this.path(file), output, { signal: this.context.signal }));
+    if (file) await writeFileOutput(this.context, data, output => writeFuseFile(this.context.fs, this.path(file), output, { signal: this.context.signal }));
     else await writeBytes(this.context.stdout, data, this.context.signal);
   }
 }

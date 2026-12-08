@@ -26,7 +26,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
      "-define", "connected-components:sort=area",
      ...(order === "reset" ? ["+define", "connected-components:sort-order"] : []),
      "-define", "connected-components:verbose=true", "-connected-components", String(connectivity), "out.png"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const small = connectivity === 8 ? [4] : [4, 5];
@@ -52,7 +52,7 @@ for (const order of [undefined, "increasing", "decreasing"] as const) {
   ];
   let stdout = "", stderr = "";
   const result = await createMagickCommand().execute({
-   command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+   command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
    stdin: (async function* () {})(), signal: new AbortController().signal,
    stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
    stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }

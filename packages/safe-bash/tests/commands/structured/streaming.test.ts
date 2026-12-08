@@ -143,7 +143,7 @@ test("pre-aborted signals produce no command I/O", async () => {
 
 test("actual Shell pipeline transforms multiple values, slurps, and uses relative -f", { timeout: 3000 }, async () => {
   const fs = new MemoryFileSystem(); await fs.mkdir("/work"); await fs.writeFile("/work/filter.jq", Buffer.from(".a"));
-  const shell = new Shell({ fs, cwd: "/work" }).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(structuredCommands());
   for (const program of ["jq -c '.a'", "jq -c -f filter.jq"]) {
     const result = await shell.exec(`printf '%s\\n' '{"a":1}' '{"a":2}' | ${program} | jq -sc 'add'`);
     assert.equal(result.stdout, "3\n"); assert.equal(result.exitCode, 0, result.stderr);
@@ -151,7 +151,7 @@ test("actual Shell pipeline transforms multiple values, slurps, and uses relativ
 });
 
 test("actual Shell downstream head closes a large jq generator", { timeout: 3000 }, async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(structuredCommands());
   const result = await shell.exec("jq -nc 'range(1000000000)' | head -n 1");
   assert.equal(result.stdout, "0\n"); assert.equal(result.exitCode, 0, result.stderr);
 });
@@ -176,7 +176,7 @@ test("actual Shell jq stream and sequence modes read virtual files", async () =>
   const fs = new MemoryFileSystem();
   await fs.writeFile("/nested", Buffer.from('{"a":[1]}'));
   await fs.writeFile("/sequence", Buffer.from('\x1e1\n\x1e2\n'));
-  const shell = new Shell({ fs }).use(structuredCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(structuredCommands());
   for (const mode of ["--stream", "--stream-errors"]) {
     const result = await shell.exec(`jq ${mode} -c . /nested`);
     assert.equal(result.exitCode, 0, result.stderr);

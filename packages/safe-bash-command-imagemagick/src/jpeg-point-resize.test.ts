@@ -26,11 +26,11 @@ for (const mode of ["sync", "async", "filesystem", "command"]) {
         ...(!before ? filter : []), ...(inline ? [] : ["-resize", "32x24!"]), "/output.png"];
       let stderr = "";
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "async" ? files : { filesystem, cwd: "/" });
+        : await runMagickCli(args, mode === "async" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
       expect(result.exitCode).toBe(0);
       expect("stderr" in result ? result.stderr : stderr).toBe("");
       const output = decodeImage(mode === "sync" || mode === "async" ? files.get("/output.png")! : await filesystem.readFile("/output.png"));

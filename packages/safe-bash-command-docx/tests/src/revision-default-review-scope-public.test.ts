@@ -22,7 +22,7 @@ it(`dedicated revision inventory does not hide non-body review; strict=${strict}
   else if (route === "sdk-batch") { const result = await api.executeDocumentBatch(input, batch, { dryRun: true }, context); ids = (result.results[0]!.data as { items: { properties: { name: string; value: unknown }[] }[] }).items.map(item => item.properties.find(property => property.name === "id")!.value); }
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec((route === "cli" ? `docx revisions list /input${scope === undefined ? "" : ` --scope ${scope}`}` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --dry-run`) + " --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(0); const result = JSON.parse(response.stdout), data = route === "cli" ? result.data : result.data.results[0].data; ids = data.items.map((item: { properties: { name: string; value: unknown }[] }) => item.properties.find(property => property.name === "id")!.value);

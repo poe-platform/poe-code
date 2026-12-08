@@ -4,7 +4,7 @@ import {MemoryFileSystem} from '@poe-code/safe-fs/core';
 import {createPythonBuildDependencies} from './build-dependencies.js';
 import {createPythonBuildEnvironment} from './build-environment.js';
 
-const context=()=>({fs:new MemoryFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,maxBytes:4096,stdout:{async write(){}},stderr:{async write(){}}});
+const context=()=>({fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,maxBytes:4096,stdout:{async write(){}},stderr:{async write(){}}});
 const request={source:'/source',name:'fixture',buildSystem:{requires:['declared==1'],backend:'fixture:backend',backendPath:['.'],check:[]},configSettings:{feature:['one','two']}};
 
 for(const host of [false,true])test('build preparation installs declared then missing dynamic dependencies and preserves explicit build state; host='+host,async()=>{

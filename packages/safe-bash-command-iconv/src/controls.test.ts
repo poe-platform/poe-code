@@ -10,7 +10,7 @@ for (const flag of ["-s", "--silent", "-sfUTF-8"]) {
   for (const file of [false, true]) test(`iconv ${flag} preserves ${file ? "file" : "stdin"} conversion`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/source", input);
-    const result = await run([flag, "-f", "UTF-8", "-t", "UTF-16BE", ...(file ? ["source"] : [])], input, {}, { fs });
+    const result = await run([flag, "-f", "UTF-8", "-t", "UTF-16BE", ...(file ? ["source"] : [])], input, {}, { fs: fs.fuse! });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdoutHex, expected);
     assert.equal(result.stderrHex, "");
@@ -21,7 +21,7 @@ for (const files of [[], ["-"], ["source"], ["source", "source"], ["source", "-"
   test(`iconv verbose reports named input progress: ${JSON.stringify(files)}`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/source", input);
-    const result = await run(["--silent", "--verbose", "-f", "UTF-8", "-t", "UTF-16BE", ...files], input, {}, { fs });
+    const result = await run(["--silent", "--verbose", "-f", "UTF-8", "-t", "UTF-16BE", ...files], input, {}, { fs: fs.fuse! });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdoutHex, expected.repeat(Math.max(1, files.length)));
     assert.equal(Buffer.from(result.stderrHex, "hex").toString(), files.filter(file => file !== "-").map(file => `${file}:\n`).join(""));

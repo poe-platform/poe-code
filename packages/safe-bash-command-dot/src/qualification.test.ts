@@ -208,7 +208,7 @@ async function run(command: CommandDefinition, args: string[], source: string) {
     args: createCommandArguments(args).args,
     cwd: "/",
     env: {},
-    fs: createMemoryFileSystem(),
+    fs: createMemoryFileSystem().fuse!,
     stdin: toByteSource(source),
     stdout: {
       async write(bytes) {

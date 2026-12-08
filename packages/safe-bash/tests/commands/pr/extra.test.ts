@@ -19,7 +19,7 @@ for (const [args, date, title] of [
     await fs.writeFile(`/work/${name}`, Buffer.from("alpha\nbeta\n"));
     await fs.utimes(`/work/${name}`, 946684800000, 946684800000);
   }
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC", POSIXLY_CORRECT: "1" } })
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC", POSIXLY_CORRECT: "1" } })
     .use(prCommands({ clock: () => 978307200000 }));
   try {
     const result = await shell.exec(`pr ${args}`, { stdin: Buffer.from("alpha\nbeta\n") });
@@ -31,7 +31,7 @@ for (const [args, date, title] of [
 });
 
 test("custom header date requires an argument", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(prCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(prCommands());
   try {
     const result = await shell.exec("pr --date-format");
     assert.equal(result.exitCode, 1);
@@ -53,7 +53,7 @@ for (const [args, stdout] of [
   await fs.mkdir("/work");
   await fs.writeFile("/work/data", Buffer.from("a\tb\nc\td\n"));
   await fs.writeFile("/work/left", Buffer.from("LEFT\nRIGHT\n"));
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
   try {
     const result = await shell.exec(`pr ${args}`);
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -69,7 +69,7 @@ for (const fixture of extraCases) test(`extra native: ${fixture.name}`, async ()
     await fs.writeFile(`/work/${name}`, Buffer.from(text));
     await fs.utimes(`/work/${name}`, 946684800000, 946684800000);
   }
-  const shell = new Shell({ fs, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands({ clock: () => 946684800000 }));
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands({ clock: () => 946684800000 }));
   try {
     const result = await shell.exec(`pr ${fixture.args.map(value => `'${value.split("'").join("'\\''")}'`).join(" ")}`, { stdin: Buffer.from(fixture.inputHex, "hex") });
     assert.deepEqual({ stdoutHex: Buffer.from(result.stdoutBytes).toString("hex"), stderrHex: Buffer.from(result.stderrBytes).toString("hex"), status: result.exitCode }, {

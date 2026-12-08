@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import type { FileStat, FileSystem } from "../../../src/contracts/index.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { run } from "./helpers.js";
 
 async function fixture(milliseconds: number, missing?: keyof FileStat): Promise<FileSystem> {

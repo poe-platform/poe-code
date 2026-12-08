@@ -23,7 +23,7 @@ import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { qpdfCommands } from "@poe-platform/safe-bash/commands/qpdf";
 
 const fs = createMemoryFileSystem();
-const shell = new Shell({ fs }).use(qpdfCommands());
+const shell = new Shell({ fs: fs.fuse! }).use(qpdfCommands());
 
 await shell.exec("qpdf --empty --pages /part1.pdf 1-2 /part2.pdf z -- /merged.pdf");
 ```

@@ -7,7 +7,7 @@ is private and bundled into Safe Bash; no separate package installation is neede
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { unix2dosCommands } from "@poe-platform/safe-bash/commands/unix2dos";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(unix2dosCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(unix2dosCommands());
 try {
   const result = await shell.exec("unix2dos", { stdin: "first\nsecond\n" });
   console.log(result.stdout); // Both lines end in CRLF.
@@ -32,11 +32,11 @@ composition. `agentCommands()` already includes unix2dos; use `replace: true`
 when deliberately replacing it. Existing `commands/line-endings` imports still work.
 
 Factories and the plugin accept `limits` for arguments, input/output, buffers,
-diagnostics, files, work, empty chunks, paths, depth and temporary file attempts.
+diagnostics, files, work, empty chunks, paths, depth.
 Limits are unbounded by default, and explicit values must be positive safe
 integers. The default chunk size is 16,384 bytes. Shell output budgets still
 cover file writes. Conversion uses only the supplied VFS and cancellation signal.
-Staged file publication requires stable file identity, exclusive creation,
-permissions and atomic rename capabilities. The virtual byte/UTF-16 profile
+Staged file publication requires anonymous files and guarded atomic publication
+through the supplied FUSE filesystem. The virtual byte/UTF-16 profile
 supports Node, browser and workerd through Safe Bash; unsupported native flags
 produce diagnostics.

@@ -12,7 +12,7 @@ it.each(["sync", "buffered", "retained"] as const)("identifies palette APNG fram
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.png", palette);
   const files = new Map([["/input.png", palette]]);
-  const input = mode === "retained" ? { filesystem: fs, cwd: "/" } : files;
+  const input = mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files;
   const identify = (args: string[]) => mode === "sync" ? runIdentifyCliSync(args, files, palette) : runIdentifyCli(args, input, palette);
   for (const path of ["APNG:/input.png", "apng:-"]) {
     expect(await identify(["-format", "%n %s %T %wx%h;", path])).toEqual({ exitCode: 0, stdout: "2 0 10 128x64;2 1 100 128x64;", stderr: "" });
@@ -38,7 +38,7 @@ it.each(["sync", "buffered", "retained"] as const)("rejects non-APNG and truncat
     const files = new Map([["/input", bytes]]);
     for (const path of ["APNG:/input", "APNG:/input[0]"]) {
       const args = ["-format", "%n %T", path];
-      const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 1, stdout: "" });
     }
   }
@@ -50,7 +50,7 @@ it.each([createIdentifyCommand(), createMagickCommand()])("streams APNG identify
   let stdout = "", stderr = "";
   const result = await command.execute({
     command: command.name, args: argumentValues.args, argumentValues,
-    fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+    fs: (new MemoryFileSystem()).fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () { yield palette; })(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

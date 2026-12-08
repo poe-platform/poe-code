@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -67,19 +68,15 @@ for (const graph of [false, true]) {
     it(`${graph ? "graph" : "simple"} ${filter} ${options.join(" ")}`, async () => {
       const volume = Volume.fromJSON({ "/in.y4m": input, "/o.raw": "KEEP" });
       let stderr = "";
-      const result = await createFfmpegCommand({ limits: { maxSamplesPerTrack: 100, maxMemoryBytes: 1000000 } }).execute({
+      const result = await executeWithVolume(createFfmpegCommand({ limits: { maxSamplesPerTrack: 100, maxMemoryBytes: 1000000 } }), {
         args: ["-v", "error", "-y", "-i", "/in.y4m",
           ...(graph ? ["-filter_complex", `[0:v]${filter}[out]`, "-map", "[out]"] : ["-vf", filter]),
           ...options, "-fps_mode", "passthrough", "-pix_fmt", "yuv444p", "-f", "rawvideo", "/o.raw"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-      } as never);
+      } as never, volume);
       if (indices) {
         assert.equal(result.exitCode, 0, stderr);
         assert.deepEqual(volume.readFileSync("/o.raw"), Buffer.concat(indices.map(index => frames[index]!)));

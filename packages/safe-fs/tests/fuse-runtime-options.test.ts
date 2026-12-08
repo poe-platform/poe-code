@@ -1,7 +1,145 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { readFuseFile, readFuseFileStream, resolveFusePath } from "../src/fs/fuse-runtime.js";
+import { FsError } from "../src/contracts/errors.js";
+import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
+import { accessFusePath, openFuseFile, readFuseFile, readFuseFileStream, readlinkFusePath, realpathFusePath, resolveFusePath, statFusePath } from "../src/fs/fuse-runtime.js";
+
+test("canonical paths preserve symlink traversal and release lookup ownership", async () => {
+  const fs = new MemoryFileSystem();
+  await fs.mkdir("/dir");
+  await fs.symlink("dir", "/alias");
+  const core = fs.fuse!;
+  let references = 0;
+  const view = { ...core,
+    async lookup(...args: Parameters<typeof core.lookup>) { const value = await core.lookup(...args); references++; return value; },
+    async forget(...args: Parameters<typeof core.forget>) { references -= args[1]; await core.forget(...args); },
+  };
+  try {
+    assert.equal(await realpathFusePath(view, "/alias/../alias"), "/dir");
+    assert.equal(await readlinkFusePath(view, "/alias"), "dir");
+    await assert.rejects(readlinkFusePath(view, "/dir"), { code: "EINVAL" });
+    assert.equal(references, 0);
+  } finally { await core.destroy(); }
+});
+
+test("native metadata and access release their walks and preserve final symlink selection", async () => {
+  const fs = new MemoryFileSystem();
+  await fs.writeFile("/file", Uint8Array.of(1, 2));
+  await fs.symlink("file", "/link");
+  const backing = fs.fuse!;
+  let retained = 0;
+  const core = { ...backing,
+    async lookup(...args: Parameters<typeof backing.lookup>) { const entry = await backing.lookup(...args); retained++; return entry; },
+    async forget(...args: Parameters<typeof backing.forget>) { retained -= args[1]; await backing.forget(...args); },
+  };
+  try {
+    assert.equal((await statFusePath(core, "/link")).size, 2n);
+    assert.equal((await statFusePath(core, "/link", { followFinal: false })).type, "symlink");
+    await accessFusePath(core, "/link", 4);
+    await fs.chmod("/file", 0);
+    await assert.rejects(accessFusePath(core, "/link", 4), { code: "EACCES" });
+    assert.equal(retained, 0);
+  } finally { await core.destroy(); }
+});
+
+test("sequential descriptor streams ignore regular-file size metadata and require bounded collection", async () => {
+  const memory = new MemoryFileSystem();
+  const core = createDeviceFuseFileSystem(memory.fuse!, {
+    keys: () => [3],
+    get: () => ({ identity: {}, async getattr() { return { type: "file", size: 100n, mode: 0o100600 }; },
+      async access() {}, async open() {
+        let position = 0n;
+        return {
+          async fileInfo() { return { seekable: false }; },
+          async read(offset, size) {
+            assert.equal(offset, position);
+            const length = Math.min(size, Number(2n - position));
+            position += BigInt(length);
+            return new Uint8Array(length).fill(65);
+          },
+          async release() {},
+        };
+      },
+    }),
+  });
+  try {
+    assert.deepEqual(await readFuseFile(core, "/dev/fd/3", { maxBytes: 2 }), Uint8Array.of(65, 65));
+    await assert.rejects(readFuseFile(core, "/dev/fd/3"), { code: "EFBIG" });
+    await assert.rejects(readFuseFileStream(core, "/dev/fd/3", { start: 1 }).next(), { code: "ESPIPE" });
+  } finally { await core.destroy(); await memory.fuse!.destroy(); }
+});
+
+test("native opens retain independent read and readwrite handles without truncation", async () => {
+  const core = await fixture();
+  const reader = await openFuseFile(core, "/file", { flag: "r" });
+  const writer = await openFuseFile(core, "/file", { flag: "r", access: "readwrite" });
+  try {
+    await core.rename!(core.root, new TextEncoder().encode("file"), core.root, new TextEncoder().encode("moved"));
+    assert.equal(await core.write!(writer.ino, writer.fh, 2n, new TextEncoder().encode("!")), 1);
+    assert.equal(new TextDecoder().decode(await core.read(reader.ino, reader.fh, 0n, 6)), "ab!def");
+    await assert.rejects(core.write!(reader.ino, reader.fh, 0n, Uint8Array.of(1)), { code: "EBADF" });
+    await assert.rejects(openFuseFile(core, "/missing", { flag: "r" }), { code: "ENOENT" });
+  } finally { await reader.release(); await writer.release(); await core.destroy(); }
+});
+
+test("native reads treat unsupported descriptor information as unknown", async () => {
+  const core = await fixture();
+  const view = { ...core, async fileInfo() { throw new FsError("ENOTSUP"); } };
+  try {
+    assert.equal(new TextDecoder().decode(await readFuseFile(view, "/file", { maxBytes: 6 })), "abcdef");
+    await assert.rejects(readFuseFile(view, "/file"), { code: "EFBIG" });
+    await assert.rejects(readFuseFileStream(view, "/file", { start: 1 }).next(), { code: "ESPIPE" });
+  } finally { await core.destroy(); }
+});
+
+test("native reads preserve descriptor information failures and falsey cancellation", async () => {
+  const core = await fixture();
+  let releases = 0;
+  const view = { ...core,
+    async release(...args: Parameters<typeof core.release>) { releases++; await core.release(...args); },
+  };
+  try {
+    const failure = new FsError("EIO");
+    await assert.rejects(readFuseFile({ ...view, async fileInfo() { throw failure; } }, "/file", { maxBytes: 6 }), error => error === failure);
+    for (const reason of [null, false, 0, ""]) {
+      const controller = new AbortController();
+      await assert.rejects(readFuseFile({ ...view, async fileInfo() {
+        controller.abort(reason);
+        throw new FsError("ENOTSUP");
+      } }, "/file", { maxBytes: 6, signal: controller.signal }), error => error === reason);
+    }
+    assert.equal(releases, 5);
+  } finally { await core.destroy(); }
+});
+
+test("native no-follow opens reject final symlinks before truncation", async () => {
+  const fs = new MemoryFileSystem();
+  await fs.writeFile("/file", Uint8Array.of(1));
+  await fs.symlink("file", "/link");
+  const core = fs.fuse!;
+  try {
+    await assert.rejects(openFuseFile(core, "/link", { noFollow: true, flag: "w" }), { code: "ELOOP" });
+    assert.deepEqual(await readFuseFile(core, "/file"), Uint8Array.of(1));
+  } finally { await core.destroy(); }
+});
+
+test("an explicit retained root rejects parent traversal beyond its boundary", async () => {
+  const memory = new MemoryFileSystem();
+  await memory.mkdir("/jail");
+  await memory.mkdir("/jail/child");
+  await memory.symlink("../outside", "/jail/link");
+  const core = memory.fuse!;
+  const jail = await resolveFusePath(core, "/jail");
+  try {
+    for (const path of ["..", "../outside", "child/../..", "link"]) {
+      await assert.rejects(resolveFusePath(core, path, { root: jail.ino }), { code: "EACCES" });
+    }
+    const implicit = await resolveFusePath(core, "/..");
+    assert.equal(implicit.ino, core.root);
+    await implicit.forget();
+  } finally { await jail.forget(); await core.destroy(); }
+});
 
 async function fixture() {
   const fs = new MemoryFileSystem();

@@ -8,7 +8,7 @@ import { basicCommands } from "../../../../src/commands/basic.js";
 import { createJobState } from "../../../../src/shell/extensions/jobs/state.js";
 
 test("mapfile extension replaces core builtins by default", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [mapfileExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension()] });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const result = await shell.exec("mapfile -t values <<<'hello'; printf '%s' \"${values[0]}\"");
@@ -18,7 +18,7 @@ test("mapfile extension replaces core builtins by default", async context => {
 
 for (const spec of ["%1", "%%", "%+", "%-"]) {
   test(`wait accepts ${spec}`, async context => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [jobsExtension()] });
+    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [jobsExtension()] });
     context.after(() => shell.dispose());
     const result = await shell.exec(`{ exit 7; } & { exit 9; } & wait ${spec}`);
     assert.equal(result.stderr, "");
@@ -28,7 +28,7 @@ for (const spec of ["%1", "%%", "%+", "%-"]) {
 
 for (const target of ["%1", "$!"]) {
 test(`jobs lists virtual children and kill terminates ${target}`, async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [jobsExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [jobsExtension()] });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   let release!: () => void;
@@ -51,7 +51,7 @@ test(`jobs lists virtual children and kill terminates ${target}`, async context 
 }
 
 test("jobs and kill signal listing are available without operands", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [jobsExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [jobsExtension()] });
   context.after(() => shell.dispose());
   const result = await shell.exec("{ exit 0; } & jobs; kill -l; wait");
   assert.equal(result.stderr, "");
@@ -61,7 +61,7 @@ test("jobs and kill signal listing are available without operands", async contex
 });
 
 test("kill lists signals and rejects foreign PIDs", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [jobsExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [jobsExtension()] });
   context.after(() => shell.dispose());
   const result = await shell.exec("kill -l 15; kill 2147483647");
   assert.equal(result.stdout, "TERM\n");
@@ -70,7 +70,7 @@ test("kill lists signals and rejects foreign PIDs", async context => {
 });
 
 test("kill converts signal names and numbers through the portable virtual catalog", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [jobsExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [jobsExtension()] });
   context.after(() => shell.dispose());
   const result = await shell.exec("kill -l 1 2 9 15 17 31; kill -l HUP INT KILL TERM CHLD SYS");
   assert.equal(result.stdout, "HUP\nINT\nKILL\nTERM\nCHLD\nSYS\n1\n2\n9\n15\n17\n31\n");
@@ -79,7 +79,7 @@ test("kill converts signal names and numbers through the portable virtual catalo
 });
 
 test("wait -n accepts job specs and publishes the virtual PID", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [jobsExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [jobsExtension()] });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const result = await shell.exec("{ exit 7; } & wait -n -p child %1; printf '%s:%s' \"$child\" \"$!\"");
@@ -90,7 +90,7 @@ test("wait -n accepts job specs and publishes the virtual PID", async context =>
 });
 
 test("unknown job specs return 127", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem(), extensions: [jobsExtension()] });
+  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [jobsExtension()] });
   context.after(() => shell.dispose());
   const result = await shell.exec("wait %99");
   assert.equal(result.exitCode, 127);

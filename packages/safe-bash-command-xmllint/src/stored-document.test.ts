@@ -7,31 +7,23 @@ import { createXmllintCommand } from "./index.js";
 for (const args of [[], ["--recover", "--noout"], ["--recover"], ["--recover", "--nocdata"], ["--recover", "--xpath", "count(//x)"], ["--xpath", "concat(/r, /r)"], ["--nocdata"], ["--noblanks", "--xpath", "count(//x)"], ["--noblanks"], ["--encode", "UTF-16"], ["--xpath", "count(//x)"], ["--xpath", "//x[last()]"]])
 for (const cancel of [false, true]) test(`XML formatting uses injected paged storage and retires it (${args.join(" ")}, cancel=${cancel})`, async () => {
   const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("sink stopped");
+  const core = fs.fuse!;
   let opened = 0, closed = 0, written = 0, output = 0, outstanding = 0;
-  const injected = new Proxy(fs, { get(target, key) {
-    if (key === "readFile" || key === "writeFile") return () => assert.fail("document must use bounded descriptor I/O");
-    if (key === "open") return async (...args: Parameters<typeof fs.open>) => {
-      const handle = await fs.open(...args); opened++;
-      return new Proxy(handle, { get(descriptor, member) {
-        if (member === "write") return async (...values: Parameters<typeof handle.write>) => {
-          assert.ok(values[0].byteLength <= 16384);
-          outstanding += values[0].byteLength;
-          assert.ok(outstanding <= 16384, "only one storage page may be awaiting write");
-          try { await Promise.resolve(); written += values[0].byteLength; return await handle.write(...values); }
-          finally { outstanding -= values[0].byteLength; }
-        };
-        if (member === "read") return async (...values: Parameters<typeof handle.read>) => {
-          assert.ok(values[0].byteLength <= 16384);
-          return handle.read(...values);
-        };
-        if (member === "close") return async (...values: Parameters<typeof handle.close>) => { closed++; return handle.close(...values); };
-        const value = Reflect.get(descriptor, member, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const injected = { ...core,
+    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
+      const created = await core.createAnonymous!(...args); opened++; return created;
+    },
+    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+      const bytes = args[3];
+      assert.ok(bytes.byteLength <= 16384);
+      outstanding += bytes.byteLength;
+      assert.ok(outstanding <= 16384, "only one storage page may be awaiting write");
+      try { await Promise.resolve(); written += bytes.byteLength; return await core.write!(...args); }
+      finally { outstanding -= bytes.byteLength; }
+    },
+    async read(...args: Parameters<typeof core.read>) { assert.ok(args[3] <= 16384); return core.read(...args); },
+    async release(...args: Parameters<typeof core.release>) { closed++; await core.release(...args); },
+  };
   const payload = "a".repeat(16384), encoder = new TextEncoder();
   const records = args.includes("concat(/r, /r)") ? 20 : 80;
   const result = Promise.resolve(createXmllintCommand().execute({ command: "xmllint",

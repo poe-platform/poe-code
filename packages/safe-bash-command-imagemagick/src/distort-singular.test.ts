@@ -12,7 +12,7 @@ it.each([
         const original = new TextEncoder().encode("KEEP");
         const files = new Map([["/out.png", original]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/out.png", original);
-        const result = await runMagickCli(["-size", "10x8", "gradient:red-blue", "-filter", "point", operator, method!, points!, "/out.png"], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runMagickCli(["-size", "10x8", "gradient:red-blue", "-filter", "point", operator, method!, points!, "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("Unsolvable Matrix");
         expect(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(original);
@@ -25,7 +25,7 @@ it.each([
 ])("preserves pixels for solvable %s identity points", async (method, points) => {
     for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = retained ? { filesystem, cwd: "/" } : files;
+        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
         expect((await runMagickCli(["-size", "10x8", "gradient:red-blue", "/in.png"], backend)).exitCode).toBe(0);
         const result = await runMagickCli(["/in.png", "-filter", "point", "-distort", method!, points!, "/out.png"], backend);
         expect(result.exitCode).toBe(0);

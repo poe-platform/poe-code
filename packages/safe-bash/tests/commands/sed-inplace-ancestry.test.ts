@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { CommandContext, FileSystem } from "../../src/contracts/index.js";
+import type { CommandContext } from "../../src/contracts/index.js";
+import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import { sedCommand } from "../../src/commands/text-programs/sed.js";
@@ -77,7 +78,7 @@ for (const missing of ["writeFileConditional", "confineExtraction", "openReadFil
 test("sed refuses a backup symlink without changing its referent or the input", async t => {
   const backing = await fixture({ file: "old\n", secret: "keep\n" });
   await backing.symlink("/work/secret", "/work/file.bak");
-  const shell = new Shell({ fs: backing, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: backing.fuse!, cwd: "/work" }).use(agentCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec("sed -i.bak 's/old/new/' file");
   assert.equal(result.exitCode, 1, result.stderr);
@@ -136,7 +137,7 @@ for (const phase of ["read", "publication"]) {
 
 test("sed in-place retains original backup bytes even after early quit", async t => {
   const backing = await fixture({ file: "first\nsecond\n", "file.bak": "previous" });
-  const shell = new Shell({ fs: backing, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: backing.fuse!, cwd: "/work" }).use(agentCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec("sed -i.bak 's/first/new/;q' file");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -150,7 +151,7 @@ for (const mode of [0o600, 0o644, 0o751]) {
       const backing = await fixture({ file: "first\nsecond\n" });
       await backing.chmod("/work/file", mode);
       if (existing) await backing.writeFile("/work/file.bak", new TextEncoder().encode("previous"), { mode: 0o660 });
-      const shell = new Shell({ fs: backing, cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: backing.fuse!, cwd: "/work" }).use(agentCommands());
       t.after(() => shell.dispose());
       const result = await shell.exec("sed -i.bak 's/first/new/;q' file");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -254,7 +255,7 @@ for (const reason of [false, 0, "", null]) {
 for (const operand of ["file/", "file/."]) {
   test(`sed in-place preserves directory traversal checks for ${operand}`, async t => {
     const backing = await fixture({ file: "old\n" });
-    const shell = new Shell({ fs: backing, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: backing.fuse!, cwd: "/work" }).use(agentCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`sed -i 's/old/new/' ${operand}`);
     assert.equal(result.exitCode, 1, result.stderr);

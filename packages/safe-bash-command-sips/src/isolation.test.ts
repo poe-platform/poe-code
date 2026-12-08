@@ -20,7 +20,7 @@ it("refuses missing output parents without creating directories", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/in.png", await sharp({ create: { width: 1, height: 1, channels: 3, background: "red" } }).png().toBuffer());
   const args = createCommandArguments(["-r", "90", "in.png", "-o", "missing/out.png"]);
-  const context = { command: "sips", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+  const context = { command: "sips", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} }
   } as CommandContext;
@@ -54,7 +54,7 @@ it("normalizes relative VFS paths and preserves metadata across independent file
   const execute = async (filesystem: typeof fs, cwd: string, argv: string[]) => {
     const output: string[] = [];
     const args = createCommandArguments(argv);
-    const context = { command: "sips", args: args.args, argumentValues: args, cwd, env: {}, fs: filesystem,
+    const context = { command: "sips", args: args.args, argumentValues: args, cwd, env: {}, fs:filesystem.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes: Uint8Array) { output.push(new TextDecoder().decode(bytes)); } }, stderr: { async write() {} }
     } as CommandContext;
@@ -73,7 +73,7 @@ it("charges serialized metadata to file output and subsequent input budgets", as
   const original = await sharp({ create: { width: 1, height: 1, channels: 3, background: "red" } }).png().toBuffer();
   await fs.writeFile("/in.png", original);
   const args = createCommandArguments(["-s", "description", "budgeted metadata", "in.png"]);
-  const context = { command: "sips", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+  const context = { command: "sips", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal, registerCleanup() {},
     stdout: { async write() {} }, stderr: { async write() {} }
   } as CommandContext;

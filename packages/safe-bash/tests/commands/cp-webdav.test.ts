@@ -18,7 +18,7 @@ for (const existing of [false, true]) for (const preserve of [false, true]) {
     if (existing) mock.files.set("/target", prior.slice());
     const remote = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch, requestStreamSupport: true });
     const fs = createMountFileSystem({ root: local, mounts: { "/remote": remote } });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(`cp --attributes-only ${preserve ? "--preserve=mode " : ""}source /remote/target`);
       assert.equal(result.exitCode, preserve ? 1 : 0, result.stderr);
@@ -54,7 +54,7 @@ for (const fault of ["denied", "competing-target"] as const) {
       return mock.fetch(url, init);
     } });
     const fs = createMountFileSystem({ root: local, mounts: { "/remote": remote } });
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec("cp --attributes-only source /remote/target");
       assert.equal(result.exitCode, 1);
@@ -80,7 +80,7 @@ for (const command of [
     await fs.mkdir("/work/tree/sub", { recursive: true });
     await fs.writeFile("/work/tree/file", new TextEncoder().encode("payload\n"));
     await fs.writeFile("/work/tree/sub/deep", new TextEncoder().encode("deep\n"));
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(command);
       assert.equal(result.exitCode, 1);
@@ -99,7 +99,7 @@ test("stock WebDAV rejects explicit mode preservation before creating the destin
   const mock = new MockDav();
   const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
   await fs.mkdir("/work/tree", { recursive: true });
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   try {
     for (const flags of ["-Rp", "-R --preserve=mode"]) {
       const result = await shell.exec(`cp ${flags} tree copied`);

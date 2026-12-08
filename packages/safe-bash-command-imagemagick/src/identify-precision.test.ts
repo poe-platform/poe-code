@@ -14,13 +14,13 @@ it.each(inputs)("honors identify precision for property and FX statistics (%s)",
   await fs.writeFile("/input.png", bytes);
   for (const [precision, expected] of [["12", high], ["3", low]] as const) {
     const args = ["-precision", precision, "-format", "%[mean]|%[fx:mean.r]", "/input.png"];
-    for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
+    for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
       expect(await runIdentifyCli(args, input)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     }
     const argumentValues = createCommandArguments(["identify", ...args]);
     let stdout = "", stderr = "";
     const result = await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -39,7 +39,7 @@ it.each([false, true])("uses significant digits for every formatted statistic (r
   const bytes = Buffer.from(inputs[0][0], "base64");
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/input.png", bytes);
-  const input = retained ? { filesystem, cwd: "/" } : new Map([["/input.png", bytes]]);
+  const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map([["/input.png", bytes]]);
   const format = "%[mean]|%[min]|%[max]|%[median]|%[standard-deviation]|%[skewness]|%[kurtosis]|%[entropy]|%[fx:mean.r]";
   expect(await runIdentifyCli(["-precision", "3", "-format", format, "/input.png"], input))
     .toEqual({ exitCode: 0, stdout: "1.82e+04|4.61e+03|3.28e+04|1.82e+04|1.48|0.106|-1.96|0.973|0.0703", stderr: "" });

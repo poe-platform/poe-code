@@ -21,11 +21,11 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         let stderr = "";
         const argumentValues = createCommandArguments(argv);
         const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stderr } : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         const bytes = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
@@ -37,7 +37,7 @@ for (const range of ["%[bounds]", "black-rgb(%[fx:255],255,255)"]) {
     it(`mogrify: selects pixels using ${range}`, async () => {
         const fs = new MemoryFileSystem();
         await fs.writeFile("/input.pgm", Buffer.concat([Buffer.from("P5\n1 1\n255\n"), Buffer.from([128])]));
-        const result = await runMogrifyCli(["-set", "option:bounds", "black-white", "-color-threshold", range, "input.pgm"], { filesystem: fs, cwd: "/" });
+        const result = await runMogrifyCli(["-set", "option:bounds", "black-white", "-color-threshold", range, "input.pgm"], { filesystem: fs.fuse!, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         expect([...decodeImage(await fs.readFile("/input.pgm")).data]).toEqual([255, 255, 255, 255]);

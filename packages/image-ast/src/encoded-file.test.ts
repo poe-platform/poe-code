@@ -8,11 +8,12 @@ it.each(["complete", "truncated", "cleanup failure"])("publishes an encoded snap
     await fs.writeFile("/out.png", original);
     let retired = false;
     const cleanupError = new Error("snapshot cleanup failed");
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file snapshot I/O forbidden"); };
-        if (key === "publishStagedFile") return async (...args: Parameters<typeof fs.publishStagedFile>) => {
+        if (key === "publish") return async (...args: Parameters<NonNullable<typeof target.publish>>) => {
+            const result=await target.publish!(...args);
             expect(retired).toBe(true);
-            return fs.publishStagedFile(...args);
+            return result;
         };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -44,12 +45,10 @@ it("owns published chunks when an encoded source lends its read window", async (
     const bytes = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
     expect(bytes.length).toBeGreaterThan(32768);
     const { data: ignored, ...image } = decodeImage(bytes), fs = new MemoryFileSystem(), window = new Uint8Array(16384);
-    const capabilities = { ...fs.capabilities, atomicFilePublication: true };
     let retired = false;
-    const filesystem = new Proxy(fs, { get(target, key) {
-        if (key === "capabilities") return capabilities;
-        if (key === "capabilitiesFor") return async () => capabilities;
-        if (key === "publishFileConditional") return async (path: string, source: AsyncIterable<Uint8Array>) => {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        if (key === "publish") return async (...args: Parameters<NonNullable<typeof target.publish>>) => {
+            const source=args[2];
             const chunks: Uint8Array[] = [];
             for await (const chunk of source) chunks.push(chunk);
             expect(retired).toBe(true);
@@ -57,8 +56,7 @@ it("owns published chunks when an encoded source lends its read window", async (
             let offset = 0;
             for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.length; }
             expect(output).toEqual(bytes);
-            await fs.writeFile(path, output);
-            return fs.stat(path);
+            return target.publish!(args[0],args[1],(async function*(){yield output;})(),args[3]);
         };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;

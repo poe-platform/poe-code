@@ -18,7 +18,7 @@ for (const mode of ["public", "sync"] as const) {
         const args = ["/in.ppm", "+dither", ...options, "-depth", "8", "rgb:/out"];
         let stderr = "";
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : runConvertCliSync(args, files);

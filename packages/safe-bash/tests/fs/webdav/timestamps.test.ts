@@ -97,7 +97,7 @@ test("loopback touch and streamed gzip preserve bytes; unsupported named reads a
   const payload = new Uint8Array([0, 255, 128, 10]);
   await withLoopbackDav(mock.fetch, async baseUrl => {
     const fs = new WebDavFileSystem({ baseUrl, fetch, timeoutMs: 2000 });
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       await fs.writeStream("/file", (async function* () { yield payload.subarray(0, 2); yield payload.subarray(2); })());
       const created = await shell.exec("touch /new && touch /new");

@@ -20,7 +20,7 @@ it(`${command} ${entry} ${mode} extends source edges at offset ${offset}`, async
     const args = command === "composite" ? [...settings, "/overlay.png", "/base.png", "/out.png"]
         : ["/base.png", "/overlay.png", ...settings, "-composite", "/out.png"];
     const result = entry === "sync" ? (command === "composite" ? runCompositeCliSync : runConvertCliSync)(args, files)
-        : await (command === "composite" ? runCompositeCli : runConvertCli)(args, entry === "retained" ? { filesystem, cwd: "/" } : files);
+        : await (command === "composite" ? runCompositeCli : runConvertCli)(args, entry === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const actual = decodeImage(entry === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
     const expected = [];

@@ -20,7 +20,7 @@ it.each([
         command: "magick",
         args: createCommandArguments(["xc:#20406080", "-function", "Polynomial", coefficients,
             "-depth", "8", "rgba:-"]).args,
-        cwd: "/", env: {}, fs: createMemoryFileSystem(),
+        cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout.push(...bytes); } }, stderr: { write: async () => {} },
     });

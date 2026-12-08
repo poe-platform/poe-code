@@ -16,10 +16,10 @@ it.each(["csv", "tsv"].flatMap(from => ["empty", "one", "ragged", "words", "quot
 async function compare(inputs: InputSource[], from: string, limits: Partial<Limits>) {
   const options = {from, to: "json"};
   const expected = await convert(inputs, options, {limits}).catch(error => error);
-  const fs = new MemoryFileSystem(); let text = "";
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
   try {
-    const actual = await convertToOutput(inputs, options, {limits, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
+    const actual = await convertToOutput(inputs, options, {limits, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
       async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}
     }}).catch(error => error);
     expect(acquire.mock.calls.length, JSON.stringify(limits)).toBe(0);

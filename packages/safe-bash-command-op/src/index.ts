@@ -8,7 +8,7 @@ import { createDocumentHandlers } from "./documents.js";
 import { createItemHandlers } from "./items.js";
 import { createObjectBackend } from "./backend.js";
 import { readBytes, type CommandContext, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
-import { isFsError, resolvePath } from "@poe-code/safe-fs/core";
+import { isFsError, FsError, resolvePath, dirname, statFusePath, readFuseFile, openFuseFile } from "@poe-code/safe-fs/core";
 
 export interface OpCommandsOptions extends OpCommandOptions {
   readonly replace?: boolean;
@@ -119,11 +119,9 @@ export function createOpCommand(options: OpCommandsOptions = {}): CommandDefinit
           if (host.readFile) return account(await host.readFile(path));
           signal.throwIfAborted();
           const resolved = resolvePath(cwd, path);
-          const capabilities = fs.capabilitiesFor ? await fs.capabilitiesFor(resolved, { signal }) : fs.capabilities;
-          if (capabilities.read !== true) throw new Error("op requires VFS read capability");
           let bytes: Uint8Array;
           try {
-            bytes = await fs.readFile(resolved, {
+            bytes = await readFuseFile(fs, resolved, {
               signal,
               ...(context.inputBudget && Number.isFinite(context.inputBudget.maxBytes) ? { maxBytes: Math.max(0, context.inputBudget.maxBytes - inputBytes) } : {}),
             });
@@ -137,24 +135,26 @@ export function createOpCommand(options: OpCommandsOptions = {}): CommandDefinit
         writeFile: host.writeFile ?? (async (path, bytes, settings = {}) => {
           signal.throwIfAborted();
           const resolved = resolvePath(cwd, path);
-          const capabilities = fs.capabilitiesFor ? await fs.capabilitiesFor(resolved, { signal }) : fs.capabilities;
-          if (capabilities.readOnly || capabilities.write !== true || capabilities.permissions !== true || capabilities.exclusiveCreate !== true) {
+          if (!fs.create || !fs.write || !fs.setattr || (await statFusePath(fs, dirname(resolved), { signal })).permissions !== true)
             throw new Error("op requires VFS write, permissions and exclusive-create capabilities");
-          }
           const mode = settings.mode ?? 0o600;
           const data = Uint8Array.from(bytes);
-          signal.throwIfAborted();
-          try {
-            await fs.writeFile(resolved, data, { signal, mode, flag: "wx" });
-          } catch (error) {
-            if (!settings.overwrite || !error || typeof error !== "object" || !("code" in error) || error.code !== "EEXIST") throw error;
-            if (!fs.chmod || capabilities.stat !== true) throw new Error("op requires VFS chmod and stat capabilities to overwrite");
-            const status = await fs.lstat(resolved, { signal });
-            if (status.type !== "file") throw new Error("op output must be a regular file");
-            await fs.chmod(resolved, mode, { signal });
-            signal.throwIfAborted();
-            await fs.writeFile(resolved, data, { signal, mode, flag: "w" });
+          let file;
+          try { file = await openFuseFile(fs, resolved, { signal, mode, flag: "wx", noFollow: true }); }
+          catch (error) {
+            if (!settings.overwrite || !isFsError(error, "EEXIST")) throw error;
+            file = await openFuseFile(fs, resolved, { signal, flag: "r", access: "write", noFollow: true });
           }
+          try {
+            if (file.attr.type !== "file" || file.attr.permissions !== true) throw new Error("op output must be a regular file with enforced permissions");
+            await fs.setattr(file.ino, { mode, size: 0n }, file.fh, { signal });
+            for (let offset = 0; offset < data.length;) {
+              const chunk = data.subarray(offset, offset + 16384);
+              const count = await fs.write(file.ino, file.fh, BigInt(offset), chunk, { signal });
+              if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new FsError("EIO");
+              offset += count;
+            }
+          } finally { await file.release(); }
           signal.throwIfAborted();
           return resolved;
         }),

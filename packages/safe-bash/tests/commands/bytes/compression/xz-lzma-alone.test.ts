@@ -21,7 +21,7 @@ for (const [command, flags] of [['xz', '-dc'], ['unxz', '-c'], ['xzcat', '-c']] 
         const fs = createMemoryFileSystem();
         const input = Buffer.from(encoded, 'base64');
         await fs.writeFile('/input.lzma', input);
-        const shell = new Shell({ fs, commands: new CommandRegistry([...createCompressionCommands(), ...createStandardCommands().filter(entry => entry.name === 'cat')]) });
+        const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createCompressionCommands(), ...createStandardCommands().filter(entry => entry.name === 'cat')]) });
         const result = await shell.exec(`${pipe ? 'cat /input.lzma | ' : ''}${command} ${flags} ${pipe ? '-' : '/input.lzma'} > /restored`);
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stderr, '');

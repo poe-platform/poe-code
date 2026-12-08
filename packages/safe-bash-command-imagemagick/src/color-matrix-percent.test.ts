@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
         }).png().toBuffer();
         const files = new Map([["/in.png", bytes]]), fs = new MemoryFileSystem();
         await fs.writeFile("/in.png", bytes);
-        const result = await runMagickCli(["/in.png", "-color-matrix", scalar, "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.png", "-color-matrix", scalar, "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = retained ? await fs.readFile("/out.png") : files.get("/out.png")!;
         expect([...decodeImage(output).data]).toEqual([red[0], 21, 62, 128, red[1], 99, 51, 255, red[2], 0, 0, 200]);

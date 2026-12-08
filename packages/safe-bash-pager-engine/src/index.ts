@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { Pattern } from "safe-bash-regex-engine";
 import { Budget } from "safe-bash-regex-engine/text/budget";
 import { FsError } from "safe-bash-contracts";
@@ -172,7 +173,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             try {
               const targetPath = pathPosix.resolve(context.cwd, file);
               const remaining = maxBytes - inputBytes;
-              const raw = await context.fs.readFile(targetPath, {
+              const raw = await readFuseFile(context.fs, targetPath, {
                 signal: context.signal,
                 ...(Number.isFinite(remaining) ? { maxBytes: remaining } : {}),
               });

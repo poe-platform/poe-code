@@ -5,7 +5,7 @@ import { Shell, agentCommands } from "../../src/index.js";
 import { fixture } from "./helpers.js";
 
 test("cat skips its output operand and continues copying other files", async () => {
-  const shell = new Shell({ fs: await fixture(), cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
   const result = await shell.exec('echo x > f; cat f >> f; echo "st=$?"; cat f; echo y > g; cat f g > g; echo "st=$?"; cat g');
   assert.equal(result.stdout, "st=1\nx\nst=1\nx\n");
   assert.equal(result.stderr, "cat: f: input file is output file\ncat: g: input file is output file\n");
@@ -14,7 +14,7 @@ test("cat skips its output operand and continues copying other files", async () 
 
 for (const flags of ["", "-n"]) {
   test(`cat ${flags} detects symlink and hard-link aliases`, async () => {
-    const shell = new Shell({ fs: await fixture({ f: "x\n" }), cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: (await fixture({ f: "x\n" })).fuse!, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`ln -s f sym; ln f hard; cat ${flags} sym hard ./f >> f; echo "st=$?"; cat f`);
     assert.equal(result.stdout, "st=1\nx\n");
     assert.equal(result.stderr, "cat: sym: input file is output file\ncat: hard: input file is output file\ncat: ./f: input file is output file\n");

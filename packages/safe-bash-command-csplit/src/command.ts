@@ -282,7 +282,7 @@ syncCommandEvaluators.evalSyncCsplit = evalSyncCsplit;
 export function createCsplitCommandWithExecutor(executor: RegexExecutor, options: CsplitCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
   const def: CommandDefinition = { name: "csplit", description: "Split files at bounded line and BRE boundaries",
-    filesystemRequirements: [{ id: "split", description: "Atomically mutate owned VFS outputs", capabilities: ["atomicFileMutation"], mutates: true }],
+    filesystemRequirements: [{ id: "split", description: "Atomically mutate owned VFS outputs", operations: ["create", "write"], mutates: true }],
     async execute(context) {
     return withRegexSession(context, executor, async session => {
       const budget = new Budget(context, limits);

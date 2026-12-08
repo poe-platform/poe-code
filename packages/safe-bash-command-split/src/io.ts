@@ -1,7 +1,7 @@
-import { readFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { subscribeAbort } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { FsError, readBytes, type ByteSource, type CommandContext } from "safe-bash-contracts";
+import { FsError, readBytes, type ByteSource, type FuseEntry, type CommandContext } from "safe-bash-contracts";
 import { pathOf } from "safe-bash-io-engine/internal";
 import type { SplitLimits } from "./options.js";
 
@@ -53,16 +53,30 @@ export class Cursor {
   private offset = 0;
   private ended = false;
 
-  constructor(context: CommandContext, input: string, readonly budget: Budget) {
+  constructor(context: CommandContext, input: string, readonly budget: Budget, retained?: FuseEntry) {
     const { signal, limits } = budget;
     const source = (async function* (): ByteSource {
       if (input === "-") yield* readBytes(context.stdin, signal);
       else {
         const path = pathOf(context, input);
-        yield* readFileStream(context.fs, path, { signal, chunkSize: Math.min(65536, limits.maxChunkBytes) });
+        if (!retained) yield* readFuseFileStream(context.fs, path, { signal, chunkSize: Math.min(65536, limits.maxChunkBytes) });
+        else {
+          const handle = await context.fs.open(retained.ino, { access: "read", signal });
+          try {
+            for (let position = 0n;;) {
+              signal.throwIfAborted();
+              const bytes = await context.fs.read(retained.ino, handle, position, Math.min(65536, limits.maxChunkBytes), { signal });
+              signal.throwIfAborted();
+              if (bytes.length > Math.min(65536, limits.maxChunkBytes)) throw new FsError("EIO", { message: "input read exceeded requested bytes" });
+              if (!bytes.length) break;
+              position += BigInt(bytes.length);
+              yield bytes;
+            }
+          } finally { await context.fs.release(retained.ino, handle); }
+        }
       }
     })();
-    this.iterator = readBytes(source, signal);
+    this.iterator = readBytes(source);
   }
 
   async peek(): Promise<Uint8Array> {
@@ -83,7 +97,7 @@ export class Cursor {
     return result;
   }
 
-  close(): void {
-    void this.iterator.return(undefined).catch(() => {});
+  async close(): Promise<void> {
+    await this.iterator.return(undefined);
   }
 }

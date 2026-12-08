@@ -13,12 +13,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
    const args = ["input.png", "-precision", precision!, "-define", "connected-components:verbose=true", "-define", "connected-components:major-axis-threshold=0", "-connected-components", "4", "null:"];
    let stdout = "", stderr = "";
    const commandResult = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
     stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
    }) : undefined;
-   const result = commandResult ? { exitCode: commandResult.exitCode, stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+   const result = commandResult ? { exitCode: commandResult.exitCode, stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
    expect(result).toEqual({ exitCode: 0, stderr: "", stdout: "Objects (id: bounding-box centroid area mean-color major-axis):\n" +
     `  1: 3x2+0+0 1.2,0.6 5 srgb(${channel},0,0) ${axis}\n  0: 1x1+0+0 0.0,0.0 1 srgb(0,0,${channel}) 0\n` });
   });

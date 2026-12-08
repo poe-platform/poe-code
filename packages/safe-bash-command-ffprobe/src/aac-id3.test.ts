@@ -24,7 +24,7 @@ for (const [name, bytes] of [["plain", plain], ["ID3v2.3", tagged], ["ID3v2.4", 
         const fs = new MemoryFileSystem();
         await fs.writeFile("/no-extension", bytes);
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { for (let at = 0; at < bytes.length; at += 7) yield bytes.subarray(at, at + 7); } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -18,7 +19,7 @@ for (const type of ["mpegts", "fmp4"]) {
       const pattern = mode === "disabled" ? `part-%03d.${extension}`
         : mode === "percent" ? `day-%Y-%%.${extension}` : numbered ? `s-%Y-%%03d.${extension}` : `day-%Y%m%d.${extension}`;
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-i", "/in.mp4", "-c", "copy", "-hls_time", numbered ? "1" : "6", "-hls_list_size", "0",
           "-hls_segment_type", type, "-start_number", "7", "-strftime", mode === "disabled" || mode === "missing-strftime" ? "0" : "1",
           ...(numbered || mode === "missing-index" ? ["-hls_flags", "second_level_segment_index"] : []),
@@ -26,15 +27,10 @@ for (const type of ["mpegts", "fmp4"]) {
           ...(mode === "remove-flag" ? ["-hls_flags", "+second_level_segment_index", "-hls_flags", "-second_level_segment_index"] : []),
           ...(mode === "default" ? [] : ["-hls_segment_filename", pattern]), "/out.m3u8"],
         cwd: "/", env: { TZ: "America/Los_Angeles" }, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); },
-          async mkdir(path: string) { volume.mkdirSync(path, { recursive: true }); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       if (mode === "missing-strftime" || mode === "missing-index") {
         assert.notEqual(result.exitCode, 0);
         assert.deepEqual(volume.readdirSync("/"), ["in.mp4"]);

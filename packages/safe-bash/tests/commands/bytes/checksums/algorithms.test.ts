@@ -49,7 +49,7 @@ test("cksum verifies issue manifests with every reporting option", async () => {
 
 test("cksum autodetects mixed tagged algorithms through Shell and verifies selected untagged hashes", async () => {
   const fs = await fixture({ input });
-  const shell = new Shell({ fs, commands: registry, cwd: "/work" });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry, cwd: "/work" });
   try {
     assert.equal((await shell.exec("cksum -a sha256 input > manifest; cksum -a md5 input >> manifest; cksum -c manifest")).stdout, "input: OK\ninput: OK\n");
     assert.equal((await shell.exec("cksum -a sha256 --untagged input > plain; cksum -a sha256 -c plain")).exitCode, 0);
@@ -61,7 +61,7 @@ test("cksum autodetects mixed tagged algorithms through Shell and verifies selec
 
 test("cksum rejects incompatible verification options before acquiring input", async () => {
   const fs = await fixture();
-  fs.readStream = () => { assert.fail("invalid options acquired input"); };
+  fs.fuse!.open = async () => { assert.fail("invalid options acquired input"); };
   for (const args of [["--quiet"], ["--strict"], ["--ignore-missing"], ["-cz"], ["-cb"], ["-c", "--tag"], ["-c", "--raw"], ["-c", "--base64"]]) {
     assert.equal((await run("cksum", args, { fs })).exitCode, 2);
   }

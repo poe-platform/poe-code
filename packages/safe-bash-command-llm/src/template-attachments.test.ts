@@ -9,7 +9,7 @@ test("template attachment records normalize reference-compatible extra fields", 
   const fs = new MemoryFileSystem();
   await fs.mkdir("/settings/templates", { recursive: true });
   await fs.writeFile("/settings/templates/extra.yaml", new TextEncoder().encode('attachment_types:\n  - type: text/plain\n    value: /note.txt\n    description: ignored\n'));
-  const context = { command: "llm", args: [], fs, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
+  const context = { command: "llm", args: [], fs: fs.fuse!, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   assert.deepEqual(await createLlmTemplateStore(context).load("extra"), { name: "extra", attachment_types: [{ type: "text/plain", value: "/note.txt" }] });
 });
 
@@ -24,7 +24,7 @@ test("templates persist attachment paths and types and merge them in reference r
     yield "ok";
   } }] });
   const errors: Uint8Array[] = [];
-  const context = { command: "llm", args: [] as string[], fs, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(chunk: Uint8Array) { errors.push(chunk.slice()); } } };
+  const context = { command: "llm", args: [] as string[], fs: fs.fuse!, cwd: "/", env: { LLM_USER_PATH: "/settings" }, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(chunk: Uint8Array) { errors.push(chunk.slice()); } } };
   context.args = ["Explain", "-m", "fixture", "-a", "/a.txt", "--at", "/b.bin", "image/png", "--save", "images"];
   assert.equal((await command.execute(context)).exitCode, 0, Buffer.concat(errors).toString());
   assert.equal(calls, 0);

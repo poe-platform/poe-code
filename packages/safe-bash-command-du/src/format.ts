@@ -32,7 +32,7 @@ function ceiling(value: bigint, divisor: bigint): bigint {
   return (value + divisor - 1n) / divisor;
 }
 
-export function formatSize(value: number, format: Format): string {
+export function formatSize(value: bigint, format: Format): string {
   const bytes = BigInt(value);
   if (!format.human) return `${ceiling(bytes, format.unit)}${format.suffix}`;
   const base = BigInt(format.human);

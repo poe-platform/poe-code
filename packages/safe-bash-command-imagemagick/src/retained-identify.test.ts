@@ -9,7 +9,7 @@ for (const format of ["png", "jpeg", "webp", "tiff", "gif", "bmp", "ppm", "heif"
         it(`inspects ${format}, verbose=${verbose} through retained caller input`, async () => {
             const bytes = format === "heif" ? legacyHeifFixture(decodeImage(undefined, { create: { width: 17, height: 11, channels: 4, background: "red" } }), { format }) : await sharp({ create: { width: 17, height: 11, channels: 4, background: "red" } }).toFormat(format).toBuffer(), fs = new MemoryFileSystem();
             await fs.writeFile("/input", bytes);
-            const filesystem = new Proxy(fs, { get(target, key) { if (key === "readFile" || key === "writeFile")
+            const filesystem = new Proxy(fs.fuse!, { get(target, key) { if (key === "readFile" || key === "writeFile")
                     return () => { throw new Error("whole-file identify I/O forbidden"); }; const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value; } });
             const args = [...(verbose ? ["-verbose"] : []), "input"];
             let expected = await runIdentifyCli(args, new Map([["input", bytes]]));
@@ -28,7 +28,7 @@ for (const magick of [false, true])
     it(`routes the ${magick ? "magick identify" : "identify"} command through retained input`, async () => {
         const bytes = await sharp({ create: { width: 17, height: 11, channels: 4, background: "red" } }).png().toBuffer(), fs = new MemoryFileSystem();
         await fs.writeFile("/input", bytes);
-        const filesystem = new Proxy(fs, { get(target, key) { if (key === "readFile")
+        const filesystem = new Proxy(fs.fuse!, { get(target, key) { if (key === "readFile")
                 return () => { throw new Error("whole-file identify I/O forbidden"); }; const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value; } });
         const command = magick ? createMagickCommand() : createIdentifyCommand(), args = createCommandArguments([...(magick ? ["identify"] : []), "input"]);
         let stdout = "", stderr = "";
@@ -38,12 +38,11 @@ for (const magick of [false, true])
 it("retains chunked stdin once for repeated identify operands and cleans backing", async () => {
     const bytes = await sharp({ create: { width: 1025, height: 513, channels: 4, background: "red" } }).toFormat("bmp").toBuffer(), fs = new MemoryFileSystem();
     let opened = 0, closed = 0, charged = 0, pulls = 0;
-    const filesystem = new Proxy(fs, { get(target, key) {
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
             if (key === "readFile" || key === "writeFile")
                 return () => { throw new Error("whole-file identify I/O forbidden"); };
-            if (key === "open")
-                return async (...args: Parameters<typeof fs.open>) => { const handle = await fs.open(...args); opened++; return new Proxy(handle, { get(target, key) { if (key === "close")
-                        return async () => { closed++; await handle.close(); }; const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value; } }); };
+            if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{opened++;return target.createAnonymous!(...args);};
+            if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
         } });
@@ -62,9 +61,9 @@ it("rejects identify input budgets before the first retained read", async () => 
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", new Uint8Array(100));
     let reads = 0, closed = 0;
-    const filesystem = new Proxy(fs, { get(target, key) {
-            if (key === "openReadFile")
-                return async (...args: Parameters<typeof fs.openReadFile>) => { const handle = await fs.openReadFile(...args); return { stat: handle.stat.bind(handle), async read() { reads++; throw new Error("read before admission"); }, async close() { closed++; await handle.close(); } }; };
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+            if(key==="read")return async()=>{reads++;throw new Error("read before admission");};
+            if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
         } });
@@ -78,22 +77,22 @@ for (const format of ["%m %wx%h %[opaque]", "%[fx:mean] %[standard-deviation]", 
         const bytes = await sharp({ create: { width: 3, height: 2, channels: 4, background: "red" } }).png().toBuffer(), fs = new MemoryFileSystem();
         await fs.writeFile("/input", bytes);
         const args = ["-format", format, "png:input[0]"];
-        expect(await runIdentifyCli(args, { filesystem: fs, cwd: "/" })).toEqual(await runIdentifyCli(args, new Map([["input", bytes]])));
+        expect(await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(await runIdentifyCli(args, new Map([["input", bytes]])));
     });
 for (const bytes of [new Uint8Array(), new Uint8Array([73, 73, 42, 0, 8, 0, 0, 0]), new TextEncoder().encode("not an image")])
     it(`preserves malformed diagnostics for ${bytes.length} bytes`, async () => {
         const fs = new MemoryFileSystem();
         await fs.writeFile("/input", bytes);
-        expect(await runIdentifyCli(["input", "missing"], { filesystem: fs, cwd: "/" })).toEqual(await runIdentifyCli(["input", "missing"], new Map([["input", bytes]])));
+        expect(await runIdentifyCli(["input", "missing"], { filesystem: fs.fuse!, cwd: "/" })).toEqual(await runIdentifyCli(["input", "missing"], new Map([["input", bytes]])));
     });
 it("preserves retained read failures and closes the source", async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", new Uint8Array(100));
     const failure = { reason: "remote read failed" };
     let closed = 0;
-    const filesystem = new Proxy(fs, { get(target, key) {
-            if (key === "openReadFile")
-                return async (...args: Parameters<typeof fs.openReadFile>) => { const handle = await fs.openReadFile(...args); return { stat: handle.stat.bind(handle), async read() { throw failure; }, async close() { closed++; await handle.close(); } }; };
+    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+            if(key==="read")return async()=>{throw failure;};
+            if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
         } });
@@ -113,7 +112,7 @@ it("cancels retained stdin and removes scratch before rejecting", async () => {
     finally {
         returned = true;
     } })();
-    await expect(runIdentifyCli(["-"], { filesystem: fs, cwd: "/", stdin }, undefined, controller.signal)).rejects.toBe(failure);
+    await expect(runIdentifyCli(["-"], { filesystem: fs.fuse!, cwd: "/", stdin }, undefined, controller.signal)).rejects.toBe(failure);
     expect(returned).toBe(true);
     expect(await fs.readdir("/")).toEqual([]);
 });
@@ -121,21 +120,21 @@ it("cancels retained stdin and removes scratch before rejecting", async () => {
 it("decodes verbose statistics from retained multi-page stdin reads",async()=>{
  const bytes=await sharp({create:{width:601,height:601,channels:4,background:"red"}}).bmp().toBuffer(),fs=new MemoryFileSystem();
  const stdin=(async function*(){for(let position=0;position<bytes.length;position+=16384)yield bytes.subarray(position,position+16384);})();
- expect(await runIdentifyCli(["-verbose","-"],{filesystem:fs,cwd:"/",stdin})).toEqual(await runIdentifyCli(["-verbose","-"],new Map(),bytes));
+ expect(await runIdentifyCli(["-verbose","-"],{filesystem:fs.fuse!,cwd:"/",stdin})).toEqual(await runIdentifyCli(["-verbose","-"],new Map(),bytes));
  expect(await fs.readdir("/")).toEqual([]);
 });
 
 for(const format of ["png","jpeg","webp","tiff","gif","bmp","ppm","heif","pdf"] as const)it(`formats retained ${format} metadata without decoding pixels`,async()=>{
  const bytes=format === "heif" ? legacyHeifFixture(decodeImage(undefined, {create:{width:17,height:11,channels:4,background:"red"}}), { format }) : await sharp({create:{width:17,height:11,channels:4,background:"red"}}).toFormat(format).toBuffer(),fs=new MemoryFileSystem();await fs.writeFile("/input",bytes);
  const args=["-format","%m %wx%h %b %n %[channels] %[compression] %[unknown] %%", "input"];
- expect(await runIdentifyCli(args,{filesystem:fs,cwd:"/"})).toEqual(await runIdentifyCli(args,new Map([["input",bytes]])));
+ expect(await runIdentifyCli(args,{filesystem:fs.fuse!,cwd:"/"})).toEqual(await runIdentifyCli(args,new Map([["input",bytes]])));
  expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["input"]);
 });
 
 for(const format of ["png","jpeg","webp","tiff","gif","bmp","ppm","heif","pdf"] as const)it(`formats ${format} pixel properties with legacy parity`,async()=>{
  const bytes=format === "heif" ? legacyHeifFixture(decodeImage(undefined, {create:{width:17,height:11,channels:4,background:{r:71,g:33,b:91,alpha:0.5}}}), { format }) : await sharp({create:{width:17,height:11,channels:4,background:{r:71,g:33,b:91,alpha:0.5}}}).toFormat(format).toBuffer(),fs=new MemoryFileSystem();await fs.writeFile("/input",bytes);
  const args=["-format","%[mean] %[min] %[max] %[standard-deviation] %[opaque] %[type] %[bit-depth]", "input"];
- expect(await runIdentifyCli(args,{filesystem:fs,cwd:"/"})).toEqual(await runIdentifyCli(args,new Map([["input",bytes]])));
+ expect(await runIdentifyCli(args,{filesystem:fs.fuse!,cwd:"/"})).toEqual(await runIdentifyCli(args,new Map([["input",bytes]])));
  expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["input"]);
 });
 
@@ -144,7 +143,7 @@ it("preserves custom expression assignments, branches, coordinates and channels"
  const expressions=["r", "g", "b", "a", "intensity", "hue", "saturation", "lightness", "p{-20,999}.r", "p{16,10}.g", "p{p{1,1}.r*17,p{2,3}.g*11}", "p{0/0,0}", "u[9].p{5,6}.a", "u[-1].w+h", "x=p{2,3}.r;x>0.3?p{4,5}.g:p{9,1}.b", "x=p{2,3}.r;x=x+p{4,5}.g;x/2", "sin(pi/2)*p{3,4}.r", "min(r,g,b)", "0?p{1,1}:p{2,2}"];
  for(const prefix of ["fx","pixel","hex"]){
   const args=["-format",expressions.map(expression=>`%[${prefix}:${expression}]`).join("|"),"input"];
-  expect(await runIdentifyCli(args,{filesystem:fs,cwd:"/"})).toEqual(await runIdentifyCli(args,new Map([["input",bytes]])));
+  expect(await runIdentifyCli(args,{filesystem:fs.fuse!,cwd:"/"})).toEqual(await runIdentifyCli(args,new Map([["input",bytes]])));
  }
  expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["input"]);
 });

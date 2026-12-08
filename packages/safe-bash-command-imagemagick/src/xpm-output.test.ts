@@ -13,7 +13,7 @@ for (const retained of [false, true]) {
         const input = encodeImage({ width: 13, height: 5, data, format: "raw", space: "srgb", channels: 4, depth: "uchar", hasAlpha: true, density: 72 }, { format: "png" }).data;
         const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
         await filesystem.writeFile("/in.png", input);
-        const result = await runConvertCli(["/in.png", ...(write ? ["-write", output, "/final.png"] : [output])], retained ? { filesystem, cwd: "/" } : files);
+        const result = await runConvertCli(["/in.png", ...(write ? ["-write", output, "/final.png"] : [output])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const path = output.startsWith("XPM:") ? output.slice(4) : output;
         const bytes = retained ? await filesystem.readFile(path) : files.get(path)!;

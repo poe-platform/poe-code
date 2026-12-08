@@ -19,7 +19,7 @@ it.each(["buffered", "retained", "sync", "mogrify"])("honors Point filtering dur
     const args = ["/input.png", ...options, "png:-"];
     const result = mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], files)
         : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const actual = decodeImage(mode === "mogrify" ? files.get("/input.png")! : result.stdoutBytes!);
     const defaultResult = runConvertCliSync(["/input.png", "-deskew", "40%", "png:-"], new Map([["/input.png", input]]));
@@ -49,12 +49,12 @@ for (const [name, options] of [
         const args = ["/input.png", ...options, "-deskew", "40%", "PNG32:/output.png"];
         let stderr = "";
         const result = mode === "magick" ? { ...await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stderr } : mode === "mogrify" ? await runMogrifyCli([...options, "-deskew", "40%", "/input.png"], files)
             : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const actual = decodeImage(mode === "mogrify" ? files.get("/input.png")!
             : mode === "retained" || mode === "magick" ? await filesystem.readFile("/output.png") : files.get("/output.png")!);

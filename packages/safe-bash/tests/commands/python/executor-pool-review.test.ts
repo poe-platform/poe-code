@@ -34,7 +34,7 @@ test('review: shared shell admission stays full through retirement and shell dis
       async terminate() { retiring.resolve(); await release.promise; },
     };
   } });
-  const shells = Array.from({ length: 5 }, () => new Shell({ fs: new MemoryFileSystem() })
+  const shells = Array.from({ length: 5 }, () => new Shell({ fs: (new MemoryFileSystem()).fuse! })
     .use(pythonCommands({ createExecutor: pool.createExecutor })));
   const execution = shells[0]!.exec('python -c pass');
   try {

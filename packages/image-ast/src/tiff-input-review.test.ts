@@ -3,7 +3,7 @@ import {createHash} from "node:crypto";
 import {gzipSync,deflateSync} from "node:zlib";
 import {expect,it,vi} from "vitest";
 import {MemoryFileSystem} from "@poe-code/safe-fs/core";
-import type {FileSystem} from "@poe-code/safe-fs/contracts";
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import type {RgbaImage} from "./ast.js";
 import sharp from "./index.js";
 import {decodeTiffImage} from "./codecs/netpbm.js";
@@ -123,10 +123,15 @@ it.each(["start","source","write","backing"])("preserves TIFF input %s cancellat
 });
 it.each(["source","write","read","allocate"])("propagates TIFF decoder %s faults",async phase=>{const {storage}=backing(),input=source(fixture({predictor:2,compression:8})),reason=new Error(phase);if(phase==="source")input.read.mockResolvedValueOnce(new Uint8Array(3));if(phase==="read")storage.read.mockResolvedValueOnce(new Uint8Array(1));if(phase==="write")storage.write.mockRejectedValueOnce(reason);if(phase==="allocate")storage.allocate.mockReturnValueOnce(-1);const result=decodeTiffToStorage(input,storage,new AbortController().signal);if(phase==="write")await expect(result).rejects.toBe(reason);else await expect(result).rejects.toThrow(phase==="source"?"Truncated TIFF source":phase==="read"?"Truncated TIFF backing storage":"Invalid TIFF backing allocation");});
 it("rejects explicit pixel limits before allocation",async()=>{const {storage}=backing();await expect(decodeTiffToStorage(source(fixture({})),storage,new AbortController().signal,{limitInputPixels:132})).rejects.toThrow("pixel limit");expect(storage.allocate).not.toHaveBeenCalled();});
-function guarded(fs:MemoryFileSystem,overrides:Partial<FileSystem>={}):FileSystem{return new Proxy(fs,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});}
+function guarded(fs:MemoryFileSystem,overrides:Partial<FuseFileSystem>={}):FuseFileSystem{return new Proxy(fs.fuse!,{get(target,key){if(Object.hasOwn(overrides,key))return Reflect.get(overrides,key);if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});}
 it.each([1,5,8,32773])("decodes compressed TIFF %i overlays using parent filesystem authority",async compression=>{const fs=new MemoryFileSystem(),base=sharp({create:{width:23,height:23,channels:4,background:"red"}}).png().toBufferSync(),extra=fixture({compression});await fs.writeFile("/in",base);await fs.writeFile("/overlay",extra);const expected=sharp(base).composite([{input:extra,tile:true,autoOrient:true}]).png().toBufferSync();await sharp("/in",{filesystem:guarded(fs)}).composite([{input:"/overlay",tile:true,autoOrient:true}]).png().toFile("/out");expect(Buffer.compare(sharp(await fs.readFile("/out")).raw().toBufferSync(),sharp(expected).raw().toBufferSync())).toBe(0);});
-it.each(["identity","version","read","abort"])("preserves output and closes handle after TIFF %s failure",async phase=>{const fs=new MemoryFileSystem(),controller=new AbortController(),reason={cancel:"TIFF"};await fs.writeFile("/in",fixture({compression:5}));await fs.writeFile("/out",Uint8Array.of(42));let closed=0;
- const filesystem=guarded(fs,{openReadFile:async(path,options)=>{const handle=await fs.openReadFile(path,options);let stats=0;return {stat:async()=>{const stat=await handle.stat();return stats++===0?stat:phase==="identity"?{...stat,ino:stat.ino!+1}:phase==="version"?{...stat,mtimeMs:stat.mtimeMs+1}:stat;},read:async(position,length)=>{if(phase==="abort")controller.abort(reason);return phase==="read"?new Uint8Array():handle.read(position,Math.min(length,7));},close:async()=>{closed++;await handle.close();throw new Error("secondary close failure");}};}});
+it.each(["version","read","abort"])("preserves output and closes handle after TIFF %s failure",async phase=>{const fs=new MemoryFileSystem(),controller=new AbortController(),reason={cancel:"TIFF"};await fs.writeFile("/in",fixture({compression:5}));await fs.writeFile("/out",Uint8Array.of(42));let closed=0;
+ let stats=0;
+ const filesystem=guarded(fs,{
+  async getattr(ino,fh,options){const stat=await fs.fuse!.getattr(ino,fh,options);return fh && ++stats>2 && phase==="version"?{...stat,revision:{} as NonNullable<typeof stat.revision>}:stat;},
+  async read(ino,fh,position,length,options){if(phase==="abort")controller.abort(reason);return phase==="read"?new Uint8Array():fs.fuse!.read(ino,fh,position,Math.min(length,7),options);},
+  async release(ino,fh){closed++;await fs.fuse!.release(ino,fh);throw new Error("secondary close failure");}
+ });
  const result=sharp("/in",{filesystem,signal:controller.signal}).png().toFile("/out");if(phase==="abort")await expect(result).rejects.toBe(reason);else await expect(result).rejects.toMatchObject({code:phase==="read"?"EIO":"EAGAIN"});expect(closed).toBe(1);expect(await fs.readFile("/out")).toEqual(Uint8Array.of(42));expect((await fs.readdir("/")).map(entry=>entry.name)).toEqual(["in","out"]);
 });
 

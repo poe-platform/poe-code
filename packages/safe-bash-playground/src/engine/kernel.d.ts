@@ -1,4 +1,5 @@
 declare module "virtual:safe-bash-kernel" {
+  export { createFilesystemHost, createFilesystemClient, encodeWorkerFailure, decodeWorkerFailure } from "@poe-platform/safe-bash/worker-filesystem";
   export { withFileSystemQuota } from "@poe-code/safe-fs/core";
   export {
     createMemoryFileSystem,

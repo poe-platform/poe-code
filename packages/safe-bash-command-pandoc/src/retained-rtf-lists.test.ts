@@ -1,4 +1,5 @@
 import {expect, it, vi} from "vitest";
+import type {FuseFileSystem} from "@poe-code/safe-fs/core";
 import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
@@ -6,14 +7,14 @@ import {RetainedRtfSyntax} from "./retained-rtf-syntax.js";
 import {RetainedRtfLists} from "./retained-rtf-lists.js";
 import {readDocument} from "./index.js";
 const bytes = (source: string) => Uint8Array.from(source, char => char.charCodeAt(0));
-async function fixture(source: string, run: (lists: RetainedRtfLists, syntax: RetainedRtfSyntax) => Promise<void>, prepare?: (context: ExecutionContext, fs: MemoryFileSystem) => void) {
-  const fs = new MemoryFileSystem(), context = new ExecutionContext("read", {yield: async () => {}});
-  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+async function fixture(source: string, run: (lists: RetainedRtfLists, syntax: RetainedRtfSyntax) => Promise<void>, prepare?: (context: ExecutionContext, nativeFs: FuseFileSystem) => void) {
+  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("read", {yield: async () => {}});
+  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file reads forbidden"));
   try {
-    const syntax = await RetainedRtfSyntax.acquire({bytes: bytes(source)}, context, {fs, directory: "/", cacheBytes: 16384});
+    const syntax = await RetainedRtfSyntax.acquire({bytes: bytes(source)}, context, {fs: nativeFs, directory: "/", cacheBytes: 16384});
     const lists = new RetainedRtfLists(syntax, storage, context);
-    prepare?.(context, fs);
+    prepare?.(context, nativeFs);
     for await (const node of syntax.children(syntax.root)) if ((await syntax.token(node)).kind === "group") await lists.read(node);
     await run(lists, syntax);
   } finally {await storage.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
@@ -96,12 +97,12 @@ it("spills wide catalogs and keeps legacy IDs separate from normal list IDs", as
 });
 it.each(["storage", "cancel"])("cleans retained list state after %s failure", async mode => {
   const source = String.raw`{\rtf1{\*\listtable` + Array.from({length: 1024}, (_, id) => `{\\list{\\listlevel}\\listid${id}}`).join("") + "}}";
-  await expect(fixture(source, async () => {}, (context, fs) => {
+  await expect(fixture(source, async () => {}, (context, nativeFs) => {
     if (mode === "storage") {
-      const open = fs.open.bind(fs);
-      vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-        const handle = await open(...args); vi.spyOn(handle, "write").mockRejectedValue(new Error("List storage failed")); return handle;
-      });
+
+
+
+  vi.spyOn(nativeFs, "write").mockRejectedValue(new Error("List storage failed"));
     } else {
       const cooperate = context.cooperate.bind(context); let calls = 0;
       vi.spyOn(context, "cooperate").mockImplementation(async units => {if (++calls === 256) context.fail("E_CANCELLED", "Cancelled lists"); await cooperate(units);});

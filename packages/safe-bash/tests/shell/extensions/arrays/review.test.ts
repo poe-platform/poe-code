@@ -47,7 +47,7 @@ const byteCases = [
 for (const [profile, locale] of ["C", "en_US.UTF-8"].entries()) {
   for (const entry of byteCases) {
     test(`review: ${locale}: ${entry.name}`, async context => {
-      const shell = new Shell({ fs: createMemoryFileSystem() });
+      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
       context.after(() => shell.dispose());
       for (const command of basicCommands()) shell.register(command);
       const actual = await shell.exec(entry.source, { env: { LC_ALL: locale } });
@@ -73,7 +73,7 @@ for (const command of ["bash /child.sh", "sh /child.sh", "/child.sh"]) {
   test(`review: readonly raw cells survive local restoration and ${command}`, async context => {
     const fs = createMemoryFileSystem();
     await fs.writeFile("/child.sh", Buffer.from('#!/bin/bash\nb=("$@"); printf "<%s>" "${b[@]}"\n'), { mode: 0o755 });
-    const shell = new Shell({ fs });
+    const shell = new Shell({ fs: fs.fuse! });
     context.after(() => shell.dispose());
     for (const builtin of basicCommands()) shell.register(builtin);
     const result = await shell.exec(`a=($'\\xff' $'\\xfe' '�'); f() { local -a a=$'\\xfd'; a[2]=$'\\xfc'; printf '<%s>' "\${a[@]}"; }; f; readonly a; ${command} "\${a[@]}"; printf '<%s>' "\${a[@]}"`);

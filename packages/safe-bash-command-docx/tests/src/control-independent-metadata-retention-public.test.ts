@@ -29,7 +29,7 @@ it(`independent control metadata survives repeated ${repeated}; strict=${strict}
     await expect(api.editDocumentControls(input, { control: 1, text: "Refused", output: "-" }, { ...context, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } })).rejects.toMatchObject({ code: "unsupported-edit" });
   } else {
     const fs = new MemoryFileSystem(), destination = encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", destination); await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec((route.endsWith("batch") ? "docx batch /input --ops-file /ops --dry-run" : "docx controls list /input --control 1") + " --json"); expect(response.exitCode, response.stdout + response.stderr).toBe(0); const envelope = JSON.parse(response.stdout); snapshots = route.endsWith("batch") ? envelope.data.results[0].data : envelope.data; expect(envelope).toMatchObject({ ok: true, errors: [], affected: 0 }); if (route.endsWith("batch")) expect(envelope.data.publication).toBeNull();
       const failure = await shell.exec("docx controls set /input --control 1 --text Refused --output /output --force --json"); expect(failure.exitCode).toBe(1); expect(JSON.parse(failure.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] });

@@ -29,7 +29,7 @@ a virtual command argument.
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { wkhtmltopdfCommands } from "@poe-platform/safe-bash/commands/wkhtmltopdf";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(wkhtmltopdfCommands());
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(wkhtmltopdfCommands());
 try {
   const result = await shell.exec("wkhtmltopdf --help");
   console.log(result.stdout);

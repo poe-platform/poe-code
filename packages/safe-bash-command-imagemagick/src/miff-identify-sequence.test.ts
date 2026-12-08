@@ -21,12 +21,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             const args = [...(output === "summary" ? [] : output === "verbose" ? ["-verbose"] : ["-format", "%s|%n|%[profiles]|%[exif:Artist]\n"]), `/input.miff${selection}`];
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createIdentifyCommand().execute({
-                command: "identify", args, cwd: "/", env: {}, fs: filesystem,
+                command: "identify", args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runIdentifyCliSync(args, files)
-                : await runIdentifyCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runIdentifyCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             if ("stdout" in result) { stdout = result.stdout; stderr = result.stderr; }
             expect(result.exitCode).toBe(0);
             expect(stderr).toBe("");

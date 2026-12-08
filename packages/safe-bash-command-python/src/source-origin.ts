@@ -1,3 +1,4 @@
+import {realpathFusePath} from '@poe-code/safe-fs/runtime-core';
 import {FsError} from 'safe-bash-contracts';
 import {resolvePath,dirname,basename} from 'safe-bash-contracts/path';
 import type {PythonPackageEnvironment} from './provisioning.js';
@@ -15,7 +16,7 @@ export function withPythonSourceOrigins(environment:PythonPackageEnvironment,dir
      const parent=dirname(decodeURIComponent(url.pathname));
      if(basename(parent)!==(result as {key:string}).key)return result;
      let root:string;
-     try{root=await context.fs.realpath(resolvePath(context.cwd,directory),{signal:context.signal});}
+     try{root=await realpathFusePath(context.fs,resolvePath(context.cwd,directory),{signal:context.signal});}
      catch(error){if(error instanceof FsError&&error.code==='ENOENT')return result;throw error;}
      if(dirname(parent)!==root)return result;
      const origin=decodeURIComponent(url.hash.slice('#python-source='.length));

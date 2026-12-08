@@ -53,7 +53,7 @@ for (const entry of reference.records) {
 
   test("readonly indexed primary 5.3 " + entry.id + ": " + entry.name, async context => {
     const shell = new Shell({
-      fs: createMemoryFileSystem(),
+      fs: (createMemoryFileSystem()).fuse!,
       extensions: [arraysExtension()],
       limits: { maxWallClockMs: 2000, maxOutputBytes: 65536, maxCommands: 128 },
     });

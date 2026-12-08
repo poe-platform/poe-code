@@ -17,7 +17,7 @@ async function run(args: string[]) {
   await fs.writeFile("/in.raw", input);
   let stdout = "", stderr = "";
   const result = await createFfmpegCommand().execute({
-    args: [...inputArgs, ...args], command: "ffmpeg", cwd: "/", env: {}, fs,
+    args: [...inputArgs, ...args], command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

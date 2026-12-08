@@ -2,13 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 import { truncateCommand } from "../../src/commands/truncate.js";
-import {
-  FsError,
-  type CommandContext,
-  type FileReadHandle,
-  type FileSystem,
-  type InvocationCleanup
-} from "../../src/contracts/index.js";
+import { FsError, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
+import type { FileReadHandle, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);

@@ -30,7 +30,7 @@ for (const backend of ["sync", "async", "retained"]) {
         await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
         const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
         const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier,
-          cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+          cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes); } } });
         expect(result.exitCode, errors.map(bytes => new TextDecoder().decode(bytes)).join("")).toBe(0);
         output = await fs.readFile("/out.pdf");

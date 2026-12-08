@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -28,17 +29,13 @@ for (const mode of ["sync", "file", "pipe"] as const) {
             (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), "");
         } else {
           let stderr = "";
-          const result = await createFfmpegCommand().execute({
+          const result = await executeWithVolume(createFfmpegCommand(), {
             args, cwd: "/", env: {}, signal: new AbortController().signal,
-            fs: {
-              async readFile(path: string) { return volume.readFileSync(path); },
-              async writeFile(path: string, data: Uint8Array) { volume.writeFileSync(path, data); },
-              async stat(path: string) { return volume.statSync(path); }
-            },
+
             stdin: (async function* () {})(),
             stdout: { async write(data: Uint8Array) { stdout += new TextDecoder().decode(data); } },
             stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-          } as never);
+          } as never, volume);
           assert.equal(result.exitCode, 0, stderr);
           assert.equal(stderr, "");
         }
@@ -56,17 +53,14 @@ for (const settings of ["position:30%  ", "align:end\t", "position:30%", "line:2
     const volume = Volume.fromJSON({ "/in.vtt": expected + "\n" });
     let stdout = "";
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-i", "/in.vtt", "-c:s", "copy", "-f", "webvtt", "pipe:1"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(),
       stdout: { async write(data: Uint8Array) { stdout += new TextDecoder().decode(data); } },
       stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(stdout, expected);
   });

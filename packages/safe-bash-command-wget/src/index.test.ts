@@ -4,12 +4,14 @@ import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createWgetCommand, createWgetCommands, wgetCommands } from "./index.js";
 
-async function run(command: CommandDefinition, args: string[], input = "") {
+async function run(command: CommandDefinition, args: string[], input = "", files: Record<string, string> = {}) {
+  const fs = createMemoryFileSystem();
+  for (const [path, content] of Object.entries(files)) await fs.writeFile(path, new TextEncoder().encode(content));
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), stdin: toByteSource(input),
+    fs: fs.fuse!, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -42,5 +44,20 @@ test("wget input accepts more than 4096 blank lines with default limits", async 
   } });
   const result = await run(command, ["-i", "-", "-O", "-"], "\n".repeat(4097) + "https://example.test/data\n");
   assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(calls, 1);
+});
+
+test("wget reads a bounded native URL input file", async () => {
+  let calls = 0;
+  const options = { authorize: () => true, transport: async () => {
+    calls++;
+    return { status: 200, statusText: "OK", headers: [], body: toByteSource(""), dispose: async () => {} };
+  } };
+  const files = { "/urls": "https://example.test/data\n" };
+  const result = await run(createWgetCommand(options), ["-i", "/urls", "-O", "-"], "", files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(calls, 1);
+  const limited = await run(createWgetCommand({ ...options, limits: { maxBufferBytes: 16 } }), ["-i", "/urls", "-O", "-"], "", files);
+  assert.notEqual(limited.exitCode, 0);
   assert.equal(calls, 1);
 });

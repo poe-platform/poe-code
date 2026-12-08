@@ -23,7 +23,7 @@ for (const [index, item] of edgeReference.cases.entries()) {
     const fs = new MemoryFileSystem();
     const bytes = new TextEncoder().encode(item.stdin);
     await fs.writeFile('/input', bytes);
-    const shell = new Shell({ fs }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
     try {
       for (const named of [false, true]) {
         const source = { async *[Symbol.asyncIterator]() {
@@ -49,7 +49,7 @@ for (const [index, item] of reference.cases.entries()) {
     const fs = new MemoryFileSystem();
     const bytes = new TextEncoder().encode(item.stdin);
     await fs.writeFile('/input', bytes);
-    const shell = new Shell({ fs }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
     const command = ['in2csv', ...item.argv.map(quote)].join(' ');
     const expected = { stdout: item.stdout, stderr: item.stderr, status: item.status };
     try {
@@ -80,7 +80,7 @@ for (const [index, item] of codecReference.cases.entries()) test(`in2csv user co
   const fs = new MemoryFileSystem();
   const bytes = Uint8Array.from(item.bytes);
   await fs.writeFile('/input', bytes);
-  const shell = new Shell({ fs }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
   const command = ['in2csv', ...item.argv.map(quote)].join(' ');
   try {
     for (const named of [false, true]) {

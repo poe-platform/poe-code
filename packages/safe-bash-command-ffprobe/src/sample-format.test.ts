@@ -37,7 +37,7 @@ it.each(cases)("reports decoded sample format for $name", async ({ name, bytes, 
     const args = ["-of", "json", ...selection, path];
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },

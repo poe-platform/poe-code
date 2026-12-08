@@ -24,7 +24,7 @@ const bindings = {
 
 test('requested pipeline uses literal direct argv inside actual safe-bash byte pipes', async () => {
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   const stages = [
     ['csvcut', ['-c', 'name,amount']], ['csvgrep', ['-c', 'name', '-m', 'A']],
     ['csvsort', ['-c', 'amount']], ['csvlook', []]
@@ -63,7 +63,7 @@ test('requested VFS script preserves quoted expansion, four pipes, redirection a
     'csvclean --length-mismatch broken.csv 2> errors.csv | csvformat -T > cleaned.tsv',
     'printf "%s\\n" "${PIPESTATUS[*]}"'
   ].join('\n')));
-  const shell = new Shell({ fs, cwd: '/work', extensions: [arraysExtension()] }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse!, cwd: '/work', extensions: [arraysExtension()] }).use(csvkitCommands(bindings));
   shell.commands.register(printfCommand);
   try {
     const result = await shell.exec('sh check.sh');
@@ -85,7 +85,7 @@ test('requested join, filename stack and frozen typed JSON statistics execute fr
   assert.ok(capture);
   await fs.writeFile('/stats.csv', encoder.encode(capture.stdin));
   await fs.writeFile('/check.sh', encoder.encode("csvjoin -c id one.csv two.csv > joined.csv\ncsvstack --filenames one.csv two.csv > stacked.csv\ncsvstat --json stats.csv > stats.json\n"));
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec('sh /check.sh');
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: '', stderr: capture.stderr, status: capture.status });
@@ -103,7 +103,7 @@ test('requested SQL CSV stdin and configured owned database execute using inject
   const database = createSqliteDatabaseProvider({ sqlite, cwd: '/owned', clock: { now: () => 0 }, random: bytes => bytes.fill(7),
     vfs: createMemorySqliteFileSystem(volume, { authorize: path => path.startsWith('/owned/'), maxBytes: 1_000_000 }) });
   const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs }).use(csvkitCommands({ ...bindings, databases: [database] }));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...bindings, databases: [database] }));
   try {
     const input = 'name,amount\nA,10\nB,2\n';
     const query = await shell.exec("csvsql --query 'select * from stdin'", { stdin: input });
@@ -123,7 +123,7 @@ test('requested direct argv keeps raw JSON strings and tab/ASV bytes without she
   const filename = '/input $(touch forbidden).csv';
   const input = encoder.encode('name,amount\nA,0010\nB,\n');
   await fs.writeFile(filename, input);
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   const cases = [
     { name: 'csvformat', argv: ['-T', filename], stdout: 'name\tamount\nA\t0010\nB\t\n' },
     { name: 'csvformat', argv: ['-A', filename], stdout: 'name\x1famount\x1eA\x1f0010\x1eB\x1f\x1e' },
@@ -154,7 +154,7 @@ test('requested XLSX VFS filename and dash stdin share conversion bytes', async 
   const fs = new MemoryFileSystem();
   const bytes = Uint8Array.from(Buffer.from(workbook.binary.relocated, 'base64'));
   await fs.writeFile('/book.xlsx', bytes);
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   try {
     for (const command of ['in2csv -f xlsx /book.xlsx', 'in2csv -f xlsx -']) {
       const result = await shell.exec(command, { stdin: bytes });
@@ -170,7 +170,7 @@ test('requested XLSX side files use source basename or stdin rather than descrip
     const fs = new MemoryFileSystem();
     const bytes = Uint8Array.from(Buffer.from(workbook.binary.relocated, 'base64'));
     if (named) await fs.writeFile('/book.xlsx', bytes);
-    const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
     try {
       const result = await shell.exec(`in2csv -f xlsx --write-sheets - ${named ? '/book.xlsx' : '-'}`, { stdin: bytes });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: capture.stdout, stderr: capture.stderr, status: capture.status });
@@ -193,7 +193,7 @@ for (const backend of ['s3', 'webdav'] as const) {
       assert.equal(fs.capabilities.open, false);
       const bytes = Uint8Array.from(Buffer.from(workbook.binary.relocated, 'base64'));
       await fs.writeFile('/book.xlsx', bytes);
-      const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+      const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
       try {
         const result = await shell.exec(`in2csv -f xlsx --write-sheets - ${named ? '/book.xlsx' : '-'}`, { stdin: bytes });
         assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: capture.stdout, stderr: capture.stderr, status: capture.status });
@@ -225,7 +225,7 @@ test('XLSX side files honor destination capabilities instead of assuming descrip
     Object.assign(fs, { capabilitiesFor: async (path: string) => ({ ...fs.capabilities, open: !path.endsWith('.csv') }) });
     const bytes = Uint8Array.from(Buffer.from(workbook.binary.relocated, 'base64'));
     await fs.writeFile('/book.xlsx', bytes);
-    const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
     try {
       const result = await shell.exec(`in2csv -f xlsx --write-sheets - ${named ? '/book.xlsx' : '-'}`, { stdin: bytes });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: capture.stdout, stderr: capture.stderr, status: capture.status });
@@ -241,7 +241,7 @@ test('XLSX side files honor destination capabilities instead of assuming descrip
 test('BLOCKER: requested XLSX named shell descriptor path is not exposed by the VFS', { todo: 'shell /dev/fd descriptor paths are unavailable; stdin dash and ordinary VFS paths are measured separately' }, async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile('/book.xlsx', Uint8Array.from(Buffer.from(workbook.binary.relocated, 'base64')));
-  const shell = new Shell({ fs }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec('in2csv -f xlsx /dev/fd/3 3< /book.xlsx');
     // Qualify the unsupported result without counting descriptor conversion as a pass.

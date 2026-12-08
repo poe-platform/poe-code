@@ -8,7 +8,7 @@ it(`rejects kmeans before the first image without replacing output (retained=${r
     const keep = new TextEncoder().encode("KEEP");
     const files = new Map([["out", keep]]), fs = new MemoryFileSystem();
     await fs.writeFile("/out", keep);
-    const result = await runMagickCli(["-seed", "7", "-kmeans", "2", "xc:#202040", "xc:#405080", "xc:#808060", "xc:#b0a040", "+append", "-depth", "8", "rgba:out"], retained ? { filesystem: fs, cwd: "/" } : files);
+    const result = await runMagickCli(["-seed", "7", "-kmeans", "2", "xc:#202040", "xc:#405080", "xc:#808060", "xc:#b0a040", "+append", "-depth", "8", "rgba:out"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("no images found for operation '-kmeans'");
     expect(retained ? await fs.readFile("/out") : files.get("out")).toEqual(keep);
@@ -23,7 +23,7 @@ it.each([
     await fs.writeFile("/out", new TextEncoder().encode("KEEP"));
     const args = createCommandArguments(["-seed", "7", ...(before ? operator : []), "xc:#202040", "xc:#405080", "xc:#808060", "xc:#b0a040", "+append", ...(!before ? operator : []), "-depth", "8", "rgba:out"]);
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     });

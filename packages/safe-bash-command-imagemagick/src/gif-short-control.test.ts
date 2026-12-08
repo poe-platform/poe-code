@@ -29,10 +29,10 @@ for (const mode of ["buffered", "retained", "command"]) {
     const files = new Map([["/in.gif", input], ["/out.gif", new TextEncoder().encode("keep")]]);
     const args = ["/in.gif", "/out.gif"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} }
-    }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    }) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(0);
     const output = mode === "buffered" ? files.get("/out.gif")! : await fs.readFile("/out.gif");
     expect(await sharp(output, { animated: true }).metadata()).toMatchObject({ pages: 2, delay: [delay, 230], loop: 3 });

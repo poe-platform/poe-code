@@ -36,7 +36,7 @@ for (const target of ["/clock.ffmeta", "-"]) {
     await fs.writeFile("/clock.ffmeta", bytes);
     let output = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal,
       stdin: (async function* () { yield bytes; })(),
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

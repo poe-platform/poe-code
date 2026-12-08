@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -37,17 +38,13 @@ for (const separator of ["", "# marker\n", "\n", "  \n  # marker\n\n"]) {
           channels: [Float64Array.from({ length: 8000 }, (_, i) => (base + i) / 32768)] }));
       }
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", "/list.ffconcat", "-c:a", "pcm_s16le", "/out.wav"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const audio = parseWav(volume.readFileSync("/out.wav") as Buffer).tracks[0]!.decodedAudio!;
       assert.equal(audio.channelData[0]!.length, end - start + 8000);
@@ -72,17 +69,13 @@ for (const directives of [
         channels: [Float64Array.from({ length: 8000 }, (_, i) => (base + i) / 32768)] }));
     }
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-v", "error", "-f", "concat", "-i", "/list.ffconcat", "-c:a", "pcm_s16le", "/out.wav"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.notEqual(result.exitCode, 0);
     assert.ok(stderr.includes("outpoint") && stderr.includes("inpoint"), stderr);
     assert.equal(volume.existsSync("/out.wav"), false);
@@ -101,17 +94,13 @@ for (const directive of ["duration", "inpoint", "outpoint"]) {
         volume.writeFileSync("/a.wav", wav);
         if (existingOutput) volume.writeFileSync("/out.wav", wav);
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", "-v", "error", "-f", "concat", "-i", "/list.ffconcat", "-c:a", "pcm_s16le", "/out.wav"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.notEqual(result.exitCode, 0, stderr);
         assert.ok(stderr.includes(`Line ${prefix.split("\n").length}: ${directive} without file`), stderr);
         if (existingOutput) assert.deepEqual(volume.readFileSync("/out.wav"), Buffer.from(wav));
@@ -136,17 +125,13 @@ for (const [manifest, keyword, line] of [
       volume.writeFileSync("/b.wav", wav);
       if (existingOutput) volume.writeFileSync("/out.wav", wav);
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args: ["-y", "-v", "error", "-f", "concat", "-i", "/list.ffconcat", "-c:a", "pcm_s16le", "/out.wav"],
         cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.notEqual(result.exitCode, 0, stderr);
       assert.ok(stderr.includes(`Line ${line}: unknown keyword '${keyword}'`), stderr);
       if (existingOutput) assert.deepEqual(volume.readFileSync("/out.wav"), Buffer.from(wav));
@@ -166,17 +151,13 @@ for (const directive of ["inpoint", "outpoint", "duration"]) {
         volume.writeFileSync("/b.wav", wav);
         if (existingOutput) volume.writeFileSync("/out.wav", wav);
         let stderr = "";
-        const result = await createFfmpegCommand().execute({
+        const result = await executeWithVolume(createFfmpegCommand(), {
           args: ["-y", "-v", "error", "-f", "concat", "-i", "/list.ffconcat", "-c:a", "pcm_s16le", "/out.wav"],
           cwd: "/", env: {}, signal: new AbortController().signal,
-          fs: {
-            async readFile(path: string) { return volume.readFileSync(path); },
-            async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-            async stat(path: string) { return volume.statSync(path); }
-          },
+
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        } as never);
+        } as never, volume);
         assert.notEqual(result.exitCode, 0, stderr);
         assert.ok(stderr.includes(`Line 3: invalid ${directive}`), stderr);
         if (existingOutput) assert.deepEqual(volume.readFileSync("/out.wav"), Buffer.from(wav));

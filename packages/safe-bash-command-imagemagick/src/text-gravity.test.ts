@@ -13,7 +13,7 @@ for (const mode of ["buffered", "command"] as const) {
             const argv = ["-pointsize", "12", "-size", "35x64", "-gravity", gravity, `${coder}:Hi`, "-depth", "8", "rgb:out"];
             const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
             const result = mode === "buffered" ? runMagickCliSync(argv, files) : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
+                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             });

@@ -31,7 +31,7 @@ it.each(["retained", "async", "sync"])(
           argumentValues,
           cwd: "/",
           env: { TMPDIR: "/scratch" },
-          fs,
+          fs:fs.fuse!,
           signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write() {} },

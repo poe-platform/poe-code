@@ -23,7 +23,7 @@ for (const retained of [false, true]) it(`exports the original million-row ODS c
   const input = await readFile(fixture), files = new Map<string, Uint8Array>([["/input.ods", input]]);
   const filesystem = new MemoryFileSystem(); await filesystem.writeFile("/input.ods", input);
   const args = ["--headless", "--convert-to", "xlsx", "/input.ods"];
-  const result = retained ? await runSofficeFileCli(args, { filesystem,
+  const result = retained ? await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(decode(bytes)); } }
   }) : await runSofficeCli(args, files);
   assert.equal(result.exitCode, 0);
@@ -62,7 +62,7 @@ for (const retained of [false, true]) it(`honors timed XLSX cancellation and pre
   const timer = setTimeout(() => controller.abort(reason), 10);
   try {
     const args = ["--convert-to", "xlsx", "/input.ods"];
-    await assert.rejects(retained ? runSofficeFileCli(args, { filesystem, signal: controller.signal,
+    await assert.rejects(retained ? runSofficeFileCli(args, { filesystem:filesystem.fuse!, signal: controller.signal,
       stdout: { async write() {} }, stderr: { async write() {} }
     }) : runSofficeCli(args, files, "/", { signal: controller.signal }), error => error === reason);
     assert.deepEqual(retained ? await filesystem.readFile("/input.xlsx") : files.get("/input.xlsx"), saved);

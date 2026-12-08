@@ -12,7 +12,7 @@ for (const item of cases) for (const saved of [false, true]) test(`yq alias mult
   let stdout = "", stderr = "";
   const result = await createYqCommand().execute({
     command: "yq", ...createCommandArguments(saved ? ["-i", ...item.args, "/data.yaml"] : item.args),
-    cwd: "/", env: {}, fs, stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs.fuse, stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -23,7 +23,7 @@ for (const item of cases) for (const saved of [false, true]) test(`yq alias mult
 test("yq alias repetition is bounded before allocation", async () => {
   let stdout = "", stderr = "";
   const result = await createYqCommand({limits: {maxScalarBytes: 16}}).execute({
-    command: "yq", ...createCommandArguments(["1000000 * .b"]), cwd: "/", env: {}, fs: createMemoryFileSystem(),
+    command: "yq", ...createCommandArguments(["1000000 * .b"]), cwd: "/", env: {}, fs: createMemoryFileSystem().fuse,
     stdin: toByteSource("a: &n 7\nb: *n\n"), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

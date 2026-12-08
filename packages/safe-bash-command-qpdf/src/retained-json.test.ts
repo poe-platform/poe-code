@@ -1,3 +1,4 @@
+import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
@@ -30,7 +31,8 @@ for (const mode of ["plain", "encrypted", "packed", "repaired", "empty", "stdin"
     ...(mode === "destination" ? ["out.json"] : []), ...(mode === "keys1" ? ["--json-key=qpdf"] : []), ...(mode === "keys2" ? ["--json-key=objects"] : [])];
   const files = new Map([[name, input]]), expected = await runQpdfCli(args, files);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-  const guarded = new Proxy(fs, { get(target, key) {
+
+  const guarded = new Proxy(fs.fuse!, { get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file JSON I/O forbidden"); };
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
@@ -56,7 +58,8 @@ for (const mode of ["reverse", "incremental", "repaired-order", "inline-page", "
   const input = new TextEncoder().encode(text), args = ["in.pdf", "--json=2", "--json-key=pages", ...(mode === "zero-stream" ? ["--json-stream-data=file", "--json-stream-prefix=stream-"] : []), ...(mode === "default-prefix" ? ["--json-stream-data=file", "out.json"] : []), ...(mode === "replace-input" ? ["in.pdf"] : []), ...(mode === "missing-prefix" ? ["--json-stream-data=file"] : []), ...(mode === "empty-prefix" ? ["--json-stream-data=file", "--json-stream-prefix="] : [])];
   const files = new Map([["in.pdf", input]]), expected = await runQpdfCli(args, files);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-  const guarded = new Proxy(fs, { get(target, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole JSON I/O"); }; const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value; } });
+
+  const guarded = new Proxy(fs.fuse!, { get(target, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole JSON I/O"); }; const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value; } });
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], carrier = createCommandArguments(args);
   const actual = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } });
@@ -72,17 +75,15 @@ for (const mode of ["input-limit", "output-limit", "read", "write", "cancel", "s
   doc.cos.allocateObject(stream);
   const input = doc.save(), fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/out.json", new TextEncoder().encode("original"));
   const controller = new AbortController(), reason = new Error("injected JSON failure"); let reads = 0, writes = 0, published = 0;
-  const guarded = new Proxy(fs, { get(target, key) {
+  const paths = new Map<unknown,string>(), observed = new Set<unknown>();
+  const guarded = new Proxy(fs.fuse!, { get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole JSON I/O"); };
-    if (key === "openReadFile") return async (...args: Parameters<NonNullable<typeof fs.openReadFile>>) => {
-      const handle = await fs.openReadFile!(...args); if (args[0] !== "/in.pdf") return handle;
-      return { ...handle, async read(...args: Parameters<typeof handle.read>) { reads++; if (mode === "read" && reads === 2) throw reason; if (mode === "cancel" && reads === 2) controller.abort(reason); return handle.read(...args); } };
-    };
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const staged = await fs.createStagedFile!(...args); if (mode !== "write" || args[1] !== "output") return staged;
-      return { ...staged, writer: { ...staged.writer!, async write() { throw reason; } } };
-    };
-    if (key === "publishStagedFile") return async (...args: Parameters<NonNullable<typeof fs.publishStagedFile>>) => { published++; return fs.publishStagedFile!(...args); };
+    if (key === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry=await fs.fuse!.lookup(...args); paths.set(entry.ino,"/"+new TextDecoder().decode(args[1])); return entry; };
+if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle=await fs.fuse!.open(...args); const path=paths.get(args[0]); if (path === "/in.pdf") { observed.add(handle);  } return handle; };
+if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { if(observed.has(args[1])) { const path=paths.get(args[0]); void path; reads++; if(mode === "read" && reads===2) throw reason; if(mode === "cancel" && reads===2) controller.abort(reason); } return fs.fuse!.read(...args); };
+if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { observed.delete(args[1]); await fs.fuse!.release(...args); };
+    if(key === "write" && mode === "write")return async()=>{ throw reason; };
+    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result = await fs.fuse!.publish!(...args); published++; return result; };
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
   const args = ["in.pdf", "--json=2", "--json-stream-data=inline", ...(mode === "sink" ? [] : ["out.json"])], carrier = createCommandArguments(args);
@@ -95,12 +96,10 @@ for (const mode of ["input-limit", "output-limit", "read", "write", "cancel", "s
 for (const count of [64, 256]) it(`bounds outstanding JSON writes for ${count} pages`, async () => {
   const doc = PdfDocument.create(); for (let i = 0; i < count; i++) doc.addPage().drawText(`page ${i}`, { x: 10, y: 20 });
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", doc.save()); let outstanding = 0, peak = 0, output = 0;
-  const guarded = new Proxy(fs, { get(target, key) {
+
+  const guarded = new Proxy(fs.fuse!, { get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole JSON I/O"); };
-    if (key === "createStagedFile") return async (...args: Parameters<NonNullable<typeof fs.createStagedFile>>) => {
-      const staged = await fs.createStagedFile!(...args), writer = staged.writer; if (!writer) return staged;
-      return { ...staged, writer: { ...writer, async write(bytes: Uint8Array, options: Parameters<typeof writer.write>[1]) { assert.equal(outstanding, 0); outstanding += bytes.length; peak = Math.max(peak, bytes.buffer.byteLength); assert.ok(peak <= 65536); try { await Promise.resolve(); await writer.write(bytes, options); } finally { outstanding -= bytes.length; } } } };
-    };
+    if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const bytes=nativeArgs[3]; assert.equal(outstanding, 0); outstanding += bytes.length; peak = Math.max(peak, bytes.buffer.byteLength); assert.ok(peak <= 65536); try { await Promise.resolve(); return await fs.fuse!.write!(...nativeArgs); } finally { outstanding -= bytes.length; } };
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
   const args = ["in.pdf", "--json=2", "--json-key=pages", "--json-stream-data=inline"], carrier = createCommandArguments(args);
@@ -116,7 +115,7 @@ for (const title of ["chapter", "", "decode-first"]) it(`matches buffered JSON f
   const input = doc.save(), args = ["in.pdf", "--json=2", "--json-stream-data=inline"], expected = await runQpdfCli(args, new Map([["in.pdf", input]])).catch(error => error as Error);
   const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); const carrier = createCommandArguments(args); let writes = 0;
   const chunks: Uint8Array[] = [];
-  const execute = async () => createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+  const execute = async () => createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { writes++; chunks.push(bytes.slice()); } }, stderr: { async write() {} } });
   if (title === "decode-first") {
     await assert.rejects(execute, error => error instanceof Error && expected instanceof Error && error.message === expected.message);

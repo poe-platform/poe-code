@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { PdfDocument } from "@poe-code/pdf-ast";
 import { commandRuntimeIdentity, getCommandArguments, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { InputByteBudget, writeBytes } from "safe-bash-contracts/io";
@@ -36,7 +37,7 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
         const { PdfDocument, PdfError } = await import("@poe-code/pdf-ast");
         const documents: PdfDocument[] = [];
         for (const file of files) {
-          const bytes = await context.fs.readFile(resolvePath(context.cwd, file), { signal: context.signal });
+          const bytes = await readFuseFile(context.fs, resolvePath(context.cwd, file), { signal: context.signal, maxBytes: maxInputBytes });
           context.signal.throwIfAborted();
           let doc: PdfDocument;
           try {

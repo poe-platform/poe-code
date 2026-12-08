@@ -1,5 +1,6 @@
+import { type FuseFileSystem, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { textChunkEnd } from "./python-unicode.js";
-import {FsError,type FileSystem} from 'safe-bash-contracts';
+import {FsError} from 'safe-bash-contracts';
 import {PythonTextDecoder,PythonTextDecodeError,PythonIso2022PendingError,PythonUtf7EncodingError} from 'safe-bash-csv-engine/text-decoder';
 import {fileSource} from './file-source.js';
 import {createLlmSpool} from './retained-spool.js';
@@ -9,7 +10,7 @@ import type {LlmCollectionBatchEntry} from './collections-batch.js';
 
 export interface LlmEmbeddingFile {readonly path:string;readonly id:string;readonly displayPath?:string}
 export interface LlmFileEmbeddingOptions {
- readonly fs:FileSystem;readonly directory:string;readonly signal:AbortSignal;
+ readonly fs:FuseFileSystem;readonly directory:string;readonly signal:AbortSignal;
  readonly encodings?:readonly string[];readonly binary?:boolean;
  readonly prefix?:string;readonly prepend?:string;readonly maxInputBytes?:number;
  readonly admit?:(bytes:number)=>void;
@@ -26,7 +27,7 @@ export async function withFileEmbeddingEntries<T>(options:LlmFileEmbeddingOption
  const entries={async *[Symbol.asyncIterator]():AsyncGenerator<LlmCollectionBatchEntry>{
   for await(const file of files){
    signal.throwIfAborted();
-   const stat=await fs.stat(file.path,{signal});if(stat.type==='directory')continue;
+   const stat=await statFusePath(fs, file.path,{signal});if(stat.type==='directory')continue;
    const input=await fileSource({fs,path:file.path,signal,maxBytes,expectedStat:stat});
    let selectedEncodingError:PythonUtf7EncodingError|undefined;
    let raw:Spool|undefined,selected:Spool|undefined,failed=false,retire:(()=>void)|undefined;

@@ -1,8 +1,9 @@
+import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { type CommandContext } from "safe-bash-contracts";
 import { byteLength,decodeBytes,encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { pathOf } from "safe-bash-io-engine/internal";
 import { flags,longValues,parseArguments,values,type CurlArguments } from "./args.js";
-import { collectNetworkBytes as collectBytes,withSignal } from "safe-bash-network-engine/shared";
+import { collectNetworkBytes as collectBytes } from "safe-bash-network-engine/shared";
 import { CurlError,type NetworkLimits } from "safe-bash-network-engine/types";
 
 function whitespace(character: string): boolean {
@@ -72,7 +73,7 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
     try {
       const maxBytes = limits.maxBufferBytes - inputBytes;
       const bytes = file === "-" ? await collectBytes(context.stdin, { signal: context.signal, maxBytes })
-        : await withSignal(() => context.fs.readFile(pathOf(context, file), { signal: context.signal, ...(Number.isFinite(maxBytes) ? { maxBytes } : {}) }), context.signal);
+        : await collectBytes(readFuseFileStream(context.fs, pathOf(context, file), { signal: context.signal }), { signal: context.signal, maxBytes });
       context.signal.throwIfAborted();
       inputBytes += bytes.length;
       if (inputBytes > limits.maxBufferBytes) throw new CurlError(2, "Curl input exceeds host buffer limit");

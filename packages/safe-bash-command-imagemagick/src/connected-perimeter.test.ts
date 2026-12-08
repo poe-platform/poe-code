@@ -11,7 +11,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
   await fs.writeFile("/input.png", bytes);
   const args = ["input.png", "-define", `connected-components:perimeter-threshold=${threshold}`, ...(reset ? ["+define", "connected-components:perimeter-threshold"] : []), "-define", "connected-components:verbose=true", "-connected-components", String(connectivity), "out.png"];
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
   return { result, files, fs };
  }
  it(`reports native edge-clamped stripe perimeters (${mode})`, async () => {

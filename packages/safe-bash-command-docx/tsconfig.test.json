@@ -5,7 +5,7 @@
     "types": [
       "node"
     ],
-    "rootDir": "..",
+    "rootDir": "../..",
     "paths": {
       "safe-bash-docx-engine": [
         "../safe-bash-docx-engine/src/index.ts"

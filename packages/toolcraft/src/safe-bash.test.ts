@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Shell, agentCommands, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { writeFuseFile } from "@poe-code/safe-fs/core";
 import { S, defineCommand, defineGroup, defineStreamCommand } from "./index.js";
 import { createToolcraftCommandExecutor, toolcraftCommands, type ToolcraftInvocation } from "toolcraft/safe-bash";
 import { createHumanInLoop } from "./human-in-loop/index.js";
@@ -15,7 +16,7 @@ const library = defineGroup({
 });
 
 async function withShell(run: (shell: Shell) => Promise<void>) {
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: {} }).use(agentCommands()).use(toolcraftCommands(library));
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {} }).use(agentCommands()).use(toolcraftCommands(library));
   try { await run(shell); } finally { await shell.dispose(); }
 }
 
@@ -50,7 +51,7 @@ describe("native toolcraft commands", () => {
 describe("library discovery and configuration", () => {
   it("registers normalized root names and resolves them in a multiple-root executor", async () => {
     const root = defineGroup({ name: "my_tools", children: library.children });
-    const shell = new Shell({ fs: createMemoryFileSystem(), env: {} }).use(toolcraftCommands([root]));
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {} }).use(toolcraftCommands([root]));
     try {
       const result = await shell.exec("my-tools echo --message normalized --output json");
       expect(result.exitCode, result.stderr).toBe(0);
@@ -83,7 +84,7 @@ describe("library discovery and configuration", () => {
       requires: { check: checked }, handler
     });
     const root = defineGroup({ name: "configured", children: [defineGroup({ name: "users", aliases: ["u"], children: [command] })] });
-    const shell = new Shell({ fs: createMemoryFileSystem(), env: {} }).use(toolcraftCommands(root, { defaults, version: "1.2.3" }));
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {} }).use(toolcraftCommands(root, { defaults, version: "1.2.3" }));
     try {
       defaults["users/list_users"].tags.push("mutated after registration");
       const result = await shell.exec("configured u ls --count 0 --no-enabled --required '' --output json");
@@ -132,7 +133,7 @@ describe("library discovery and configuration", () => {
       defineCommand({ name: "hidden", hidden: true, params: S.Object({}), handler: () => "secret" }),
       defineCommand({ name: "sdk", scope: ["sdk"], params: S.Object({}), handler: () => "secret" })
     ] });
-    const shell = new Shell({ fs: createMemoryFileSystem(), env: {} }).use(toolcraftCommands(root));
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {} }).use(toolcraftCommands(root));
     try {
       expect(JSON.parse((await shell.exec("schema --output json")).stdout)).toEqual({ message: "default" });
       const result = await shell.exec("schema all --kind b --numbers 1 2 --object.text 'hello world' --union-kind first --union.first chosen --output json");
@@ -152,7 +153,7 @@ function invocation<TServices extends object>(services?: TServices): ToolcraftIn
   const output: string[] = [];
   const errors: string[] = [];
   return {
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: { async *[Symbol.asyncIterator]() {} },
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { output.push(new TextDecoder().decode(bytes)); } },
     stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
     signal: new AbortController().signal, services, output, errors
@@ -258,8 +259,8 @@ describe("policies and invocation lifetime", () => {
     const first = invocation({ baseUrl: "first", api: clients.first! });
     const second = invocation({ baseUrl: "second", api: clients.second! });
     first.env = { MARKER: "first-env" }; second.env = { MARKER: "second-env" };
-    await first.fs.writeFile("/input.txt", new TextEncoder().encode("first-file"));
-    await second.fs.writeFile("/input.txt", new TextEncoder().encode("second-file"));
+    await writeFuseFile(first.fs, "/input.txt", new TextEncoder().encode("first-file"));
+    await writeFuseFile(second.fs, "/input.txt", new TextEncoder().encode("second-file"));
     const results = await Promise.all([executor.execute(["one", "read", "--output", "json"], first), executor.execute(["two", "read", "--output", "json"], second)]);
     expect(results).toEqual([{ exitCode: 0 }, { exitCode: 0 }]);
     expect(JSON.parse(first.output.join(""))).toEqual({ baseUrl: "first", env: "first-env", file: "first-file" });
@@ -276,7 +277,7 @@ describe("shell streams and diagnostics", () => {
       try { for (let index = 0; index < 10; index++) yield "0123456789"; }
       finally { cleaned(); }
     } })] });
-    const shell = new Shell({ fs: createMemoryFileSystem(), env: {}, limits: { maxOutputBytes: 30 } }).use(toolcraftCommands(root));
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {}, limits: { maxOutputBytes: 30 } }).use(toolcraftCommands(root));
     try {
       await expect(shell.exec("budget events --output json")).rejects.toThrow();
       expect(cleaned).toHaveBeenCalledOnce();

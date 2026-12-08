@@ -54,7 +54,7 @@ async function execute(args: string[], mode: string): Promise<Uint8Array> {
     await fs.writeFile("/out", sentinel);
     const argumentValues = createCommandArguments(args);
     const result = mode === "public" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
     } as unknown as CommandContext) : runConvertCliSync(args, files);

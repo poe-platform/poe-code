@@ -22,7 +22,7 @@ it.each([
     const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
     let stderr = "";
     const context: CommandContext = {
-      command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+      command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(chunk) { stderr += chunk; } }, registerCleanup() {}
     };
@@ -30,7 +30,7 @@ it.each([
     expect(stderr).toBe("");
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   }
   const buffered = mode === "buffered" || mode === "sync";

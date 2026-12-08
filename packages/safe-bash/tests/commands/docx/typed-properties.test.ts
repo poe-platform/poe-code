@@ -8,7 +8,7 @@ import { docxCommands } from "../../../src/commands/docx/index.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { FsError } from "../../../src/contracts/errors.js";
 import { agentCommands } from "../../../src/plugins/index.js";
-import type { FileStat, FileSystem } from "../../../src/contracts/filesystem.js";
+import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { dirname } from "../../../src/contracts/path.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -76,7 +76,7 @@ async function setup(bytes: Uint8Array, script = "") {
     volume.renameSync(stage.file.path, path);
   };
   fs.removeStagedFile = async stage => { volume.rmSync(stage.directory.path, { recursive: true }); };
-  return { volume, shell: new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })) };
+  return { volume, shell: new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })) };
 }
 test("docx properties list runs a quoted VFS script with JSON redirection", async () => {
   const bytes = await input(), { shell, volume } = await setup(bytes, "docx properties list 'survey notes.docx' --json > inventory.json\ncat inventory.json\n");

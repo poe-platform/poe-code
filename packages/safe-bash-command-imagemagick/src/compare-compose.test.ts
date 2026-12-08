@@ -17,7 +17,7 @@ it("rejects unknown compare compose operators before writing output", async () =
         const args = ["-compose", operator, "a.png", "b.png", "diff.png"];
         const expected = { exitCode: 2, stdout: "", stderr: `compare: unrecognized compose operator '${operator}'\n` };
         expect(runCompareCliSync(args, files)).toEqual(expected);
-        for (const input of [files, { filesystem, cwd: "/" }])
+        for (const input of [files, { filesystem:filesystem.fuse!, cwd: "/" }])
             expect(await runCompareCli(args, input)).toEqual(expected);
         expect(files.has("diff.png")).toBe(false);
         await expect(filesystem.readFile("/diff.png")).rejects.toMatchObject({ code: "ENOENT" });
@@ -62,7 +62,7 @@ for (const retained of [false, true]) {
             }
             const filesystem = new MemoryFileSystem();
             for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-            const input = retained ? { filesystem, cwd: "/" } : files;
+            const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
             const baseline = await runCompareCli(["a.png", "b.png", "null:"], input);
             expect(baseline).toEqual({ exitCode: 1, stdout: "", stderr: "7269.06 (0.110919)" });
             const result = await runCompareCli(["-compose", "Src", "-compose", mode!, "a.png", "b.png", "out.png"], input);

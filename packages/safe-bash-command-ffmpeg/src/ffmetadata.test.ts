@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -26,16 +27,12 @@ for (const info of [false, true]) {
       const volume = Volume.fromJSON({ "/in.wav": Buffer.from(input) });
       const args = ["-v", "error", "-y", "-i", "/in.wav", ...(explicitMapping ? ["-map_metadata", "0"] : []), "-f", "ffmetadata", "/out.ffmeta"];
       let stderr = "";
-      const result = await createFfmpegCommand().execute({
+      const result = await executeWithVolume(createFfmpegCommand(), {
         args, cwd: "/", env: {}, signal: new AbortController().signal,
-        fs: {
-          async readFile(path: string) { return volume.readFileSync(path); },
-          async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-          async stat(path: string) { return volume.statSync(path); }
-        },
+
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-      } as never);
+      } as never, volume);
       assert.equal(result.exitCode, 0, stderr);
       const output = volume.readFileSync("/out.ffmeta", "utf8") as string;
       const tags = Object.fromEntries(output.trim().split("\n").slice(1).map(line => line.split("=")));
@@ -58,17 +55,13 @@ for (const timebase of ["", "TIMEBASE=1/8000\n"]) {
       "/in.ffmeta": `;FFMETADATA1\n[CHAPTER]\n${timebase}START=0\nEND=${timebase ? 2000 : 250000000}\ntitle=Demo\n`
     });
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-y", "-v", "error", "-f", "ffmetadata", "-i", "/in.ffmeta", "-bitexact", "-f", "ffmetadata", "/out.ffmeta"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(path: string) { return volume.readFileSync(path); },
-        async writeFile(path: string, bytes: Uint8Array) { volume.writeFileSync(path, bytes); },
-        async stat(path: string) { return volume.statSync(path); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(volume.readFileSync("/out.ffmeta", "utf8"),
       `;FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/${timebase ? 8000 : 1000000000}\nSTART=0\nEND=${timebase ? 2000 : 250000000}\ntitle=Demo\n`);

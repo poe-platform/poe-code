@@ -21,7 +21,7 @@ for (const mode of ["buffered", "retained", "retained-symlink", "sync"] as const
         if (mode === "retained-symlink") await filesystem.symlink("/a.png", "/link.png");
         const argv = ["mogrify", ...args.map(arg => mode === "retained-symlink" && arg === "/a.png" ? "/link.png" : arg)];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode.startsWith("retained") ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(argv, mode.startsWith("retained") ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(fails ? 1 : 0);
         if (fails) expect(result.stderr).toContain("/missing.png");
         for (const [index, path] of ["/a.png", "/b.png"].entries()) {
@@ -57,7 +57,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const originals = [...files.values()].map(bytes => decodeImage(bytes));
         const argv = ["mogrify", ...args];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const expectedPaths = [...new Set(["/a.png", "/b.png", ...outputs])].sort();
         const actualPaths = mode === "retained"

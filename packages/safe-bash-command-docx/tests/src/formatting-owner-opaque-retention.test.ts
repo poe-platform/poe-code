@@ -37,7 +37,7 @@ it(`${route} ${action}s native ${owner} property container beside opaque ${posit
     else {
       const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement);
       const command = route === "xml-shell" ? "xml set /input --part /word/document.xml --file /replacement" : (owner === "paragraph" ? "paragraphs set /input --paragraph 1 --keep-with-next " : "runs set /input --paragraph 1 --run 1 --bold ") + value;
-      const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx ${command} --output - > /output`);
+      const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx ${command} --output - > /output`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
     }
   }

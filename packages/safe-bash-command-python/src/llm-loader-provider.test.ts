@@ -14,7 +14,7 @@ for(const kind of ['fragment','template'])for(const op of ['missing','lookup'])t
  }})});
  const command=createLlmCommand({loaderProvider,defaultModel:'fixture',providers:[{name:'fixture',models:[{id:'fixture'}],async *complete(){yield assert.fail('lookup failure called model');}}]});
  let stdout='',stderr='';
- const result=await command.execute({command:'llm',args:[kind==='fragment'?'-f':'-t','missing:value','question'],fs:new MemoryFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
+ const result=await command.execute({command:'llm',args:[kind==='fragment'?'-f':'-t','missing:value','question'],fs:new MemoryFileSystem().fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
  assert.equal(result.exitCode,1);assert.equal(stdout,'');assert.equal(stderr,'Error: '+message+'\n');assert.equal(executions,1);
 });
 
@@ -26,9 +26,9 @@ for(const kind of ['fragment','template','fragment-discovery','template-discover
  }})});
  const command=createLlmCommand({loaderProvider,defaultModel:'fixture',providers:[{name:'fixture',models:[{id:'fixture'}],complete(){throw new Error('plugin exit called model');}}]});
  const fs=new MemoryFileSystem();let stdout='',stderr='';
- const result=await command.execute({command:'llm',args:kind.endsWith('-discovery')?[kind.startsWith('fragment')?'fragments':'templates','loaders']:[kind==='fragment'?'-f':'-t','native:value','question'],fs,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
+ const result=await command.execute({command:'llm',args:kind.endsWith('-discovery')?[kind.startsWith('fragment')?'fragments':'templates','loaders']:[kind==='fragment'?'-f':'-t','native:value','question'],fs:fs.fuse!,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
  assert.equal(result.exitCode,exitCode);assert.equal(stdout,'');assert.equal(stderr,'');assert.equal(retired,1);assert.deepEqual(await fs.readdir('/'),[]);
- const signal=new AbortController().signal,context={fs,cwd:'/',env:{},signal,maxBytes:1000};
+ const signal=new AbortController().signal,context={fs:fs.fuse!,cwd:'/',env:{},signal,maxBytes:1000};
  await assert.rejects(async()=>{
   if(kind.endsWith('-discovery'))await loaderProvider.discover({...context,kind:kind.startsWith('fragment')?'fragments':'templates'});
   else if(kind==='template')await loaderProvider.templates('native')!('value',signal,context);

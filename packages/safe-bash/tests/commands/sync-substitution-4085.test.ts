@@ -88,7 +88,7 @@ for (const path of ["/config server/host", "/config/server/@id/host", "/config/s
       assert.equal(evalSyncXmllint(parityXml, ["--xpath", query]), undefined);
       const fs = new MemoryFileSystem();
       await fs.writeFile("/config.xml", parityXml);
-      const shell = new Shell({ fs, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
+      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
       try {
         const direct = await shell.exec(`xmllint --xpath "${query}" /config.xml`);
         const substitution = await shell.exec(`value="$(xmllint --xpath "${query}" /config.xml)"`);
@@ -112,7 +112,7 @@ test("xmllint sync serialization preserves processing instructions and carriage 
   assert.equal(evalSyncXmllint(parityXml, ["--xpath", query]), expected);
   const fs = new MemoryFileSystem();
   await fs.writeFile("/config.xml", parityXml);
-  const shell = new Shell({ fs, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
   try {
     const direct = await shell.exec(`xmllint --xpath "${query}" /config.xml`);
     const substitution = await shell.exec(`value="$(xmllint --xpath "${query}" /config.xml)"; printf '%s\\n' "$value"`);
@@ -136,7 +136,7 @@ for (const [setup, substitution, value] of [
 ] as const) {
   for (const mode of ['echo', 'assign', 'append'] as const) {
     test(`loop substitution ${mode}: ${substitution}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
       const body = mode === 'echo' ? `echo "$(${substitution})"` : `out${mode === 'append' ? '+' : ''}=$(${substitution})`;
       try {
         const result = await shell.exec(`${setup} out=; for i in 1 2; do ${body}; done; ${mode === 'echo' ? '' : 'printf "%s\\n" "$out"; declare -p out >/dev/null'}`);
@@ -157,7 +157,7 @@ for (const initialCommands of [124, 125, 126, 127]) {
       registerYieldCheckpoint(this.signal, () => { checkpoints++; });
       return runUnit.apply(this, args);
     });
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const result = await shell.exec('for i in {1..300}; do :; echo "$(echo "x$i")"; done');
       assert.equal(result.stdout, Array.from({ length: 300 }, (_, i) => `x${i + 1}\n`).join(''));
@@ -178,7 +178,7 @@ for (const loop of [
     const source = `a=hello; out=; n=0; ${loop} n=$((n+1)); a="$a$i"; out+=$(echo "x$(echo "$a")"); echo "$(echo "x$(echo "$i")")"; done; printf "%s:%s\\n" "$n" "$out"; declare -p out`;
     const expected = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(expected.error, undefined);
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
     try {
       const actual = await shell.exec(source);
       assert.equal(actual.stdout, expected.stdout);
@@ -196,7 +196,7 @@ test("Wave 125: sync factor, tsort, envsubst, hexdump -C, column -t, fold, expan
   const { columnCommands } = await import("../../src/commands/column/index.js");
   const { foldCommands } = await import("../../src/commands/fold/index.js");
   const { standardCommands } = await import("../../src/commands/index.js");
-  const shell = new Shell({ fs: new MemoryFileSystem() })
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! })
     .use(standardCommands()).use(streamFormatCommands())
     .use(factorCommands())
     .use(tsortCommands())
@@ -238,7 +238,7 @@ test("Wave 125: sync factor, tsort, envsubst, hexdump -C, column -t, fold, expan
 });
 
 test("Wave 126: sync fmt, uname, id, whoami, hostname, and nproc in seq loops", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([
     ...createStandardCommands(), ...createStreamFormatCommands(),
     ...createUnameCommands(), ...createIdCommands(), ...createWhoamiCommands(),
     ...createHostnameCommands(), ...createNprocCommands(),
@@ -267,7 +267,7 @@ test("Wave 126: sync fmt, uname, id, whoami, hostname, and nproc in seq loops", 
 test("Wave 127: sync sha256sum, md5sum, sha1sum, sha512sum, cksum, and base32 in seq loops", async () => {
   const { standardCommands } = await import("../../src/commands/index.js");
   const { byteCommands } = await import("../../src/commands/bytes/index.js");
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands()).use(streamFormatCommands()).use(byteCommands());
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(streamFormatCommands()).use(byteCommands());
   try {
     const rSha256 = await shell.exec("for i in $(seq 1 5); do out=$(printf \"item-$i\" | sha256sum | cut -d\" \" -f1); done; echo \"$out\"");
     assert.equal(rSha256.exitCode, 0);
@@ -315,7 +315,7 @@ test("Wave 128: sync getconf, locale, csvcut, and csvgrep substitutions and pipe
     ...createCsvcutCommands(),
     ...createCsvgrepCommands(),
   ]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -351,7 +351,7 @@ test("Wave 129: sync getopt, dos2unix, unix2dos, and iconv substitutions and pip
     ...createDos2unixCommands(),
     ...createIconvCommands(),
   ]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -388,7 +388,7 @@ test("Wave 130: sync htmlq, cal, and ncal substitutions and pipelines", async ()
     ...createHtmlqCommands(),
     ...createCalCommands(),
   ]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -425,7 +425,7 @@ test("Wave 131: sync yes | head pipelines and xmllint --xpath substitutions", as
     ...createYesCommands(),
     ...createXmllintCommands(),
   ]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -470,7 +470,7 @@ test("Wave 132: sync xq and yq substitutions and pipelines", async () => {
     ...createXmlCommands(),
     ...createYqCommands(),
   ]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -515,7 +515,7 @@ test("Wave 133: sync mdq, shuf, and html-to-markdown substitutions and pipelines
     ...createMdqCommands(),
     ...createHtmlToMarkdownCommands(),
   ]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -558,7 +558,7 @@ test("sync substitution fast path covers unrtf, pr, and pathchk (Wave 134)", asy
     ...createPrCommands(),
     ...createPathchkCommands(),
   ]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -603,7 +603,7 @@ test("sync substitution fast path covers file, diff3, and cmp (Wave 135)", async
     ...createFileCommands(),
     ...createDiff3Commands(),
   ]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -651,7 +651,7 @@ test("sync substitution fast path covers which, diff, and xan (Wave 136)", async
     ...createDiffPatchCommands(),
     ...createXanCommands(),
   ]);
-  const shell = new Shell({ fs, commands, env: { PATH: "/bin:/usr/bin" } });
+  const shell = new Shell({ fs: fs.fuse!, commands, env: { PATH: "/bin:/usr/bin" } });
 
   const r1 = await shell.exec(`
     out=""
@@ -693,7 +693,7 @@ test("sync substitution fast path covers date, printenv, less, more, egrep, and 
     ...createLessCommands(),
     ...createGrepAliasCommands(),
   ]);
-  const shell = new Shell({ fs, commands, env: { APP_MODE: "prod" } });
+  const shell = new Shell({ fs: fs.fuse!, commands, env: { APP_MODE: "prod" } });
 
   const r1 = await shell.exec(`
     out=""
@@ -737,7 +737,7 @@ test("sync substitution fast path covers df, du, and tree (Wave 138)", async () 
     ...createDuCommands(),
     ...createTreeCommands(),
   ]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -781,7 +781,7 @@ test("sync substitution fast path covers stat, fd, and rg (Wave 139)", async () 
     ...createFdCommands(),
     ...createSearchCommands(),
   ]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -821,7 +821,7 @@ test("sync substitution fast path covers readlink, realpath, and ls (Wave 140)",
   await fs.chmod("/opt/app/bin/run", 0o755);
   await fs.symlink("/opt/app/bin/run", "/opt/app/current");
   const commands = new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands()]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -864,7 +864,7 @@ test("sync substitution and pipeline: find, csvlook, and csvjson (Wave 141)", as
   await fs.writeFile("/proj/src/readme.md", enc.encode("# Readme\n"));
   await fs.writeFile("/proj/data.csv", enc.encode("name,score\nalice,10\nbob,25\n"));
   const commands = new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createCsvkitCommands()]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -904,7 +904,7 @@ test("sync substitution and pipeline: csvsort, csvformat, and csvstat (Wave 142)
   await fs.mkdir("/proj", { recursive: true });
   await fs.writeFile("/proj/scores.csv", enc.encode("name,score\nbob,25\nalice,10\ncharlie,18\n"));
   const commands = new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createCsvkitCommands()]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -946,7 +946,7 @@ test("sync substitution and pipeline: in2csv, csvstack, and csvjoin (Wave 143)",
   await fs.writeFile("/proj/left.csv", enc.encode("id,name\n1,alpha\n2,beta\n"));
   await fs.writeFile("/proj/right.csv", enc.encode("id,price\n1,100\n2,200\n"));
   const commands = new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createCsvkitCommands()]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -987,7 +987,7 @@ test("sync substitution and pipeline: dd, env, and xargs (Wave 144)", async () =
   await fs.writeFile("/proj/msg.txt", enc.encode("hello world\n"));
   await fs.writeFile("/proj/list.txt", enc.encode("alpha\nbeta\ngamma\n"));
   const commands = new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createDdCommands(), ...createPrintenvCommands()]);
-  const shell = new Shell({ fs, commands });
+  const shell = new Shell({ fs: fs.fuse!, commands });
 
   const r1 = await shell.exec(`
     out=""
@@ -1031,7 +1031,7 @@ test("Wave 145: sync openssl and sqlite3 substitutions and pipelines", async () 
   ]) {
     registry.register(cmd);
   }
-  const shell = new Shell({ fs, commands: registry });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry });
 
   await shell.exec('printf "alpha\n" > /msg.txt; printf "id,name\n1,alice\n2,bob\n" > /users.csv');
   await shell.exec("sqlite3 /app.db \"CREATE TABLE items(id INT, name TEXT); INSERT INTO items VALUES(1, 'alpha'), (2, 'beta');\"");
@@ -1056,7 +1056,7 @@ test("Wave 146: sync gpg, ssh, and ssh-keygen substitutions and pipelines", asyn
   ]) {
     registry.register(cmd);
   }
-  const shell = new Shell({ fs, commands: registry });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry });
 
   await shell.exec('gpg --quick-generate-key "Alice <alice@example.com>" && ssh-keygen -t ed25519 -C "alice@host" -f /home/user/.ssh/id_ed25519');
 
@@ -1078,7 +1078,7 @@ test("Wave 147: sync gzip, gunzip, zcat, unzstd, and zstdcat substitutions and p
   ]) {
     registry.register(cmd);
   }
-  const shell = new Shell({ fs, commands: registry });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry });
 
   await shell.exec('printf "alpha-beta-gamma\n" | gzip > /data.gz; printf "delta-epsilon-zeta\n" | zstd > /data.zst');
   const r1 = await shell.exec('for i in $(seq 1 3); do out=$(printf "roundtrip-test\n" | gzip | gunzip); done; printf "%s" "$out"');
@@ -1101,7 +1101,7 @@ test("Wave 148: sync pdfinfo, pdftotext, and exiftool substitutions and pipeline
   ]) {
     registry.register(cmd);
   }
-  const shell = new Shell({ fs, commands: registry });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry });
 
   const doc = PdfDocument.create();
   doc.setTitle("Test Doc");
@@ -1134,7 +1134,7 @@ test("Wave 149: sync pdffonts, pdftohtml, qpdf, and pdftk substitutions and pipe
   ]) {
     registry.register(cmd);
   }
-  const shell = new Shell({ fs, commands: registry });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry });
 
   const doc = PdfDocument.create();
   doc.setTitle("Test Doc");
@@ -1164,7 +1164,7 @@ test("Wave 150: sync sips, identify, magick identify, and pdfimages substitution
   ]) {
     registry.register(cmd);
   }
-  const shell = new Shell({ fs, commands: registry });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry });
 
   const pngBytes = encodePng({ width: 16, height: 12, data: new Uint8Array(16 * 12 * 4) });
   await fs.writeFile("/icon.png", pngBytes);
@@ -1196,7 +1196,7 @@ test("Wave 151: sync pdfdetach, ffprobe, ffmpeg, and gh substitutions and pipeli
   ]) {
     registry.register(cmd);
   }
-  const shell = new Shell({ fs, commands: registry });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry });
 
     await shell.exec("ffmpeg -f lavfi -i color=c=blue:s=16x16:d=1 -c:v libx264 /sample.mp4");
     const setupPdf = await shell.exec("qpdf --empty /empty.pdf");
@@ -1227,7 +1227,7 @@ test("Wave 152: sync pdftoppm, pdftocairo, mmdc, and pandoc substitutions and pi
   ]) {
     registry.register(cmd);
   }
-  const shell = new Shell({ fs, commands: registry });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry });
 
   const doc = PdfDocument.create();
   doc.addPage([612, 792]);
@@ -1257,7 +1257,7 @@ test("Wave 153: sync soffice, libreoffice, ssconvert, wkhtmltopdf, and op substi
   ]) {
     registry.register(cmd);
   }
-  const shell = new Shell({ fs, commands: registry });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry });
 
   await fs.writeFile("/note.txt", new TextEncoder().encode("Hello LibreOffice Cat"));
   const r1 = await shell.exec('for i in $(seq 1 3); do s=$(soffice --cat /note.txt); done; printf "%s" "$s"');
@@ -1283,7 +1283,7 @@ test("sync substitution and pipeline fast path for git, tar, unzip, and zip (Wav
   ]) {
     registry.register(cmd, { replace: true });
   }
-  const shell = new Shell({ fs, commands: registry });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry });
 
   // Prepare git repo, tar archive, and zip archive in VFS
   const setupRes = await shell.exec(`
@@ -1345,7 +1345,7 @@ test("timeout sync evaluator admits parsed durations and defers options requirin
 });
 
 test("timeout sync substitutions preserve child diagnostics and echo options", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createTimeoutCommands()]) });
+  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createTimeoutCommands()]) });
   try {
     for (const args of ["0 echo ready", "-s invalid 5 echo ready", "--signal=invalid 5 echo ready", "-k invalid 5 echo ready", "--kill-after=invalid 5 echo ready", "5 echo -n -n ready"]) {
       const direct = await shell.exec(`timeout ${args}`);
@@ -1374,7 +1374,7 @@ test("sync substitution and pipeline fast path for bzip2, bunzip2, bzcat, xz, un
   ]) {
     registry.register(cmd, { replace: true });
   }
-  const shell = new Shell({ fs, commands: registry });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry });
 
   const setup = await shell.exec(`
     printf 'hello bzip2 payload\n' | bzip2 -c > /data.bz2
@@ -1427,7 +1427,7 @@ test("sync substitution and pipeline fast path for split, csplit, curl, wget, an
   ]) {
     registry.register(cmd, { replace: true });
   }
-  const sh = new Shell({ fs, commands: registry });
+  const sh = new Shell({ fs: fs.fuse!, commands: registry });
   const r = await sh.exec(`
     sp_chunk=""
     sp_rr=""
@@ -1473,7 +1473,7 @@ test("install substitution preserves replacement and backup diagnostics", async 
   for (const command of [...createStandardCommands(), ...createInstallCommands()]) {
     registry.register(command, { replace: true });
   }
-  const sh = new Shell({ fs, commands: registry });
+  const sh = new Shell({ fs: fs.fuse!, commands: registry });
   const result = await sh.exec(`
     for i in {1..3}; do
       captured=$(install -v /source /dest)
@@ -1514,7 +1514,7 @@ test("sync substitution and pipeline fast path for sponge, truncate, install, an
   ]) {
     registry.register(cmd, { replace: true });
   }
-  const sh = new Shell({ fs, commands: registry });
+  const sh = new Shell({ fs: fs.fuse!, commands: registry });
   const r = await sh.exec(`
     sp_out=""
     sp_ver=""
@@ -1582,7 +1582,7 @@ test("sync brace and arithmetic loop admission for 20+ command adapters via regi
   ]) {
     registry.register(cmd, { replace: true });
   }
-  const sh = new Shell({ fs, commands: registry });
+  const sh = new Shell({ fs: fs.fuse!, commands: registry });
   const r = await sh.exec(`
     r_bc=""
     r_un=""
@@ -1640,7 +1640,7 @@ test("sync mktemp and brace-loop admission for metadata, time-env, cmp, dd, expr
   ]) {
     registry.register(cmd, { replace: true });
   }
-  const sh = new Shell({ fs, commands: registry, env: { APP_TAG: "prod-v9" } });
+  const sh = new Shell({ fs: fs.fuse!, commands: registry, env: { APP_TAG: "prod-v9" } });
 
   const r = await sh.exec(`
     mk_u=""
@@ -1690,7 +1690,7 @@ test("sync substitution and loop admission covers mktemp -d permissions, install
   for (const cmd of [...createAgentCommands({ muscleMemory: true }), ...createInstallCommands()]) {
     registry.register(cmd, { replace: true });
   }
-  const sh = new Shell({ fs, commands: registry });
+  const sh = new Shell({ fs: fs.fuse!, commands: registry });
   const res = await sh.exec(`
     printf "alpha\nbeta\ngamma\n" > /tmp/w160.txt
     d1=$(mktemp -d /tmp/w160d.XXXXXX)
@@ -1726,7 +1726,7 @@ test("sync substitution and pipeline fast path for tee, touch, cp, mv, rmdir, sl
   for (const cmd of createAgentCommands({ muscleMemory: true })) {
     registry.register(cmd, { replace: true });
   }
-  const sh = new Shell({ fs, commands: registry });
+  const sh = new Shell({ fs: fs.fuse!, commands: registry });
   const res = await sh.exec(`
     printf "line1\nline2\nline3\n" > /tmp/p_orig.txt
     printf -- "--- a/tmp/p_target.txt\n+++ b/tmp/p_target.txt\n@@ -1,3 +1,3 @@\n line1\n-line2\n+line2_patched\n line3\n" > /tmp/p.diff
@@ -1762,7 +1762,7 @@ test("sync loop preflight dry-run and per-iteration dynamic execution for mktemp
   for (const cmd of createAgentCommands({ muscleMemory: true })) {
     registry.register(cmd, { replace: true });
   }
-  const sh = new Shell({ fs, commands: registry });
+  const sh = new Shell({ fs: fs.fuse!, commands: registry });
   const start = performance.now();
   const res = await sh.exec(`
     for i in {1..5}; do
@@ -1797,7 +1797,7 @@ test("sync substitution and brace-loop admission for mkdir, rm, sha256sum, colum
   for (const cmd of createAgentCommands({ muscleMemory: true })) {
     registry.register(cmd, { replace: true });
   }
-  const sh = new Shell({ fs, commands: registry });
+  const sh = new Shell({ fs: fs.fuse!, commands: registry });
   const start = performance.now();
   const res = await sh.exec(`
     printf "a b\nc d\n" > /tmp/w163_tbl.txt
@@ -1846,7 +1846,7 @@ test("synchronous rm -d preserves a populated directory in a command substitutio
   await fs.writeFile("/work/populated/keep", new TextEncoder().encode("retained"));
   const registry = new CommandRegistry();
   for (const command of createAgentCommands({ muscleMemory: true })) registry.register(command);
-  const shell = new Shell({ fs, commands: registry });
+  const shell = new Shell({ fs: fs.fuse!, commands: registry });
   const result = await shell.exec('output=$(rm -d /work/populated); cat /work/populated/keep');
   assert.equal(result.stdout, "retained");
   assert.equal(result.exitCode, 0);

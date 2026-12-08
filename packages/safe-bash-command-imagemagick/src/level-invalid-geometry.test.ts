@@ -20,7 +20,7 @@ for (const operator of ["-level", "+level"] as const) {
             const args = ["/input.png", operator, geometry, "/out.png"];
             const result = mode === "sync"
                 ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
             if (geometry === "20%,80%") {
                 expect(result.exitCode).toBe(0);

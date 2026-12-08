@@ -17,7 +17,7 @@ for (const operator of ["-level", "+level"] as const) {
             const command = ["/input.png", operator, endpoints, "/out.png"];
             const result = mode === "sync"
                 ? runConvertCliSync(command, files)
-                : await runConvertCli(command, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(command, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
             const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
             expect([...decodeImage(output).data]).toEqual(operator === "-level"
@@ -43,7 +43,7 @@ for (const operator of ["-level", "+level"] as const) {
             const command = ["/input.png", ...args, operator, operator === "-level" ? "10%,80%,1.2" : "10%,80%,1", "/out.png"];
             const result = mode === "sync"
                 ? runConvertCliSync(command, files)
-                : await runConvertCli(command, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                : await runConvertCli(command, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
             const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
             expect([...decodeImage(output).data]).toEqual(expected);

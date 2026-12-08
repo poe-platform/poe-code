@@ -24,7 +24,7 @@ it.each(["fixture", "alpha", "16-bit", "large palette"])("counts unique colors f
   const argumentValues = createCommandArguments(["-format", format, "/input.png"]);
   let stdout = "", stderr = "";
   const result = await createIdentifyCommand().execute({
-    command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+    command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -41,7 +41,7 @@ it.each(["fixture", "alpha", "16-bit", "large palette"])("counts unique colors f
     const args = run === runIdentifyCli
       ? ["-format", format, "/input.png"]
       : ["/input.png", "-format", format, "info:"];
-    expect(await run(args, { filesystem, cwd: "/" })).toEqual({
+    expect(await run(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual({
       exitCode: 0, stdout, stderr: ""
     });
     expect(await filesystem.readdir("/")).toEqual([{ name: "input.png", type: "file" }]);

@@ -2829,7 +2829,7 @@ it.each(gifInputVectors)("retained GIF preserves $spec with $options", async (ve
   const bytes = gifInputFixture(vector.spec),
     fs = new MemoryFileSystem(),
     signal = new AbortController().signal,
-    storage = new PagedStorage({ fs, cwd: "/", env: {}, signal });
+    storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal });
   try {
     const result = decodeGifToStorage(
       { size: bytes.length, read: async (at, length) => bytes.subarray(at, at + length) },
@@ -2858,7 +2858,7 @@ it.each(gifInputVectors)("retained GIF preserves $spec with $options", async (ve
 it("honors the delay consumer signal independently of the decoder signal", async () => {
   const bytes = gifInputFixture({ frames: 1 }),
     fs = new MemoryFileSystem(),
-    storage = new PagedStorage({ fs, cwd: "/", env: {}, signal: new AbortController().signal });
+    storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal });
   try {
     const image = await decodeGifToStorage(
       { size: bytes.length, read: async (at, length) => bytes.subarray(at, at + length) },
@@ -3242,7 +3242,7 @@ it.each([{}, { animated: true }, { page: 1, pages: 2 }, { page: 8, animated: tru
         loop: 2
       });
     await fs.writeFile("/in", bytes);
-    const guarded = new Proxy(fs, {
+    const guarded = new Proxy(fs.fuse!, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -3277,7 +3277,7 @@ it("resolves GIF composite resources through the parent retained filesystem", as
       .png()
       .toBufferSync();
   await fs.writeFile("/base", base);
-  const guarded = new Proxy(fs, {
+  const guarded = new Proxy(fs.fuse!, {
     get(target, key) {
       if (key === "readFile" || key === "writeFile")
         return () => {

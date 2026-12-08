@@ -27,11 +27,11 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             const chunks: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "command" ? { ...await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }), stdout: "", stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            }), stdout: "", stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const stdout = mode === "command" ? Buffer.concat(chunks) : Buffer.from(result.stdoutBytes ?? new TextEncoder().encode(result.stdout));
             const targetPath = target.includes(":") ? target.slice(target.indexOf(":") + 1) : target;

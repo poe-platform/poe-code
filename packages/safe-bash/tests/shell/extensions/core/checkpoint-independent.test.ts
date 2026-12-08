@@ -18,7 +18,7 @@ async function bounded<Value>(pending: Promise<Value>, operation: string): Promi
 
 function setup(context: TestContext, extensions: readonly ShellExtension[]) {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, extensions });
+  const shell = new Shell({ fs: fs.fuse!, extensions });
   context.after(() => bounded(shell.dispose(), "shell disposal"));
   for (const command of basicCommands()) shell.register(command);
   return { shell, fs };

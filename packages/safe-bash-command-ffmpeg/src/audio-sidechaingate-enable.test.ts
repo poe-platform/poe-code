@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -13,14 +14,14 @@ async function runGate(enable: string | undefined, options = "", programLength =
   ] }));
   fs.writeFileSync("/key.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array(keyLength).fill(2048 / 32768)] }));
   const errors: Uint8Array[] = [];
-  const result = await createFfmpegCommand().execute({
+  const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-y", "-i", "/main.wav", "-i", "/key.wav", "-filter_complex",
       `[0:a][1:a]sidechaingate=attack=0.1:release=0.1:detection=peak:knee=1:link=maximum${options}${enable === undefined ? "" : `:enable='${enable}'`}[o]`,
       "-map", "[o]", "-c:a", "pcm_s16le", "/out.wav"],
     cwd: "/", env: {}, signal: new AbortController().signal,
-    fs: { async readFile(p: string) { return fs.readFileSync(p); }, async writeFile(p: string, b: Uint8Array) { fs.writeFileSync(p, b); }, async stat(p: string) { return fs.statSync(p); } },
+
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(b: Uint8Array) { errors.push(b); } }
-  } as never);
+  } as never, fs);
   return { result, errors: Buffer.concat(errors).toString(), bytes: fs.readFileSync("/out.wav") as Buffer };
 }
 

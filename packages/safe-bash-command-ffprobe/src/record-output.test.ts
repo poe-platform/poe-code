@@ -10,25 +10,27 @@ async function run(mode = "success") {
   view.setUint32(24, 8000, true); view.setUint32(28, 16000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); view.setUint32(40, size - 44, true);
   await base.writeFile("/input.wav", head);
   const controller = new AbortController(); let opened = 0, closed = 0, inputClosed = 0, largest = 0, transfers = 0, output = "", diagnostic = "";
-  const fs = new Proxy(base, { get(target, key) {
-    if (key === "readFile") return () => { throw new Error("whole input read forbidden"); };
-    if (key === "openReadFile") return async () => ({
-      stat: async () => ({ ...await base.stat("/input.wav"), size }),
-      async read(offset: number, length: number) { expect(offset + length).toBeLessThanOrEqual(44); return head.slice(offset, offset + length); },
-      async close() { inputClosed++; }
-    });
-    if (key === "open") return async (...args: Parameters<typeof base.open>) => {
-      const handle = await base.open(...args); opened++;
-      return new Proxy(handle, { get(resource, name) {
-        if (name === "write") return async (...values: Parameters<typeof handle.write>) => {
-          transfers++; expect(values[0].length).toBeLessThanOrEqual(16384);
-          if (mode === "backing") throw new Error("backing failed");
-          if (mode === "cancel") controller.abort(new Error("cancelled records"));
-          return handle.write(...values);
-        };
-        if (name === "close") return async (...values: Parameters<typeof handle.close>) => { closed++; return handle.close(...values); };
-        const value = Reflect.get(resource, name, resource); return typeof value === "function" ? value.bind(resource) : value;
-      } });
+  const core = base.fuse!, inputs = new Set<Awaited<ReturnType<typeof core.open>>>(), scratch = new Set<Awaited<ReturnType<typeof core.open>>>();
+  const fs = new Proxy(core, { get(target, key) {
+    if (key === "open") return async (...args: Parameters<typeof core.open>) => { const handle = await target.open(...args); inputs.add(handle); return handle; };
+    if (key === "getattr") return async (...args: Parameters<typeof core.getattr>) => {
+      const attr = await target.getattr(...args); return inputs.has(args[1]!) ? { ...attr, size: BigInt(size) } : attr;
+    };
+    if (key === "read") return async (...args: Parameters<typeof core.read>) => {
+      if (inputs.has(args[1])) { expect(Number(args[2]) + args[3]).toBeLessThanOrEqual(44); return head.slice(Number(args[2]), Number(args[2]) + args[3]); }
+      return target.read(...args);
+    };
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<typeof core.createAnonymous>>) => {
+      const entry = await target.createAnonymous!(...args); scratch.add(entry.fh); opened++; return entry;
+    };
+    if (key === "write") return async (...args: Parameters<NonNullable<typeof core.write>>) => {
+      transfers++; expect(args[3].length).toBeLessThanOrEqual(16384);
+      if (mode === "backing") throw new Error("backing failed");
+      if (mode === "cancel") controller.abort(new Error("cancelled records"));
+      return target.write!(...args);
+    };
+    if (key === "release") return async (...args: Parameters<typeof core.release>) => {
+      if (inputs.delete(args[1])) inputClosed++; if (scratch.delete(args[1])) closed++; return target.release(...args);
     };
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
   } });

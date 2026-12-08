@@ -81,7 +81,7 @@ describe("compiled wait options: exact pinned Bash 5.3 requests", { skip: select
       const resources: { shell?: import("poe-code/safe-bash").Shell } = {};
       context.after(() => resources.shell?.dispose());
       const shell = new published.Shell({
-        fs: createMemoryFileSystem(),
+        fs: (createMemoryFileSystem()).fuse!,
         extensions: [optional.jobsExtension()],
         limits: { maxWallClockMs: 2000, maxOutputBytes: 65536, maxCommands: 64 },
       });

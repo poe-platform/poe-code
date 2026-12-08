@@ -22,7 +22,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       const stdout: Uint8Array[] = [];
       let stderr = "";
       const result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout.push(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -32,7 +32,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     } else {
       const files = new Map<string, Uint8Array>();
       const result = mode === "sync" ? runMontageCliSync(argv, files)
-        : await runMontageCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : await runMontageCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -50,7 +50,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/out", files.get("out")!);
     const result = mode === "sync" ? runMontageCliSync(argv, files)
-      : await runMontageCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      : await runMontageCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("-polaroid");
     expect(new TextDecoder().decode(mode === "retained" ? await fs.readFile("/out") : files.get("out"))).toBe("KEEP");
@@ -60,7 +60,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const argv = ["-size", "12x8", "(", "xc:red", "-bordercolor", "lime", "-polaroid", "0", ")", "xc:blue",
       "-bordercolor", "yellow", "-tile", "2x1", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
     const result = mode === "sync" ? runMontageCliSync(argv, new Map())
-      : await runMontageCli(argv, mode === "buffered" ? new Map() : { filesystem: new MemoryFileSystem(), cwd: "/" });
+      : await runMontageCli(argv, mode === "buffered" ? new Map() : { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const header = Buffer.from("P6\n52 36\n255\n");
     const output = Buffer.from(result.stdoutBytes!);

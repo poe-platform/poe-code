@@ -17,14 +17,14 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             if (mode === "command") {
                 const command = createMagickCommand(), argumentValues = createCommandArguments(args);
                 const result = await command.execute({
-                    command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
+                    command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write() {} }
                 });
                 expect(result.exitCode, geometry).toBe(0);
             } else {
                 const result = mode === "sync" ? runConvertCliSync(args, files)
-                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
                 expect(result.exitCode, result.stderr).toBe(0);
             }
             const output = decodeImage(mode === "sync" || mode === "buffered" ? files.get("out.png")! : await filesystem.readFile("/out.png"));

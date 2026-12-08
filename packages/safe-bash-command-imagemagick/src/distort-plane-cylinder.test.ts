@@ -22,12 +22,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const argumentValues = createCommandArguments(argv), chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? Buffer.concat([Buffer.from("stdout" in result && typeof result.stdout === "string" ? result.stdout : ""), result.stdoutBytes]) : Buffer.concat(chunks);
@@ -41,7 +41,7 @@ it.each(["0", "-1", "161", "1e-13", "NaN", ""])("rejects invalid field of view %
         const files = new Map([["/in.ppm", input], ["/out.png", original]]);
         await fs.writeFile("/in.ppm", input);
         await fs.writeFile("/out.png", original);
-        const result = await runMagickCli(["/in.ppm", op, "Plane2Cylinder", args, "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
+        const result = await runMagickCli(["/in.ppm", op, "Plane2Cylinder", args, "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(args === "NaN" || args === "" ? "invalid list of numbers" : "Plane2Cylinder : Invalid FOV Angle");
         expect(retained ? await fs.readFile("/out.png") : files.get("/out.png")).toEqual(original);

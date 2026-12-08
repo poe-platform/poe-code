@@ -39,7 +39,7 @@ it.each([
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat, odsFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs, ...createCommandArguments(["input.xlsx", "output.ods"]), signal: context.signal,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!, ...createCommandArguments(["input.xlsx", "output.ods"]), signal: context.signal,
       stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } }, registerCleanup(cleanup) { cleanups.push(cleanup); }
     });

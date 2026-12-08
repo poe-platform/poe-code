@@ -8,7 +8,50 @@ export interface FuseOpenOptions extends FsOptions {
   readonly special?: SpecialFileType;
 }
 
-export interface FuseCreateOptions extends FsOptions {
+export interface FuseAncestorBinding {
+  readonly parent: FuseInode;
+  readonly name: Uint8Array;
+  readonly ino: FuseInode;
+}
+
+export interface FuseEntryBinding {
+  readonly parent: FuseInode;
+  readonly name: Uint8Array;
+  readonly expected: FuseRevision | null;
+}
+
+export interface FuseMutationOptions extends FsOptions {
+  /** Explicitly accept trusted-host comparison before mutation, without an
+   * OS-atomic guard. Requires externally isolated storage and a backend that
+   * advertises trustedMutations; omitted callers retain atomic requirements. */
+  readonly trusted?: boolean;
+  /** Atomic entry/revision guards, including required absence; trusted host
+   * callers explicitly accept pre-mutation comparison instead. */
+  readonly entries?: readonly FuseEntryBinding[];
+  /** Retained namespace bindings checked atomically with the mutation. A moved
+   * ancestor rejects EAGAIN, even though its inode remains usable. Unsupported
+   * atomic binding guards reject ENOTSUP before effects or producer acquisition.
+   * Explicit trusted host calls accept comparison before mutation. */
+  readonly ancestors?: readonly FuseAncestorBinding[];
+}
+
+export interface FuseEntryMutationOptions extends FuseMutationOptions {
+  readonly expected?: FuseRevision | null;
+}
+
+export interface FuseMkdirOptions extends FuseEntryMutationOptions {
+  /** Acquire caller-owned cleanup atomically with creation, or reject ENOTSUP. */
+  readonly ownCleanup?: boolean;
+}
+
+export interface FuseDirectoryCreation extends FuseEntry {
+  readonly cleanup?: FuseTreeCleanup;
+}
+
+export interface FuseCreateOptions extends FuseEntryMutationOptions {
+  /** Acquire revision-bound cleanup. Only mutations through the returned handle
+   * advance its revision; foreign mutations invalidate further writes/removal. */
+  readonly ownCleanup?: boolean;
   readonly flag: "w" | "wx" | "a" | "ax";
   readonly access?: "read" | "write" | "readwrite";
   readonly mode?: number;
@@ -30,18 +73,105 @@ declare const revisionBrand: unique symbol;
 export type FuseRevision = { readonly [revisionBrand]: true };
 export interface FuseStat extends ExactFileStat {
   readonly revision?: FuseRevision;
+  /** Whether conditional atomic removal is available for this directory tree. */
+  readonly treeRemoval?: boolean;
+  /** Admission for owning cleanup leases, anonymous files and atomic publication in this directory. */
+  readonly treeCleanup?: boolean;
+  readonly anonymousFiles?: boolean;
+  readonly atomicPublication?: boolean;
+  readonly trustedMutations?: boolean;
+  readonly preserveIdentityPublication?: boolean;
+  /** Display metadata from the backing resource, not qualified inode authority. */
+  readonly identityDomain?: object;
+  readonly dev?: bigint;
+  readonly ino?: bigint;
+  /** Whether the backing resource enforces the reported permission bits. */
+  readonly permissions?: boolean;
+  readonly rdevMajor?: bigint;
+  readonly rdevMinor?: bigint;
+  readonly ioBlockSize?: bigint;
+  readonly preferredIoBlockSize?: bigint;
+  readonly birthtimeNs?: bigint;
+  readonly filesystemType?: string;
 }
 
 export interface FuseCreatedEntry extends FuseEntry {
+  readonly cleanup?: FuseTreeCleanup;
   readonly fh: FuseFileHandle;
   readonly creation: "created" | "opened" | "truncated";
 }
 
-export interface FusePublicationOptions extends FsOptions {
+export interface FuseAppendResult {
+  readonly count: number;
+  /** End position of this append, captured by the operation itself. Absence
+   * means unknown or unseekable; a later stat cannot reconstruct this receipt. */
+  readonly position?: bigint;
+}
+
+export interface FuseFileInfo {
+  /** Arbitrary positioned I/O is supported by this acquired handle. This does
+   * not grant read/write access, nor imply a provider-owned shared cursor. */
+  readonly seekable: boolean;
+  /** Append captures its resulting position when observation succeeds. This
+   * capability does not guarantee that a failed observation yields a position. */
+  readonly appendPosition?: boolean;
+}
+
+/** Readiness says whether an attempt need wait, not whether access is granted
+ * or the attempt will succeed. EOF is ready; unknown is neither ready nor EOF. */
+export type FuseReadiness = "ready" | "blocked" | "unknown";
+
+export interface FusePublicationBackup extends FuseMutationOptions {
+  readonly parent: FuseInode;
+  readonly name: Uint8Array;
+  readonly expected: FuseRevision | null;
+}
+
+export interface FusePublishedEntry extends FuseEntry {
+  readonly cleanup?: FuseTreeCleanup;
+}
+
+export interface FusePublicationOptions extends FuseMutationOptions {
+  /** Atomically acquire cleanup for the published file. Removal checks the
+   * committed revision, survives invocation cancellation, and retires once. */
+  readonly ownCleanup?: boolean;
+  /** Atomically move the replaced inode to this guarded backup entry. */
+  readonly backup?: FusePublicationBackup;
+  /** Remove these guarded file/symlink companions in the publication commit. */
+  readonly remove?: readonly FuseEntryBinding[];
   /** null requires absence. A stale or foreign receipt rejects EAGAIN. */
   readonly expected: FuseRevision | null;
   readonly maxBytes?: number;
   readonly mode?: number;
+  readonly atimeNs?: bigint;
+  readonly mtimeNs?: bigint;
+  /** Update the existing regular inode atomically, including its hardlinks and
+   * open handles. Requires an existing expected revision; default replaces it. */
+  readonly preserveIdentity?: boolean;
+}
+
+export interface FuseRemoveOptions extends FuseMutationOptions {
+  /** Compare the entry and its revision atomically with removal. A stale or
+   * foreign receipt rejects EAGAIN; unsupported guarded removal rejects ENOTSUP. */
+  readonly expected?: FuseRevision;
+  /** Return metadata captured after unlink in the same atomic operation, so
+   * surviving hardlink receipts cannot accept intervening content changes. */
+  readonly returnReceipt?: boolean;
+}
+
+export interface FuseRemovalReceipt {
+  readonly entry: FuseStat;
+  readonly parent: FuseStat;
+}
+
+/** Caller-owned cleanup authority for one previously acquired directory. Its
+ * lifetime is independent of borrowed filesystem views and creation signals.
+ * remove checks the retained parent/name still binds the acquired inode, then
+ * removes that whole tree atomically. close retires without removing data. Both
+ * are one-shot and drain concurrent callers; failed removal still retires. */
+export interface FuseTreeCleanup {
+  remove(options?: FsOptions): Promise<void>;
+  close(): Promise<void>;
 }
 
 export interface FuseDirectoryEntry {
@@ -101,19 +231,34 @@ export interface FuseFileSystem {
   /** POSIX F_OK=0, R_OK=4, W_OK=2, X_OK=1, checked against current authority. */
   access(ino: FuseInode, mask: number, options?: FsOptions): Promise<void>;
   getattr(ino: FuseInode, fh?: FuseFileHandle, options?: FsOptions): Promise<FuseStat>;
+  /** Observe a retained directory's current absolute spelling in this view.
+   * Rename may immediately stale it; it conveys no authority. Unlinked or
+   * outside-view directories reject ENOENT; other inode types reject ENOTDIR. */
+  getpath?(ino: FuseInode, options?: FsOptions): Promise<BytePath>;
   open(ino: FuseInode, options?: FuseOpenOptions): Promise<FuseFileHandle>;
+  /** Observe the retained handle, never its former pathname. Missing support
+   * (absent method or ENOTSUP) is unknown; file type cannot establish seekability. */
+  fileInfo?(ino: FuseInode, fh: FuseFileHandle, options?: FsOptions): Promise<FuseFileInfo>;
+  /** Ask the acquired resource for its SEEK_END position. Do not reconstruct
+   * this from metadata for special files. Missing support rejects ENOTSUP. */
+  seekEnd?(ino: FuseInode, fh: FuseFileHandle, options?: FsOptions): Promise<bigint>;
+  /** Observe without consuming bytes, starting producer work or advancing a
+   * cursor. Valid for write-only handles too; missing support means unknown.
+   * Cancellation affects only this observation. Release drains admitted probes. */
+  probeRead?(ino: FuseInode, fh: FuseFileHandle, options?: FsOptions): Promise<FuseReadiness>;
   read(ino: FuseInode, fh: FuseFileHandle, offset: bigint, size: number, options?: FsOptions): Promise<Uint8Array>;
   /** Optional mutations operate on retained authority only. Absence means
    * ENOTSUP, never permission to fall back to the inode's former pathname.
    * Open access is captured by the handle; offsets are signed off_t values.
    * Writes report actual settled progress, including after cancellation. */
   write?(ino: FuseInode, fh: FuseFileHandle, offset: bigint, bytes: Uint8Array, options?: FsOptions): Promise<number>;
-  /** Select EOF and append in one backend operation, without stat/write emulation. */
-  append?(ino: FuseInode, fh: FuseFileHandle, bytes: Uint8Array, options?: FsOptions): Promise<number>;
+  /** Select EOF and append in one backend operation, without stat/write emulation.
+   * Preserve settled progress even if cancellation or position observation fails. */
+  append?(ino: FuseInode, fh: FuseFileHandle, bytes: Uint8Array, options?: FsOptions): Promise<FuseAppendResult>;
   /** Validate all fields before applying changes. A supplied handle must belong
    * to ino; resizing requires its captured write access. Without a handle,
    * validate current inode authority. Unsupported fields reject ENOTSUP. */
-  setattr?(ino: FuseInode, changes: FuseAttributes, fh?: FuseFileHandle, options?: FsOptions): Promise<FuseStat>;
+  setattr?(ino: FuseInode, changes: FuseAttributes, fh?: FuseFileHandle, options?: FuseMutationOptions & { readonly expected?: FuseRevision }): Promise<FuseStat>;
   /** Flush settles buffered publication; fsync additionally requests storage
    * synchronization (dataOnly omits optional metadata synchronization). */
   flush?(ino: FuseInode, fh: FuseFileHandle, options?: FsOptions): Promise<void>;
@@ -121,12 +266,31 @@ export interface FuseFileSystem {
   /** Successful entry-returning mutations acquire one lookup reference. Create
    * also acquires an independent open handle. Final symlinks are never followed. */
   create?(parent: FuseInode, name: Uint8Array, options: FuseCreateOptions): Promise<FuseCreatedEntry>;
-  mkdir?(parent: FuseInode, name: Uint8Array, mode: number, options?: FsOptions): Promise<FuseEntry>;
-  unlink?(parent: FuseInode, name: Uint8Array, options?: FsOptions): Promise<void>;
-  rmdir?(parent: FuseInode, name: Uint8Array, options?: FsOptions): Promise<void>;
-  rename?(parent: FuseInode, name: Uint8Array, destination: FuseInode, newName: Uint8Array, options?: FsOptions & { readonly noReplace?: boolean }): Promise<void>;
-  link?(ino: FuseInode, parent: FuseInode, name: Uint8Array, options?: FsOptions): Promise<FuseEntry>;
-  symlink?(parent: FuseInode, name: Uint8Array, target: Uint8Array, options?: FsOptions): Promise<FuseEntry>;
+  /** Create a private regular file in the retained directory's storage domain.
+   * Acquires one lookup reference and a readwrite handle, with nlink zero and no
+   * namespace entry at any time. Absent support rejects ENOTSUP; never emulate
+   * with named creation followed by unlink. Final release/forget reclaims it. */
+  createAnonymous?(parent: FuseInode, mode: number, options?: FsOptions): Promise<FuseCreatedEntry>;
+  mkdir?(parent: FuseInode, name: Uint8Array, mode: number, options?: FuseMkdirOptions): Promise<FuseDirectoryCreation>;
+  unlink?(parent: FuseInode, name: Uint8Array, options?: FuseRemoveOptions): Promise<FuseRemovalReceipt | void>;
+  rmdir?(parent: FuseInode, name: Uint8Array, options?: FuseRemoveOptions): Promise<FuseRemovalReceipt | void>;
+  /** Atomically detach a directory tree after comparing its current entry
+   * receipt. Refusal leaves the entire tree unchanged; never moves to trash. */
+  removeTree?(parent: FuseInode, name: Uint8Array, options: FuseMutationOptions & { readonly expected: FuseRevision }): Promise<void>;
+  prepareTreeCleanup?(parent: FuseInode, name: Uint8Array, ino: FuseInode, options?: FuseMutationOptions): Promise<FuseTreeCleanup>;
+  /** Verify an active caller-owned cleanup capability belongs to this inode.
+   * Views translate inode qualification; foreign or retired leases reject EAGAIN. */
+  checkEntries?(options: FuseMutationOptions): Promise<void>;
+  checkTreeCleanup?(cleanup: FuseTreeCleanup, ino: FuseInode, options?: FsOptions): Promise<void>;
+  /** Explicit recoverable whole-entry removal. Ordinary unlink/rmdir/removeTree
+   * never call trash. The provider retains restore authority independently. */
+  trashPut?(parent: FuseInode, name: Uint8Array, options?: FsOptions): Promise<void>;
+  /** A retained directory selects the provider; displayed paths grant no authority. */
+  trashList?(directory: FuseInode, options?: FsOptions): Promise<readonly { readonly item: string; readonly path: string; readonly deletionDate: string }[]>;
+  trashRestore?(directory: FuseInode, item: string, options?: FsOptions): Promise<void>;
+  rename?(parent: FuseInode, name: Uint8Array, destination: FuseInode, newName: Uint8Array, options?: FuseMutationOptions & { readonly noReplace?: boolean }): Promise<void>;
+  link?(ino: FuseInode, parent: FuseInode, name: Uint8Array, options?: FuseEntryMutationOptions): Promise<FuseEntry>;
+  symlink?(parent: FuseInode, name: Uint8Array, target: Uint8Array, options?: FuseMutationOptions): Promise<FuseEntry>;
   /** Consume source privately with backpressure, then compare the current entry
    * revision and publish atomically in the retained parent. Conflicts and source
    * failures leave the namespace unchanged. Never emulate with lookup/write.
@@ -134,7 +298,9 @@ export interface FuseFileSystem {
    * remain caller-owned when validation or policy refuses the operation.
    * Existing handles keep their original inode and bytes after replacement.
    * Return the committed receipt even if cancellation arrives after commit. */
-  publish?(parent: FuseInode, name: Uint8Array, source: ByteSource, options: FusePublicationOptions): Promise<FuseEntry>;
+  publish?(parent: FuseInode, name: Uint8Array, source: ByteSource, options: FusePublicationOptions): Promise<FusePublishedEntry>;
+  /** Atomically publish a symlink without following the current entry. */
+  publishSymlink?(parent: FuseInode, name: Uint8Array, target: Uint8Array, options: Omit<FusePublicationOptions, "preserveIdentity">): Promise<FuseEntry>;
   /** Same ownership-transfer and failure semantics as forget. */
   release(ino: FuseInode, fh: FuseFileHandle): Promise<void>;
   readlink(ino: FuseInode, options?: FsOptions): Promise<Uint8Array>;
@@ -165,6 +331,8 @@ export interface FuseFileSystem {
 }
 
 export interface ResolvedFusePath extends FuseEntry {
+  /** Bindings of the final resolved walk, retained until forget(). */
+  readonly ancestors: readonly FuseAncestorBinding[];
   /** Owned absolute byte spelling observed during this retained lookup walk,
    * relative to the traversal root. Symlinks and dotdot are already expanded.
    * Renames may stale this name; authority remains the retained inode.
@@ -176,6 +344,7 @@ export interface ResolvedFusePath extends FuseEntry {
 
 export interface ResolveFusePathOptions extends FsOptions {
   readonly followFinal?: boolean;
+  readonly maxSymlinks?: number;
   /** Borrowed retained directory defining the traversal boundary. */
   readonly root?: FuseInode;
 }

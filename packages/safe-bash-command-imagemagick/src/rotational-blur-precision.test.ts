@@ -61,12 +61,12 @@ it.each(cases)(`preserves rotational blur precision through $name (${mode})`, as
     const args = ["input.png", ...operations, "PNG32:out.png"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : mode === "mogrify" ? await runMogrifyCli([...operations, "input.png"], { filesystem: fs, cwd: "/" })
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        : mode === "mogrify" ? await runMogrifyCli([...operations, "input.png"], { filesystem: fs.fuse!, cwd: "/" })
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
     const output = mode === "sync" || mode === "buffered" ? files.get("out.png")!
         : await fs.readFile(mode === "mogrify" ? "/input.png" : "/out.png");

@@ -10,7 +10,7 @@ const fixture = readFileSync(new URL("../../pdf-ast/src/fixtures/jbig2-generic-s
 for (const runtime of ["TypeScript", "Rust"]) for (const end of [5, 10, 20, 29]) {
   test(`${runtime} pdftoppm rejects JBIG2 truncated at byte ${end} without replacing output`, { skip: !WebAssembly.Suspending }, async () => {
     const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({ fs: memory }).use(pdftoppmCommands()) : new RustWasmBash({ cwd: "/", forceNative: true });
+    const shell = memory ? new Shell({ fs: memory.fuse }).use(pdftoppmCommands()) : new RustWasmBash({ cwd: "/", forceNative: true });
     const fs = memory ?? shell.fs;
     try {
       const doc = PdfDocument.create(), page = doc.addPage([64, 32]);

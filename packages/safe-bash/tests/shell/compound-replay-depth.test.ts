@@ -71,7 +71,7 @@ for (const ordinary of [false, true]) {
 
 for (const ordinary of [false, true]) {
   test(`pure substitution respects the independent function ceiling (${ordinary})`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), limits: { maxFunctionDepth: 1 } });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxFunctionDepth: 1 } });
     shell.use(standardCommands());
     if (ordinary) shell.use(async (_context, next) => next());
     t.after(() => shell.dispose());
@@ -79,7 +79,7 @@ for (const ordinary of [false, true]) {
       error => error instanceof ShellLimitError && error.limit === 'maxFunctionDepth');
   });
   test(`parameter patterns expand leading tilde (${ordinary})`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
     shell.use(standardCommands());
     if (ordinary) shell.use(async (_context, next) => next());
     t.after(() => shell.dispose());
@@ -88,7 +88,7 @@ for (const ordinary of [false, true]) {
     assert.equal(result.stderr, '');
   });
   test(`associative subscript executes once when the value suspends (${ordinary})`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
     shell.use(standardCommands());
     if (ordinary) shell.use(async (_context, next) => next());
     t.after(() => shell.dispose());
@@ -100,7 +100,7 @@ for (const ordinary of [false, true]) {
 
 for (const source of ['arr=(seed); arr+=(portable)', 'declare -A map; map[key]=portable; map[key]+=value']) {
   test(`array assignments do not require Buffer: ${source}`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     const buffer = globalThis.Buffer;
     try {
@@ -136,7 +136,7 @@ for (const failure of ['limit', 'abort'] as const) {
       }
       return expand.call(this, word, ...args);
     });
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     await assert.rejects(shell.exec('declare -A map; map[seed]=ok; map[key]=sentinel', { signal: controller.signal }), error => error === reason);
     assert.equal(attempts, 1);
@@ -170,7 +170,7 @@ for (const resource of ['payload', 'slots'] as const) {
       } finally { reservation.mock.restore(); }
       return false;
     });
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec('declare -A map; map[seed]=ok; map[key]=sentinel; echo "${map[key]}"');
     assert.equal(checked, true);
@@ -181,7 +181,7 @@ for (const resource of ['payload', 'slots'] as const) {
 
 for (const limit of ['maxFunctionDepth', 'maxSubstitutionDepth'] as const) {
   test(`pure function bodies respect nested ${limit}`, async t => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), limits: { [limit]: limit === 'maxFunctionDepth' ? 1 : 3 } }).use(standardCommands());
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { [limit]: limit === 'maxFunctionDepth' ? 1 : 3 } }).use(standardCommands());
     t.after(() => shell.dispose());
     await assert.rejects(shell.exec('g() { echo nested; }; f() { echo "${missing:-$(g)}"; }; value=$(f)'),
       error => error instanceof ShellLimitError && error.limit === limit);

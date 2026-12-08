@@ -50,7 +50,7 @@ it("rejects truncated storage and honors cancellation before reading", async () 
 it("infers WBMP from the SDK output filename", async () => {
   const filesystem = new MemoryFileSystem();
   await filesystem.writeFile("/in.pbm", Buffer.from("P1\n3 1\n0 1 0\n"));
-  const info = await sharp("/in.pbm", { filesystem }).toFile("/out.wbmp");
+  const info = await sharp("/in.pbm", { filesystem: filesystem.fuse! }).toFile("/out.wbmp");
   expect(info).toMatchObject({ format: "wbmp", width: 3, height: 1, channels: 1, size: 5 });
   expect(Buffer.from(await filesystem.readFile("/out.wbmp"))).toEqual(Buffer.from("00000301a0", "hex"));
 });

@@ -15,7 +15,7 @@ function fixture(name = "catalog", maxInputBytes?: number, policy: Pick<RemoteMc
   const command = createRemoteMcpManagementCommand([
     { name, url: resource, tools: [], auth: { type: "oauth", clientMode: "dynamic" } }
   ], { maxInputBytes, credentialImport: { ...policy, fetch, binding: { env: {}, oauth: { now: () => 10_000, importSession } } } });
-  const shell = new Shell({ fs, commands: new CommandRegistry([command]) });
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([command]) });
   return { fs, fetch, importSession, shell, command };
 }
 it("imports bounded redirected virtual stdin with a public JSON summary", async () => {
@@ -31,21 +31,20 @@ it("imports bounded redirected virtual stdin with a public JSON summary", async 
 it.each(["/credentials.json", "./credentials.json", "/credentials.json/"])("imports a normalized virtual file %s and returns a concise text summary", async path => {
   const f = fixture(); await f.fs.writeFile("/credentials.json", new TextEncoder().encode(JSON.stringify(payload)));
   try {
-    const read = vi.spyOn(f.fs, "readStream");
+    const read = vi.spyOn(f.fs.fuse!, "read");
     const result = await f.shell.exec(`mcp import catalog --file ${path}`);
-    expect(read.mock.calls[0][0]).toBe("/credentials.json");
+    expect(read).toHaveBeenCalled();
     expect(result.exitCode).toBe(0); expect(result.stdout).toBe("Imported OAuth credentials for catalog.\n");
     expect(result.stderr).toBe(""); expect(f.importSession).toHaveBeenCalledOnce();
   } finally { await f.shell.dispose(); }
 });
-it.each([undefined, Infinity, 100])("imports files without streaming reads under the selected byte limit: %s", async maxInputBytes => {
+it.each([undefined, Infinity, 100])("imports direct FUSE files under the selected byte limit: %s", async maxInputBytes => {
   const f = fixture("catalog", maxInputBytes);
   await f.fs.writeFile("/credentials.json", new TextEncoder().encode(JSON.stringify(payload)));
-  Object.defineProperty(f.fs, "readStream", { value: undefined, configurable: true });
   let stdout = "", stderr = "";
   try {
     const result = await f.command.execute({ command: "mcp", args: ["import", "catalog", "--file", "/credentials.json"],
-      fs: f.fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
+      fs: f.fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     expect(result.exitCode, stderr).toBe(maxInputBytes === 100 ? 1 : 0);
@@ -108,12 +107,15 @@ it("reports a missing virtual file without contacting the OAuth server", async (
 it("bounds stalled credential input with the command deadline and cleans up its stream", async () => {
   const f = fixture(), controller = new AbortController(), entered = Promise.withResolvers<void>(), cancel = vi.fn();
   const deadline = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
-  const read = Promise.withResolvers<IteratorResult<Uint8Array>>();
-  const stream = { [Symbol.asyncIterator]() { return {
-    next: () => read.promise,
-    return: async () => { cancel(); read.resolve({ done: true, value: undefined }); return { done: true as const, value: undefined }; }
-  }; } };
-  vi.spyOn(f.fs, "readStream").mockImplementation(() => { entered.resolve(); return stream; });
+  await f.fs.writeFile("/credentials.json", new Uint8Array());
+  const read = Promise.withResolvers<Uint8Array>();
+  vi.spyOn(f.fs.fuse!, "read").mockImplementation(async (_ino, _fh, _offset, _size, options) => {
+    entered.resolve();
+    options?.signal?.addEventListener("abort", () => read.reject(options.signal!.reason), {once: true});
+    return read.promise;
+  });
+  const release = f.fs.fuse!.release;
+  vi.spyOn(f.fs.fuse!, "release").mockImplementation(async (...args) => { cancel(); await release(...args); });
   const operation = f.shell.exec("mcp import catalog --file /credentials.json --timeout-ms 1000");
   try {
     await entered.promise;
@@ -126,7 +128,7 @@ it("bounds stalled credential input with the command deadline and cleans up its 
     expect(result.exitCode).toBe(1); expect(result.stdout).toBe(""); expect(result.stderr).toContain("credential input deadline");
     expect(cancel).toHaveBeenCalledOnce(); expect(f.fetch).not.toHaveBeenCalled();
   } finally {
-    read.resolve({ done: true, value: undefined });
+    read.resolve(new Uint8Array());
     await operation; deadline.mockRestore(); await f.shell.dispose();
   }
 });
@@ -142,9 +144,8 @@ it.each([" ", "="])("keeps host import byte limits despite larger CLI settings u
 it("stops oversized virtual-file credential input at the CLI byte budget without reading later chunks", async () => {
   const f = fixture(), next = vi.fn();
   await f.fs.writeFile("/credentials.json", new Uint8Array(0));
-  const fsRead = vi.spyOn(f.fs, "readStream").mockImplementation(() => ({ async *[Symbol.asyncIterator]() {
-    next(); yield new Uint8Array(101); next(); yield new TextEncoder().encode("private-later-credential");
-  } }));
+  const fsRead = vi.spyOn(f.fs.fuse!, "read").mockImplementation(async () => { next(); return new Uint8Array(101); });
+  vi.spyOn(f.fs.fuse!, "fileInfo").mockResolvedValue({seekable: false});
   try {
     const result = await f.shell.exec("mcp import catalog --file /credentials.json --max-import-bytes=100");
     expect(result.exitCode).toBe(1); expect(result.stdout).toBe(""); expect(result.stderr).not.toContain("private-");
@@ -154,16 +155,16 @@ it("stops oversized virtual-file credential input at the CLI byte budget without
 });
 it("applies a smaller host import budget while collecting input", async () => {
   const f = fixture("catalog", undefined, { maxImportBytes: 100 }), next = vi.fn();
-  vi.spyOn(f.fs, "readStream").mockImplementation(() => ({ async *[Symbol.asyncIterator]() {
-    next(); yield new Uint8Array(101); next(); yield new TextEncoder().encode("private-later-credential");
-  } }));
+  await f.fs.writeFile("/credentials.json", new Uint8Array());
+  vi.spyOn(f.fs.fuse!, "read").mockImplementation(async () => { next(); return new Uint8Array(101); });
+  vi.spyOn(f.fs.fuse!, "fileInfo").mockResolvedValue({seekable: false});
   try {
     const result = await f.shell.exec("mcp import catalog --file /credentials.json");
     expect(result.exitCode).toBe(1); expect(next).toHaveBeenCalledOnce(); expect(f.fetch).not.toHaveBeenCalled();
   } finally { await f.shell.dispose(); }
 });
 it("rejects invalid/repeated import policy flags before reading credential input", async () => {
-  const f = fixture(), read = vi.spyOn(f.fs, "readStream");
+  const f = fixture(), read = vi.spyOn(f.fs.fuse!, "read");
   try {
     for (const flag of ["--max-import-bytes", "--lock-timeout-ms"]) for (const suffix of ["", "=", "=0", "=-1", "=1.5", "=1e3", "=9007199254740992", "=2 " + flag + "=3"]) {
       const result = await f.shell.exec(`mcp import catalog --file /credentials.json ${flag}${suffix}`);
@@ -180,7 +181,7 @@ it("stops and closes direct credential stdin at its selected byte budget", async
     { credentialImport: { fetch: f.fetch, binding: { env: {}, oauth: { importSession: f.importSession } } } });
   const carrier = createCommandArguments(["import", "catalog", "--max-import-bytes=100"]);
   const context: CommandContext = { command: "mcp", args: carrier.args, argumentValues: carrier,
-    signal: new AbortController().signal, cwd: "/", env: {}, fs: f.fs, stdout: { write: output }, stderr: { write: errors },
+    signal: new AbortController().signal, cwd: "/", env: {}, fs: f.fs.fuse!, stdout: { write: output }, stderr: { write: errors },
     stdin: { async *[Symbol.asyncIterator]() { try { next(); yield new Uint8Array(101); next(); yield new Uint8Array(1); } finally { closed(); } } } };
   try {
     expect(await definition.execute(context)).toEqual({ exitCode: 1 });

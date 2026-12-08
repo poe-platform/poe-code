@@ -10,7 +10,7 @@ for (const retained of [false, true]) {
     it(`writes GIF87a without extensions and preserves RGB pixels (retained=${retained}, intermediate=${intermediate})`, async () => {
       const files = new Map([["opaque.gif", opaque]]), filesystem = new MemoryFileSystem();
       await filesystem.writeFile("/opaque.gif", opaque);
-      const backend = retained ? { filesystem, cwd: "/" } : files;
+      const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
       const args = ["opaque.gif", "-set", "comment", "omit in GIF87", "-delay", "10", "-loop", "0"];
       args.push(...(intermediate ? ["-write", "GIF87:out.gif", "final.gif"] : ["GIF87:out.gif"]));
       expect(await runConvertCli(args, backend)).toMatchObject({ exitCode: 0 });

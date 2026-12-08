@@ -27,11 +27,11 @@ for (const route of ["sync", "map", "sdk", "command"]) {
             const identify = async (args: string[]) => {
                 if (route === "sync") return runIdentifyCliSync(args, files);
                 if (route === "map") return runIdentifyCli(args, files);
-                if (route === "sdk") return runIdentifyCli(args, { filesystem, cwd: "/" });
+                if (route === "sdk") return runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
                 const argumentValues = createCommandArguments(["identify", ...args]);
                 let stdout = "", stderr = "";
                 const status = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues,
-                    fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                    fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
                 return { ...status, stdout, stderr };
@@ -44,7 +44,7 @@ for (const route of ["sync", "map", "sdk", "command"]) {
             expect(lines.filter(line => line.trimStart().startsWith("2: (")).length).toBe(count === 1024 ? count : 0);
             expect(await identify(["-verbose", "-format", "%k", "/colors.png"])).toMatchObject({ exitCode: 0, stderr: "", stdout: String(count) });
             if (route === "sdk" && kind === "rgb" && count === 1025) {
-                const histogram = await runConvertCli(["/colors.png", "-format", "%c", "histogram:info:"], { filesystem, cwd: "/" });
+                const histogram = await runConvertCli(["/colors.png", "-format", "%c", "histogram:info:"], { filesystem:filesystem.fuse!, cwd: "/" });
                 expect(histogram).toMatchObject({ exitCode: 0, stderr: "" });
                 expect(histogram.stdout.trimEnd().split("\n")).toHaveLength(count);
             }

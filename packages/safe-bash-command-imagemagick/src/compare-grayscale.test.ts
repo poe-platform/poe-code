@@ -30,7 +30,7 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
                 const args = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...argv]);
                 let stdout = "", stderr = "";
                 const status = await command.execute({ command: command.name, args: args.args, argumentValues: args,
-                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                     stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -38,7 +38,7 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
                 result = { ...status, stdout, stderr };
             } else {
                 result = mode === "sync" ? runCompareCliSync(argv, files)
-                    : await runCompareCli(argv, mode === "memory" ? files : { filesystem, cwd: "/" });
+                    : await runCompareCli(argv, mode === "memory" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
             }
             expect(result).toEqual({ exitCode: identical ? 0 : 1, stdout: "", stderr: identical ? "0 (0)" : "14538.1 (0.221837)" });
             const read = (name: string) => mode === "sync" || mode === "memory" ? files.get(name)! : filesystem.readFile(`/${name}`);
@@ -67,7 +67,7 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
             const args = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...argv]);
             let stdout = "", stderr = "";
             const status = await command.execute({ command: command.name, args: args.args, argumentValues: args,
-                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -75,7 +75,7 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
             result = { ...status, stdout, stderr };
         } else {
             result = mode === "sync" ? runCompareCliSync(argv, files)
-                : await runCompareCli(argv, mode === "memory" ? files : { filesystem, cwd: "/" });
+                : await runCompareCli(argv, mode === "memory" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         }
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });
         expect(mode === "sync" || mode === "memory" ? files.get("diff.pgm") : await filesystem.readFile("/diff.pgm")).toEqual(expected);

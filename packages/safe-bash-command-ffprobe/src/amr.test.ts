@@ -26,7 +26,7 @@ for (const band of ['nb', 'wb']) {
       await fs.writeFile('/in.3gp', bytes);
       let output = '', diagnostic = '';
       const result = await createFfprobeCommand().execute({
-        command: 'ffprobe', ...createCommandArguments(args), cwd: '/', env: {}, fs,
+        command: 'ffprobe', ...createCommandArguments(args), cwd: '/', env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }

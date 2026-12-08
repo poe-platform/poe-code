@@ -24,7 +24,7 @@ test("dd copies and converts uppercase", async () => {
     args: createCommandArguments(["if=/in.txt", "of=/out.txt", "conv=ucase", "status=none"]).args,
     cwd: "/",
     env: {},
-    fs,
+    fs: fs.fuse!,
     stdin: createBytePipe().readable,
     stdout: createBytePipe().writable,
     stderr: createBytePipe().writable,
@@ -49,7 +49,7 @@ test("dd enforces nested limits ahead of legacy limits", async () => {
   const cmd = createDdCommand({ maxTransferBytes: Infinity, limits: { maxTransferBytes: 2 } });
   const result = await cmd.execute({
     command: "dd", args: createCommandArguments(["if=/input", "status=none"]).args,
-    cwd: "/", env: {}, fs, stdin: (async function* () {})(),
+    cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(),
     stdout: createBytePipe().writable, stderr: createBytePipe().writable,
     signal: new AbortController().signal,
   });

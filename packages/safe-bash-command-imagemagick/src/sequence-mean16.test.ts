@@ -25,7 +25,7 @@ it(`retains sequence Mean quantum precision (${mode}, resized=${resized}, mixed=
     for (const keepFirst of [false, true]) {
         const inputs = keepFirst ? ["/in0.png"] : reverse ? ["/in1.png", "/in0.png"] : ["/in0.png", "/in1.png"];
         const args = [...inputs, "-evaluate-sequence", "Mean", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "filesystem" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
         const size = resized && !keepFirst ? 3 : 1;
@@ -46,7 +46,7 @@ it("preserves the native PNG48 reproduction through the public magick command", 
     for (const [index, hex] of inputs.entries()) await fs.writeFile(`/deep${index}.png`, Buffer.from(hex, "hex"));
     const args = createCommandArguments(["/deep0.png", "/deep1.png", "-evaluate-sequence", "Mean", "/out.png"]);
     const result = await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
     expect(result.exitCode).toBe(0);
     const output = decodeImage(await fs.readFile("/out.png"));
@@ -71,11 +71,11 @@ it.each([
     const argv = [...inputs, ...reducer, ...after, "rgba:/out"];
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        : await runConvertCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     const output = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
     expect(Buffer.from(output).toString("hex")).toBe(expected);

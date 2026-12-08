@@ -27,7 +27,7 @@ for (const execution of ["command", "buffered", "sync"] as const) {
     const result = execution === "sync" ? runMagickCliSync(argv, files)
       : execution === "buffered" ? await runMagickCli(argv, files)
       : await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

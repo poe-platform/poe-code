@@ -23,7 +23,7 @@ for (const missing of [undefined, "audio1.m4s", "init.mp4", "audio.m3u8"]) {
       ...createCommandArguments(probe
         ? ["-show_streams", "-of", "json", "/audio.m3u8"]
         : ["-y", "-i", "/audio.m3u8", "-map", "0:a:0", "-c", "copy", "/output.mp4"]),
-      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

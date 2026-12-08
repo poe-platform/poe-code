@@ -21,13 +21,11 @@ for (const [fixture, sampleRate, clock, ticks, count] of [
       else {
         const base = new MemoryFileSystem();
         await base.writeFile("/input", bytes);
-        const capabilities = { ...base.capabilities, retainedRead: false, streamingRead: true };
-        const fs = route === "stream" ? new Proxy(base, { get(target, key) {
-          if (key === "capabilities") return capabilities;
-          if (key === "capabilitiesFor") return async () => capabilities;
+        const fs = route === "stream" ? new Proxy(base.fuse!, { get(target, key) {
+                    if (key === "fileInfo") return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
           const value = Reflect.get(target, key, target);
           return typeof value === "function" ? value.bind(target) : value;
-        } }) : base;
+        } }) : base.fuse!;
         const result = await createFfprobeCommand().execute({
           command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,

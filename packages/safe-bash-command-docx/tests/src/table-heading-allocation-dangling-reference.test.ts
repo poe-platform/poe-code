@@ -25,7 +25,7 @@ it(`retains unselected dangling heading fallback during nested table heading all
   else if (route === "sdk-batch") await api.executeDocumentBatch(input, { version: 1, operations: [{ operation: "tables.add", arguments: { rows: 1, cols: 1, content } }] }, { output: "-" }, publication);
   else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retained destination"));
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = `docx tables add /input --rows 1 --cols 1 --content-json '${JSON.stringify(content)}'`;
       const result = await shell.exec(command + " --output /destination --force --json");

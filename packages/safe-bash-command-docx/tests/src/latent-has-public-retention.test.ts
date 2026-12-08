@@ -30,7 +30,7 @@ it(`executes exact latent membership without materialization; ${route}; ${carrie
     await applied.save(sink);
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /out --json`);
       expect(r.exitCode, r.stdout + r.stderr).toBe(0); const envelope = JSON.parse(r.stdout);

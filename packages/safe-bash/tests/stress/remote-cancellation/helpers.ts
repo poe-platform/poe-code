@@ -84,7 +84,7 @@ export function audit(name: string, run: (trace: Trace) => Promise<void>): void 
 }
 
 export function shell(fs: FileSystem, trace: Trace) {
-  const instance = new Shell({ fs, limits: { pipeHighWaterMark: 1 } }).use(agentCommands()).use(async (context, next) => {
+  const instance = new Shell({ fs: fs.fuse!, limits: { pipeHighWaterMark: 1 } }).use(agentCommands()).use(async (context, next) => {
     trace.event(`command.start:${context.command}`);
     try { return await next(); }
     finally { trace.event(`command.settled:${context.command}`); }

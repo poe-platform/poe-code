@@ -1,3 +1,4 @@
+import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Volume } from "memfs";
@@ -10,17 +11,13 @@ for (const padded of [false, true]) {
     const volume = Volume.fromJSON({ "/out.raw": "keep" });
     volume.writeFileSync("/in.aiff", bytes);
     let stderr = "";
-    const result = await createFfmpegCommand().execute({
+    const result = await executeWithVolume(createFfmpegCommand(), {
       args: ["-v", "error", "-y", "-i", "/in.aiff", "-c:a", "copy", "-f", "s8", "/out.raw"],
       cwd: "/", env: {}, signal: new AbortController().signal,
-      fs: {
-        async readFile(name: string) { return volume.readFileSync(name); },
-        async writeFile(name: string, data: Uint8Array) { volume.writeFileSync(name, data); },
-        async stat(name: string) { return volume.statSync(name); }
-      },
+
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(data: Uint8Array) { stderr += new TextDecoder().decode(data); } }
-    } as never);
+    } as never, volume);
     assert.equal(result.exitCode, 0, stderr);
     assert.equal((volume.readFileSync("/out.raw") as Buffer).toString("hex"), "616263");
   });

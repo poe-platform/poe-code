@@ -76,7 +76,7 @@ test("CLI extraction flags (-x, --extract, --xl, --extract-last) and template ex
       const result = await command.execute({
         command: "llm",
         args: argv,
-        fs,
+        fs: fs.fuse!,
         cwd: "/",
         env: {},
         signal: new AbortController().signal,

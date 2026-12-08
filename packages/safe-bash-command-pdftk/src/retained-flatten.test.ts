@@ -14,13 +14,13 @@ it.each(["flatten","output","fill_form","cat","shuffle","rotate","stamp","multis
  const operands=operation==="fill_form"||operation.startsWith("update_info")||operation==="attach_files"?["data"]:operation.includes("stamp")||operation.includes("background")?["overlay.pdf"]:operation==="rotate"?["1right"]:[];
  const args=["in.pdf",operation,...operands,...(operation==="output"?["out.pdf"]:["output",operation==="burst"?"out-%d.pdf":"out.pdf"]),...(operation==="flatten"?[]:["flatten"]),...(mode==="appearance"?["compress","need_appearances"]:[])];
  const files=new Map(inputs),expected=await runPdftkCli(args,files),fs=createMemoryFileSystem();await fs.mkdir("/scratch");for(const[name,bytes]of inputs)await fs.writeFile(`/${name}`,bytes);
- const guarded=new Proxy(fs,{get(owner,key){if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(owner,key);return typeof value==="function"?value.bind(owner):value;}});
+ const guarded=new Proxy(fs.fuse!,{get(owner,key){if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(owner,key);return typeof value==="function"?value.bind(owner):value;}});
  const carrier=createCommandArguments(args);let stderr="";const result=await createPdftkCommand().execute({command:"pdftk",args:carrier.args,argumentValues:carrier,cwd:"/",env:{TMPDIR:"/scratch"},fs:guarded,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(){}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
  expect(result.exitCode,stderr).toBe(expected.exitCode);expect(stderr).toBe(expected.stderr);for(const[name,bytes]of files)if(!inputs.has(name))expect(await fs.readFile(`/${name}`),name).toEqual(bytes);expect(await fs.readdir("/scratch")).toEqual([]);
 });
 
 it.each([[],["--help"],["--version"],["cat"]].map(argv=>({argv})))("handles $argv without filesystem input",async({argv})=>{
- const fs=createMemoryFileSystem();let reads=0;const guarded=new Proxy(fs,{get(owner,key){if(key==="readFile"||key==="openReadFile")return()=>{reads++;throw new Error("unexpected input read");};const value=Reflect.get(owner,key);return typeof value==="function"?value.bind(owner):value;}});
+ const fs=createMemoryFileSystem();let reads=0;const guarded=new Proxy(fs.fuse!,{get(owner,key){if(key==="open"||key==="read")return()=>{reads++;throw new Error("unexpected input read");};const value=Reflect.get(owner,key);return typeof value==="function"?value.bind(owner):value;}});
  const args=createCommandArguments(argv),expected=await runPdftkCli(argv,new Map());let stdout="",stderr="";
  const result=await createPdftkCommand().execute({command:"pdftk",args:args.args,argumentValues:args,cwd:"/",env:{},fs:guarded,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(bytes){stdout+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
  expect(result.exitCode).toBe(expected.exitCode);expect(stdout).toBe(expected.stdout);expect(stderr).toBe(expected.stderr);expect(reads).toBe(0);

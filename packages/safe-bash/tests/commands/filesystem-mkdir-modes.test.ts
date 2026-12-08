@@ -7,7 +7,7 @@ import { agentCommands } from "../../src/plugins/index.js";
 for (const warm of [false, true]) for (const args of ["-- -p", "-- --parents", "-- --", "-p -- -p", "--parents -- --parents", "-p -- -p --parents --", "--parents -- -p --parents --"]) {
   test(`mkdir preserves option-like operands in ${args} (warm=${warm})`, async context => {
     const fs = await fixture();
-    const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
     context.after(() => shell.dispose());
     if (warm) assert.equal((await shell.exec("")).exitCode, 0);
     const result = await shell.exec(`mkdir ${args}`);
@@ -28,7 +28,7 @@ for (const [mode, expected] of [["u=rwx,go=rx", 0o755], ["a=rx", 0o555], ["+t", 
 
 test("mkdir symbolic modes use the shell's current umask and preserve parent modes", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("umask 077; mkdir -p -m +t parent/child; mkdir -m u+rwx user; mkdir -m a=rx readonly");
   assert.equal(result.exitCode, 0, result.stderr);

@@ -15,7 +15,7 @@ it.each([
     { options: { page: 1, animated: true, coalesce: false }, expected: { width: 1, height: 1, virtualCanvas: { width: 3, height: 3, x: 1, y: 1 } } }
 ])("reads GIF frame metadata with $options", async ({ options, expected }) => {
     const fs = new MemoryFileSystem(), signal = new AbortController().signal;
-    const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal });
+    const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal });
     try {
         const metadata = readImageMetadata(bytes, options);
         expect(metadata).toMatchObject({ ...expected, pages: 2 });

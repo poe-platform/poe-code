@@ -19,12 +19,12 @@ for (const mode of ["sync", "map", "filesystem", "command"] as const) {
       ]);
       let stdout = "", stderr = "";
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       }) : mode === "sync" ? runMagickCliSync(argumentValues.args, files)
-        : await runMagickCli(argumentValues.args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        : await runMagickCli(argumentValues.args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
       expect("stderr" in result ? result.stderr : stderr).toBe("");
       expect(result.exitCode).toBe(0);
       expect("stdout" in result ? result.stdout : stdout).toBe(override ? "92" : "87");

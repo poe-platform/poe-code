@@ -9,7 +9,7 @@ import { CommandRegistry } from "../../src/contracts/index.js";
 for (const separator of ["\r", "\v", "\f", "\u00a0", "\u2028"]) {
   for (const flag of ["", "-F ' '"]) for (const loop of [false, true]) {
     test(`awk preserves field characters ${JSON.stringify(separator)} ${flag} loop=${loop}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]), env: { input: ` a${separator}b\t c${separator} ` } });
+      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]), env: { input: ` a${separator}b\t c${separator} ` } });
       try {
         const body = `out=$(awk ${flag} '{ print "[" $1 "][" $2 "]" }' <<< "$input")`;
         const result = await shell.exec(`${loop ? `for i in 1 2; do ${body}; done` : body}; printf '%s' "$out"`);
@@ -22,7 +22,7 @@ for (const separator of ["\r", "\v", "\f", "\u00a0", "\u2028"]) {
 // GNU/Linux coreutils 9.4 wc.c ignores nonprinting bytes in the C locale.
 for (const [input, count] of [["a\u2028b", 1], ["\u2028", 0], ["a\rb\vc\fd", 4], [" \t\n\r\v\f", 0]] as const) {
   test(`wc -w preserves C-locale word counting ${JSON.stringify(input)}`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem(), commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]), env: { input, LC_ALL: "C" } });
+    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]), env: { input, LC_ALL: "C" } });
     try {
       const result = await shell.exec(`out=$(wc -w <<< "$input"); printf '%s' "$out"`);
       assert.equal(result.stdout, String(count));
@@ -57,7 +57,7 @@ for (const [command, input, bytes, status] of [
     test(`substitution charges emitted bytes: ${command} ${JSON.stringify(input)} limit=${limit}`, async () => {
       const fs = new MemoryFileSystem();
       await fs.writeFile('/input', new TextEncoder().encode(input));
-      const shell = new Shell({ fs, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]), limits: { maxOutputBytes: limit } });
+      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]), limits: { maxOutputBytes: limit } });
       try {
         if (limit < bytes) {
           await assert.rejects(shell.exec(`out=$(${command})`), { name: "ShellLimitError", limit: "maxOutputBytes" });

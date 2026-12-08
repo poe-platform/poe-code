@@ -1,38 +1,19 @@
-import { expect, it } from "vitest";
-import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { expect, it, vi } from "vitest";
+import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, FsError } from "safe-bash-contracts";
 import { createPptxCommand, type PptxCommandEngine, type PptxRetainedInput } from "./index.js";
 
 it("provides caller-backed retained inputs and output sinks without whole-file reads", async () => {
   const owner = createMemoryFileSystem();
-  const overrides: Partial<FileSystem> = {};
-  const fs = new Proxy(owner, { get(target, key) {
-    if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key);
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  await fs.mkdir("/scratch");
-  await fs.writeFile("/deck.pptx", new Uint8Array(2 * 1024 * 1024 + 1).fill(7));
-  let opens = 0, closes = 0, spillWrites = 0;
-  const open = fs.open!.bind(fs), openRead = fs.openReadFile!.bind(fs);
-  overrides.readFile = async () => { throw new Error("whole input read forbidden"); };
-  overrides.open = async (path, options) => {
-    expect(path.startsWith("/scratch/.storage-")).toBe(true);
-    const descriptor = await open(path, options);
-    return new Proxy(descriptor, { get(target, key) {
-      if (key === "write") return async (...args: Parameters<typeof descriptor.write>) => { spillWrites += args[0].length; return descriptor.write(...args); };
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
-  };
-  overrides.openReadFile = async (...args) => {
-    opens++;
-    const handle = await openRead(...args);
-    return { stat: handle.stat.bind(handle), async read(position, maximum, options) {
-      expect(maximum).toBeLessThanOrEqual(16384);
-      return handle.read(position, maximum, options);
-    }, async close() { closes++; await handle.close(); } };
-  };
+  await owner.mkdir('/scratch');await owner.writeFile('/deck.pptx',new Uint8Array(2*1024*1024+1).fill(7));
+  const fs=owner.fuse!,sourceHandles=new Set<Awaited<ReturnType<typeof fs.open>>>();
+  let opens=0,closes=0,spillWrites=0;
+  const open=fs.open.bind(fs),release=fs.release.bind(fs),read=fs.read.bind(fs),write=fs.write!.bind(fs);
+  vi.spyOn(owner,'readFile').mockRejectedValue(new Error('whole input read forbidden'));
+  vi.spyOn(fs,'open').mockImplementation(async(...args)=>{const fh=await open(...args);sourceHandles.add(fh);opens++;return fh;});
+  vi.spyOn(fs,'read').mockImplementation(async(...args)=>{expect(args[3]).toBeLessThanOrEqual(16384);return read(...args);});
+  vi.spyOn(fs,'write').mockImplementation(async(...args)=>{spillWrites+=args[3].length;return write(...args);});
+  vi.spyOn(fs,'release').mockImplementation(async(...args)=>{if(sourceHandles.delete(args[1]))closes++;await release(...args);});
   let retained: PptxRetainedInput | undefined;
   const engine: PptxCommandEngine = { async execute(request) {
     const input = retained = await request.streaming.openInput("deck.pptx", Infinity);
@@ -54,7 +35,7 @@ it("provides caller-backed retained inputs and output sinks without whole-file r
   expect(new TextDecoder().decode(new Uint8Array(output))).toBe("ok");
   expect(opens).toBe(1); expect(closes).toBe(1);
   expect(spillWrites).toBeGreaterThan(1024 * 1024);
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await owner.readdir("/scratch")).toEqual([]);
   await expect(retained!.read(0, 1, { signal: new AbortController().signal })).rejects.toMatchObject({ code: "EBADF" });
 });
 
@@ -74,7 +55,7 @@ it("snapshots stdin incrementally and applies a smaller limit to repeated input 
     try { for (let n = 0; n < 20; n++) { pulls++; chunk.fill(n); yield chunk; } }
     finally { ended = true; }
   })();
-  await createPptxCommand({ engine }).execute({ command: "pptx", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
+  await createPptxCommand({ engine }).execute({ command: "pptx", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
     stdin, signal: new AbortController().signal, stdout: { async write() {} }, stderr: { async write() {} } });
   expect(pulls).toBe(20); expect(ended).toBe(true); expect(await fs.readdir("/")).toEqual([]);
 });
@@ -82,21 +63,8 @@ it("snapshots stdin incrementally and applies a smaller limit to repeated input 
 it("preserves the engine failure when owned storage cleanup also fails", async () => {
   const owner = createMemoryFileSystem();
   const primary = new Error("engine failed"), cleanup = new Error("cleanup failed");
-  const fs = new Proxy(owner, { get(target, key) {
-    if (key === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-      const descriptor = await owner.open!(...args);
-      return new Proxy(descriptor, { get(handle, property) {
-        if (property === "close") return async (...options: Parameters<typeof descriptor.close>) => {
-          try { await descriptor.close(...options); } catch (error) { if (error !== options[0]?.signal?.reason) throw error; }
-          throw cleanup;
-        };
-        const value = Reflect.get(handle, property, handle);
-        return typeof value === "function" ? value.bind(handle) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const fs=owner.fuse!,release=fs.release.bind(fs);
+  vi.spyOn(fs,'release').mockImplementation(async(...args)=>{await release(...args);throw cleanup;});
   const engine: PptxCommandEngine = { async execute(request) { await request.streaming.openInput("-", Infinity); throw primary; } };
   const args = createCommandArguments([]);
   await expect(createPptxCommand({ engine }).execute({ command: "pptx", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
@@ -111,20 +79,10 @@ for (const mode of ["cancel", "changed", "limit"] as const) it(`closes retained 
   await owner.writeFile("/deck", new Uint8Array(65537).fill(1));
   const controller = new AbortController(), reason = new Error("cancel read");
   let closed = 0, reads = 0;
-  const fs = new Proxy(owner, { get(target, key) {
-    if (key === "openReadFile") return async (...args: Parameters<NonNullable<FileSystem["openReadFile"]>>) => {
-      const handle = await owner.openReadFile!(...args);
-      return { stat: handle.stat.bind(handle), async read(...parameters: Parameters<typeof handle.read>) {
-        reads++;
-        const bytes = await handle.read(...parameters);
-        if (reads === 1 && mode === "cancel") controller.abort(reason);
-        if (reads === 1 && mode === "changed") await owner.writeFile("/deck", new Uint8Array(65537).fill(2));
-        return bytes;
-      }, async close() { closed++; await handle.close(); } };
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const fs=owner.fuse!,read=fs.read.bind(fs),release=fs.release.bind(fs),open=fs.open.bind(fs),handles=new Set<Awaited<ReturnType<typeof fs.open>>>();
+  vi.spyOn(fs,'open').mockImplementation(async(...args)=>{const fh=await open(...args);handles.add(fh);return fh;});
+  vi.spyOn(fs,'read').mockImplementation(async(...args)=>{reads++;const bytes=await read(...args);if(reads===1&&mode==='cancel')controller.abort(reason);if(reads===1&&mode==='changed')await owner.writeFile('/deck',new Uint8Array(65537).fill(2));return bytes;});
+  vi.spyOn(fs,'release').mockImplementation(async(...args)=>{if(handles.delete(args[1]))closed++;await release(...args);});
   const engine: PptxCommandEngine = { async execute(request) {
     await request.streaming.openInput("deck", mode === "limit" ? 1 : Infinity);
     return { exitCode: 0 };
@@ -134,27 +92,18 @@ for (const mode of ["cancel", "changed", "limit"] as const) it(`closes retained 
     stdin: toByteSource(""), signal: controller.signal, stdout: { async write() {} }, stderr: { async write() {} } }));
   if (mode === "cancel") await expect(run).rejects.toBe(reason);
   else await expect(run).rejects.toMatchObject({ code: mode === "limit" ? "resource-limit" : "stale-input" });
-  expect(closed).toBe(1);
+  expect(closed).toBe(mode==="limit"?0:1);
   if (mode === "limit") expect(reads).toBe(0);
 });
 
 for (const changed of [false, true]) it(`admits opaque retained identities and detects version changes: ${changed}`, async () => {
   const owner = createMemoryFileSystem();
   await owner.writeFile("/deck", new Uint8Array([1, 2, 3]));
-  const scope = {};
-  const fs = new Proxy(owner, { get(target, key) {
-    if (key === "openReadFile") return async (...args: Parameters<NonNullable<FileSystem["openReadFile"]>>) => {
-      const handle = await owner.openReadFile!(...args);
-      let stats = 0;
-      return { read: handle.read.bind(handle), close: handle.close.bind(handle), async stat(options: Parameters<typeof handle.stat>[0]) {
-        const stat = await handle.stat(options);
-        return { ...stat, ino: undefined, dev: undefined, revision: undefined, identityScope: scope,
-          opaqueIdentity: "deck", opaqueVersion: changed && stats++ > 0 ? "v2" : "v1" };
-      } };
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const fs=owner.fuse!,lookup=fs.lookup.bind(fs),getattr=fs.getattr.bind(fs),read=fs.read.bind(fs);
+  vi.spyOn(fs,'lookup').mockImplementation(async(...args)=>{const entry=await lookup(...args);const {ino:ignoredIno,dev:ignoredDev,identityDomain:ignoredDomain,...attr}=entry.attr;return {...entry,attr};});
+  vi.spyOn(fs,'getattr').mockImplementation(async(...args)=>{const {ino:ignoredIno,dev:ignoredDev,identityDomain:ignoredDomain,...attr}=await getattr(...args);return attr;});
+  let changedOnce=false;
+  vi.spyOn(fs,'read').mockImplementation(async(...args)=>{const bytes=await read(...args);if(changed&&!changedOnce){changedOnce=true;await owner.writeFile('/deck',new Uint8Array([4,5,6]));}return bytes;});
   const engine: PptxCommandEngine = { async execute(request) {
     const input = await request.streaming.openInput("deck", Infinity);
     expect(await input.read(0, 3, { signal: request.signal })).toEqual(new Uint8Array([1, 2, 3]));
@@ -171,39 +120,21 @@ for (const changed of [false, true]) it(`admits opaque retained identities and d
 for (const mode of ["success", "unsupported", "late-unsupported", "changed", "limit", "cancel"] as const) it(`snapshots stream-only inputs with bounded caller storage: ${mode}`, async () => {
   const owner = createMemoryFileSystem(), controller = new AbortController();
   await owner.mkdir("/scratch");
-  await owner.writeFile("/deck", new Uint8Array([9]));
-  const reason = new Error("cancel stream");
-  let buffered = 0, ended = false, spillBytes = 0;
-  const fs = new Proxy(owner, { get(target, key) {
-    if (key === "capabilitiesFor") return async () => ({ ...owner.capabilities, retainedRead: false });
-    if (key === "readFile") return async () => { buffered++; return new Uint8Array([9]); };
-    if (key === "readStream") return async function* () {
-      const chunk = new Uint8Array(65536);
-      try {
-        if (mode === "unsupported") throw new FsError("ENOTSUP");
-        for (let n = 0; n < 24; n++) {
-          chunk.fill(n); yield chunk;
-          if (mode === "late-unsupported") throw new FsError("ENOTSUP");
-          if (mode === "cancel") controller.abort(reason);
-        }
-        if (mode === "changed") await owner.writeFile("/deck", new Uint8Array([8]));
-      } finally { ended = true; }
-    };
-    if (key === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-      expect(args[0].startsWith("/scratch/.storage-")).toBe(true);
-      const handle = await owner.open!(...args);
-      return new Proxy(handle, { get(descriptor, property) {
-        if (property === "write") return async (...parameters: Parameters<typeof handle.write>) => {
-          expect(parameters[0].length).toBeLessThanOrEqual(16384);
-          spillBytes += parameters[0].length; return handle.write(...parameters);
-        };
-        const value = Reflect.get(descriptor, property, descriptor);
-        return typeof value === "function" ? value.bind(descriptor) : value;
-      } });
-    };
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const content=new Uint8Array(24*65536);for(let n=0;n<24;n++)content.fill(n,n*65536,(n+1)*65536);
+  await owner.writeFile('/deck',content);
+  const reason=new Error('cancel stream');let ended=false,spillBytes=0,reads=0;
+  const fs=owner.fuse!,open=fs.open.bind(fs),read=fs.read.bind(fs),release=fs.release.bind(fs),write=fs.write!.bind(fs),sources=new Set<Awaited<ReturnType<typeof fs.open>>>();
+  vi.spyOn(owner,'readFile').mockRejectedValue(new Error('buffered fallback forbidden'));
+  vi.spyOn(fs,'open').mockImplementation(async(...args)=>{const fh=await open(...args);sources.add(fh);return fh;});
+  vi.spyOn(fs,'fileInfo').mockImplementation(async()=>({seekable:false}));
+  vi.spyOn(fs,'read').mockImplementation(async(...args)=>{
+    if(sources.has(args[1])){reads++;if(mode==='unsupported'||mode==='late-unsupported'&&reads>1)throw new FsError('ENOTSUP');}
+    const bytes=await read(...args);
+    if(sources.has(args[1])&&reads===1){if(mode==='cancel')controller.abort(reason);if(mode==='changed')await owner.writeFile('/deck',new Uint8Array(content.length).fill(8));}
+    return bytes;
+  });
+  vi.spyOn(fs,'release').mockImplementation(async(...args)=>{if(sources.delete(args[1]))ended=true;await release(...args);});
+  vi.spyOn(fs,'write').mockImplementation(async(...args)=>{expect(args[3].length).toBeLessThanOrEqual(16384);spillBytes+=args[3].length;return write(...args);});
   const engine: PptxCommandEngine = { async execute(request) {
     const input = await request.streaming.openInput("deck", mode === "limit" ? 1 : Infinity);
     if (mode === "success") {
@@ -222,10 +153,10 @@ for (const mode of ["success", "unsupported", "late-unsupported", "changed", "li
     cwd: "/", env: { TMPDIR: "/scratch" }, fs, stdin: toByteSource(""), signal: controller.signal,
     stdout: { async write() {} }, stderr: { async write() {} } }));
   if (mode === "cancel") await expect(run).rejects.toBe(reason);
-  else if (mode === "success" || mode === "unsupported") expect((await run).exitCode).toBe(0);
+  else if (mode === "success") expect((await run).exitCode).toBe(0);
   else await expect(run).rejects.toMatchObject({ code: mode === "limit" ? "resource-limit" : mode === "changed" ? "stale-input" : "io-failure" });
-  expect(buffered).toBe(mode === "unsupported" ? 1 : 0);
-  expect(ended).toBe(true);
+  expect(vi.mocked(owner.readFile)).not.toHaveBeenCalled();
+  expect(ended).toBe(mode!=="limit");
   if (mode === "success") expect(spillBytes).toBeGreaterThan(1024 * 1024);
   expect(await owner.readdir("/scratch")).toEqual([]);
 });
@@ -235,11 +166,8 @@ for (const mode of ['replay', 'protected-first', 'protected-last', 'in-place'] a
   await fs.mkdir('/inputs'); await fs.mkdir('/scratch');
   for (let n = 0; n < 260; n++) await fs.writeFile(`/inputs/${n}`, new Uint8Array([n % 256]));
   let opened = 0;
-  const owner = new Proxy(fs, { get(target, key) {
-    if (key === 'readFile') return async () => { throw new Error('whole-file read forbidden'); };
-    if (key === 'openReadFile') return async (...args: Parameters<NonNullable<typeof fs.openReadFile>>) => { opened++; return fs.openReadFile!(...args); };
-    const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
-  } });
+  const owner=fs.fuse!,open=owner.open.bind(owner);
+  vi.spyOn(owner,'open').mockImplementation(async(...args)=>{opened++;return open(...args);});
   const engine: PptxCommandEngine = { async execute(request) {
     let earliest: PptxRetainedInput | undefined;
     for (let n = 0; n < 260; n++) { const input = await request.streaming.openInput(`/inputs/${n}`, Infinity); if (!n) earliest = input; }

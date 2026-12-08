@@ -7,7 +7,7 @@ not the host process or a separate browser context.
 ```ts
 import { Shell, MemoryFileSystem, agentCommands } from '@poe-platform/safe-bash';
 
-const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands({
+const shell = new Shell({ fs: new MemoryFileSystem().fuse! }).use(agentCommands({
   timeEnv: { defaultTimeZone: 'America/New_York' },
 }));
 try {

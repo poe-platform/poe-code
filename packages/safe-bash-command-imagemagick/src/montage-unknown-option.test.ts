@@ -11,7 +11,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         await filesystem.writeFile("/a.png", input);
         const args = ["-geometry", "+0+0", ...(option ? [option] : []), "a.png", "sheet.png"];
         const result = mode === "sync" ? runMontageCliSync(args, files)
-            : await runMontageCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+            : await runMontageCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
         if (option) {
             expect(result.exitCode).toBe(1);
             expect(result.stderr).toContain(`unrecognized option '${option}'`);

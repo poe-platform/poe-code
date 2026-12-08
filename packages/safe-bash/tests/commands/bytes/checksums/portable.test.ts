@@ -12,13 +12,13 @@ test("checksum browser graph has no Node crypto dependency", async () => {
   const result = await build({
     entryPoints: [fileURLToPath(new URL("../../../../src/commands/bytes/checksums/index.ts", import.meta.url))],
     bundle: true, write: false, metafile: true, platform: "browser", format: "cjs", target: "es2022",
-    conditions: ["workerd", "worker", "browser"], external: ["poe-code/safe-fs/core"],
+    conditions: ["browser"], external: ["poe-code/safe-fs/core"],
     alias: { "@poe-code/safe-fs": "poe-code/safe-fs", "@poe-code/safe-fs/runtime-core": "poe-code/safe-fs/core", "node:path": platform, "node:stream/web": platform }, inject: [platform], logLevel: "silent",
   });
   const external = Object.values(result.metafile!.outputs).flatMap(output => output.imports).filter(imported => imported.external);
   assert.deepEqual([...new Set(external.map(imported => imported.path))], ["poe-code/safe-fs/core"]);
   const sandbox = createContext({
-    TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, TransformStream, AbortController, AbortSignal,
+    TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, TransformStream, AbortController, AbortSignal, WebAssembly, atob,
     setTimeout, clearTimeout,
     require(name: string) { assert.equal(name, "poe-code/safe-fs/core"); return filesystem; },
   });
@@ -46,7 +46,7 @@ test("checksum browser graph has no Node crypto dependency", async () => {
         const command = checksums.createChecksumCommands().find(command => command.name === name)!;
         const executed = await command.execute({
           command: name, args, stdin, cwd: "/", env: {},
-          fs: new filesystem.MemoryFileSystem(), signal: new AbortController().signal,
+          fs: new filesystem.MemoryFileSystem().fuse!, signal: new AbortController().signal,
           stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
           stderr: { async write(chunk) { stderr.push(chunk.slice()); } },
         });

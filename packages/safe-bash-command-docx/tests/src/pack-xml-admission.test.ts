@@ -1,6 +1,6 @@
 import { Volume } from "memfs";
 import { expect, it } from "vitest";
-import type { FileSystem, ReadStreamOptions } from "@poe-code/safe-fs/core";
+import { statFusePath } from "@poe-code/safe-fs/core";
 import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, DocumentBudget, createDocxInspectionCommandEngine, packDocumentArchive } from "../../src/sdk.js";
@@ -26,26 +26,19 @@ it(`${route} packs XML ${essence}${parameter}; ceiling=${ceiling} delta=${delta}
   const inventory = {version: 1, kind, dialect: strict ? "strict" : "transitional", entries}, memory = Volume.fromJSON(Object.fromEntries([...parts].map(([name, bytes]) => ["/tree/" + name, Buffer.from(bytes)])));
   memory.writeFileSync("/output", ""); const reads: string[] = [];
   const limit = [{name: "xmlPartBytes", value: 4096}] as const;
+  const fs = new MemoryFileSystem();
+  for (const [name, bytes] of parts) {
+    await fs.mkdir("/tree/" + name.split("/").slice(0, -1).join("/"), { recursive: true });
+    await fs.writeFile("/tree/" + name, bytes);
+  }
+  await fs.writeFile("/tree/manifest.json", encode(JSON.stringify(inventory)));
+  const core = fs.fuse!, open = core.open.bind(core), manifest = await statFusePath(core, "/tree/manifest.json");
+  core.open = async (...args) => { if ((await core.getattr(args[0])).ino !== manifest.ino) reads.push("payload"); return open(...args); };
   if (route === "sdk") {
-    const fs = {
-      async lstat(path: string) { const stat = memory.lstatSync(path); return {type: stat.isDirectory() ? "directory" : "file", size: stat.size}; },
-      async realpath(path: string) { return String(memory.realpathSync(path)); },
-      async *readStream(path: string, options: ReadStreamOptions = {}) {
-        options.signal?.throwIfAborted(); reads.push(path);
-        const bytes = memory.readFileSync(path) as Buffer, end = Math.min(bytes.length, options.endExclusive ?? bytes.length);
-        const chunkSize = Math.min(1024, options.chunkSize ?? 1024);
-        for (let offset = options.start ?? 0; offset < end; offset += chunkSize) {
-          options.signal?.throwIfAborted(); yield bytes.subarray(offset, Math.min(offset + chunkSize, end));
-        }
-      }
-    } as unknown as FileSystem;
-    const task = packDocumentArchive(inventory, {output: "-", ...(ceiling === "option" ? {limit} : {})}, {...textContext, budget: new DocumentBudget(ceiling === "host" ? {xmlPartBytes: 4096} : {}, textContext.signal), filesystem: fs, inventoryDirectory: "/tree", stdout: {async write(bytes) {memory.appendFileSync("/output", bytes);}}});
+    const task = packDocumentArchive(inventory, {output: "-", ...(ceiling === "option" ? {limit} : {})}, {...textContext, budget: new DocumentBudget(ceiling === "host" ? {xmlPartBytes: 4096} : {}, textContext.signal), filesystem: core, inventoryDirectory: "/tree", stdout: {async write(bytes) {memory.appendFileSync("/output", bytes);}}});
     if (delta === 1) await expect(task).rejects.toMatchObject({code: "limit-exceeded"}); else expect((await task).changed).toBe(true);
   } else {
-    const fs = new MemoryFileSystem(); for (const [name, bytes] of parts) { await fs.mkdir("/tree/" + name.split("/").slice(0,-1).join("/"), {recursive: true}); await fs.writeFile("/tree/" + name, bytes); }
-    await fs.writeFile("/tree/manifest.json", encode(JSON.stringify(inventory)));
-    const read = fs.readStream.bind(fs); fs.readStream = (path, options) => {if (path !== "/tree/manifest.json") reads.push(path); return read(path, options);};
-    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits, ...(ceiling === "host" ? {documentLimits: {xmlPartBytes: 4096}} : {})})}));
+    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits, ...(ceiling === "host" ? {documentLimits: {xmlPartBytes: 4096}} : {})})}));
     const result = await shell.exec(`docx pack /tree/manifest.json --output - ${ceiling === "option" ? "--limit xmlPartBytes=4096" : ""} > /output`);
     if (delta === 1) {expect(result.exitCode).toBe(4); expect(result.stderr).toContain("limit-exceeded");} else expect(result.exitCode, result.stderr).toBe(0);
     memory.writeFileSync("/output", await fs.readFile("/output")); for (const [name, bytes] of parts) expect(await fs.readFile("/tree/" + name)).toEqual(bytes);

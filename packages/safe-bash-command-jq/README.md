@@ -27,7 +27,7 @@ needed. Use the public command export to register jq explicitly:
 import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
 import { jqCommands } from "@poe-platform/safe-bash/commands/jq";
 
-const shell = new Shell({ fs: createMemoryFileSystem() }).use(jqCommands({
+const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(jqCommands({
   limits: { maxSteps: 10000, maxOutputBytes: 4096 }
 }));
 try {

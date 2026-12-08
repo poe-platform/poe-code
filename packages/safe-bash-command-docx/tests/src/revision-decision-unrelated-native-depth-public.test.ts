@@ -146,7 +146,7 @@ for (const strict of [false, true])
               await fs.writeFile("/input", input);
               await fs.writeFile("/output", destination);
               await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify(batch)));
-              const shell = new Shell({ fs }).use(
+              const shell = new Shell({ fs: fs.fuse! }).use(
                 docxCommands({
                   engine: product.createDocxInspectionCommandEngine({ limits, documentLimits })
                 })

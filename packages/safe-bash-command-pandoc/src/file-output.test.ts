@@ -1,23 +1,21 @@
 import {expect, it, vi} from "vitest";
 import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
-import type {FileSystem} from "@poe-code/safe-fs/core";
+import type {FuseFileSystem} from "@poe-code/safe-fs/core";
 import {createPandocCommand} from "./command.js";
 import {createStandalonePandocCommand} from "./safe-bash.js";
 import {createFileOutput} from "./file-output.js";
 import {ExecutionContext} from "./execution.js";
 
 const encoder = new TextEncoder();
-function streamingFiles(fs: MemoryFileSystem, publish: NonNullable<FileSystem["publishFileConditional"]>): FileSystem {
-  return new Proxy(fs, {get(target, key) {
-    if (key === "capabilities") return {...target.capabilities, atomicFilePublication: true, atomicFileMutation: false, trustedOwnedStaging: false};
-    if (key === "capabilitiesFor") return undefined;
-    if (key === "publishFileConditional") return publish;
-    if (key === "writeFileConditional") return undefined;
-    const value = Reflect.get(target, key, target);
-    return typeof value === "function" ? value.bind(target) : value;
-  }});
+function streamingFiles(fs: MemoryFileSystem, publish: NonNullable<FuseFileSystem["publish"]>): FuseFileSystem {
+  return {...fs.fuse!, publish};
 }
-async function run(fs: FileSystem, text: string) {
+async function receipt(memory: MemoryFileSystem) {
+  const fs = memory.fuse!, entry = await fs.createAnonymous!(fs.root, 0o600);
+  await fs.release(entry.ino, entry.fh); return entry;
+}
+
+async function run(fs: FuseFileSystem, text: string) {
   let stderr = "";
   const result = await createPandocCommand().execute({
     command: "pandoc", args: ["-f", "csv", "-t", "html", "-o", "/result.html"],
@@ -33,10 +31,10 @@ it("streams command file output through atomic publication without collecting in
   const memory = new MemoryFileSystem();
   let total = 0;
   let largest = 0;
-  const publish = vi.fn<NonNullable<FileSystem["publishFileConditional"]>>(async (_path, source, options) => {
+  const publish = vi.fn<NonNullable<FuseFileSystem["publish"]>>(async (_parent, _name, source, options) => {
     expect(options.expected).toBeNull();
     for await (const bytes of source) {total += bytes.length; largest = Math.max(largest, bytes.length);}
-    return {...await memory.stat("/"), type: "file", size: total};
+    return receipt(memory);
   });
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("input collector forbidden"));
   try {
@@ -51,7 +49,7 @@ it("streams command file output through atomic publication without collecting in
 it("preserves the destination when conversion fails before publication", async () => {
   const memory = new MemoryFileSystem();
   await memory.writeFile("/result.html", encoder.encode("original"));
-  const publish = vi.fn<NonNullable<FileSystem["publishFileConditional"]>>(async () => {throw new Error("must not publish");});
+  const publish = vi.fn<NonNullable<FuseFileSystem["publish"]>>(async () => {throw new Error("must not publish");});
   expect(await run(streamingFiles(memory, publish), '"unterminated')).toMatchObject({exitCode: 4});
   expect(publish).not.toHaveBeenCalled();
   expect(new TextDecoder().decode(await memory.readFile("/result.html"))).toBe("original");
@@ -59,7 +57,7 @@ it("preserves the destination when conversion fails before publication", async (
 
 it("reports a failed atomic publication and closes its conversion", async () => {
   const memory = new MemoryFileSystem();
-  const publish = vi.fn<NonNullable<FileSystem["publishFileConditional"]>>(async (_path, source) => {
+  const publish = vi.fn<NonNullable<FuseFileSystem["publish"]>>(async (_parent, _name, source) => {
     for await (const ignoredBytes of source) {throw new Error("publication unavailable");}
     throw new Error("empty publication");
   });
@@ -73,32 +71,32 @@ it("supports SDK conversion and awaits the atomic commit", async () => {
   const {convertToOutput} = await import("./engine.js");
   const memory = new MemoryFileSystem();
   let committed = false;
-  const fs = streamingFiles(memory, async (path, source, options) => {
+  const fs = streamingFiles(memory, async (parent, name, source, options) => {
     const chunks: Uint8Array[] = [];
     let length = 0;
     for await (const bytes of source) {chunks.push(bytes.slice()); length += bytes.length;}
     const data = new Uint8Array(length);
     let offset = 0;
     for (const chunk of chunks) {data.set(chunk, offset); offset += chunk.length;}
-    const result = await memory.writeFileConditional!(path, data, options);
+    const result = await memory.fuse!.publish!(parent, name, (async function* () {yield data;})(), options);
     committed = true;
     return result;
   });
-  const sink = createFileOutput(fs, "/result.html", {expected: null, parent: await fs.stat("/"), maxBytes: Infinity});
+  const sink = createFileOutput(fs, "/result.html", {expected: null, parent: fs.root, maxBytes: Infinity});
   await convertToOutput([{bytes: encoder.encode("a\nb")}], {from: "csv", to: "html"}, {
     workingFiles: {fs, directory: "/"}, output: sink
   });
   expect(committed).toBe(true);
-  expect(new TextDecoder().decode(await fs.readFile("/result.html"))).toContain("<td>b</td>");
+  expect(new TextDecoder().decode(await memory.readFile("/result.html"))).toContain("<td>b</td>");
 });
 
 it("does not replace a destination changed during streamed publication", async () => {
   const memory = new MemoryFileSystem();
   await memory.writeFile("/result.html", encoder.encode("original"));
-  const fs = streamingFiles(memory, async (path, source, options) => {
+  const fs = streamingFiles(memory, async (parent, name, source, options) => {
     for await (const ignoredBytes of source) { /* Consume privately before committing. */ }
-    await memory.writeFile(path, encoder.encode("concurrent writer"));
-    return memory.writeFileConditional!(path, encoder.encode("converted"), options);
+    await memory.writeFile("/result.html", encoder.encode("concurrent writer"));
+    return memory.fuse!.publish!(parent, name, (async function* () {yield encoder.encode("converted");})(), options);
   });
   expect(await run(fs, "a\nb")).toMatchObject({exitCode: 9});
   expect(new TextDecoder().decode(await memory.readFile("/result.html"))).toBe("concurrent writer");
@@ -110,13 +108,13 @@ it("cancels and drains a live SDK file publisher", async () => {
   const memory = new MemoryFileSystem();
   const controller = new AbortController();
   let retired = false;
-  const fs = streamingFiles(memory, async (_path, source) => {
+  const fs = streamingFiles(memory, async (_parent, _name, source) => {
     try {
       for await (const ignoredBytes of source) controller.abort("cancel conversion");
       throw new Error("unexpected EOF");
     } finally {retired = true;}
   });
-  const sink = createFileOutput(fs, "/result.html", {expected: null, parent: await fs.stat("/"), maxBytes: Infinity, signal: controller.signal});
+  const sink = createFileOutput(fs, "/result.html", {expected: null, parent: fs.root, maxBytes: Infinity, signal: controller.signal});
   await expect(convertToOutput([{bytes: encoder.encode("a\n" + "x".repeat(50000))}], {from: "csv", to: "html"}, {
     workingFiles: {fs, directory: "/"}, output: sink, signal: controller.signal
   })).rejects.toMatchObject({code: "E_CANCELLED"});
@@ -126,9 +124,9 @@ it("cancels and drains a live SDK file publisher", async () => {
 
 it("publishes an empty conversion only when its sink closes", async () => {
   const memory = new MemoryFileSystem();
-  const publish = vi.fn<NonNullable<FileSystem["publishFileConditional"]>>(async (_path, source) => {
+  const publish = vi.fn<NonNullable<FuseFileSystem["publish"]>>(async (_parent, _name, source) => {
     for await (const bytes of source) expect(bytes.length).toBe(0);
-    return {...await memory.stat("/"), type: "file", size: 0};
+    return receipt(memory);
   });
   expect(await run(streamingFiles(memory, publish), "")).toEqual({exitCode: 0, stderr: ""});
   expect(publish).toHaveBeenCalledOnce();
@@ -139,12 +137,12 @@ it.each([false, true])("streams standalone file destinations with explicit sink 
   let total = 0;
   let largest = 0;
   let committed = false;
-  const fs = streamingFiles(memory, async (_path, source) => {
+  const fs = streamingFiles(memory, async (_parent, _name, source) => {
     for await (const bytes of source) {total += bytes.length; largest = Math.max(largest, bytes.length);}
     committed = true;
-    return {...await memory.stat("/"), type: "file", size: total};
+    return receipt(memory);
   });
-  const parent = await fs.stat("/");
+  const parent = fs.root;
   const createOutput = vi.fn((path: string, signal: AbortSignal) => {
     expect(path).toBe("/result.html");
     return createFileOutput(fs, path, {expected: null, parent, maxBytes: Infinity, signal});
@@ -155,7 +153,7 @@ it.each([false, true])("streams standalone file destinations with explicit sink 
   try {
     expect(await createStandalonePandocCommand({workingFiles: {fs, directory: "/", cacheBytes: 16384}}).execute({
       args: ["-f", "csv", "-t", "html", "-o", "/result.html"],
-      ...(withFs ? {fs} : {}), cwd: "/", createOutput, writeFile,
+      ...(withFs ? {fs: memory.fuse!} : {}), cwd: "/", createOutput, writeFile,
       signal: new AbortController().signal,
       stdin: (async function* () {yield encoder.encode("header\n" + "x".repeat(50000));})(),
       stdout: {async write() {throw new Error("unexpected stdout");}}, stderr: {write: stderr}
@@ -175,7 +173,7 @@ it.each(['"unterminated', "a\nb"])("does not acquire standalone output before pa
   const createOutput = vi.fn(() => {throw new Error("destination must stay unopened");});
   let error = "";
   const result = await createStandalonePandocCommand({
-    workingFiles: {fs: new MemoryFileSystem(), directory: "/"}, limits: {outputBytes: 1}
+    workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/"}, limits: {outputBytes: 1}
   }).execute({
     args: ["-f", "csv", "-t", "html", "-o", "/result.html"], createOutput,
     signal: new AbortController().signal,
@@ -205,7 +203,7 @@ it.each(["empty", "write failure", "close failure", "cancel", "factory cancel", 
     return {write, close, abort};
   });
   let error = "";
-  const run = createStandalonePandocCommand({workingFiles: {fs, directory: "/"}}).execute({
+  const run = createStandalonePandocCommand({workingFiles: {fs: fs.fuse!, directory: "/"}}).execute({
     args: ["-f", "csv", "-t", "html", "-o", "/result.html"], createOutput,
     signal: controller.signal,
     stdin: (async function* () {yield encoder.encode(mode === "empty" ? "" : "a\nb");})(),

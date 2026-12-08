@@ -14,7 +14,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   const before = input.slice(), memory = Volume.fromJSON({ '/input': Buffer.from(input), '/sentinel': 'retain' });
   if (route === "shell") {
     const fs = new MemoryFileSystem(); await fs.writeFile('/input', input); await fs.writeFile('/sentinel', new TextEncoder().encode('retain'));
-    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: context.limits }) })).exec('docx inspect /input --json');
+    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: context.limits }) })).exec('docx inspect /input --json');
     expect(result.exitCode, result.stderr).toBe(boundary === 'below' ? 4 : 0);
     const envelope = JSON.parse(result.stdout);
     if (boundary === 'below') expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, locations: [], errors: [expect.objectContaining({ code: 'limit-exceeded' })] });
@@ -45,7 +45,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   } else {
     const fs = new MemoryFileSystem(); await fs.writeFile('/input', input);
     const engine = createDocxInspectionCommandEngine({ limits, ...(route === 'shell-host' ? { documentLimits: { xmlDepth } } : {}) });
-    const result = await new Shell({ fs }).use(docxCommands({ engine })).exec('docx inspect /input --json' + (route === 'shell-option' ? ' --limit xmlDepth=' + xmlDepth : ''));
+    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine })).exec('docx inspect /input --json' + (route === 'shell-option' ? ' --limit xmlDepth=' + xmlDepth : ''));
     expect(result.exitCode, result.stderr).toBe(xmlDepth < 5 ? 4 : 0);
     expect(JSON.parse(result.stdout)).toMatchObject(xmlDepth < 5 ? { ok: false, data: null, affected: 0, errors: [expect.objectContaining({ code: 'limit-exceeded' })] } : { ok: true, affected: 0, errors: [], data: { kind, counts: { paragraphs: 1 } } });
     expect(await fs.readFile('/input')).toEqual(input);

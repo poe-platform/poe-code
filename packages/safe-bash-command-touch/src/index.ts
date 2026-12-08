@@ -44,8 +44,8 @@ export function createTouchCommand(configuration: TouchCommandsOptions = {}): Co
       const parsedTimes = date === undefined && timestamp === undefined ? undefined
         : touchTimes(date, timestamp, context.env.TZ ?? "UTC", { atimeMs: Number(base.atimeNs) / 1000000, mtimeMs: Number(base.mtimeNs) / 1000000 });
       const times = parsedTimes === undefined ? base : {
-        atimeNs: BigInt(Math.trunc(parsedTimes.atimeMs * 1000000)),
-        mtimeNs: BigInt(Math.trunc(parsedTimes.mtimeMs * 1000000)),
+        atimeNs: BigInt(Math.trunc(parsedTimes.atimeMs)) * 1000000n + BigInt(Math.round((parsedTimes.atimeMs % 1) * 1000000)),
+        mtimeNs: BigInt(Math.trunc(parsedTimes.mtimeMs)) * 1000000n + BigInt(Math.round((parsedTimes.mtimeMs % 1) * 1000000)),
       };
       await preflightOperands(context, parsed.operands, async operand => {
         const path = pathOf(context, operand);

@@ -163,7 +163,7 @@ for (const fixture of expectations.cases) {
     const context: CommandContext = {
       command: "curl", args: expectations.args, stdin, stdinIsDefault: false,
       stdout: sink(stdout), stderr: sink(stderr), cwd: "/", env: {},
-      fs: new MemoryFileSystem(), signal: controller.signal,
+      fs: new MemoryFileSystem().fuse!, signal: controller.signal,
     };
     let result: CommandResult | undefined;
     let finalizedAtExecuteSettlement = -1;

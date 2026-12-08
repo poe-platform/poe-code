@@ -3,8 +3,9 @@ import test, { type TestContext } from "node:test";
 import {
   Shell, MockS3Client, S3FileSystem, createMemoryFileSystem, createReadOnlyFileSystem,
   collectBytes, createBytePipe, pipeBytes, standardCommands, createByteCommands,
-  type ByteSource, type FileSystem, type ReadStreamOptions, type ShellResult,
+  type ByteSource, type ShellResult,
 } from "../../../src/index.js";
+import type { FuseFileHandle, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { collect } from "../../../src/commands/internal.js";
 import { vectors } from "./expectations.js";
 
@@ -44,21 +45,43 @@ function report(id: string, actual: unknown, expected: unknown, events: readonly
   assert.deepEqual(actual, expected);
 }
 
-function shellFor(context: TestContext, fs: FileSystem = createMemoryFileSystem()): Shell {
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+function shellFor(context: TestContext, fs: FuseFileSystem = createMemoryFileSystem().fuse!): Shell {
+  const shell = new Shell({ fs }).use(standardCommands());
   for (const command of createByteCommands()) shell.register(command);
   context.after(async () => { await shell.dispose(); });
   return shell;
 }
 
-async function named(kind: "Buffer" | "Uint8Array", events: string[]): Promise<FileSystem> {
+async function named(kind: "Buffer" | "Uint8Array", events: string[]): Promise<ReturnType<typeof createMemoryFileSystem>> {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", Buffer.from(vectors.whole, "hex"));
-  fs.readStream = (path: string, options?: ReadStreamOptions): ByteSource => {
-    assert.equal(path, "/input");
+  const native = fs.fuse!;
+  const open = native.open.bind(native), read = native.read.bind(native), release = native.release.bind(native);
+  const readers = new Map<FuseFileHandle, { iterator: AsyncIterator<Uint8Array>; pending: Uint8Array | undefined }>();
+  native.open = async (ino, options) => {
+    const handle = await open(ino, options);
+    readers.set(handle, { iterator: borrowed(kind, events)[Symbol.asyncIterator](), pending: undefined });
+    return handle;
+  };
+  native.read = async (ino, handle, offset, maximum, options) => {
     assert.ok(options?.signal);
     options.signal.throwIfAborted();
-    return borrowed(kind, events);
+    const reader = readers.get(handle);
+    if (!reader) return read(ino, handle, offset, maximum, options);
+    if (!reader.pending) {
+      const item = await reader.iterator.next();
+      if (item.done) return new Uint8Array();
+      reader.pending = item.value;
+    }
+    const bytes = reader.pending.subarray(0, maximum);
+    reader.pending = bytes.length < reader.pending.length ? reader.pending.subarray(bytes.length) : undefined;
+    return bytes;
+  };
+  native.release = async (ino, handle) => {
+    const reader = readers.get(handle);
+    readers.delete(handle);
+    try { await reader?.iterator.return?.(); }
+    finally { await release(ino, handle); }
   };
   return fs;
 }
@@ -93,7 +116,7 @@ for (const [id, kind, command, expected] of [
 ] as const) {
   test(`${id} public named VFS ${command} ${kind}`, timeout, async context => {
     const events: string[] = [];
-    const result = await shellFor(context, await named(kind, events)).exec(command);
+    const result = await shellFor(context, (await named(kind, events)).fuse!).exec(command);
     assert.deepEqual(events, vectors.events);
     report(id, resultBytes(result), success(expected), events);
   });
@@ -162,14 +185,14 @@ test("10 byte pipe awaited write reuse with acceptance handshake", timeout, asyn
 
 test("11 public named cat consumes before next-read reuse", timeout, async context => {
   const events: string[] = [];
-  const result = await shellFor(context, await named("Buffer", events)).exec("cat /input");
+  const result = await shellFor(context, (await named("Buffer", events)).fuse!).exec("cat /input");
   assert.deepEqual(events, vectors.events);
   report("11", resultBytes(result), success(vectors.whole), events);
 });
 
 test("12 public named head captures before early finalizer zero", timeout, async context => {
   const events: string[] = [];
-  const result = await shellFor(context, await named("Buffer", events)).exec("head -c 2 /input");
+  const result = await shellFor(context, (await named("Buffer", events)).fuse!).exec("head -c 2 /input");
   assert.deepEqual(events, ["yield:0:00ffc3", "finally:zero"]);
   report("12", resultBytes(result), success(vectors.prefix2), events);
 });
@@ -177,7 +200,7 @@ test("12 public named head captures before early finalizer zero", timeout, async
 test("13 public cat tee base64 pipeline preserves VFS bytes/effects", timeout, async context => {
   const events: string[] = [];
   const fs = await named("Buffer", events);
-  const result = await shellFor(context, fs).exec("cat /input | tee /out | base64 -w 0");
+  const result = await shellFor(context, fs.fuse!).exec("cat /input | tee /out | base64 -w 0");
   assert.deepEqual(events, vectors.events);
   const actual = { ...resultBytes(result), file: hex(await fs.readFile("/out")) };
   report("13", actual, { ...success(vectors.base64), file: vectors.whole }, events);
@@ -186,7 +209,7 @@ test("13 public cat tee base64 pipeline preserves VFS bytes/effects", timeout, a
 test("14 readonly named-stream copy isolates shared line collector", timeout, async context => {
   const events: string[] = [];
   const fs = createReadOnlyFileSystem(await named("Buffer", events));
-  const result = await shellFor(context, fs).exec("tail -n 1 /input");
+  const result = await shellFor(context, fs.fuse!).exec("tail -n 1 /input");
   assert.deepEqual(events, vectors.events);
   report("14", resultBytes(result), success(vectors.whole), events);
 });
@@ -292,7 +315,7 @@ test("20 public sink acceptance barrier and cancellation finalize named source",
   const entered = deferred();
   const released = deferred();
   context.after(() => { released.resolve(); });
-  const shell = shellFor(context, await named("Buffer", events));
+  const shell = shellFor(context, (await named("Buffer", events)).fuse!);
   const execution = shell.exec("cat /input", { signal: controller.signal, stdout: { async write(bytes) {
     assert.equal(hex(bytes), vectors.chunks[0]);
     entered.resolve();

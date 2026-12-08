@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { command, view } from "./helpers.js";
+import { command } from "./helpers.js";
 import { nativeFixtures } from "./native-fixtures.js";
 
 const encoded = readFileSync(new URL("./native-gnu-9.7.json", import.meta.url));
@@ -27,8 +27,8 @@ for (const fixture of nativeFixtures) test(`GNU 9.7: ${fixture.name}`, async con
   for (const [name, target] of Object.entries(fixture.hardlinks ?? {})) await base.link(`/${target}`, `/${name}`);
   // Existing regular-file overwrite is supported through same-device rename;
   // the other move fixtures continue to exercise the cross-device fallback.
-  const fs = fixture.command === "mv" && fixture.name !== "move binary overwrite"
-    ? view(base, { rename: async () => { throw new FsError("EXDEV"); } }) : base;
+  const fs = base.fuse!;
+  if (fixture.command === "mv" && fixture.name !== "move binary overwrite") fs.rename = async () => { throw new FsError("EXDEV"); };
   const actual = await command(fixture.command, fixture.args, fs);
   const entries: Observation["entries"] = {};
   for (const { name } of (await base.readdir("/")).sort((left, right) => left.name.localeCompare(right.name))) {

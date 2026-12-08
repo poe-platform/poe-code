@@ -23,7 +23,8 @@ test("open failure preserves its public error while draining failed handle and l
     },
   };
   try {
-    await assert.rejects(openFuseFile(fs, "/file", { flag: "r" }), error => error === primary);
+    await assert.rejects(openFuseFile(fs, "/file", { flag: "r" }), error => error instanceof FsError
+      && error.code === "EACCES" && error.syscall === "getattr" && error.path === "/file" && error.cause === primary);
     assert.equal(released, 1);
     assert.equal(forgotten, 1);
   } finally { await core.destroy(); }

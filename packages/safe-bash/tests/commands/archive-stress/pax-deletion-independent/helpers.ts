@@ -17,8 +17,7 @@ export async function backend() {
   await fs.mkdir("/outside");
   await fs.writeFile("/outside/sentinel", Buffer.from("outside unchanged"));
   const observe = fs.stat.bind(fs);
-  const create = fs.createStagedFile!.bind(fs);
-  const publish = fs.publishStagedFile!.bind(fs);
+  const native = fs.fuse!, publish = native.publish!;
   const state: {
     publications: number;
     times: { path: string; atime: number; mtime: number }[];
@@ -26,31 +25,21 @@ export async function backend() {
     finishError?: Error;
     abortOnFinish?: { controller: AbortController; reason: Error };
   } = { publications: 0, times: [], finalizations: 0 };
-  const times = new Map<string, { atime: number; mtime: number }>();
-  fs.createStagedFile = async (path, name, content, options) => {
-    const staging = await create(path, name, content, { atimeMs: normalAtime, mtimeMs: normalMtime, ...options });
-    if (options.atimeMs !== undefined || options.mtimeMs !== undefined)
-      times.set(staging.file.path, { atime: options.atimeMs ?? normalAtime, mtime: options.mtimeMs ?? normalMtime });
-    const writer = staging.writer;
-    if (!writer) return staging;
-    return { ...staging, writer: {
-      write: writer.write.bind(writer),
-      async finish(settings) {
-        state.finalizations++;
-        if (state.finishError) throw state.finishError;
-        if (state.abortOnFinish) {
-          state.abortOnFinish.controller.abort(state.abortOnFinish.reason);
-          throw state.abortOnFinish.reason;
-        }
-        return writer.finish(settings);
-      },
-    } };
-  };
-  fs.publishStagedFile = async (staging, path, options) => {
-    await publish(staging, path, options);
+  native.publish = async (parent, name, source, options) => {
+    const finalized = (async function* () {
+      for await (const bytes of source) yield bytes;
+      state.finalizations++;
+      if (state.finishError) throw state.finishError;
+      if (state.abortOnFinish) {
+        state.abortOnFinish.controller.abort(state.abortOnFinish.reason);
+        throw state.abortOnFinish.reason;
+      }
+    })();
+    const entry = await publish(parent, name, finalized, { atimeNs: BigInt(normalAtime) * 1_000_000n, mtimeNs: BigInt(normalMtime) * 1_000_000n, ...options });
     state.publications++;
-    const time = times.get(staging.file.path);
-    if (time) state.times.push({ path, ...time });
+    if (options.atimeNs !== undefined || options.mtimeNs !== undefined)
+      state.times.push({ path: `${new TextDecoder().decode((await native.getpath!(parent)).bytes())}/${new TextDecoder().decode(name)}`, atime: Number(entry.attr.atimeNs! / 1_000_000n), mtime: Number(entry.attr.mtimeNs! / 1_000_000n) });
+    return entry;
   };
   return { fs, state, observe };
 }
@@ -70,7 +59,7 @@ export async function run(fs: FileSystem, input: Uint8Array | ByteSource, args: 
     assert.ok(total <= 65536, "independent output limit");
     chunks.push(Buffer.from(bytes));
   } });
-  const result = await createTarCommand(options).execute({ command: "tar", args, fs, cwd: "/", env: {}, signal, onInternalError,
+  const result = await createTarCommand(options).execute({ command: "tar", args, fs: fs.fuse!, cwd: "/", env: {}, signal, onInternalError,
     stdin: input instanceof Uint8Array ? source(input) : input, stdout: sink(stdout), stderr: sink(stderr) });
   return { ...result, stdout: Buffer.concat(stdout).toString("utf8"), stderr: Buffer.concat(stderr).toString("utf8") };
 }

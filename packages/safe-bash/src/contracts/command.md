@@ -461,7 +461,11 @@ error's message. The host callback receives the original rejection.
 only supported read/write/seek/stat rights; unavailable rights fail rather than
 opening a pathname again. Duplicates share input identity and cursor. Reads
 return one available fragment; a zero-byte read neither consumes input nor
-reports EOF. Shell leases admit at most 64 handles and 16 pending operations
+reports EOF. A stat lease can expose native `fileInfo`, `seekEnd`, and `probeRead`
+observations from its retained resource. File type and stat size do not establish
+seekability or a special device's seek-end position; missing observation methods
+remain unsupported, distinct from an explicit `unknown` readiness.
+Shell leases admit at most 64 handles and 16 pending operations
 per handle, with reads and writes bounded to 65,536 bytes. Closing a lease
 drains admitted work without closing the underlying shell descriptor. Enrolled
 output preserves successful write receipts while cancellation drains; later

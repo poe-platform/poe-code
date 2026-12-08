@@ -62,8 +62,9 @@ it("routes the shell descriptor namespace around a frozen backing core", async (
     stdin: (async function* () { yield Uint8Array.of(73); })(),
     stdout: { async write() {} }, stderr: { async write() {} },
   };
-  const view = descriptorFileSystem(fs.fuse!, io, 10, () => { throw new FsError("EFBIG"); });
-  onTestFinished(() => view.destroy());
+  const cleanupFailures: unknown[] = [];
+  const view = descriptorFileSystem(fs.fuse!, io, 10, () => { throw new FsError("EFBIG"); }, cleanupFailures);
+  onTestFinished(async () => { await view.destroy(); expect(cleanupFailures).toEqual([]); });
   expect(await readFuseFile(view, "/dev/stdin", { maxBytes: 10 })).toEqual(Uint8Array.of(73));
   expect(view).not.toBe(fs.fuse);
 });

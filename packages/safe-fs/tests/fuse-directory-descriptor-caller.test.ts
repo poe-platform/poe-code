@@ -9,7 +9,8 @@ it("enumerates the caller's live sparse fd map and filters closed descriptors",a
  const memory=new MemoryFileSystem(),io=input();
  const a={output:sink,closed:false},b={output:sink,closed:true};
  const descriptors=new Map([[1,a],[7,b]]);
- const core=descriptorFileSystem(memory.fuse!,{...io,descriptors},100,()=>{throw new Error("limit");});
+ const cleanupFailures:unknown[]=[];
+ const core=descriptorFileSystem(memory.fuse!,{...io,descriptors},100,()=>{throw new Error("limit");},cleanupFailures);
  try{
   expect(names(await readFuseDirectory(core,"/dev/fd"))).toEqual(["1"]);
   b.closed=false;expect(names(await readFuseDirectory(core,"/dev/fd"))).toEqual(["1","7"]);
@@ -18,10 +19,11 @@ it("enumerates the caller's live sparse fd map and filters closed descriptors",a
   await expect(core.readdir(entry.ino,dh,page.entries[0]!.nextOffset,1)).rejects.toMatchObject({code:"EAGAIN"});
   await core.releasedir(entry.ino,dh);await entry.forget();
   expect(a.closed).toBe(false);expect(b.closed).toBe(false);
- }finally{await core.destroy();await memory.fuse!.destroy();}
+ }finally{await core.destroy();await memory.fuse!.destroy();expect(cleanupFailures).toEqual([]);}
 });
 it("enumerates default stdin stdout and stderr without materializing another fd table",async()=>{
- const memory=new MemoryFileSystem(),core=descriptorFileSystem(memory.fuse!,input(),100,()=>{throw new Error("limit");});
+ const cleanupFailures:unknown[]=[];
+ const memory=new MemoryFileSystem(),core=descriptorFileSystem(memory.fuse!,input(),100,()=>{throw new Error("limit");},cleanupFailures);
  try{expect(names(await readFuseDirectory(core,"/dev/fd"))).toEqual(["0","1","2"]);}
- finally{await core.destroy();await memory.fuse!.destroy();}
+ finally{await core.destroy();await memory.fuse!.destroy();expect(cleanupFailures).toEqual([]);}
 });

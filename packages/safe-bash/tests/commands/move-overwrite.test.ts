@@ -9,7 +9,7 @@ test("cross-device mv refuses unavailable atomic publication without modifying e
   await root.writeFile("/a", Buffer.from("source"));
   await destination.writeFile("/a", Buffer.from("intended"));
   const fs = createMountFileSystem({ root, mounts: { "/dest": destination } });
-  fs.fuse!.publish = undefined;
+  delete fs.fuse!.publish;
   const result = await run("mv", ["/a", "/dest/a"], { fs });
   assert.equal(result.exitCode, 1, result.stderr);
   assert.match(result.stderr, /ENOTSUP/u);

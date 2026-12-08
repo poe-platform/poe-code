@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { agentCommands, createMemoryFileSystem, Shell } from '@poe-platform/safe-bash';
+import { createDeviceFuseFileSystem, scopeFuseFileSystem } from '@poe-code/safe-fs/runtime-core';
 
 let retained: { shell: Shell; fs: ReturnType<typeof createMemoryFileSystem>; runs: number } | undefined;
+let publicationFs: ReturnType<typeof createDeviceFuseFileSystem> | undefined;
 
 export default { async fetch(request: Request) {
   if (!retained) {
@@ -13,6 +15,19 @@ export default { async fetch(request: Request) {
   }
   const { shell, fs } = retained;
   const route = new URL(request.url).pathname;
+  if (route === '/publish-devices' || route === '/publish-scoped') {
+    publicationFs ??= route === '/publish-devices' ? createDeviceFuseFileSystem(fs.fuse!)
+      : scopeFuseFileSystem(fs.fuse!, () => {}, new AbortController().signal);
+    const entry = await publicationFs.publish!(publicationFs.root, new TextEncoder().encode('published'),
+      (async function* () { yield new TextEncoder().encode('data'); })(), { expected: null });
+    await publicationFs.forget(entry.ino, 1);
+    return Response.json({ published: true });
+  }
+  if (route === '/dispose-publication') {
+    await publicationFs!.destroy();
+    publicationFs = undefined;
+    return Response.json({ disposed: true });
+  }
   if (route === '/dispose') {
     await shell.dispose();
     retained = undefined;

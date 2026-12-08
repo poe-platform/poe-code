@@ -4,6 +4,7 @@ import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { toByteSource } from "../src/contracts/io.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 import { scopeFileSystem } from "../src/fs/scoped.js";
+import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
 import { readFuseFile, writeFuseFile } from "../src/fs/fuse-runtime.js";
@@ -167,9 +168,11 @@ test("inode chmod revokes cached descendant fast writes", async () => {
   await core.destroy();
 });
 
-test("publication cancellation on destroy retires a stalled producer and its staging", async () => {
+test.each(["memory", "devices", "scoped"] as const)("%s publication cancellation on destroy retires a stalled producer and its staging", async wrapper => {
   const fs = new MemoryFileSystem();
-  const core = fs.fuse!;
+  const backing = fs.fuse!;
+  const core = wrapper === "memory" ? backing : wrapper === "devices" ? createDeviceFuseFileSystem(backing)
+    : scopeFuseFileSystem(backing, () => {}, new AbortController().signal);
   let ready!: () => void;
   const entered = new Promise<void>(resolve => { ready = resolve; });
   let returned = false;
@@ -188,6 +191,7 @@ test("publication cancellation on destroy retires a stalled producer and its sta
   await rejected;
   assert.equal(returned, true);
   await assert.rejects(fs.stat("/file"), code("ENOENT"));
+  if (core !== backing) await backing.destroy();
 });
 
 test("publication obeys creation masks and preserves replaced hardlink timestamps", async () => {

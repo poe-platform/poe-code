@@ -12,7 +12,7 @@ import { ShellLimitError } from "../../../src/shell/types.js";
 async function run(args: string[], stdin: ByteSource, execute: CommandHandler) {
   const errors: Uint8Array[] = [];
   const result = await executionCommands(execute).find(command => command.name === "xargs")!.execute({
-    command: "xargs", args, fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+    command: "xargs", args, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin, stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } },
   });
   return { ...result, stderr: Buffer.concat(errors).toString() };
@@ -65,7 +65,7 @@ test("raw initial operands and replacement input retain distinct invalid bytes",
   const argumentValues = createCommandArguments(["-0", "-I{}", "capture", shellValueFromBytes(Uint8Array.of(255, 123, 125, 254))]);
   let captured: number[] | undefined;
   const context: CommandContext = {
-    command: "xargs", args: argumentValues.args, argumentValues, fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+    command: "xargs", args: argumentValues.args, argumentValues, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: toByteSource(Uint8Array.of(128, 0)), stdout: { async write() {} }, stderr: { async write() {} },
   };
   const result = await executionCommands(incoming => {
@@ -143,7 +143,7 @@ test("raw replacement preflights size before allocating amplified buffers", asyn
   const initial = createCommandArguments(["-0", "-s", "131072", "-I{}", "capture", "{}".repeat(8192)]);
   const command = executionCommands(() => { assert.fail("over-budget replacement must not invoke"); }).find(definition => definition.name === "xargs")!;
   const errors: Uint8Array[] = [];
-  const incoming: CommandContext = { command: "xargs", args: initial.args, argumentValues: initial, fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+  const incoming: CommandContext = { command: "xargs", args: initial.args, argumentValues: initial, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: toByteSource(bytes), stdout: { async write() {} }, stderr: { async write(chunk) { errors.push(chunk.slice()); } } };
   const original = Uint8Array;
   const observed: number[] = [];

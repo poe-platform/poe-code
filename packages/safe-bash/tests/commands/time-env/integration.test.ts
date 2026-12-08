@@ -150,7 +150,7 @@ import { createMemoryFileSystem } from './src/fs/memory/index.ts';
 const controller = new AbortController();
 const reason = new Error('owned abort');
 const command = createTimeEnvCommands().find(entry => entry.name === 'sleep');
-const result = command.execute({ command:'sleep', args:['3600'], cwd:'/', env:{}, fs:createMemoryFileSystem(), signal:controller.signal,
+const result = command.execute({ command:'sleep', args:['3600'], cwd:'/', env:{}, fs:createMemoryFileSystem().fuse, signal:controller.signal,
 stdin:(async function*(){})(), stdout:{async write(){throw new Error('unexpected output')}}, stderr:{async write(){throw new Error('unexpected output')}} });
 setTimeout(() => controller.abort(reason), 10);
 try { await result; throw new Error('missing abort'); } catch(error) { if(error !== reason) throw error; }
@@ -184,7 +184,7 @@ test("all three validate bounded arguments and factory settings", async () => {
   assert.throws(() => createTimeEnvCommands({ maxTimerMilliseconds: 0 }), RangeError);
   assert.throws(() => createTimeEnvCommands({ maxTimerMilliseconds: 2147483648 }), RangeError);
   assert.throws(() => createTimeEnvCommands({ limits: { maxOutputBytes: NaN } }), RangeError);
-  assert.throws(() => createTimeEnvCommands({ defaultTimeZone: "not/a/timezone" }), /unsupported virtual TZ/);
+  assert.throws(() => createTimeEnvCommands({ defaultTimeZone: "invalid timezone syntax" }), /unsupported virtual TZ/);
 });
 
 test("VFS reference decimal millisecond precision and empty operands are explicit", async () => {
@@ -192,7 +192,7 @@ test("VFS reference decimal millisecond precision and empty operands are explici
   await fs.writeFile("/file", Buffer.from("bytes"));
   for (const [time, expected] of [[123.456, "0 123456000\n"], [-0.001, "-1 999999000\n"], [-123.456, "-1 876544000\n"]] as const) {
     await fs.utimes!("/file", time, time);
-    assert.equal((await run("date", ["-r/file", "+%s %N"], {}, { fs })).stdout, expected);
+    assert.equal((await run("date", ["-r/file", "+%s %N"], {}, { fs: fs.fuse! })).stdout, expected);
   }
-  assert.equal((await run("date", ["-r", ""], {}, { fs })).exitCode, 1);
+  assert.equal((await run("date", ["-r", ""], {}, { fs: fs.fuse! })).exitCode, 1);
 });

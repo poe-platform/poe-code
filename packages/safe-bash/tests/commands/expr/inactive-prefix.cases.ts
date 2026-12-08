@@ -32,8 +32,11 @@ function observe(context: TestContext) {
   return { encodes, jobs, budgets };
 }
 
-const noFileSystem = new Proxy(createMemoryFileSystem(), {
-  get() { throw new Error("argv-only expr accessed the filesystem"); },
+const noFileSystem = new Proxy(createMemoryFileSystem().fuse!, {
+  get(target, property) {
+    const value: unknown = Reflect.get(target, property);
+    return typeof value === "function" ? () => { throw new Error("argv-only expr accessed the filesystem"); } : value;
+  },
 });
 
 async function checked(context: TestContext, args: readonly string[], expected: string,

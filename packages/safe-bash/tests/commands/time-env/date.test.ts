@@ -128,11 +128,11 @@ test("date reference reads VFS mtime through a symlink, preserves bytes and neve
   await fs.mkdir("/work"); await fs.writeFile("/work/file", Buffer.from("sentinel\0雪"));
   await fs.symlink!("file", "/work/link"); await fs.utimes!("/work/file", 123, -1250);
   const before = await fs.stat("/work/file");
-  const result = await run("date", ["-r", "link", "+%s %N %F %T"], { clock: () => { throw new Error("clock unused"); } }, { fs, cwd: "/work" });
+  const result = await run("date", ["-r", "link", "+%s %N %F %T"], { clock: () => { throw new Error("clock unused"); } }, { fs: fs.fuse!, cwd: "/work" });
   assert.equal(result.stdout, "-2 750000000 1969-12-31 23:59:58\n");
   assert.deepEqual(await fs.stat("/work/file"), before);
   assert.equal(Buffer.from(await fs.readFile("/work/file")).toString(), "sentinel\0雪");
-  const missing = await run("date", ["--reference=missing"], {}, { fs });
+  const missing = await run("date", ["--reference=missing"], {}, { fs: fs.fuse! });
   assert.equal(missing.exitCode, 1); assert.equal(missing.stdout, ""); assert.match(missing.stderr, /no such file/);
 });
 
@@ -207,7 +207,7 @@ test("date file options read each VFS line through cwd and symlinks", async () =
   await fs.writeFile("/work/input", Buffer.from("2025-01-02T03:04:05Z\n2000-02-29"));
   await fs.symlink!("input", "/work/link");
   for (const args of [["-f", "link"], ["-flink"], ["--file=link"], ["--file", "link"]]) {
-    const result = await run("date", [...args, "+%s"], { clock: () => { throw new Error("clock unused"); } }, { fs, cwd: "/work" });
+    const result = await run("date", [...args, "+%s"], { clock: () => { throw new Error("clock unused"); } }, { fs: fs.fuse!, cwd: "/work" });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "1735787045\n951782400\n");
     assert.equal(result.stderr, "");
@@ -231,10 +231,10 @@ test("date file stdin continues after invalid lines and samples relative clock o
 test("date empty file emits nothing; missing files and conflicting sources fail", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/empty", new Uint8Array());
-  const empty = await run("date", ["-f/empty"], { clock: () => { throw new Error("clock unused"); } }, { fs });
+  const empty = await run("date", ["-f/empty"], { clock: () => { throw new Error("clock unused"); } }, { fs: fs.fuse! });
   assert.equal(empty.exitCode, 0); assert.equal(empty.stdout, ""); assert.equal(empty.stderr, "");
   for (const args of [["-f"], ["--file"], ["-fmissing"], ["--file="], ["-f/empty", "-d@0"], ["-r/empty", "-f/empty"], ["-f/empty", "--set=@0"]]) {
-    const result = await run("date", args, {}, { fs });
+    const result = await run("date", args, {}, { fs: fs.fuse! });
     assert.equal(result.exitCode, 1); assert.equal(result.stdout, ""); assert.notEqual(result.stderr, "");
   }
 });
@@ -242,9 +242,9 @@ test("date empty file emits nothing; missing files and conflicting sources fail"
 test("date file output uses a cumulative quota and bounds input lines", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("@0\n@1\n"));
-  await assert.rejects(run("date", ["-f/input", "+%s"], { limits: { maxOutputBytes: 3 } }, { fs }), { code: "EFBIG" });
+  await assert.rejects(run("date", ["-f/input", "+%s"], { limits: { maxOutputBytes: 3 } }, { fs: fs.fuse! }), { code: "EFBIG" });
   await fs.writeFile("/input", Buffer.from("@0000000000000000000000"));
-  await assert.rejects(run("date", ["-f/input"], { limits: { maxArgumentBytes: 16 } }, { fs }), { code: "EFBIG" });
+  await assert.rejects(run("date", ["-f/input"], { limits: { maxArgumentBytes: 16 } }, { fs: fs.fuse! }), { code: "EFBIG" });
 });
 
 test("date supports ISO/RFC3339 precision prefixes, --rfc-822, >9 fractional digits, empty -d, and negative-year epochs", async () => {

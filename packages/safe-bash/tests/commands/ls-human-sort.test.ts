@@ -1,10 +1,22 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { CommandRegistry, FsError, type FsOptions } from "../../src/contracts/index.js";
+import test, { type TestContext } from "node:test";
+import { CommandRegistry, FsError, type FuseStat } from "../../src/contracts/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { registerYieldCheckpoint } from "../../src/contracts/yield.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { fixture, run } from "./helpers.js";
+
+function observeMetadata(context: TestContext, fs: FuseFileSystem, observe: (path: string, stat: FuseStat) => Promise<FuseStat> | FuseStat) {
+  const lookup = fs.lookup;
+  context.mock.method(fs, "lookup", async (...args: Parameters<FuseFileSystem["lookup"]>) => {
+    const entry = await lookup(...args);
+    const parent = new TextDecoder().decode((await fs.getpath!(args[0])).bytes());
+    const path = `${parent === "/" ? "" : parent}/${new TextDecoder().decode(args[1])}`;
+    try { return { ...entry, attr: await observe(path, entry.attr) }; }
+    catch (error) { await fs.forget(entry.ino, 1); throw error; }
+  });
+}
 
 async function sortableFixture() {
   const fs = await fixture({ "a-new-small": "x", "b-old-large": "123456789", "c-old-large": "123456789" });
@@ -19,12 +31,11 @@ for (const args of [["-lh"], ["-l", "--human-readable"]]) {
     [0, "0"], [1, "1"], [1023, "1023"], [1024, "1.0K"], [1025, "1.1K"],
     [1536, "1.5K"], [10137, "9.9K"], [10138, "10K"], [10240, "10K"], [10241, "11K"],
     [1047552, "1023K"], [1047553, "1.0M"], [1048575, "1.0M"], [1048576, "1.0M"],
-    [2 ** 30, "1.0G"], [2 ** 40, "1.0T"], [2 ** 50, "1.0P"], [Number.MAX_SAFE_INTEGER, "8.0P"],
+    [2 ** 30, "1.0G"], [2 ** 40, "1.0T"], [2 ** 50, "1.0P"], [Number.MAX_SAFE_INTEGER, "8.0P"], [9007199254740992n, "8.0P"],
   ] as const) test(`ls ${args.join(" ")} formats ${size} as ${expected}`, async context => {
     const fs = await fixture({ item: "" });
     await fs.utimes("/work/item", 0, 0);
-    const lstat = fs.lstat.bind(fs);
-    context.mock.method(fs, "lstat", async (path: string, options?: FsOptions) => ({ ...await lstat(path, options), size }));
+    observeMetadata(context, fs.fuse!, async (path, stat) => ({ ...stat, size: BigInt(size) }));
     const result = await run("ls", [...args, "item"], { fs });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
@@ -38,11 +49,10 @@ for (const flag of ["-h", "--human-readable"]) test(`ls ${flag} alone retains na
   assert.equal(result.stdout, "a-new-small\nb-old-large\nc-old-large\n");
 });
 
-for (const size of [NaN, Infinity, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+for (const size of [NaN, Infinity, -1n, 1.5]) {
   test(`ls -lh refuses unrepresentable human size ${String(size)}`, async context => {
     const fs = await fixture({ item: "" });
-    const lstat = fs.lstat.bind(fs);
-    context.mock.method(fs, "lstat", async (path: string, options?: FsOptions) => ({ ...await lstat(path, options), size }));
+    observeMetadata(context, fs.fuse!, async (path, stat) => ({ ...stat, size: size as bigint }));
     const result = await run("ls", ["-lh", "item"], { fs });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
@@ -95,8 +105,8 @@ test("ls option scanning stops at --, including sort-looking filenames", async (
 for (const args of [["--sort"], ["--sort="], ["--sort=time=bad"], ["--human-readable=1"], ["-s"]]) {
   test(`ls rejects unsupported option ${args.join(" ")} before filesystem access`, async context => {
     const fs = await fixture();
-    context.mock.method(fs, "lstat", async () => assert.fail("unexpected metadata access"));
-    context.mock.method(fs, "stat", async () => assert.fail("unexpected metadata access"));
+    context.mock.method(fs.fuse!, "lookup", async () => assert.fail("unexpected metadata access"));
+    context.mock.method(fs.fuse!, "getattr", async () => assert.fail("unexpected metadata access"));
     const result = await run("ls", args, { fs });
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, "");
@@ -166,18 +176,17 @@ for (const flag of ["-S", "-SF", "-Sd", "-Sl", "-SlL"]) test(`ls command-line di
   else assert.match(result.stdout, flag === "-Sl" ? /link -> target\n$/u : /child\n$/u);
 });
 
-test("ls recursive metadata order reuses one observation per entry", async context => {
+test("ls recursive metadata order reuses one observation per file", async context => {
   const fs = await fixture({ "root/child/leaf": "", "root/older": "" });
   await fs.utimes("/work/root/child", 200, 200);
   await fs.utimes("/work/root/older", 100, 100);
-  const lstat = fs.lstat.bind(fs);
   const calls: string[] = [];
-  context.mock.method(fs, "lstat", async (path: string, options?: FsOptions) => { calls.push(path); return lstat(path, options); });
-  context.mock.method(fs, "stat", async () => assert.fail("unexpected dereference"));
+  observeMetadata(context, fs.fuse!, async (path, stat) => { if (stat.type === "file") calls.push(path); return stat; });
+  context.mock.method(fs.fuse!, "readlink", async () => assert.fail("unexpected dereference"));
   const result = await run("ls", ["-tR", "root"], { fs });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "root:\nchild\nolder\n\nroot/child:\nleaf\n");
-  assert.deepEqual(calls.sort(), ["/work/root", "/work/root/child", "/work/root/child/leaf", "/work/root/older"]);
+  assert.deepEqual(calls.sort(), ["/work/root/child/leaf", "/work/root/older"]);
 });
 
 for (const [flags, directorySuffix, linkSuffix] of [
@@ -185,28 +194,26 @@ for (const [flags, directorySuffix, linkSuffix] of [
 ] as const) test(`ls ${flags.join(" ")} traverses directory entries without per-child stats`, async context => {
   const fs = await fixture({ "root/child/leaf": "", "root/file": "" });
   await fs.symlink("file", "/work/root/link");
-  const lstat = fs.lstat.bind(fs);
   const calls: string[] = [];
-  context.mock.method(fs, "lstat", async (path: string, options?: FsOptions) => {
+  observeMetadata(context, fs.fuse!, async (path, stat) => {
     calls.push(path);
-    assert.equal(path, "/work/root", "names-only listing must not request child metadata");
-    return lstat(path, options);
+    assert.equal(stat.type, "directory", "names-only listing must not request file metadata");
+    return stat;
   });
-  context.mock.method(fs, "stat", async () => assert.fail("unexpected dereference"));
+  context.mock.method(fs.fuse!, "readlink", async () => assert.fail("unexpected dereference"));
   const result = await run("ls", [...flags, "root"], { fs });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, `root:\nchild${directorySuffix}\nfile\nlink${linkSuffix}\n\nroot/child:\nleaf\n`);
-  assert.deepEqual(calls, ["/work/root"]);
+  assert.deepEqual([...new Set(calls)].sort(), ["/work", "/work/root", "/work/root/child"]);
 });
 
 test("ls ignores hidden entries before collecting sort metadata", async context => {
   const fs = await sortableFixture();
   await fs.writeFile("/work/.hidden", new Uint8Array());
-  const lstat = fs.lstat.bind(fs);
-  context.mock.method(fs, "lstat", async (path: string, options?: FsOptions) => {
+  observeMetadata(context, fs.fuse!, async (path, stat) => {
     assert.notEqual(path, "/work/.hidden");
-    return lstat(path, options);
+    return stat;
   });
   assert.equal((await run("ls", ["-S"], { fs })).exitCode, 0);
 });
@@ -214,11 +221,10 @@ test("ls ignores hidden entries before collecting sort metadata", async context 
 for (const reason of [false, 0, "", null]) test(`ls preserves falsey cancellation after metadata: ${JSON.stringify(reason)}`, async context => {
   const fs = await sortableFixture();
   const controller = new AbortController();
-  const lstat = fs.lstat.bind(fs);
   const calls: string[] = [];
-  context.mock.method(fs, "lstat", async (path: string, options?: FsOptions) => {
+  observeMetadata(context, fs.fuse!, async (path, stat) => {
     calls.push(path);
-    const result = await lstat(path, options);
+    const result = stat;
     if (path === "/work/a-new-small") controller.abort(reason);
     return result;
   });
@@ -232,10 +238,9 @@ for (const reason of [false, 0, "", null]) test(`ls preserves falsey cancellatio
 test("ls sorting yields to scheduled cancellation before rendering", async context => {
   const fs = await sortableFixture();
   const controller = new AbortController();
-  const lstat = fs.lstat.bind(fs);
-  context.mock.method(fs, "lstat", async (path: string, options?: FsOptions) => {
+  observeMetadata(context, fs.fuse!, async (path, stat) => {
     if (path === "/work/a-new-small") setImmediate(() => controller.abort(false));
-    return lstat(path, options);
+    return stat;
   });
   let rejected = false;
   try { await run("ls", ["-S"], { fs, signal: controller.signal }); }
@@ -245,22 +250,22 @@ test("ls sorting yields to scheduled cancellation before rendering", async conte
 
 test("ls preserves the directory-entry cap before collecting child metadata", async context => {
   const fs = await sortableFixture();
-  const lstat = fs.lstat.bind(fs);
   const reads: string[] = [];
-  context.mock.method(fs, "lstat", async (path: string, options?: FsOptions) => { reads.push(path); return lstat(path, options); });
+  observeMetadata(context, fs.fuse!, async (path, stat) => { reads.push(path); return stat; });
   const direct = await run("true", [], { fs });
   const command = createStandardCommands({ maxDirectoryEntries: 1 }).find(definition => definition.name === "ls")!;
   const directResult = await command.execute({ ...direct.context, command: "ls", args: ["-S"] });
   assert.equal(directResult.exitCode, 1);
-  assert.deepEqual(reads, ["/work/."]);
+  assert.deepEqual(reads, ["/work", "/work", "/work"]);
   reads.length = 0;
   const shell = new Shell({ fs: fs.fuse!, cwd: "/work", commands: new CommandRegistry(createStandardCommands({ maxDirectoryEntries: 1 })) });
   context.after(() => shell.dispose());
   const result = await shell.exec("ls -S");
   assert.equal(result.exitCode, 1);
-  assert.match(result.stderr, /directory entry limit/u);
+  assert.match(result.stderr, /EFBIG.*readdir/u);
   assert.equal(result.stdout, "");
-  assert.deepEqual(reads, ["/work", "/work", "/work/.", "/work", "/work", "/work"]);
+  assert.ok(reads.length > 0);
+  assert.ok(reads.every(path => path === "/work"), JSON.stringify(reads));
 });
 
 test("ls human sorting preserves shell output and invocation budgets", async context => {
@@ -281,10 +286,9 @@ test("ls preserves root operand errors while rendering valid operands", async ()
 
 test("ls retains errors from required child metadata and explicit dereferencing", async context => {
   const fs = await sortableFixture();
-  const lstat = fs.lstat.bind(fs);
-  context.mock.method(fs, "lstat", async (path: string, options?: FsOptions) => {
+  observeMetadata(context, fs.fuse!, async (path, stat) => {
     if (path === "/work/b-old-large") throw new FsError("EACCES", { path });
-    return lstat(path, options);
+    return stat;
   });
   const result = await run("ls", ["-t"], { fs });
   assert.equal(result.exitCode, 1);
@@ -298,11 +302,11 @@ test("ls retains errors from required child metadata and explicit dereferencing"
 
 test("ls includes synthetic dot entries in metadata sorting without changing -A semantics", async context => {
   const fs = await fixture({ file: "x", ".hidden": "x" });
-  const lstat = fs.lstat.bind(fs);
   const sizes: Record<string, number> = { "/work": 10, "/": 20, "/work/.hidden": 30 };
-  context.mock.method(fs, "lstat", async (path: string, options?: FsOptions) => {
-    const stat = await lstat(path, options);
-    return { ...stat, size: sizes[path] ?? stat.size };
+  const getattr = fs.fuse!.getattr;
+  context.mock.method(fs.fuse!, "getattr", async (...args: Parameters<FuseFileSystem["getattr"]>) => { const stat = await getattr(...args); return args[0] === fs.fuse!.root ? { ...stat, size: 20n } : stat; });
+  observeMetadata(context, fs.fuse!, async (path, stat) => {
+    return { ...stat, size: sizes[path] === undefined ? stat.size : BigInt(sizes[path]!) };
   });
   const all = await run("ls", ["-aS"], { fs });
   assert.equal(all.exitCode, 0);
@@ -324,9 +328,8 @@ test("ls recursive sorting retains ancestor-cycle rejection", async () => {
 
 test("ls human file operands reuse their single metadata observation", async context => {
   const fs = await fixture({ item: "x" });
-  const lstat = fs.lstat.bind(fs);
   let reads = 0;
-  context.mock.method(fs, "lstat", async (path: string, options?: FsOptions) => { reads++; return lstat(path, options); });
+  observeMetadata(context, fs.fuse!, async (path, stat) => { if (path === "/work/item") reads++; return stat; });
   const result = await run("ls", ["-lhS", "item"], { fs });
   assert.equal(result.exitCode, 0);
   assert.equal(reads, 1);

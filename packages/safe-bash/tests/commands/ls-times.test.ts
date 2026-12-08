@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type FsOptions } from "../../src/contracts/index.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { agentCommands } from "../../src/plugins/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { fixture, run } from "./helpers.js";
@@ -22,10 +22,12 @@ for (const [selector, expected] of [
   test(`ls ${selector} selects provider timestamps`, async context => {
     context.mock.method(Date, "now", () => 240000);
     const fs = await fixture({ alpha: "x", beta: "x", gamma: "x" });
-    const lstat = fs.lstat.bind(fs);
-    context.mock.method(fs, "lstat", async (path: string, options?: FsOptions) => ({
-      ...await lstat(path, options), ...times[path.split("/").at(-1)! as keyof typeof times],
-    }));
+    const lookup = fs.fuse!.lookup;
+    context.mock.method(fs.fuse!, "lookup", async (...args: Parameters<FuseFileSystem["lookup"]>) => {
+      const entry = await lookup(...args);
+      const time = times[new TextDecoder().decode(args[1]) as keyof typeof times];
+      return time ? { ...entry, attr: { ...entry.attr, mtimeNs: BigInt(time.mtimeMs) * 1_000_000n, atimeNs: BigInt(time.atimeMs) * 1_000_000n, ctimeNs: BigInt(time.ctimeMs) * 1_000_000n } } : entry;
+    });
     const names = await run("ls", ["-1", selector], { fs });
     assert.equal(names.exitCode, 0);
     assert.equal(names.stderr, "");

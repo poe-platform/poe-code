@@ -280,7 +280,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       await yieldTurn(context.signal);
     };
     const humanSize = (size: bigint, path: string): string => {
-      if (size < 0n) throw new FsError("EINVAL", { path, message: "human-readable size must be a nonnegative safe integer" });
+      if (typeof size !== "bigint" || size < 0n) throw new FsError("EINVAL", { path, message: "human-readable size must be a nonnegative integer" });
       if (size < 1024) return String(size);
       const bytes = size;
       const units = "KMGTPEZY";

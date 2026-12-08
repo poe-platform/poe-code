@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { createRealFileSystem } from "../../src/fs/real/index.js";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
 import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import { fixture, run } from "./helpers.js";
@@ -10,9 +10,9 @@ import { fixture, run } from "./helpers.js";
 for (const option of ["-1i", "-1 --inode"]) {
   test(`ls ${option} lists observed rooted-real inode numbers`, async context => {
     const root = fileURLToPath(new URL("./", import.meta.url));
-    const fs = await createRealFileSystem({ root });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(agentCommands());
-    context.after(() => shell.dispose());
+    const fs = await openRealFuseFileSystem(root);
+    const shell = new Shell({ fs, cwd: "/" }).use(agentCommands());
+    context.after(async () => { await shell.dispose(); await fs.destroy(); });
     const observed = await stat(new URL("./ls-inode.test.ts", import.meta.url));
     const result = await shell.exec(`ls ${option} ls-inode.test.ts`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -37,10 +37,11 @@ test("ls inode output preserves link identity and dereference selection", async 
 
 test("ls inode listing leaves missing provider metadata unknown", async () => {
   const fs = await fixture({ "owned/first": "one", "owned/second": "two" });
-  const lstat = fs.lstat.bind(fs);
-  fs.lstat = async (...args) => {
-    const { ino, identityScope, ...metadata } = await lstat(...args);
-    return metadata;
+  const lookup = fs.fuse!.lookup;
+  fs.fuse!.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    const { ino: ignoredIno, identityDomain: ignoredDomain, ...metadata } = entry.attr;
+    return { ...entry, attr: metadata };
   };
   const result = await run("ls", ["--inode", "owned"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);

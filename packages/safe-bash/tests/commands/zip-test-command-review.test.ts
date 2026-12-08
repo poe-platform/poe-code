@@ -25,7 +25,7 @@ test("virtual ZIP test expands each placeholder and preserves empty arguments wi
     async invoke(command, args) {
       called = true;
       assert.equal(command, "verify");
-      assert.deepEqual(args, ["", "/work/.zip-1/archive.zip//work/.zip-1/archive.zip", "prefix/work/.zip-1/archive.zipsuffix"]);
+      assert.deepEqual(args, ["", "/dev/fd/2147483647//dev/fd/2147483647", "prefix/dev/fd/2147483647suffix"]);
       return { exitCode: 0 };
     },
   });

@@ -43,7 +43,7 @@ async function fixture(binary = false) {
     },
     async embed(request) {return {model:request.model, vectors:request.inputs.map(() => [1,2]), usage:{input:request.inputs.length}};},
   }]});
-  const capability = createPythonLlmCapability({fs,cwd:'/work'}, service);
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work'}, service);
   return {fs, service, requests, capability, closed:() => closed};
 }
 
@@ -51,7 +51,7 @@ test('Bash and Python reuse one shared service and reach the same provider with 
   const {fs,service,requests,capability} = await fixture();
   const output:Uint8Array[] = [], diagnostic:Uint8Array[] = [];
   const cleanups:(() => void | Promise<void>)[] = [];
-  const context:CommandContext = {command:'llm',args:['-m','alias','-s','terse','-o','mode','exact','-a','note.txt','question'],fs,cwd:'/work',env:{},signal,
+  const context:CommandContext = {command:'llm',args:['-m','alias','-s','terse','-o','mode','exact','-a','note.txt','question'],fs:fs.fuse!,cwd:'/work',env:{},signal,
     stdin:toByteSource(''), stdout:{async write(chunk) {output.push(chunk);}}, stderr:{async write(chunk) {diagnostic.push(chunk);}}, registerCleanup(cleanup) {cleanups.push(cleanup);}};
   try {
     const bash = await createLlmCommands({service})[0]!.execute(context);
@@ -105,7 +105,7 @@ test('shared validation rejects rich unsupported features and finite output budg
 
 test('canonical attachments inherit the parent invocation input budget before provider transport', async () => {
   const {fs,service,requests} = await fixture();
-  const capability = createPythonLlmCapability({fs,cwd:'/work',inputBudget:{maxBytes:4,check(total) {
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work',inputBudget:{maxBytes:4,check(total) {
     if (total > 4) throw new RangeError('parent input budget');
   }}},service);
   await assert.rejects(capability.call!({operation:'complete',payload:{prompt:'q',attachments:[{path:'note.txt'}]}},{signal}), /input.*(budget|limit)/);
@@ -119,7 +119,7 @@ test('large binary provider events split in order with one terminal metadata eve
   const service = createLlmService({providers:[{name:'image',models:[{id:'image',outputType:'application/octet-stream'}],async *complete() {
     try {yield bytes; return {metadata:{id:'large-image'}};} finally {closed++;}
   }}]});
-  const capability = createPythonLlmCapability({fs,cwd:'/work'},service,{maxStreamChunkBytes:4096});
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work'},service,{maxStreamChunkBytes:4096});
   let offset = 0, terminal = 0;
   for await (const value of capability.stream!({prompt:'image',model:'image'},{signal})) {
     const event = value as {type:string;data?:number[];response?:unknown};
@@ -140,10 +140,11 @@ test('large binary provider events split in order with one terminal metadata eve
 test('canonical Python attachments do not require whole-file reads before provider admission', async () => {
   const original = new MemoryFileSystem();
   await original.writeFile('/attachment.txt', new TextEncoder().encode('canonical streamed input'));
-  let wholeReads = 0, admitted = false;
-  const fs = new Proxy(original, {get(target, property) {
-    if (property === 'readFile') return async () => { wholeReads++; throw new Error('Whole-file read forbidden for canonical attachment source'); };
-    const value = Reflect.get(target, property, target);
+  let reads = 0, admitted = false;
+  const core = original.fuse!;
+  const fs = new Proxy(core,{get(target,property) {
+    if (property === 'read') return async () => { reads++; throw new Error('Attachment bytes read before provider consumption'); };
+    const value = Reflect.get(target,property,target);
     return typeof value === 'function' ? value.bind(target) : value;
   }});
   const service = createLlmService({defaultModel:'m', providers:[{name:'test', models:[{id:'m',attachmentTypes:['text/plain']}], async *complete() { yield 'buffered'; assert.fail('Buffered provider path forbidden'); }, async *completeSources(request) {
@@ -151,10 +152,10 @@ test('canonical Python attachments do not require whole-file reads before provid
     assert.equal(request.attachments.length, 1);
     yield 'accepted';
   }}]});
-  const capability = createPythonLlmCapability({fs,cwd:'/'}, service);
+  const capability = createPythonLlmCapability({fs:fs,cwd:'/'}, service);
   const response = await capability.call!({operation:'complete',payload:{attachments:[{path:'/attachment.txt',mimeType:'text/plain'}]}},{signal:new AbortController().signal});
   assert.equal((response as {text:string}).text,'accepted');
-  assert.equal(wholeReads,0);
+  assert.equal(reads,0);
   assert.equal(admitted,true);
 });
 
@@ -163,12 +164,14 @@ test('large canonical attachments stream bounded chunks with exact bytes and rel
   const content = new Uint8Array(16 * 1024 * 1024 + 7).fill(173);
   await original.writeFile('/large.bin',content);
   let closed = 0, wholeReads = 0, observed = 0;
-  const fs = new Proxy(original,{get(target,property) {
-    if (property === 'readFile') return async () => { wholeReads++; throw new Error('Whole-file read forbidden'); };
-    if (property === 'openReadFile') return async (...args:Parameters<typeof original.openReadFile>) => {
-      const handle = await original.openReadFile(...args);
-      return {...handle,async close() {closed++; await handle.close();}};
+  const core = original.fuse!;
+  const fs = new Proxy(core,{get(target,property) {
+    if (property === 'read') return (...args:Parameters<typeof core.read>) => {
+      if (args[3] > 16384) wholeReads++;
+      assert.ok(args[3] <= 16384);
+      return target.read(...args);
     };
+    if (property === 'release') return async (...args:Parameters<typeof core.release>) => {closed++; await target.release(...args);};
     const value = Reflect.get(target,property,target);
     return typeof value === 'function' ? value.bind(target) : value;
   }});
@@ -181,7 +184,7 @@ test('large canonical attachments stream bounded chunks with exact bytes and rel
     }
     yield 'received'; yield 'more';
   }}]});
-  const capability = createPythonLlmCapability({fs,cwd:'/',inputBudget:{maxBytes:32*1024*1024,check() {}}},service,{maxBufferedInputBytes:256});
+  const capability = createPythonLlmCapability({fs:fs,cwd:'/',inputBudget:{maxBytes:32*1024*1024,check() {}}},service,{maxBufferedInputBytes:256});
   const payload = {attachments:[{path:'/large.bin',mimeType:'application/octet-stream'}]};
   const first = capability.stream!(payload,{signal})[Symbol.asyncIterator]();
   await first.next();
@@ -194,7 +197,7 @@ test('large canonical attachments stream bounded chunks with exact bytes and rel
   await partial.return!();
   assert.equal(observed,content.length + 16384);
   assert.equal(closed,2);
-  await assert.rejects(createPythonLlmCapability({fs,cwd:'/',inputBudget:{maxBytes:8 + Buffer.byteLength(JSON.stringify(payload)),check() {}}},service).call!({operation:'complete',payload},{signal}),/input byte limit/);
+  await assert.rejects(createPythonLlmCapability({fs:fs,cwd:'/',inputBudget:{maxBytes:8 + Buffer.byteLength(JSON.stringify(payload)),check() {}}},service).call!({operation:'complete',payload},{signal}),/input byte limit/);
   assert.equal(closed,3);
 });
 
@@ -204,16 +207,15 @@ test('cancellation during a retained attachment read closes its lease without a 
   let started!:() => void;
   const entered = new Promise<void>(resolve => {started = resolve;});
   let closed = 0;
-  const fs = new Proxy(original,{get(target,property) {
-    if (property === 'openReadFile') return async (...args:Parameters<typeof original.openReadFile>) => {
-      const handle = await original.openReadFile(...args);
-      return {...handle,async read(_offset:number,_size:number,options:{signal?:AbortSignal}) {
-        started();
-        const signal = options.signal!;
-        signal.throwIfAborted();
-        return await new Promise<Uint8Array>((_resolve,reject) => signal.addEventListener('abort',() => reject(signal.reason),{once:true}));
-      },async close() {closed++; await handle.close();}};
+  const core = original.fuse!;
+  const fs = new Proxy(core,{get(target,property) {
+    if (property === 'read') return async (...args:Parameters<typeof core.read>) => {
+      started();
+      const signal = args[4]!.signal!;
+      signal.throwIfAborted();
+      return new Promise<Uint8Array>((_resolve,reject) => signal.addEventListener('abort',() => reject(signal.reason),{once:true}));
     };
+    if (property === 'release') return async (...args:Parameters<typeof core.release>) => {closed++; await target.release(...args);};
     const value = Reflect.get(target,property,target);
     return typeof value === 'function' ? value.bind(target) : value;
   }});
@@ -221,7 +223,7 @@ test('cancellation during a retained attachment read closes its lease without a 
     for await (const ignoredChunk of request.attachments[0]!.source!.bytes) yield 'unexpected';
   }}]});
   const controller = new AbortController();
-  const operation = createPythonLlmCapability({fs,cwd:'/'},service).call!({operation:'complete',payload:{attachments:[{path:'/pending.txt',mimeType:'text/plain'}]}},{signal:controller.signal});
+  const operation = createPythonLlmCapability({fs:fs,cwd:'/'},service).call!({operation:'complete',payload:{attachments:[{path:'/pending.txt',mimeType:'text/plain'}]}},{signal:controller.signal});
   const rejected = assert.rejects(operation,/stop source/);
   await entered;
   controller.abort(new Error('stop source'));
@@ -233,11 +235,10 @@ test('streamed attachment admission also checks actual read bytes against the ho
   const original = new MemoryFileSystem();
   await original.writeFile('/changed.txt',new Uint8Array([1]));
   let closed = 0;
-  const fs = new Proxy(original,{get(target,property) {
-    if (property === 'openReadFile') return async (...args:Parameters<typeof original.openReadFile>) => {
-      const handle = await original.openReadFile(...args);
-      return {...handle,async read(_offset:number,maxBytes:number) {assert.equal(maxBytes,5); return new Uint8Array(5);},async close() {closed++; await handle.close();}};
-    };
+  const core = original.fuse!;
+  const fs = new Proxy(core,{get(target,property) {
+    if (property === 'read') return async (...args:Parameters<typeof core.read>) => {assert.equal(args[3],5); return new Uint8Array(5);};
+    if (property === 'release') return async (...args:Parameters<typeof core.release>) => {closed++; await target.release(...args);};
     const value = Reflect.get(target,property,target);
     return typeof value === 'function' ? value.bind(target) : value;
   }});
@@ -245,31 +246,34 @@ test('streamed attachment admission also checks actual read bytes against the ho
     for await (const ignoredChunk of request.attachments[0]!.source!.bytes) yield 'unexpected';
   }}]});
   const payload = {attachments:[{path:'/changed.txt',mimeType:'text/plain'}]};
-  await assert.rejects(createPythonLlmCapability({fs,cwd:'/',inputBudget:{maxBytes:4 + Buffer.byteLength(JSON.stringify(payload)),check() {}}},service).call!({operation:'complete',payload},{signal}),/input byte limit/);
+  await assert.rejects(createPythonLlmCapability({fs:fs,cwd:'/',inputBudget:{maxBytes:4 + Buffer.byteLength(JSON.stringify(payload)),check() {}}},service).call!({operation:'complete',payload},{signal}),/input byte limit/);
   assert.equal(closed,1);
 });
 
-test('canonical source admission respects retained-read capability refusal', async () => {
+test('canonical source acquisition preserves native open refusal without reading', async () => {
   const original = new MemoryFileSystem();
   await original.writeFile('/private.txt',new Uint8Array([1]));
   let opened = 0;
-  const fs = new Proxy(original,{get(target,property) {
-    if (property === 'capabilitiesFor') return async () => ({...original.capabilities,retainedRead:false});
-    if (property === 'openReadFile') return async (...args:Parameters<typeof original.openReadFile>) => {opened++; return await original.openReadFile(...args);};
+  const refusal = new Error("native retained open unavailable");
+  const core = original.fuse!;
+  const fs = new Proxy(core,{get(target,property) {
+    if (property === 'open') return async () => {opened++; throw refusal;};
+    if (property === 'read') return () => assert.fail('unsupported native open must not read');
     const value = Reflect.get(target,property,target);
     return typeof value === 'function' ? value.bind(target) : value;
   }});
   const {service} = await fixture();
-  await assert.rejects(createPythonLlmCapability({fs,cwd:'/'},service).call!({operation:'complete',payload:{model:'alias',attachments:[{path:'/private.txt',mimeType:'text/plain'}]}},{signal}),/retained read/i);
-  assert.equal(opened,0);
+  await assert.rejects(createPythonLlmCapability({fs:fs,cwd:'/'},service).call!({operation:'complete',payload:{model:'alias',attachments:[{path:'/private.txt',mimeType:'text/plain'}]}},{signal}),error => error === refusal);
+  assert.equal(opened,1);
 });
 
 
 test('source admission rejects unsupported models before opening canonical files', async () => {
   const original = new MemoryFileSystem();
   let opened = 0;
-  const fs = new Proxy(original,{get(target,property) {
-    if (property === 'openReadFile') return async () => {opened++; throw new Error('canonical file opened before model admission');};
+  const core = original.fuse!;
+  const fs = new Proxy(core,{get(target,property) {
+    if (property === 'open') return async () => {opened++; throw new Error('canonical file opened before model admission'); };
     const value = Reflect.get(target,property,target);
     return typeof value === 'function' ? value.bind(target) : value;
   }});
@@ -278,7 +282,7 @@ test('source admission rejects unsupported models before opening canonical files
     async *complete() {yield 'buffered';}, async *completeSources() {yield 'unexpected';},
   }]});
   const service = {...shared,streamSources() {throw new Error('stream dispatch before model admission');}};
-  const capability = createPythonLlmCapability({fs,cwd:'/'},service);
+  const capability = createPythonLlmCapability({fs:fs,cwd:'/'},service);
   await assert.rejects(capability.call!({operation:'complete',payload:{attachments:[{path:'/input.bin',mimeType:'application/octet-stream'}]}},{signal}),/Model blocked does not support streamed inputs/);
   await assert.rejects(capability.call!({operation:'complete',payload:{model:'missing',attachments:[{path:'/input.bin',mimeType:'application/octet-stream'}]}},{signal}),/Unknown model: missing/);
   assert.equal(opened,0);
@@ -290,7 +294,7 @@ test('named templates share Bash evaluation, defaults, model selection and canon
   await fs.writeFile('/settings/templates/review.yaml',new TextEncoder().encode('prompt: "Review $topic: $input"\nsystem: "Be $style"\nmodel: alias\nschema_object:\n  type: object\ndefaults:\n  style: terse\noptions:\n  mode: exact\nattachments:\n  - note.txt\n'));
   const env = {LLM_USER_PATH:'/settings'};
   const cleanups:(() => void | Promise<void>)[] = [];
-  const context:CommandContext = {command:'llm',args:['-t','review','-p','topic','code','question'],fs,cwd:'/work',env,signal,
+  const context:CommandContext = {command:'llm',args:['-t','review','-p','topic','code','question'],fs:fs.fuse!,cwd:'/work',env,signal,
     stdin:toByteSource(''),stdout:{async write() {}},stderr:{async write() {}},registerCleanup(cleanup) {cleanups.push(cleanup);}};
   try {
     const bash = await createLlmCommands({service})[0]!.execute(context);
@@ -316,11 +320,12 @@ test('named template loading is included in the completion timeout', async () =>
   const {fs,service,requests} = await fixture();
   await fs.mkdir('/.config/io.datasette.llm/templates',{recursive:true});
   await fs.writeFile('/.config/io.datasette.llm/templates/slow.yaml',new TextEncoder().encode('prompt: "$input"\n'));
-  const slow = new Proxy(fs,{get(target,property) {
-    if (property === 'readFile') return async (...args:Parameters<typeof fs.readFile>) => {
+  const core = fs.fuse!;
+  const slow = new Proxy(core,{get(target,property) {
+    if (property === 'read') return async (...args:Parameters<typeof core.read>) => {
       await new Promise(resolve => setTimeout(resolve,15));
-      args[1]?.signal?.throwIfAborted();
-      return target.readFile(...args);
+      args[4]?.signal?.throwIfAborted();
+      return target.read(...args);
     };
     const value = Reflect.get(target,property,target);
     return typeof value === 'function' ? value.bind(target) : value;
@@ -337,7 +342,7 @@ test('Python shares canonical saved model defaults aliases and option precedence
   await fs.writeFile('/settings/aliases.json',new TextEncoder().encode(JSON.stringify({favorite:'alias'})));
   await fs.writeFile('/settings/model_options.json',new TextEncoder().encode(JSON.stringify({model:{mode:'saved'}})));
   const cleanups:(() => void | Promise<void>)[] = [];
-  const context:CommandContext = {command:'llm',args:['question'],fs,cwd:'/work',env:{LLM_USER_PATH:'/settings'},signal,
+  const context:CommandContext = {command:'llm',args:['question'],fs:fs.fuse!,cwd:'/work',env:{LLM_USER_PATH:'/settings'},signal,
     stdin:toByteSource(''),stdout:{async write() {}},stderr:{async write() {}},registerCleanup(cleanup) {cleanups.push(cleanup);}};
   try {
     assert.equal((await createLlmCommands({service})[0]!.execute(context)).exitCode,0);
@@ -360,7 +365,7 @@ test('model discovery respects the host buffered ceiling for persisted aliases',
   const {fs,service} = await fixture();
   await fs.mkdir('/settings',{recursive:true});
   await fs.writeFile('/settings/aliases.json',new TextEncoder().encode(JSON.stringify({['x'.repeat(5000)]:'model'})));
-  const capability = createPythonLlmCapability({fs,cwd:'/work',env:{LLM_USER_PATH:'/settings'}},service,{maxBufferedResponseBytes:512});
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work',env:{LLM_USER_PATH:'/settings'}},service,{maxBufferedResponseBytes:512});
   await assert.rejects(capability.call!({operation:'models'},{signal}),/response limit/);
 });
 
@@ -375,7 +380,7 @@ test('direct template and configuration calls use current guest cwd and selected
   }
   await fs.writeFile('/guest-settings/default_model.txt',new TextEncoder().encode('guest-alias'));
   await fs.writeFile('/guest-settings/aliases.json',new TextEncoder().encode(JSON.stringify({'guest-alias':'model'})));
-  const capability = createPythonLlmCapability({fs,cwd:'/work',env:{LLM_USER_PATH:'/parent-settings'}},service);
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work',env:{LLM_USER_PATH:'/parent-settings'}},service);
   const current = {cwd:'/guest',configuration_env:{LLM_USER_PATH:'/guest-settings',HOME:null,XDG_CONFIG_HOME:null}};
   await capability.call!({operation:'complete',payload:{...current,prompt:'q',template:'review'}},{signal});
   assert.equal(requests[0]!.prompt,'Guest q');
@@ -391,7 +396,7 @@ test('direct template and configuration calls use current guest cwd and selected
 
 test('Python configuration mutations reuse canonical storage and reject malformed changes', async () => {
   const {fs,service} = await fixture();
-  const capability = createPythonLlmCapability({fs,cwd:'/work',env:{LLM_USER_PATH:'/settings'}},service);
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work',env:{LLM_USER_PATH:'/settings'}},service);
   const change = (payload:Record<string,string>) => capability.call!({operation:'configure',payload},{signal});
   await change({action:'set_alias',name:'favorite',model:'alias'});
   await change({action:'set_default_model',model:'favorite'});
@@ -419,7 +424,7 @@ test('Python complete supports extract/extract_last and template extract fields 
   }]});
   const loaders = new Map([['custom', async (remainder:string) => ({name:`custom:${remainder}`,prompt:`Loaded $input (${remainder})`,extract:true})]]);
   const capability = createPythonLlmCapability({
-    fs,cwd:'/work',env:{LLM_USER_PATH:'/settings'},
+    fs:fs.fuse!,cwd:'/work',env:{LLM_USER_PATH:'/settings'},
     async fetch() { return new Response('prompt: "Remote $input"\nextract: true\n', {status:200}); },
   },service,{templateLoaders:loaders,maxRemoteTemplateBytes:4096});
   const first = await capability.call!({operation:'complete',payload:{prompt:'q',extract:true}},{signal}) as {text:string};
@@ -462,7 +467,7 @@ test('resolves key aliases on the JavaScript host without exposing stored keys t
   };
   const service = createLlmService({ providers: [provider], defaultModel: 'mock-1' });
   const capability = createPythonLlmCapability(
-    { fs: fsInstance, cwd: '/home/user', env: { HOME: '/home/user' } },
+    { fs: fsInstance.fuse!, cwd: '/home/user', env: { HOME: '/home/user' } },
     service,
     { maxBufferedResponseBytes: 65536 },
   );
@@ -499,7 +504,7 @@ test('Python model queries reuse shared selection and canonical aliases without 
   const provider:LlmProvider = {name:'catalog',models:[{id:'long-model'},{id:'model'}],
     complete() { throw new Error('Selection must not invoke provider'); }};
   const service = createLlmService({providers:[provider]});
-  const capability = createPythonLlmCapability({fs,cwd:'/work',env:{LLM_USER_PATH:'/settings'}},service);
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work',env:{LLM_USER_PATH:'/settings'}},service);
   await capability.call!({operation:'configure',payload:{action:'set_alias',name:'preferred',model:'long-model'}},{signal});
   assert.equal(await capability.call!({operation:'select_model',payload:{queries:['CATALOG','long']}},{signal}),'long-model');
   assert.equal(await capability.call!({operation:'select_model',payload:{queries:['model']}},{signal}),'model');
@@ -512,16 +517,16 @@ test('Python model queries reuse shared selection and canonical aliases without 
 
 test('unlimited shell input budget retains the finite remote template default', async () => {
   const {fs,service} = await fixture();
-  const capability = createPythonLlmCapability({fs,cwd:'/work',inputBudget:{maxBytes:Infinity,check() {}}},service);
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work',inputBudget:{maxBytes:Infinity,check() {}}},service);
   const result = await capability.call!({operation:'complete',payload:{prompt:'q'}},{signal}) as {text:string};
   assert.equal(typeof result.text,'string');
-  assert.throws(() => createPythonLlmCapability({fs,cwd:'/work'},service,{maxRemoteTemplateBytes:Infinity}),/remote template limit/);
+  assert.throws(() => createPythonLlmCapability({fs:fs.fuse!,cwd:'/work'},service,{maxRemoteTemplateBytes:Infinity}),/remote template limit/);
 });
 
 test('Python rejects history lookup without creating or reading a history database', async () => {
   const {fs,service} = await fixture();
   await fs.mkdir('/settings');
-  const context = {fs,cwd:'/work',env:{LLM_USER_PATH:'/settings'}};
+  const context = {fs:fs.fuse!,cwd:'/work',env:{LLM_USER_PATH:'/settings'}};
   const capability = createPythonLlmCapability(context,service);
   await assert.rejects(capability.call!({operation:'load_schema',payload:{schema_id:'saved'}},{signal}),/Unsupported Python LLM operation/);
   assert.deepEqual(await fs.readdir('/settings'), []);
@@ -531,7 +536,7 @@ test('host materialization budget rejects oversized inputs and expanded template
   const {fs,service,requests} = await fixture();
   await fs.mkdir('/settings/templates',{recursive:true});
   await fs.writeFile('/settings/templates/large.yaml',new TextEncoder().encode('prompt: '+ 'x'.repeat(600)));
-  const context = {fs,cwd:'/work',env:{LLM_USER_PATH:'/settings'},inputBudget:{maxBytes:32*1024*1024,check() {}}};
+  const context = {fs:fs.fuse!,cwd:'/work',env:{LLM_USER_PATH:'/settings'},inputBudget:{maxBytes:32*1024*1024,check() {}}};
   const capability = createPythonLlmCapability(context,service,{maxBufferedInputBytes:256});
   for (const payload of [{prompt:'x'.repeat(600)},{template:'large'},{schema:{description:'x'.repeat(600)}},{inputs:['x'.repeat(600)]}]) {
     await assert.rejects(capability.call!({operation:'inputs' in payload ? 'embed' : 'complete',payload},{signal}),/input.*limit/);
@@ -563,21 +568,16 @@ test('prompt, system and history source paths bypass buffered controls without w
   const {fs} = await fixture();
   await fs.writeFile('/work/large.txt',new Uint8Array(16 * 1024 * 1024 + 7).fill(120));
   let open = 0, closed = 0, largest = 0, bytes = 0;
-  const retained = fs.openReadFile.bind(fs);
-  const files = new Proxy(fs, {get(target,key) {
-    if (key === 'openReadFile') return async (...args: Parameters<typeof retained>) => {
-      open++;
-      const handle = await retained(...args);
-      return {...handle, async read(position:number,maxBytes:number,options?: {signal?:AbortSignal}) {
-        largest = Math.max(largest,maxBytes);
-        return handle.read(position,maxBytes,options);
-      }, async close() { closed++; await handle.close(); }};
+  const core = fs.fuse!;
+  const files = new Proxy(core,{get(target,property) {
+    if (property === 'open') return (...args:Parameters<typeof core.open>) => {open++; return target.open(...args);};
+    if (property === 'read') return (...args:Parameters<typeof core.read>) => {
+      largest = Math.max(largest,args[3]);
+      assert.ok(args[3] <= 16384);
+      return target.read(...args);
     };
-    if (key === 'readFile') return (path:string,options?:{signal?:AbortSignal}) => {
-      assert.notEqual(path,'/work/large.txt','large source must not be buffered');
-      return target.readFile(path,options);
-    };
-    const value = Reflect.get(target,key,target);
+    if (property === 'release') return async (...args:Parameters<typeof core.release>) => {closed++; await target.release(...args);};
+    const value = Reflect.get(target,property,target);
     return typeof value === 'function' ? value.bind(target) : value;
   }});
   const service = createLlmService({providers:[{name:'source',models:[{id:'source',capabilities:['messages']}],
@@ -604,7 +604,7 @@ test('invocation-owned Python input spools stream and retire without guest unlin
   const {fs, service, requests} = await fixture();
   const {createPythonHostBridge} = await import('../../src/commands/python/host-capabilities.js');
   const controller = new AbortController();
-  const capability = createPythonLlmCapability({fs,cwd:'/work',inputBudget:{maxBytes:32768,check(bytes) {assert.ok(bytes <= 32768);}}},service,{maxBufferedInputBytes:131072});
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work',inputBudget:{maxBytes:32768,check(bytes) {assert.ok(bytes <= 32768);}}},service,{maxBufferedInputBytes:131072});
   const bridge = createPythonHostBridge({llm:capability},{signal:controller.signal,maxMessageBytes:131072});
   const invoke = (operation:string,payload:Record<string,PythonHostValue> = {}) => bridge.request({version:1,operation:'call',capability:'llm',value:{operation,payload}});
   const id = await invoke('input_open');
@@ -623,7 +623,7 @@ test('invocation-owned Python input spools stream and retire without guest unlin
 
 test('Python input spools bound chunk and live-byte admission before retaining data', async () => {
   const {fs,service} = await fixture();
-  const capability = createPythonLlmCapability({fs,cwd:'/work',inputBudget:{maxBytes:5,check(bytes) {assert.ok(bytes <= 5);}}},service);
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work',inputBudget:{maxBytes:5,check(bytes) {assert.ok(bytes <= 5);}}},service);
   const invoke = (operation:string,payload:Record<string,PythonHostValue> = {}) => capability.call!({operation,payload},{signal});
   const id = await invoke('input_open');
   await invoke('input_write',{id,bytes:[1,2,3,4,5]});
@@ -640,16 +640,17 @@ test('Python input retirement waits for admitted staging before releasing its ow
   let entered!:()=>void, release!:()=>void;
   const started = new Promise<void>(resolve=>{entered=resolve;});
   const held = new Promise<void>(resolve=>{release=resolve;});
-  const fs = new Proxy(backing,{get(target,key) {
-    if (key === 'createStagedFile') return async (...args:Parameters<typeof target.createStagedFile>) => {
-      const result=await target.createStagedFile(...args);
+  const core = backing.fuse!;
+  const fs = new Proxy(core,{get(target,property) {
+    if (property === 'createAnonymous') return async (...args:Parameters<NonNullable<typeof core.createAnonymous>>) => {
+      const result=await target.createAnonymous!(...args);
       entered(); await held; return result;
     };
-    const value=Reflect.get(target,key,target);
+    const value = Reflect.get(target,property,target);
     return typeof value === 'function' ? value.bind(target) : value;
   }});
   const controller = new AbortController();
-  const bridge=createPythonHostBridge({llm:createPythonLlmCapability({fs,cwd:'/work'},service)},{signal:controller.signal});
+  const bridge=createPythonHostBridge({llm:createPythonLlmCapability({fs:fs,cwd:'/work'},service)},{signal:controller.signal});
   const opening=bridge.request({version:1,operation:'call',capability:'llm',value:{operation:'input_open'}}).catch(error=>error);
   await started;
   controller.abort(new Error('retire during staging'));
@@ -667,7 +668,7 @@ test('inline Python attachments preserve bytes and share aggregate attachment ad
   const {fs,service,requests,capability} = await fixture();
   await capability.call!({operation:'complete',payload:{attachments:[{content:[0,255,128],mimeType:'text/plain'}]}},{signal});
   assert.deepEqual(requests[0]!.attachments,[{mimeType:'text/plain',bytes:new Uint8Array([0,255,128])}]);
-  const bounded = createPythonLlmCapability({fs,cwd:'/work',inputBudget:{maxBytes:10,check(bytes) {if (bytes > 10) throw new RangeError('input budget');}}},service);
+  const bounded = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work',inputBudget:{maxBytes:10,check(bytes) {if (bytes > 10) throw new RangeError('input budget');}}},service);
   await assert.rejects(bounded.call!({operation:'complete',payload:{attachments:[{content:[1,2],mimeType:'text/plain'},{path:'note.txt'}]}},{signal}),/input.*(budget|limit)/);
   assert.equal(requests.length,1);
   for (const content of [[256],[-1],[0.5],['x']]) {
@@ -687,7 +688,7 @@ test('Python schema DSL reuses shared parsing with bounded results and no provid
   assert.deepEqual(JSON.parse(JSON.stringify(single)),schema);
   const multi = await capability.call!({operation:'schema_dsl',payload:{schema:'name\nage int: in years',multi:true}},{signal});
   assert.deepEqual(JSON.parse(JSON.stringify(multi)),{type:'object',properties:{items:{type:'array',items:schema}},required:['items']});
-  const limited = createPythonLlmCapability({fs,cwd:'/work'},service,{maxBufferedResponseBytes:32});
+  const limited = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work'},service,{maxBufferedResponseBytes:32});
   await assert.rejects(limited.call!({operation:'schema_dsl',payload:{schema:'name',multi:false}},{signal}),/limit/);
   assert.equal(requests.length,0);
 });
@@ -695,14 +696,14 @@ test('Python schema DSL reuses shared parsing with bounded results and no provid
 test('Python discovery preserves canonical option declarations', async () => {
   const options = {temperature:{type:'number' as const,minimum:0,maximum:2,description:'Sampling temperature'}};
   const service = createLlmService({providers:[{name:'typed',models:[{id:'typed',options}],async *complete() {yield 'ok';}}]});
-  const capability = createPythonLlmCapability({fs:new MemoryFileSystem(),cwd:'/'},service);
+  const capability = createPythonLlmCapability({fs:new MemoryFileSystem().fuse!,cwd:'/'},service);
   const models = await capability.call!({operation:'models',payload:{}},{signal}) as {metadata:{options:unknown}}[];
   assert.deepEqual(models[0]!.metadata.options,options);
 });
 
 test('reference defaults use canonical named files without exposing other configuration', async () => {
   const {fs,service} = await fixture();
-  const capability = createPythonLlmCapability({fs,cwd:'/'},service);
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/'},service);
   const base = {configuration_env:{LLM_USER_PATH:'/settings'},filename:'profile.txt'};
   assert.equal(await capability.call!({operation:'default_model',payload:{...base,action:'get'}},{signal}),null);
   assert.equal(await capability.call!({operation:'default_model',payload:{...base,action:'set',model:' future-model \n'}},{signal}),null);
@@ -716,12 +717,10 @@ test('reference defaults use canonical named files without exposing other config
 test('embedding requests reject completion-only fields before acquiring attachment leases or invoking providers', async () => {
   const {fs,service} = await fixture();
   let opened = 0, embedded = 0;
-  const trackedFs = new Proxy(fs, {get(target, property) {
-    if (property === 'openReadFile') return async (...args:Parameters<NonNullable<typeof fs.openReadFile>>) => {
-      opened++;
-      return target.openReadFile!(...args);
-    };
-    const value = Reflect.get(target, property, target);
+  const core = fs.fuse!;
+  const trackedFs = new Proxy(core,{get(target,property) {
+    if (property === 'open') return (...args:Parameters<typeof core.open>) => {opened++; return target.open(...args);};
+    const value = Reflect.get(target,property,target);
     return typeof value === 'function' ? value.bind(target) : value;
   }});
   const trackedService = {...service, async embed(request:Parameters<typeof service.embed>[0]) {
@@ -748,7 +747,7 @@ test('genuine Python URL attachments use explicit host HEAD and bounded retained
   const {fs,service,requests} = await fixture();
   const seen: string[] = [];
   let disposed = 0;
-  const capability = createPythonLlmCapability({fs,cwd:'/work'},service,{
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work'},service,{
     attachmentTransport: async request => {
       seen.push(request.method + ' ' + request.url);
       assert.deepEqual(request.headers,[['accept','*/*']]);
@@ -776,7 +775,7 @@ test('URL attachment admission rejects absent authority, credentials, redirects,
   const {fs,service,capability:disabled} = await fixture();
   await assert.rejects(disabled.call!({operation:'input_url',payload:{url:'https://files.example/note'}},{signal}),/attachment.*disabled/i);
   let requests = 0, disposed = 0;
-  const capability = createPythonLlmCapability({fs,cwd:'/work',inputBudget:{maxBytes:20,check() {}}},service,{
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work',inputBudget:{maxBytes:20,check() {}}},service,{
     attachmentTransport: async request => {
       requests++;
       const kind = new URL(request.url).pathname;
@@ -803,7 +802,7 @@ test('closing Python LLM capability aborts and drains a pending URL attachment',
   let entered!: () => void;
   const started = new Promise<void>(resolve => {entered=resolve;});
   let disposed = false;
-  const capability = createPythonLlmCapability({fs,cwd:'/work'},service,{
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work'},service,{
     attachmentTransport: async request => ({status:200,statusText:'OK',headers:[['content-type','text/plain']],
       body:(async function* () {
         entered();
@@ -826,7 +825,7 @@ test('closing Python LLM capability aborts and drains a pending URL attachment',
 test('failed attachment transport cleanup releases unpublished input handles', async () => {
   const {fs,service} = await fixture();
   const failure = new Error('transport disposal failed');
-  const capability = createPythonLlmCapability({fs,cwd:'/work'},service,{
+  const capability = createPythonLlmCapability({fs:fs.fuse!,cwd:'/work'},service,{
     attachmentTransport: async () => ({status:200,statusText:'OK',headers:[],body:toByteSource('content'),
       async dispose() {throw failure;}}),
   });

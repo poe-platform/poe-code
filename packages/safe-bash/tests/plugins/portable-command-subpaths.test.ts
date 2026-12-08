@@ -20,7 +20,7 @@ for (const entry of [
       await fs.writeFile("/a.txt", new TextEncoder().encode("hello\n"));
       let output = "";
       const status = await api.createDuCommands()[0]!.execute({
-        command: "du", args: ["--apparent-size", "-b", "/a.txt"], cwd: "/", env: {}, fs,
+        command: "du", args: ["--apparent-size", "-b", "/a.txt"], cwd: "/", env: {}, fs: fs.fuse!,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { throw new Error(new TextDecoder().decode(chunk)); } },

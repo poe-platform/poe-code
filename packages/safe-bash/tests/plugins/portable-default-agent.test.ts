@@ -93,7 +93,7 @@ test("defaults preserve collision preflight, replacement and custom execute fall
     const result = await commands.get("env")!.execute({
       command: "env", args: ["custom"], stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write() {} },
-      fs: new MemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+      fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     });
     assert.equal(result.exitCode, 19);
     assert.equal(execute.mock.callCount(), 1);

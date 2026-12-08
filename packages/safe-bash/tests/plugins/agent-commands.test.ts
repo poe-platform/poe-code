@@ -125,7 +125,7 @@ async function direct(commands: CommandRegistry, command: string, args: readonly
     command, args, stdin: toByteSource(input), stdinIsDefault: false,
     stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
     stderr: { async write(chunk) { errors.push(chunk.slice()); } },
-    fs: createMemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
   };
   const result = await commands.get(command)!.execute(context);
   return { ...result, stdout: Buffer.concat(chunks).toString(), stderr: Buffer.concat(errors).toString() };

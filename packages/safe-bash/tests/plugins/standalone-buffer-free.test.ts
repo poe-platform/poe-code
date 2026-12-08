@@ -57,7 +57,7 @@ test("standalone command families execute all twenty text and archive commands w
   for (const [name, args, expected] of cases) {
     let stdout = "", stderr = "";
     const result = await commands.get(name)!.execute({
-      command: name, args: [...args], cwd: "/", env: {}, fs,
+      command: name, args: [...args], cwd: "/", env: {}, fs: fs.fuse!,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

@@ -16,7 +16,7 @@ for (const name of ["bc", "sqlite3", "fd"]) {
     const execute = commandExecutor(() => undefined);
     const result = await execute({
       command: name, args: argumentsValue.args, argumentValues: argumentsValue,
-      cwd: "/", env: {}, fs: createMemoryFileSystem(), stdin: toByteSource(""),
+      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       signal: new AbortController().signal,

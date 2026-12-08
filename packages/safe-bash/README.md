@@ -387,7 +387,7 @@ and other unsupported options remain unavailable.
 
 Tar creation also accepts `--sort=name` (bytewise directory-child order; operand order stays unchanged), `--sort=none` (default), `--dereference` / `-h` (archive symbolic-link targets), and `--exclude-caches` (retain directories with a valid `CACHEDIR.TAG` and their tag files, omitting other contents). Dereferencing retains backend containment and output-archive checks and rejects directory cycles.
 
-Tar reads newline-delimited exclusion patterns with `-X FILE` / `--exclude-from=FILE`; exclusion spelling accepts leading `./` and trailing `/`. File lists resolve against the active `-C` directory and accept trailing `--null` or `--verbatim-files-from` when no earlier decoding mode was specified. Tar and ZIP can read S3, WebDAV and custom filesystem sources without retained handles using canonical-path and metadata checks; these checks do not provide concurrent-read snapshots. When listing or extracting, `--wildcards` enables anchored glob member selection; `--no-wildcards` restores literal selection. `--occurrence[=NUM]` selects only the requested occurrence of each member operand (default 1), and requires member operands.
+Tar reads newline-delimited exclusion patterns with `-X FILE` / `--exclude-from=FILE`; exclusion spelling accepts leading `./` and trailing `/`. File lists resolve against the active `-C` directory and accept trailing `--null` or `--verbatim-files-from` when no earlier decoding mode was specified. Tar and ZIP read S3, WebDAV and custom filesystem sources through retained native inode and file handles. Concurrent-read snapshots depend on the backend. When listing or extracting, `--wildcards` enables anchored glob member selection; `--no-wildcards` restores literal selection. `--occurrence[=NUM]` selects only the requested occurrence of each member operand (default 1), and requires member operands.
 
 Use `cat --help`, `base64 --help`, `cp --help`, `sort --help`, `grep --help`, `rg --help` or `tar --help` to discover supported options. `base64 --version`, `cp --version` and `sort --version` identify the safe-bash implementation. These informational requests exit before processing input files.
 `cp -u` / `--update` copies missing files and replaces files only when the source
@@ -395,9 +395,8 @@ has a newer modification time. Recursive copies compare each file separately.
 File-content copies (`cp` and cross-device `mv`) require a retained reader with
 authoritative file identity. Destinations require streaming writes, exclusive
 creation for missing or explicitly removed files, or guarded staging for an
-existing-file move. Exclusive creation buffers the
-inspected source size within the host input and memory budgets. The reader identity
-is verified before bytes are read; backends without this guarantee refuse the
+existing-file move. Copies stream from the retained source in bounded chunks
+within the input budget; backends without retained file authority refuse the
 transfer. Ordinary same-device `mv` still uses rename.
 `mv -i` / `--interactive` asks on stderr before replacing an existing destination
 and reads one response from stdin. A response beginning with `y` or `Y` allows
@@ -410,12 +409,12 @@ parent changes during transfer, cleanup fails and retains the copied data;
 the command never deletes a replacement source entry.
 Cross-device `mv` can replace an existing regular file using guarded staging
 with atomic destination and ancestry checks and retained staging cleanup. Memory
-mounts support this route. Source bytes are buffered under the input and
-collection limits; supported modes and timestamps are prepared before publication.
-Backends without these guarantees refuse the overwrite. Hardlinked destinations
-are replaced without changing the contents of their sibling links. Opaque
-destination identities remain unsupported. Backends with bound path resolution
-support symlinked destination parents and reject path changes before publication.
+mounts support this route. Source bytes stream in bounded chunks under the input
+budget. Supported creation modes are applied at publication; remaining mode and
+timestamp changes follow publication. Backends without these guarantees refuse
+the overwrite. Hardlinked destinations
+are replaced without changing the contents of their sibling links. Native revision receipts guard destination replacement. Retained parent
+bindings support symlinked destination parents and reject path changes before publication.
 Same-device replacement and cross-device moves to missing destinations remain supported.
 Directory moves with multiple source links to one inode require atomic unlink
 receipts to remove those links without accepting unrelated source changes.
@@ -791,7 +790,7 @@ For SafeJS host integration, `makeSafeJsShellModule` exposes shell execution and
 
 | `new Shell(...)` option | Behavior |
 | --- | --- |
-| `fs` | Required filesystem; no implicit host access. |
+| `fs` | Required native `FuseFileSystem`; no implicit host access. |
 | `deviceView` | `"default"` (the default) adds synthetic `/dev/null`, `/dev/zero`, `/dev/random`, and `/dev/urandom`, shadowing backing files there. Generated input supports bounded reads such as `head -c 16 /dev/urandom`; both random devices use cryptographic randomness. `"provided"` uses the supplied filesystem's paths and capabilities, including an `exec` filesystem override, without adding devices. Nested commands retain the selected view. |
 | `cwd` | Initial virtual directory; defaults to `/`. |
 | `env` | Initial exported variables; defaults to an empty map, with `PWD` set from `cwd`. No host environment inheritance. Never pass host `process.env` or any secret-bearing object: everything in `env` is readable by executed scripts (`env`, `printenv`, `$VAR`), and on Cloudflare Workers with `nodejs_compat` `process.env` contains the Worker's secret bindings. The shell warns only for the identical host `process.env` object, not copies, and does not filter values. |

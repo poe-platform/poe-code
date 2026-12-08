@@ -32,6 +32,7 @@ async function fixture(kind: Kind, mode: Mode = "supplied", priorityIsBudgetRoot
   const cleanups: (() => void | Promise<void>)[] = [];
   const hooks: {
     open?: () => Promise<void>;
+    opened?: () => Promise<void>;
     read?: FuseFileSystem["read"];
     close?: () => Promise<void>;
   } = {};
@@ -39,7 +40,7 @@ async function fixture(kind: Kind, mode: Mode = "supplied", priorityIsBudgetRoot
   const core = memory.fuse!;
   const fs: FuseFileSystem = intercept(core, {
     ...(kind === "stream" ? { async fileInfo() { return { seekable: false }; } } : {}),
-    async open(...args) { await hooks.open?.(); opens++; return core.open(...args); },
+    async open(...args) { await hooks.open?.(); const handle = await core.open(...args); opens++; await hooks.opened?.(); return handle; },
     async read(...args) { reads++; return (hooks.read ?? core.read)(...args); },
     async release(...args) { closes++; await core.release(...args); await hooks.close?.(); },
   });
@@ -316,23 +317,23 @@ for (const kind of ["descriptor", "prepared"] as const) test(`cleanup review: ${
   assert.equal(subject.closes, 1);
 });
 
-for (const kind of ["descriptor", "prepared"] as const) test(`cleanup review: ${kind} registered cleanup before acquisition settles drains the eventual descriptor`, async context => {
+for (const kind of ["descriptor", "prepared"] as const) for (const failure of [undefined, null, false, new FsError("EIO")]) test(`cleanup review: ${kind} registered cleanup before acquisition settles retains ${String(failure)}`, async context => {
   const subject = await fixture(kind), entered = deferred<void>(), gate = deferred<void>();
   context.after(() => subject.dispose());
-  subject.hooks.open = async () => { entered.resolve(); await gate.promise; };
-  subject.hooks.close = async () => { throw null; };
+  subject.hooks.opened = async () => { entered.resolve(); await gate.promise; };
+  subject.hooks.close = async () => { throw failure; };
   const acquiring = subject.acquire();
   const rejected = assert.rejects(acquiring, { code: "EBADF" });
   await entered.promise;
   const pending = subject.cleanups.map(cleanup => Promise.resolve().then(cleanup));
   const rejections = pending.map((cleanup, index) => kind === "prepared" && index === 0
-    ? cleanup : assert.rejects(cleanup, error => error === null));
+    ? cleanup : assert.rejects(cleanup, error => Object.is(error, failure)));
   let settled = 0;
   for (const cleanup of pending) void cleanup.then(() => { settled++; }, () => { settled++; });
   try {
     await new Promise<void>(resolve => setImmediate(resolve));
     assert.equal(settled, 0);
-    assert.equal(subject.opens, 0);
+    assert.equal(subject.opens, 1);
     assert.equal(subject.closes, 0);
   } finally {
     gate.resolve();

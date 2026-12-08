@@ -37,6 +37,7 @@ export async function openCommandFile(
   const acquisitionController = new AbortController();
   let closing: Promise<void> | undefined;
   let closeFailure: { reason: unknown; acknowledged: boolean; drained: boolean } | undefined;
+  const acquisitionCleanupFailures: unknown[] = [];
   let work: Promise<void> = Promise.resolve();
   let acquisitionSettled: (() => void) | undefined;
   let acquired: Promise<void> | undefined;
@@ -54,7 +55,11 @@ export async function openCommandFile(
       await work;
       const retained = file;
       file = undefined;
-      try { await retained?.release(); }
+      try {
+        await retained?.release();
+        if (acquisitionCleanupFailures.length === 1) throw acquisitionCleanupFailures[0];
+        if (acquisitionCleanupFailures.length > 1) throw new AggregateError(acquisitionCleanupFailures, "File acquisition cleanup failed");
+      }
       catch (reason) { closeFailure = { reason, acknowledged: false, drained: false }; throw reason; }
       finally {
         if (scope && isManagedAbortSignal(scope)) removeAbortSignalWaiter(scope, aborted);
@@ -115,7 +120,7 @@ export async function openCommandFile(
     if (!accepting) throw new FsError("EBADF", { syscall: "open", path });
     const access = request.access ?? (request.flag === "r" ? "read" : "write");
     if (access !== "read") assertCountedFileOutput(context);
-    file = await openFuseFile(fs, path, { ...request, signal: AbortSignal.any([scope, acquisitionController.signal]) });
+    file = await openFuseFile(fs, path, { ...request, signal: AbortSignal.any([scope, acquisitionController.signal]), cleanupFailures: acquisitionCleanupFailures });
     cleanup = file.cleanup;
     const budgeted = (fs as typeof fs & { [budgetedFileOutput]?: (path: string) => boolean })[budgetedFileOutput];
     // This only recognizes ASCII shell descriptor paths; replacement characters

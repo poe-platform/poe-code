@@ -220,7 +220,8 @@ for (const code of ["ENOENT", "EACCES", "EIO", "ENOTSUP"] as const) test(`native
   let reads = 0;
   const fs = intercept(subject.fs.fuse!, { async open() { throw failure; }, async read() { reads++; throw new Error("unexpected read"); } });
   try {
-    await assert.rejects(prepareFileInput({ ...subject.context, fs }, "/input", subject.budget), error => error === failure);
+    await assert.rejects(prepareFileInput({ ...subject.context, fs }, "/input", subject.budget), error => error instanceof FsError
+      && error.code === failure.code && error.syscall === "open" && error.path === "/input" && error.cause === failure);
     assert.equal(reads, 0);
   } finally { await subject.close(); }
 });
@@ -316,7 +317,8 @@ for (const stage of ["getattr", "read"] as const) test(`ENOTSUP at ${stage} is n
     async release(...args) { closes++; await core.release(...args); },
   });
   try {
-    if (stage === "getattr") await assert.rejects(prepareFileInput({ ...subject.context, fs }, "/input", subject.budget), error => error === failure);
+    if (stage === "getattr") await assert.rejects(prepareFileInput({ ...subject.context, fs }, "/input", subject.budget), error => error instanceof FsError
+      && error.code === failure.code && error.syscall === stage && error.path === "/input" && error.cause === failure);
     else {
       const prepared = await prepareFileInput({ ...subject.context, fs }, "/input", subject.budget);
       await assert.rejects(prepared.source[Symbol.asyncIterator]().next(), error => error === failure);

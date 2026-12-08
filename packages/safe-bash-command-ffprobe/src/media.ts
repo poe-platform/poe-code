@@ -1,3 +1,4 @@
+import { isFsError } from "@poe-code/safe-fs/contracts";
 import { readFuseFileStream, openFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { StringValidation, stringValidationOption } from "./string-validation.js";
 import { parseStreamOrdinal } from "./stream-ordinal.js";
@@ -1247,7 +1248,14 @@ async function probeRetainedMetadata(context: CommandContext, plugins: readonly 
   context.signal.throwIfAborted();
   const stat = await context.fs.getattr(handle.ino,handle.fh,{signal:context.signal});
   context.signal.throwIfAborted();
-  const info = await context.fs.fileInfo?.(handle.ino, handle.fh, { signal: context.signal });
+  let info;
+  try { info = await context.fs.fileInfo?.(handle.ino, handle.fh, { signal: context.signal }); }
+  catch (error) {
+    context.signal.throwIfAborted();
+    if (!isFsError(error, "ENOTSUP")) throw error;
+    await handle.release();
+    return undefined;
+  }
   context.signal.throwIfAborted();
   if (info?.seekable === false) { await handle.release(); return undefined; }
   if (stat.size<0n || stat.size>BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Invalid media source size");

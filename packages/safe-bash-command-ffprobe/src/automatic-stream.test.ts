@@ -1,4 +1,4 @@
-import type { FuseFileHandle, FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { FsError, type FuseFileHandle, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
 import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { encodeWav } from "@poe-code/audio-ast";
@@ -11,6 +11,7 @@ async function run(route: "file" | "stdin", mode = "success", extra: string[] = 
   const args = ["-of", "json", "-show_streams", "-show_format", ...extra, route === "stdin" ? "-" : "/input.wav"];
   const expected = evalSyncFfprobe(route === "stdin" ? bytes : undefined, args, () => bytes);
   const base = new MemoryFileSystem(), controller = new AbortController();
+  let inputOpened = 0, inputClosed = 0;
   let reads = 0, sourceClosed = false, opened = 0, closed = 0, output = "", diagnostic = "", admitted = 0;
   async function* source() {
     const borrowed = new Uint8Array(8192);
@@ -30,10 +31,16 @@ async function run(route: "file" | "stdin", mode = "success", extra: string[] = 
   const scratch = new Set<FuseFileHandle>();
   const fs = new Proxy(base.fuse!, { get(target, key) {
     if (key === "fileInfo") return async (...args: Parameters<NonNullable<FuseFileSystem["fileInfo"]>>) => {
+      if (sources.has(args[1])) {
+        if (mode === "info-other") throw new FsError("EACCES", { message: "file info denied" });
+        if (mode === "info-cancel") controller.abort(new Error("cancelled capability"));
+        if (mode.startsWith("info-")) throw new FsError("ENOTSUP");
+      }
       const info = await target.fileInfo!(...args); return sources.has(args[1]) ? { ...info, seekable: false } : info;
     };
     if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => {
-      const handle = await target.open(...args); sources.set(handle, source()); return handle;
+      if (mode.startsWith("info-")) expect(inputClosed).toBe(inputOpened);
+      const handle = await target.open(...args); inputOpened++; sources.set(handle, source()); return handle;
     };
     if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
       const input = sources.get(args[1]);
@@ -50,6 +57,7 @@ async function run(route: "file" | "stdin", mode = "success", extra: string[] = 
     };
     if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => {
       const input = sources.get(args[1]); sources.delete(args[1]); await input?.return(undefined); await target.release(...args);
+      if (input) { inputClosed++; if (mode === "info-close") throw new Error("input close failed"); }
       if (scratch.delete(args[1])) { closed++; if (mode === "close") throw new Error("close failed"); }
     };
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
@@ -62,7 +70,7 @@ async function run(route: "file" | "stdin", mode = "success", extra: string[] = 
     stdout: { async write(chunk) { expect(sourceClosed).toBe(true); expect(opened).toBe(closed); if (mode === "sink") throw Object.assign(new Error("sink failed"), { code: "EPIPE" }); output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
   })).catch(reason => { error = reason; });
-  return { result, error, reads, sourceClosed, opened, closed, output, diagnostic, admitted, expected, size: bytes.length, remaining: (await base.readdir("/")).filter(entry => entry.name !== "input.wav") };
+  return { result, error, reads, inputOpened, inputClosed, sourceClosed, opened, closed, output, diagnostic, admitted, expected, size: bytes.length, remaining: (await base.readdir("/")).filter(entry => entry.name !== "input.wav") };
 }
 for (const route of ["stdin", "file"] as const) {
   for (const mode of ["success", "fallback"]) it(`stages automatic WAV ${route} input with ${mode} schema`, async () => {
@@ -123,3 +131,17 @@ for (const route of ["stdin", "file"] as const) {
     else { expect(r.result?.exitCode).toBe(1); expect(r.diagnostic).toContain(mode === "limit" ? "maxInputBytes" : "source failed"); }
   });
 }
+
+for (const extra of [[], ["-show_packets", "-show_frames"]]) it(`replays native input when fileInfo refuses seekability: ${extra.join(" ")}`, async () => {
+  const r = await run("file", "info-unsupported", extra);
+  expect(r.result?.exitCode, r.diagnostic).toBe(0); expect(r.output).toBe(r.expected);
+  expect(r.inputOpened).toBe(2); expect(r.inputClosed).toBe(2);
+  expect(r.sourceClosed).toBe(true); expect(r.opened).toBe(r.closed); expect(r.remaining).toEqual([]); expect(r.admitted).toBe(r.size);
+});
+for (const mode of ["info-other", "info-cancel", "info-close"]) it(`preserves native capability failure without replay: ${mode}`, async () => {
+  const r = await run("file", mode);
+  expect(r.inputOpened).toBe(1); expect(r.inputClosed).toBe(1); expect(r.reads).toBe(0);
+  expect(r.output).toBe(""); expect(r.opened).toBe(0); expect(r.remaining).toEqual([]);
+  if (mode === "info-cancel") expect(r.error).toEqual(new Error("cancelled capability"));
+  else { expect(r.result?.exitCode).toBe(1); expect(r.diagnostic).toContain(mode === "info-other" ? "file info denied" : "input close failed"); }
+});

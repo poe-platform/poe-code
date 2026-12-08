@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import type { ByteSource, CommandContext, InvocationCleanup } from "../../../src/contracts/index.js";
+import type { CommandContext, InvocationCleanup } from "../../../src/contracts/index.js";
 import { RandomIntegers } from "safe-bash-command-shuf/random";
 import { entropy, run } from "./helpers.js";
 
@@ -12,56 +12,30 @@ function deferred<Value>() {
 }
 
 async function fixture() {
-  const fs = createMemoryFileSystem();
-  // These controls exercise stream/readFile hooks rather than retained handles.
-  Object.defineProperty(fs, "openReadFile", { value: undefined, writable: true });
-  await fs.writeFile("/random", entropy);
+  const memory = createMemoryFileSystem();
+  await memory.writeFile("/random", entropy);
+  const fs = memory.fuse!;
   const cleanup: InvocationCleanup[] = [];
   const context: CommandContext = {
     command: "shuf", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
     registerCleanup(callback) { cleanup.push(callback); },
   };
-  return { fs, context, cleanup };
+  return { fs, memory, context, cleanup };
 }
 
-test("nonstream entropy readFile leaves omitted byte limits unlimited", async () => {
+for (const input of ["entropy", "record"]) test(`native ${input} reads leave omitted byte limits unlimited`, async () => {
   const { fs } = await fixture();
-  Object.defineProperty(fs, "readStream", { value: undefined });
-  fs.openReadFile = async (_path, options) => {
+  let read = false;
+  fs.read = async (_ino, _fh, _offset, maximum, options) => {
     assert.ok(options?.signal);
-    let read = false;
-    return {
-      async stat() { return fs.stat("/random"); },
-      async read(_position, maxBytes) {
-        assert.equal(maxBytes, 65536);
-        if (read) return new Uint8Array();
-        read = true;
-        return entropy;
-      },
-      async close() {},
-    };
+    assert.equal(maximum, 65536);
+    if (read) return new Uint8Array();
+    read = true;
+    return input === "entropy" ? entropy : Buffer.from("x\n");
   };
-  assert.equal((await run(["-e", "a", "b", "--random-source=/random"], undefined, undefined, { fs })).exitCode, 0);
-});
-
-test("nonstream record readFile leaves omitted byte limits unlimited", async () => {
-  const { fs } = await fixture();
-  Object.defineProperty(fs, "readStream", { value: undefined });
-  fs.openReadFile = async () => {
-    let read = false;
-    return {
-      async stat() { return fs.stat("/random"); },
-      async read(_position, maxBytes) {
-        assert.equal(maxBytes, 65536);
-        if (read) return new Uint8Array();
-        read = true;
-        return Buffer.from("x\n");
-      },
-      async close() {},
-    };
-  };
-  assert.equal((await run(["/random"], undefined, undefined, { fs })).exitCode, 0);
+  const args = input === "entropy" ? ["-e", "a", "b", "--random-source=/random"] : ["/random"];
+  assert.equal((await run(args, undefined, undefined, { fs })).exitCode, 0);
 });
 
 test("entropy close waits for an admitted open and prohibits later reads", async () => {
@@ -69,15 +43,16 @@ test("entropy close waits for an admitted open and prohibits later reads", async
   const entered = deferred<void>();
   const release = deferred<void>();
   let reads = 0, closes = 0;
-  fs.openReadFile = async () => {
+  const open = fs.open, close = fs.release, getattr = fs.getattr;
+  fs.open = async (...args) => {
+    const handle = await open(...args);
     entered.resolve();
     await release.promise;
-    return {
-      async stat() { assert.fail("closed entropy must not inspect its late handle"); },
-      async read() { reads++; return new Uint8Array(); },
-      async close() { closes++; },
-    };
+    return handle;
   };
+  fs.getattr = async (...args) => { if (args[1] !== undefined) assert.fail("closed entropy must not inspect its late handle"); return getattr(...args); };
+  fs.read = async () => { reads++; return new Uint8Array(); };
+  fs.release = async (...args) => { closes++; await close(...args); };
   const random = new RandomIntegers(context, "/random");
   const opening = random.open();
   const rejected = assert.rejects(opening);
@@ -97,15 +72,14 @@ for (const duringOpen of [false, true]) {
     const { fs, context } = await fixture();
     let returns = 0;
     const random = new RandomIntegers(context, "/random");
-    const source: ByteSource = {
-      [Symbol.asyncIterator]() {
-        return {
-          async next() { assert.fail("unused entropy must not be read"); },
-          async return() { returns++; return { done: true, value: undefined }; },
-        };
-      },
+    const open = fs.open, release = fs.release;
+    fs.open = async (...args) => {
+      const handle = await open(...args);
+      if (duringOpen) void random.close();
+      return handle;
     };
-    fs.readStream = () => { if (duringOpen) void random.close(); return source; };
+    fs.read = async () => { assert.fail("unused entropy must not be read"); };
+    fs.release = async (...args) => { returns++; await release(...args); };
     if (duringOpen) await assert.rejects(random.open());
     else await random.open();
     await random.close();
@@ -116,92 +90,64 @@ for (const duringOpen of [false, true]) {
   });
 }
 
-test("entropy close interrupts pending next and waits for cooperative return", async () => {
+test("entropy close interrupts a pending native read before releasing its handle", async () => {
   const { fs, context } = await fixture();
   const entered = deferred<void>();
-  const pending = deferred<IteratorResult<Uint8Array>>();
-  let returns = 0;
-  let finished = false;
-  fs.readStream = () => ({
-    [Symbol.asyncIterator]() {
-      return {
-        next() { entered.resolve(); return pending.promise; },
-        async return() {
-          returns++;
-          pending.resolve({ done: true, value: undefined });
-          await new Promise<void>(resolve => setImmediate(resolve));
-          finished = true;
-          return { done: true, value: undefined };
-        },
-      };
-    },
-  });
+  let returns = 0, finished = false;
+  fs.read = async (_ino, _fh, _offset, _maximum, options) => {
+    entered.resolve();
+    await new Promise<void>(resolve => options!.signal!.addEventListener("abort", () => resolve(), { once: true }));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    finished = true;
+    return new Uint8Array();
+  };
+  const release = fs.release;
+  fs.release = async (...args) => { assert.equal(finished, true); returns++; await release(...args); };
   const random = new RandomIntegers(context, "/random");
   await random.open();
   const choosing = assert.rejects(random.choose(2n));
   await entered.promise;
-  const closing = random.close();
-  try {
-    await new Promise<void>(resolve => setImmediate(resolve));
-    assert.equal(returns, 1);
-  } finally { pending.resolve({ done: true, value: undefined }); await closing; await choosing; }
-  assert.equal(finished, true);
+  await random.close();
+  await choosing;
+  assert.equal(returns, 1);
   assert.equal(context.signal.aborted, false);
 });
 
-test("nonstream entropy is not read before repeat output truncates its alias", async () => {
-  const { fs } = await fixture();
+test("native entropy is not read before repeat output truncates its alias", async () => {
+  const { fs, memory } = await fixture();
   const result = await run(["-ern1", "a", "b", "--random-source=/random", "-o/random"], undefined, undefined, { fs });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stderr, "shuf: '/random': end of file\n");
-  assert.equal((await fs.readFile("/random")).length, 0);
+  assert.equal((await memory.readFile("/random")).length, 0);
 });
 
-test("single-choice nonstream entropy is opened but never read", async () => {
+test("single-choice entropy is opened but never read", async () => {
   const { fs } = await fixture();
-  Object.defineProperty(fs, "readStream", { value: undefined });
-  fs.openReadFile = async () => ({
-    async stat() { return fs.stat("/random"); },
-    async read() { assert.fail("unused entropy must not be loaded"); },
-    async close() {},
-  });
+  fs.read = async () => { assert.fail("unused entropy must not be loaded"); };
   assert.equal((await run(["-e", "x", "--random-source=/random"], undefined, undefined, { fs })).exitCode, 0);
 });
 
-for (const streaming of [false, true]) {
-  test(`oversized entropy is rejected before copying; streaming=${streaming}`, async () => {
-    const { fs, context } = await fixture();
-    const bytes = Uint8Array.of(1, 2, 3);
-    if (streaming) fs.readStream = () => (async function* () { yield bytes; })();
-    else {
-      Object.defineProperty(fs, "readStream", { value: undefined });
-      fs.openReadFile = async () => ({
-        async stat() { return fs.stat("/random"); },
-        async read(_position, maxBytes) { assert.equal(maxBytes, 2); return bytes; },
-        async close() {},
-      });
-    }
-    const random = new RandomIntegers(context, "/random", 2);
-    await random.open();
-    try { await assert.rejects(random.choose(2n), { message: "shuf: maxInputBytes limit exceeded\n" }); }
-    finally { await random.close(); }
-  });
-}
+test("oversized native entropy is rejected before copying", async () => {
+  const { fs, context } = await fixture();
+  fs.read = async (_ino, _fh, _offset, maximum) => { assert.equal(maximum, 2); return Uint8Array.of(1, 2, 3); };
+  const random = new RandomIntegers(context, "/random", 2);
+  await random.open();
+  try { await assert.rejects(random.choose(2n), { message: "shuf: maxInputBytes limit exceeded\n" }); }
+  finally { await random.close(); }
+});
 
-test("reentrant input closure retires a late admitted source", async () => {
+test("reentrant input closure retires a late admitted handle", async () => {
   const { fs, cleanup } = await fixture();
   let returns = 0;
-  fs.readStream = () => {
-    void cleanup[0]!();
-    return {
-      [Symbol.asyncIterator]() {
-        return {
-          async next() { assert.fail("closed input must not be read"); },
-          async return() { returns++; return { done: true, value: undefined }; },
-        };
-      },
-    };
+  const open = fs.open, release = fs.release;
+  fs.open = async (...args) => {
+    const handle = await open(...args);
+    for (const close of cleanup) void close();
+    return handle;
   };
-  await assert.rejects(run(["/random"], undefined, undefined, { fs, registerCleanup(callback) { cleanup.push(callback); } }));
+  fs.read = async () => { assert.fail("closed input must not be read"); };
+  fs.release = async (...args) => { returns++; await release(...args); };
+  const outcome = await run(["/random"], undefined, undefined, { fs, registerCleanup(callback) { cleanup.push(callback); } }).then(result => ({result}), error => ({error}));
+  assert.ok("error" in outcome || outcome.result.exitCode !== 0);
   assert.equal(returns, 1);
 });

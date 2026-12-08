@@ -101,7 +101,7 @@ export async function run(args: readonly string[], input: Uint8Array = new Uint8
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "shuf", args, cwd: "/", env: { LC_ALL: "C" }, fs,
+    command: "shuf", args, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!,
     signal: new AbortController().signal,
     stdin: (async function* () { if (input.length) yield input; })(),
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },

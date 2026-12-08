@@ -57,7 +57,7 @@ test("Memory VFS operands share padding widths without sorting or inventing cell
   await fs.writeFile("/first", Buffer.from(" z\t9  \n"));
   await fs.writeFile("/middle", Buffer.from("alpha  1 tail\n"));
   await fs.writeFile("/last", Buffer.from(" b\t22\n"));
-  const result = await run(["-t", "/first", "/middle", "/last"], "", { limits: { maxRows: 3, maxCells: 7, maxFields: 3 } }, { fs });
+  const result = await run(["-t", "/first", "/middle", "/last"], "", { limits: { maxRows: 3, maxCells: 7, maxFields: 3 } }, { fs: fs.fuse! });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "z      9   \nalpha  1   tail\nb      22  \n");
 });
@@ -92,8 +92,11 @@ test("borrowed split multibyte inputs retain exact padded output", async () => {
   }
 });
 
-test("strict decoding, control rejection and unsupported advanced options remain", async () => {
-  for (const input of [Buffer.from([0xff]), Buffer.from("a\x1b:b\n"), Buffer.from("a\u202e:b\n")]) {
+test("malformed bytes escape while control rejection and unsupported advanced options remain", async () => {
+  const malformed = await run(["-t", "-s:"], Buffer.from([0xff]));
+  assert.equal(malformed.exitCode, 0);
+  assert.equal(malformed.stdout, "\\xff\n");
+  for (const input of [Buffer.from("a\x1b:b\n"), Buffer.from("a\u202e:b\n")]) {
     const result = await run(["-t", "-s:"], input);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");

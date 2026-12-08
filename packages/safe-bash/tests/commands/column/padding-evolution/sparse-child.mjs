@@ -34,7 +34,7 @@ let result;
 try {
   result = await createColumnCommand({ limits }).execute({
     command: "column", args: ["-t", "-s:", "-o", admission ? " ".repeat(10) : ""],
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, signal: new AbortController().signal,
     stdin: toByteSource(input),
     stdout: { async write(bytes) { armed = true; outputBytes += bytes.length; writes++; maximumChunk = Math.max(maximumChunk, bytes.length); digest.update(bytes); } },
     stderr: { async write(bytes) { stderr.push(Buffer.from(bytes)); } },

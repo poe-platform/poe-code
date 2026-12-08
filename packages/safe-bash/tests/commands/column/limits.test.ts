@@ -18,12 +18,12 @@ for (const args of [["--json"], ["--tree", "1"], ["-N", ""], ["-S", "2"], ["-c0"
   });
 }
 
-for (const bytes of [Buffer.from([0xc0, 0xaf, 10]), Buffer.from([0xe2, 0x82]), Buffer.from([0xed, 0xa0, 0x80]), Buffer.from([0xf4, 0x90, 0x80, 0x80]), Buffer.from([0xff])]) {
-  test(`invalid UTF-8 rejects ${bytes.toString("hex")}`, async () => {
+for (const [bytes, expected] of [[Buffer.from([0xc0, 0xaf, 10]), "\\xc0\\xaf\n"], [Buffer.from([0xe2, 0x82]), "\\xe2\\x82\n"], [Buffer.from([0xed, 0xa0, 0x80]), "\\xed\\xa0\\x80\n"], [Buffer.from([0xf4, 0x90, 0x80, 0x80]), "\\xf4\\x90\\x80\\x80\n"], [Buffer.from([0xff]), "\\xff\n"]] as const) {
+  test(`invalid UTF-8 escapes ${bytes.toString("hex")}`, async () => {
     const result = await run(["-t"], bytes);
-    assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout, "");
-    assert.match(result.stderr, /invalid UTF-8/);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, expected);
+    assert.equal(result.stderr, "");
   });
 }
 
@@ -68,11 +68,11 @@ for (const fixture of cases) test(`cumulative/structural ${fixture.name}`, async
 });
 
 test("cumulative input/rows/cells limits span multiple file operands", async () => {
-  const { context } = await run();
-  await context.fs.writeFile("/one", Buffer.from("a b\n"));
-  await context.fs.writeFile("/two", Buffer.from("c d\n"));
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/one", Buffer.from("a b\n"));
+  await fs.writeFile("/two", Buffer.from("c d\n"));
   for (const limits of [{ maxInputBytes: 7 }, { maxRows: 1 }, { maxCells: 3 }]) {
-    const result = await run(["-t", "/one", "/two"], "", { limits }, { fs: context.fs });
+    const result = await run(["-t", "/one", "/two"], "", { limits }, { fs: fs.fuse! });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
   }
@@ -119,7 +119,7 @@ test("help documents real supported behavior without acquiring input", async () 
   const result = await run(["--help"], "", {}, { stdin: { [Symbol.asyncIterator]() { throw new Error("acquired"); } } });
   assert.equal(result.exitCode, 0);
   assert.match(result.stdout, /--table/);
-  assert.match(result.stdout, /Strict UTF-8/);
+  assert.match(result.stdout, /Invalid UTF-8 bytes are escaped/);
 });
 
 test("diagnostic bytes are bounded cumulatively, independently of stdout", async () => {

@@ -4,13 +4,12 @@ import { setImmediate } from "node:timers/promises";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { FsError, toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createTsortCommand, createTsortCommands, tsortCommands, type TsortCommandsOptions, type TsortLimits } from "../../../src/commands/tsort/index.js";
 
 async function run(args: string[] = [], input = "a b", options: TsortCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: number[] = [], stderr: number[] = [];
   const result = await createTsortCommand(options).execute({
-    command: "tsort", args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem(),
+    command: "tsort", args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource(input),
     stdout: { async write(value) { stdout.push(...value); } }, stderr: { async write(value) { stderr.push(...value); } }, ...overrides,
   });
@@ -116,36 +115,35 @@ test("virtual null input reaches EOF without reading stdin", async () => {
 test("provider character streams still enforce input bounds and return cleanup", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/device", Buffer.from(""));
-  const stat = fs.stat.bind(fs);
-  fs.stat = async (path, options) => ({ ...await stat(path, options), type: "character" });
+  const native = fs.fuse!, lookup = native.lookup, release = native.release;
+  native.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: { ...entry.attr, type: "character" } }; };
+  const open = native.open;
+  native.open = (ino, options) => { const controls = { ...options }; delete controls.special; return open(ino, controls); };
   let returned = 0, reads = 0;
-  fs.readStream = () => ({ [Symbol.asyncIterator]() { return {
-    async next() { reads++; return { done: false, value: Buffer.from("a a ") }; },
-    async return() { returned++; return { done: true, value: undefined }; },
-  }; } });
-  const result = await run(["device"], "", { limits: { maxInputBytes: 4 } }, { fs });
+  native.read = async () => { reads++; return Buffer.from("a a "); };
+  native.release = async (...args) => { returned++; await release(...args); };
+  const result = await run(["device"], "", { limits: { maxInputBytes: 4 } }, { fs: fs.fuse! });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "tsort: input bytes limit exceeded\n");
   assert.deepEqual({ returned, reads }, { returned: 1, reads: 2 });
 });
 
-test("readFile fallback preserves bytes and imposes maxBytes before admission", async () => {
-  const fs: FileSystem = new MemoryFileSystem();
+test("native input preserves bytes and bounds each read", async () => {
+  const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("b a"));
-  const readFile = fs.readFile.bind(fs);
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
-  const maxima: (number | undefined)[] = [];
-  fs.readFile = async (path, options) => { maxima.push(options?.maxBytes); return readFile(path, options); };
-  assert.equal((await run(["input"], "", { limits: { maxInputBytes: 8 } }, { fs })).stdout, "b\na\n");
-  assert.deepEqual(maxima, [8]);
+  const read = fs.fuse!.read;
+  const maxima: number[] = [];
+  fs.fuse!.read = async (ino, handle, offset, maximum, options) => { maxima.push(maximum); return read(ino, handle, offset, maximum, options); };
+  assert.equal((await run(["input"], "", { limits: { maxInputBytes: 8 } }, { fs: fs.fuse! })).stdout, "b\na\n");
+  assert.equal(maxima.length, 2);
+  assert.ok(maxima.every(maximum => maximum > 0 && maximum <= 16384));
 });
 
-test("fallback snapshot and copied chunk consume concurrent memory", async () => {
-  const fs: FileSystem = new MemoryFileSystem();
+test("native input chunks and parsed tokens share retained memory", async () => {
+  const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("a".repeat(512)));
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
-  const result = await run(["input"], "", { limits: { maxBufferedBytes: 1100, maxInputBytes: 512 } }, { fs });
+  const result = await run(["input"], "", { limits: { maxBufferedBytes: 1100, maxInputBytes: 512 } }, { fs: fs.fuse! });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.ok(result.stderr.includes("buffered bytes limit exceeded"));
@@ -227,7 +225,7 @@ test("BOM filenames remain distinct from unprefixed filenames", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/\ufeffinput", Buffer.from("b a"));
   await fs.writeFile("/input", Buffer.from("x y"));
-  assert.equal((await run(["\ufeffinput"], "", {}, { fs })).stdout, "b\na\n");
+  assert.equal((await run(["\ufeffinput"], "", {}, { fs: fs.fuse! })).stdout, "b\na\n");
 });
 
 test("invalid raw UTF8 argv cannot hit the replacement filename", async () => {
@@ -249,8 +247,8 @@ test("malformed JavaScript argv and NUL argv are rejected", async () => {
 test("argument memory accounts UTF8 byte length before filesystem admission", async () => {
   const fs = new MemoryFileSystem();
   let calls = 0;
-  fs.stat = async () => { calls++; throw new FsError("ENOENT"); };
-  const result = await run(["é"], "", { limits: { maxBufferedBytes: 40 } }, { fs });
+  fs.fuse!.lookup = async () => { calls++; throw new FsError("ENOENT"); };
+  const result = await run(["é"], "", { limits: { maxBufferedBytes: 40 } }, { fs: fs.fuse! });
   assert.equal(result.exitCode, 1);
   assert.equal(calls, 0);
   assert.ok(result.stderr.includes("buffered bytes limit exceeded"));
@@ -286,19 +284,16 @@ test("odd input and failing return preserve both errors", async () => {
 });
 
 for (const reason of [false, 0, "", null]) {
-  test(`synchronous acquisition cancellation returns admitted iterator: ${JSON.stringify(reason)}`, async () => {
+  test(`native acquisition cancellation releases admitted handle: ${JSON.stringify(reason)}`, async () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/input", Buffer.from("a b"));
     const caller = new AbortController();
     let returned = 0, pulled = 0;
-    fs.readStream = () => {
-      caller.abort(reason);
-      return { [Symbol.asyncIterator]() { return {
-        async next() { pulled++; return { done: true, value: undefined }; },
-        async return() { returned++; return { done: true, value: undefined }; },
-      }; } };
-    };
-    await assert.rejects(run(["input"], "", {}, { fs, signal: caller.signal }), error => Object.is(error, reason));
+    const native = fs.fuse!, open = native.open, release = native.release;
+    native.open = async (...args) => { const handle = await open(...args); caller.abort(reason); return handle; };
+    native.read = async () => { pulled++; return new Uint8Array(); };
+    native.release = async (...args) => { returned++; await release(...args); };
+    await assert.rejects(run(["input"], "", {}, { fs: fs.fuse!, signal: caller.signal }), error => Object.is(error, reason));
     assert.deepEqual({ returned, pulled }, { returned: 1, pulled: 0 });
   });
 

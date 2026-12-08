@@ -4,7 +4,6 @@ import { setImmediate } from "node:timers/promises";
 import { Shell } from "../../../src/shell/shell.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { type ByteSink, type ByteSource } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { tsortCommands } from "../../../src/commands/tsort/index.js";
 import { nativeCases } from "./native-cases.js";
 
@@ -14,51 +13,38 @@ function deferred() {
   return { promise, resolve };
 }
 
-for (const phase of ["stream read", "whole-file read", "capability", "stdout", "stderr"] as const) {
+for (const phase of ["read", "lookup", "stdout", "stderr"] as const) {
   for (const reason of [false, 0, "", null, "dispose"] as const) {
     test(`tsort actual Shell drains ${phase} for ${JSON.stringify(reason)}`, async () => {
-      const fs: MemoryFileSystem & Pick<FileSystem, "capabilitiesFor"> = new MemoryFileSystem();
+      const fs = new MemoryFileSystem();
       const input = Buffer.from(phase === "stderr" ? "a b b a" : "a b");
       await fs.writeFile("/input", input);
-      const originalFile = fs.readFile.bind(fs), originalStream = fs.readStream.bind(fs);
+      const originalFile = fs.readFile.bind(fs);
+      const native = fs.fuse!, read = native.read, lookup = native.lookup, release = native.release;
       const entered = deferred(), gate = deferred();
       const caller = new AbortController();
-      let commandSignal: AbortSignal | undefined, operationSignal: AbortSignal | undefined;
-      let reads = 0, writes = 0, returns = 0;
-      let completed = false, settled = false, disposed = false;
-      fs.capabilitiesFor = async (_path, options) => {
-        if (phase === "capability") {
+      let operationSignal: AbortSignal | undefined, commandSignal: AbortSignal | undefined;
+      let reads = 0, returns = 0, writes = 0, completed = false, settled = false, disposed = false;
+      native.lookup = async (parent, name, options) => {
+        if (phase === "lookup") {
           operationSignal = options?.signal;
           entered.resolve();
           try { await gate.promise; options?.signal?.throwIfAborted(); }
           finally { completed = true; }
         }
-        return { ...fs.capabilities, streamingRead: phase !== "whole-file read" };
+        return lookup(parent, name, options);
       };
-      fs.readFile = async (path, options) => {
+      native.read = async (ino, handle, offset, size, options) => {
         reads++;
-        operationSignal = options?.signal;
-        entered.resolve();
-        try { await gate.promise; options?.signal?.throwIfAborted(); return await originalFile(path, options); }
-        finally { completed = true; }
+        if (phase === "read") {
+          operationSignal = options?.signal;
+          entered.resolve();
+          try { await gate.promise; options?.signal?.throwIfAborted(); }
+          finally { completed = true; }
+        }
+        return read(ino, handle, offset, size, options);
       };
-      fs.readStream = (path, options) => {
-        reads++;
-        const source = originalStream(path, options);
-        if (phase !== "stream read") return source;
-        return { [Symbol.asyncIterator]() {
-          const iterator = source[Symbol.asyncIterator]();
-          return {
-            async next() {
-              operationSignal = options?.signal;
-              entered.resolve();
-              try { await gate.promise; options?.signal?.throwIfAborted(); return await iterator.next(); }
-              finally { completed = true; }
-            },
-            async return() { returns++; return await iterator.return?.() ?? { done: true, value: undefined }; },
-          };
-        } };
-      };
+      native.release = async (...args) => { returns++; await release(...args); };
       const sink = (destination: "stdout" | "stderr"): ByteSink => ({
         async write() { assert.fail("explicitly enrolled writes must use ownedOutput"); },
         ownedOutput: {
@@ -89,12 +75,12 @@ for (const phase of ["stream read", "whole-file read", "capability", "stdout", "
         assert.equal(operationSignal?.aborted, true);
         assert.deepEqual({ completed, settled, disposed }, { completed: false, settled: false, disposed: false });
         assert.deepEqual({ reads, writes }, admitted);
-        if (phase === "capability") assert.equal(reads, 0);
+        if (phase === "lookup") assert.equal(reads, 0);
         const expected = reason === "dispose" ? operationSignal!.reason : reason;
         gate.resolve();
         await assert.rejects(execution, error => Object.is(error, expected));
         assert.equal(completed, true);
-        if (phase === "stream read") assert.equal(returns, 1);
+        if (phase === "read") assert.equal(returns, 1);
         await disposal;
         assert.deepEqual(Buffer.from(await originalFile("/input")), input);
       } finally { gate.resolve(); await execution.catch(() => {}); await shell.dispose(); }

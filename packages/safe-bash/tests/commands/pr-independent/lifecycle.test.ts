@@ -5,7 +5,6 @@ import { Shell } from "../../../src/shell/shell.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { prCommands } from "../../../src/commands/pr/index.js";
 import { type ByteSink, type ByteSource } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { nativeCases } from "./native-cases.js";
 
 function deferred() {
@@ -14,87 +13,34 @@ function deferred() {
   return { promise, resolve };
 }
 
-test("pr whole-file fallback supports unlimited defaults and explicit byte caps", async () => {
-  for (const [limits, maximum, admitted] of [
-    [{}, undefined, true],
-    [{ maxBufferedBytes: Infinity }, undefined, true],
-    [{ maxInputBytes: 2 }, 2, true],
-    [{ maxBufferedBytes: 128 }, 64, true],
-    [{ maxInputBytes: 1 }, 1, false],
-  ] as const) {
-    const fs: MemoryFileSystem & Pick<FileSystem, "capabilitiesFor"> = new MemoryFileSystem();
+test("pr native input supports unlimited defaults and explicit byte caps", async () => {
+  for (const [limits, admitted] of [[{}, true], [{ maxBufferedBytes: Infinity }, true], [{ maxInputBytes: 2 }, true], [{ maxBufferedBytes: 128 }, true], [{ maxInputBytes: 1 }, false]] as const) {
+    const fs = new MemoryFileSystem();
     await fs.writeFile("/input", Uint8Array.of(65, 10));
-    fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
-    const original = fs.readFile.bind(fs);
+    const read = fs.fuse!.read;
     let reads = 0;
-    fs.readFile = async (path, options) => {
-      reads++;
-      assert.equal(options?.maxBytes, maximum);
+    fs.fuse!.read = async (ino, handle, offset, size, options) => {
+      reads++; assert.ok(size > 0 && size <= 16384);
       assert.equal(options?.signal?.aborted, false);
-      return original(path, options);
+      return read(ino, handle, offset, size, options);
     };
     const shell = new Shell({ fs: fs.fuse! }).use(prCommands({ limits }));
     try {
       const result = await shell.exec("pr -t input");
       assert.equal(result.exitCode, admitted ? 0 : 1, result.stderr);
       assert.equal(result.stdout, admitted ? "A\n" : "");
-      assert.equal(reads, Number(admitted));
+      assert.equal(reads, admitted ? 2 : 1);
       if (admitted) assert.equal(result.stderr, "");
-      else assert.match(result.stderr, /buffered input bytes limit exceeded/);
-      assert.deepEqual(await original("/input"), Uint8Array.of(65, 10));
+      else assert.match(result.stderr, /input bytes limit exceeded/);
+      assert.deepEqual(await fs.readFile("/input"), Uint8Array.of(65, 10));
     } finally { await shell.dispose(); }
   }
 });
 
-for (const reason of [false, 0, "", null, "dispose"] as const) {
-  test(`pr drains admitted nonstreaming readFile for ${JSON.stringify(reason)}`, async () => {
-    const fs: MemoryFileSystem & Pick<FileSystem, "capabilitiesFor"> = new MemoryFileSystem();
-    await fs.writeFile("/input", Uint8Array.of(65, 10));
-    fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
-    const original = fs.readFile.bind(fs);
-    const entered = deferred(), gate = deferred();
-    const caller = new AbortController();
-    let reads = 0, completed = false, settled = false, disposed = false;
-    let operationSignal: AbortSignal | undefined;
-    fs.readFile = async (path, options) => {
-      assert.equal(options?.maxBytes, undefined);
-      reads++;
-      operationSignal = options?.signal;
-      entered.resolve();
-      try {
-        await gate.promise;
-        options?.signal?.throwIfAborted();
-        return await original(path, options);
-      } finally { completed = true; }
-    };
-    const shell = new Shell({ fs: fs.fuse! }).use(prCommands());
-    const execution = shell.exec("pr -t input", { signal: caller.signal });
-    void execution.then(() => { settled = true; }, () => { settled = true; });
-    let disposal: Promise<void> | undefined;
-    try {
-      await Promise.race([entered.promise, execution.then(() => assert.fail("whole-file read was not admitted"))]);
-      if (reason === "dispose") {
-        disposal = shell.dispose();
-        void disposal.then(() => { disposed = true; });
-      } else caller.abort(reason);
-      for (let turn = 0; turn < 12; turn++) await setImmediate();
-      assert.deepEqual({ completed, settled, disposed, reads }, { completed: false, settled: false, disposed: false, reads: 1 });
-      assert.equal(operationSignal?.aborted, true);
-      const expected = reason === "dispose" ? operationSignal!.reason : reason;
-      gate.resolve();
-      await assert.rejects(execution, error => Object.is(error, expected));
-      await disposal;
-      assert.equal(completed, true);
-      assert.equal(reads, 1);
-      assert.deepEqual(await original("/input"), Uint8Array.of(65, 10));
-    } finally { gate.resolve(); await execution.catch(() => {}); await shell.dispose(); }
-  });
-}
-
-for (const phase of ["reader next", "reader capability", "owned stdout"] as const) {
+for (const phase of ["native read", "native lookup", "owned stdout"] as const) {
   for (const reason of [false, 0, "", null, "dispose"] as const) {
     test(`pr actual Shell drains ${phase} for ${JSON.stringify(reason)}`, async () => {
-      const fs: MemoryFileSystem & Pick<FileSystem, "capabilitiesFor"> = new MemoryFileSystem();
+      const fs = new MemoryFileSystem();
       await fs.writeFile("/input", Buffer.from("A\nB\nC\n"));
       const entered = deferred(), gate = deferred();
       const caller = new AbortController(), consumer = new AbortController();
@@ -102,42 +48,25 @@ for (const phase of ["reader next", "reader capability", "owned stdout"] as cons
       let commandSignal: AbortSignal | undefined;
       let completed = false, settled = false, disposed = false;
       let reads = 0, returns = 0, writes = 0;
-      const originalRead = fs.readStream.bind(fs);
-      fs.readStream = (path, options) => {
+      const native = fs.fuse!, read = native.read, lookup = native.lookup, release = native.release;
+      native.read = async (ino, handle, offset, size, options) => {
         reads++;
-        const source = originalRead(path, options);
-        if (phase !== "reader next") return source;
-        return { [Symbol.asyncIterator]() {
-          const iterator = source[Symbol.asyncIterator]();
-          return {
-            async next() {
-              operationSignal = options?.signal;
-              entered.resolve();
-              try {
-                await gate.promise;
-                options?.signal?.throwIfAborted();
-                return await iterator.next();
-              } finally { completed = true; }
-            },
-            async return() {
-              returns++;
-              return await iterator.return?.() ?? { done: true, value: undefined };
-            },
-          };
-        } };
+        if (phase === "native read") {
+          operationSignal = options?.signal; entered.resolve();
+          try { await gate.promise; options?.signal?.throwIfAborted(); }
+          finally { completed = true; }
+        }
+        return read(ino, handle, offset, size, options);
       };
-      if (phase === "reader capability") {
-        const capabilities = fs.capabilitiesFor?.bind(fs);
-        fs.capabilitiesFor = async (path, options) => {
-          operationSignal = options?.signal;
-          entered.resolve();
-          try {
-            await gate.promise;
-            options?.signal?.throwIfAborted();
-            return await capabilities?.(path, options) ?? fs.capabilities;
-          } finally { completed = true; }
-        };
-      }
+      native.lookup = async (parent, name, options) => {
+        if (phase === "native lookup") {
+          operationSignal = options?.signal; entered.resolve();
+          try { await gate.promise; options?.signal?.throwIfAborted(); }
+          finally { completed = true; }
+        }
+        return lookup(parent, name, options);
+      };
+      native.release = async (...args) => { returns++; await release(...args); };
       const sink: ByteSink = {
         async write() { assert.fail("enrolled stdout must use owned writes"); },
         ownedOutput: {
@@ -171,8 +100,8 @@ for (const phase of ["reader next", "reader capability", "owned stdout"] as cons
         gate.resolve();
         await assert.rejects(execution, error => Object.is(error, reason === "dispose" ? operationSignal?.reason : reason));
         assert.equal(completed, true);
-        assert.equal(returns, phase === "reader next" ? 1 : 0);
-        if (phase === "reader capability") assert.equal(reads, 0);
+        assert.equal(returns, phase === "native lookup" ? 0 : 1);
+        if (phase === "native lookup") assert.equal(reads, 0);
         if (disposal) await disposal;
         else assert.equal((await shell.exec(":")).exitCode, 0);
         assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "A\nB\nC\n");
@@ -264,7 +193,7 @@ test("pr input failure waits for iterator cleanup before returning diagnostics",
   } finally { gate.resolve(); await execution.catch(() => {}); await shell.dispose(); }
 });
 
-for (const phase of ["readStream", "iterator"] as const) {
+for (const phase of ["open", "getattr"] as const) {
   for (const reason of [false, 0, "", null]) {
     test(`pr owns ${phase} acquisition that synchronously aborts with ${JSON.stringify(reason)}`, async () => {
       const fs = new MemoryFileSystem();
@@ -272,16 +201,15 @@ for (const phase of ["readStream", "iterator"] as const) {
       const caller = new AbortController();
       const entered = deferred(), gate = deferred();
       let reads = 0, returns = 0, settled = false;
-      fs.readStream = () => {
-        if (phase === "readStream") caller.abort(reason);
-        return { [Symbol.asyncIterator]() {
-          if (phase === "iterator") caller.abort(reason);
-          return {
-            async next() { reads++; assert.fail("canceled acquisition must not start a read"); },
-            async return() { returns++; entered.resolve(); await gate.promise; return { done: true, value: undefined }; },
-          };
-        } };
+      const native = fs.fuse!, open = native.open, getattr = native.getattr, release = native.release;
+      native.open = async (...args) => { const handle = await open(...args); if (phase === "open") caller.abort(reason); return handle; };
+      native.getattr = async (ino, handle, options) => {
+        const attr = await getattr(ino, handle, options);
+        if (phase === "getattr" && handle) caller.abort(reason);
+        return attr;
       };
+      native.read = async () => { reads++; assert.fail("canceled acquisition must not start a read"); };
+      native.release = async (...args) => { returns++; entered.resolve(); await gate.promise; await release(...args); };
       const shell = new Shell({ fs: fs.fuse! }).use(prCommands());
       const execution = shell.exec("pr -t input", { signal: caller.signal });
       void execution.then(() => { settled = true; }, () => { settled = true; });

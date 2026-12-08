@@ -3,7 +3,7 @@ import test from "node:test";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { toByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createPrCommand, prCommands, type PrLimits } from "../../../src/commands/pr/index.js";
 
 const nativeCases = [
@@ -45,7 +45,7 @@ for (const name of ["/dev/null", "null-link"]) test(`null input ignores stdin an
   } finally { await shell.dispose(); }
 });
 
-async function runDevice(fs: FileSystem, limits: Partial<PrLimits> = {}, overrides: Partial<CommandContext> = {}) {
+async function runDevice(fs: FuseFileSystem, limits: Partial<PrLimits> = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createPrCommand({ limits }).execute({
     command: "pr", args: ["-t", "device"], cwd: "/", env: { LC_ALL: "C", TZ: "UTC" }, fs,
@@ -56,17 +56,17 @@ async function runDevice(fs: FileSystem, limits: Partial<PrLimits> = {}, overrid
   return { ...result, stdout: Buffer.concat(stdout).toString("hex"), stderr: Buffer.concat(stderr).toString() };
 }
 
-async function characterFile(): Promise<FileSystem> {
+async function characterFile(): Promise<FuseFileSystem> {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/device", Uint8Array.of(255, 10, 65, 10));
-  const stat = fs.stat.bind(fs);
-  fs.stat = async (path, options) => ({ ...await stat(path, options), type: "character" });
-  return fs;
+  const native = fs.fuse!, lookup = native.lookup, open = native.open;
+  native.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: { ...entry.attr, type: "character" } }; };
+  native.open = (ino, options) => { const controls = { ...options }; delete controls.special; return open(ino, controls); };
+  return native;
 }
 
-for (const streaming of [true, false]) test(`nonempty VFS character input preserves raw bytes, streaming=${streaming}`, async () => {
+test("nonempty native character input preserves raw bytes", async () => {
   const fs = await characterFile();
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: streaming });
   assert.deepEqual(await runDevice(fs, { maxInputBytes: 32 }), { exitCode: 0, stdout: "ff0a410a", stderr: "" });
 });
 
@@ -78,10 +78,9 @@ for (const [limits, message] of [
 ] as const) test(`character input retains ${message} bound and iterator cleanup`, async () => {
   const fs = await characterFile();
   let returned = 0, reads = 0;
-  fs.readStream = () => ({ [Symbol.asyncIterator]() { return {
-    async next() { reads++; return { done: false, value: Buffer.from("abcd\n".repeat(10)) }; },
-    async return() { returned++; return { done: true, value: undefined }; },
-  }; } });
+  const release = fs.release;
+  fs.read = async () => { reads++; return Buffer.from("abcd\n".repeat(10)); };
+  fs.release = async (...args) => { returned++; await release(...args); };
   const result = await runDevice(fs, limits);
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes(`${message} limit exceeded`), result.stderr);
@@ -93,13 +92,10 @@ for (const reason of [false, 0, "", null]) test(`character acquisition cancellat
   const fs = await characterFile();
   const caller = new AbortController();
   let returned = 0, reads = 0;
-  fs.readStream = () => {
-    caller.abort(reason);
-    return { [Symbol.asyncIterator]() { return {
-      async next() { reads++; return { done: true, value: undefined }; },
-      async return() { returned++; return { done: true, value: undefined }; },
-    }; } };
-  };
+  const open = fs.open, release = fs.release;
+  fs.open = async (...args) => { const handle = await open(...args); caller.abort(reason); return handle; };
+  fs.read = async () => { reads++; return new Uint8Array(); };
+  fs.release = async (...args) => { returned++; await release(...args); };
   await assert.rejects(runDevice(fs, {}, { signal: caller.signal }), error => Object.is(error, reason));
   assert.deepEqual({ returned, reads }, { returned: 1, reads: 0 });
 });

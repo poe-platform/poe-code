@@ -4,7 +4,6 @@ import { Shell } from "../../../src/shell/shell.js";
 import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { prCommands } from "../../../src/commands/pr/index.js";
 import { createCommandArguments, type ByteSource } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
 import { nativeCases } from "./native-cases.js";
 
@@ -34,36 +33,34 @@ for (const [name, command, input, maximum, threshold, work] of [
   });
 }
 
-test("pr nonstreaming stat preflight refuses input before readFile admission", async () => {
-  const fs: MemoryFileSystem & Pick<FileSystem, "capabilitiesFor"> = new MemoryFileSystem();
+test("pr native input chunks are refused before exceeding retained memory", async () => {
+  const fs = new MemoryFileSystem();
   await fs.writeFile("/input", new Uint8Array(257).fill(65));
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
   let reads = 0;
-  fs.readFile = async () => { reads++; assert.fail("oversized stat must precede whole-file read"); };
-  fs.readStream = () => { assert.fail("streaming profile is disabled"); };
+  const read = fs.fuse!.read;
+  fs.fuse!.read = async (...args) => { reads++; return read(...args); };
   const shell = new Shell({ fs: fs.fuse! }).use(prCommands({ limits: { maxBufferedBytes: 512 } }));
   try {
     const result = await shell.exec("pr -t input");
     assert.equal(result.exitCode, 1);
-    assert.ok(result.stderr.includes("buffered input bytes limit exceeded"), result.stderr);
-    assert.equal(reads, 0);
+    assert.ok(result.stderr.includes("buffered bytes limit exceeded"), result.stderr);
+    assert.equal(reads, 1);
   } finally { await shell.dispose(); }
 });
 
-test("pr nonstreaming read carries the bounded maxBytes contract", async () => {
-  const fs: MemoryFileSystem & Pick<FileSystem, "capabilitiesFor"> = new MemoryFileSystem();
+test("pr native reads remain bounded under input and memory limits", async () => {
+  const fs = new MemoryFileSystem();
   await fs.writeFile("/input", Buffer.from("A\n"));
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
-  const original = fs.readFile.bind(fs);
-  const admitted: (number | undefined)[] = [];
-  fs.readFile = async (path, options) => { admitted.push(options?.maxBytes); return original(path, options); };
-  fs.readStream = () => { assert.fail("streaming profile is disabled"); };
+  const read = fs.fuse!.read;
+  const admitted: number[] = [];
+  fs.fuse!.read = async (ino, handle, offset, size, options) => { admitted.push(size); return read(ino, handle, offset, size, options); };
   const shell = new Shell({ fs: fs.fuse! }).use(prCommands({ limits: { maxBufferedBytes: 512, maxInputBytes: 300 } }));
   try {
     const result = await shell.exec("pr -t input");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "A\n");
-    assert.deepEqual(admitted, [256]);
+    assert.equal(admitted.length, 2);
+    assert.ok(admitted.every(size => size > 0 && size <= 16384));
   } finally { await shell.dispose(); }
 });
 
@@ -83,20 +80,19 @@ test("pr charges expanded tabs even when column truncation discards them", async
   } finally { await shell.dispose(); }
 });
 
-test("pr merged nonstreaming snapshots and copied chunks share retained memory admission", async context => {
-  const fs: MemoryFileSystem & Pick<FileSystem, "capabilitiesFor"> = new MemoryFileSystem();
+test("pr merged native chunks share retained memory admission", async context => {
+  const fs = new MemoryFileSystem();
   const input = Buffer.from("A\n".repeat(100));
   await fs.writeFile("/left", input);
   await fs.writeFile("/right", input);
-  fs.capabilitiesFor = async () => ({ ...fs.capabilities, streamingRead: false });
   const originalRead = fs.readFile.bind(fs);
   const snapshots = new WeakSet<Uint8Array>();
-  let snapshotBytes = 0, copiedBytes = 0;
-  let firstWrite: { snapshotBytes: number; copiedBytes: number } | undefined;
-  fs.readFile = async (path, options) => {
-    const content = await originalRead(path, options);
+  let copiedBytes = 0;
+  let firstWrite: number | undefined;
+  const read = fs.fuse!.read;
+  fs.fuse!.read = async (...args) => {
+    const content = await read(...args);
     snapshots.add(content);
-    snapshotBytes += content.length;
     return content;
   };
   const from = Uint8Array.from;
@@ -107,9 +103,9 @@ test("pr merged nonstreaming snapshots and copied chunks share retained memory a
   const shell = new Shell({ fs: fs.fuse! }).use(prCommands({ limits: { maxBufferedBytes: 512 } }));
   try {
     const result = await shell.exec("pr -t -m left right", { stdout: {
-      async write() { firstWrite ??= { snapshotBytes, copiedBytes }; },
+      async write() { firstWrite ??= copiedBytes; },
     } });
-    if (firstWrite) assert.ok(firstWrite.snapshotBytes + firstWrite.copiedBytes <= 512, JSON.stringify(firstWrite));
+    if (firstWrite !== undefined) assert.ok(firstWrite <= 512, String(firstWrite));
     else {
       assert.equal(result.exitCode, 1);
       assert.ok(result.stderr.includes("limit exceeded"), result.stderr);
@@ -144,7 +140,7 @@ for (const [limit, maximum, label] of [
 test("pr refuses excess file arguments before metadata or input admission", async () => {
   const fs = new MemoryFileSystem();
   let metadata = 0, reads = 0;
-  fs.stat = async () => { metadata++; assert.fail("file cap must precede stat"); };
+  fs.fuse!.lookup = async () => { metadata++; assert.fail("file cap must precede stat"); };
   const source: ByteSource = { async *[Symbol.asyncIterator]() { reads++; yield Uint8Array.of(65, 10); } };
   const shell = new Shell({ fs: fs.fuse! }).use(prCommands({ limits: { maxFiles: 1 } }));
   try {

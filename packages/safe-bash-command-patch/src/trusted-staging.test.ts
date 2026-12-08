@@ -55,6 +55,24 @@ test("patch refuses unavailable atomic publication before creating output", asyn
   assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["target"]);
 });
 
+test("patch refuses a directory without atomic publication before reporting changes", async t => {
+  const fs = await filesystem({ target: "old\n" }), core = fs.fuse!;
+  const lookup = core.lookup.bind(core), getattr = core.getattr.bind(core);
+  t.mock.method(core, "lookup", async (...args: Parameters<typeof lookup>) => {
+    const entry = await lookup(...args);
+    return { ...entry, attr: { ...entry.attr, atomicPublication: false } };
+  });
+  t.mock.method(core, "getattr", async (...args: Parameters<typeof getattr>) => ({ ...await getattr(...args), atomicPublication: false }));
+  const publish = t.mock.method(core as Required<typeof core>, "publish", async () => assert.fail("unsupported publication"));
+  const result = await run("patch", [], { fs, input: replacement });
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "patch: filesystem does not support conditional patch publication\n");
+  assert.equal(publish.mock.callCount(), 0);
+  assert.equal(await contents(fs, "target"), "old\n");
+  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["target"]);
+});
+
 test("patch refuses unavailable destination revisions before publication", async t => {
   const fs = await filesystem({ target: "old\n" }), core = fs.fuse!;
   const lookup = core.lookup.bind(core), getattr = core.getattr.bind(core);

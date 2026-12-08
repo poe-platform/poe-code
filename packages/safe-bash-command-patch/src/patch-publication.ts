@@ -35,6 +35,7 @@ export class PatchPublication {
     }
     const parent = paths.findLast(path => this.directories.has(path))!;
     await fs.access(this.directories.get(parent)!.ino, 3, { signal: this.context.signal });
+    if (this.directories.get(parent)!.attr.atomicPublication === false) throw new ToolError("filesystem does not support conditional patch publication");
     return paths.filter(path => path !== "/" && this.directories.has(path)).map(path => ({
       parent: this.directories.get(dirname(path))!.ino, name: new TextEncoder().encode(basename(path)), ino: this.directories.get(path)!.ino,
     }));

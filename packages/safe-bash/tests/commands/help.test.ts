@@ -83,20 +83,28 @@ test("GNU information options respect terminators, option values and env child a
 
 test("GNU information requests require no filesystem operations or backend capabilities", async () => {
   const fs = createMemoryFileSystem();
-  const unavailable = new Proxy(fs, {
+  const unavailable = new Proxy(fs.fuse!, {
     get(target, key) {
-      if (key === "capabilities") return { readOnly: true };
       const member = Reflect.get(target, key);
       if (typeof member === "function") return () => { assert.fail(`information accessed filesystem ${String(key)}`); };
       return member;
     },
   });
-  const shell = new Shell({ fs: unavailable }).use(agentCommands());
+  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
   try {
+    await shell.exec(":");
     for (const command of ["cat", "du", ...gnuUtilities]) {
       for (const flag of command === "cat" || command === "du" ? ["--version"] : ["--help", "--version"]) {
-        const result = await shell.exec(`${command} ${flag} -- /missing`);
-        assert.equal(result.exitCode, 0, result.stderr);
+        let stderr = "";
+        const result = await shell.commands.get(command)!.execute({
+          command, args: [flag, "--", "/missing"], fs: unavailable, cwd: "/", env: {},
+          signal: new AbortController().signal,
+          stdin: { [Symbol.asyncIterator]() { assert.fail("information consumed stdin"); } },
+          stdout: { async write() {} },
+          stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+        });
+        assert.equal(result.exitCode, 0, stderr);
+        assert.equal(stderr, "");
       }
     }
   } finally { await shell.dispose(); }

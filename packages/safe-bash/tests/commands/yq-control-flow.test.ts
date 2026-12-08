@@ -14,7 +14,7 @@ async function run(source: string, input: string | Uint8Array | ByteSource) {
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
   };
   const result = await createYqCommand().execute(context);
   return { status: result.exitCode, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };

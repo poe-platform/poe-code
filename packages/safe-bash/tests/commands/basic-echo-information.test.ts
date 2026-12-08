@@ -12,7 +12,7 @@ for (const external of [false, true]) for (const posix of [undefined, "", "1"]) 
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
       const context: CommandContext & { externalInvocation: boolean } = {
         command: "echo", args: [flag], cwd: "/work", env: posix === undefined ? {} : { POSIXLY_CORRECT: posix },
-        externalInvocation: external, fs: await fixture(), signal: new AbortController().signal, stdin: toByteSource(""),
+        externalInvocation: external, fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
       };

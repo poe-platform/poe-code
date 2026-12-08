@@ -7,7 +7,7 @@ import { toByteSource, type ByteSource, type ByteSink, type CommandContext } fro
 
 for (const [name, create, args] of [["pr", createPrCommand, ["-t"]], ["tsort", createTsortCommand, []]] as const) {
   const execute = async (overrides: Partial<CommandContext>) => create().execute({
-    command: name, args, cwd: "/", env: { LC_ALL: "C", TZ: "UTC" }, fs: new MemoryFileSystem(),
+    command: name, args, cwd: "/", env: { LC_ALL: "C", TZ: "UTC" }, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource("12 "),
     stdout: { async write() { assert.fail("unexpected stdout"); } },
     stderr: { async write() { assert.fail("unexpected stderr"); } }, ...overrides,

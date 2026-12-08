@@ -10,7 +10,7 @@ export function capture(args: readonly string[] = [], additions: Partial<Command
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
     command: "yes", args, cwd: "/", env: {},
-    fs: createMemoryFileSystem(),
+    fs: createMemoryFileSystem().fuse!,
     stdin: { [Symbol.asyncIterator]() { throw new Error("yes must not read stdin"); } },
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },

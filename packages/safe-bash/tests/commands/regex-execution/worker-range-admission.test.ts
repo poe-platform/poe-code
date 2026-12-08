@@ -65,7 +65,7 @@ for (const [flag, length] of [["-o", 100_000], ["-o", 100_001], ["-oc", 100_001]
     const expectedBytes = refused ? 0 : flag === "-oc" ? 2 : length * 2;
     let stdoutBytes = 0, stderr = "";
     const context: CommandContext = {
-      command: "grep", args: [flag, "a"], fs: new MemoryFileSystem(), cwd: "/", env: {},
+      command: "grep", args: [flag, "a"], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
       signal: new AbortController().signal, stdinIsDefault: false, stdin: toByteSource(Buffer.alloc(length, 97)),
       stdout: { async write(bytes) {
         assert.ok(bytes.length <= expectedBytes - stdoutBytes, "output must remain within the exact byte count");

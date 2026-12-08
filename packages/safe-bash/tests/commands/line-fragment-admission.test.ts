@@ -235,7 +235,7 @@ test("sort output retained by a sink survives later optimized invocations", asyn
   const retained: Uint8Array[] = [];
   for (const text of ["b\na\n", "z\ny\n"]) {
     const result = await definition.execute({
-      command: "sort", args: [], stdin: toByteSource(text), fs, cwd: "/work", env: {},
+      command: "sort", args: [], stdin: toByteSource(text), fs: fs.fuse!, cwd: "/work", env: {},
       signal: new AbortController().signal,
       stdout: { async write(bytes) { retained.push(bytes); } },
       stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },

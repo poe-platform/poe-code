@@ -23,7 +23,7 @@ for (const entry of cases) for (const external of [false, true]) {
       const context: CommandContext & { externalInvocation: boolean } = {
         command: "echo", args: values.args, argumentValues: values, cwd: "/work",
         env: posix === undefined ? {} : { POSIXLY_CORRECT: posix }, externalInvocation: external,
-        fs: await fixture(), signal: new AbortController().signal, stdin: toByteSource(""),
+        fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
       };

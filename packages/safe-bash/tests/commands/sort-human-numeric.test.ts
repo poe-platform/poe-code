@@ -308,7 +308,7 @@ test("sort comparison and numeric parsing paths preserve queued cancellation", a
       const fs = await fixture({ kept: "unchanged" });
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
       const context: CommandContext = {
-        command: "sort", args: [...args, "-o", "kept"], cwd: "/work", env: {}, fs,
+        command: "sort", args: [...args, "-o", "kept"], cwd: "/work", env: {}, fs: fs.fuse!,
         signal: controller.signal, stdin: toByteSource(`${"1".repeat(8192)}2M\n${"1".repeat(8192)}3M\n`),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } },

@@ -6,7 +6,7 @@ import { toByteSource, type ByteSink, type ByteSource, type CommandContext } fro
 
 async function execute(overrides: Partial<CommandContext>) {
   return createFactorCommand().execute({
-    command: "factor", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem(),
+    command: "factor", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource("12"),
     stdout: { async write() {} }, stderr: { async write() {} }, ...overrides,
   });

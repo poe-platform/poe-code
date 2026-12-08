@@ -27,7 +27,7 @@ for (const raw of [false, true]) {
 test("buffer and byte caps refuse string arguments before UTF-8 copying", async () => {
   const context: CommandContext = {
     command: "getopt", args: ["-o", "", "--", "éé"], cwd: "/", env: {},
-    fs: new MemoryFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
+    fs: new MemoryFileSystem().fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write() { assert.fail("normal output before refusal"); } }, stderr: { async write() {} },
   };
   const original = TextEncoder.prototype.encode;
@@ -115,7 +115,7 @@ for (const create of [createGetoptCommand, () => createGetoptCommands()[0]!]) {
         } });
         const context: CommandContext = {
           command: "getopt", args: phase === "stderr accessor" ? ["--bad"] : ["-o", ""],
-          cwd: "/", env: {}, fs: new MemoryFileSystem(), stdin: toByteSource(""), signal: caller.signal,
+          cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, stdin: toByteSource(""), signal: caller.signal,
           registerCleanup() { registered++; }, stdout: sink,
           get stderr() {
             if (phase === "stderr accessor") caller.abort(reason);

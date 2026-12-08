@@ -9,7 +9,7 @@ async function run(command: string, args: readonly string[]) {
   let stdout = "";
   let stderr = "";
   const result = await predicateCommands().find(definition => definition.name === command)!.execute({
-    command, args, cwd: "/", env: {}, fs: new MemoryFileSystem(),
+    command, args, cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

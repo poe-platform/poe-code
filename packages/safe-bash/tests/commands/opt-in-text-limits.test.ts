@@ -29,7 +29,7 @@ async function run(command: string, args: string[], options: { stdin?: string; c
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   const result = await options.commands.find(definition => definition.name === command)!.execute({
-    command, args, cwd: "/work", env: {}, fs, signal: new AbortController().signal,
+    command, args, cwd: "/work", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
     stdin: toByteSource(options.stdin ?? ""),
     stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
     stderr: { async write(bytes) { stderr.push(Buffer.from(bytes)); } },

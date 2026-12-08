@@ -10,7 +10,7 @@ for (const adapter of adapters.filter(adapter => adapter.name !== "real")) {
     const { fs } = await adapter.create(context);
     const bytes = new TextEncoder().encode("Changed12\r\n");
     await fs.writeFile("/Changed input.txt", bytes);
-    const shell = new Shell({ fs }).use(agentCommands());
+    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
     try {
       for (const option of ["-k 0.03", "-k0.03", "--kill-after 0.03", "--kill-after=0.03"]) {
         const result = await shell.exec(`timeout ${option} 2 cat 'Changed input.txt'`);

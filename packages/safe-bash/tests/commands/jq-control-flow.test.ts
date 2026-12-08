@@ -23,7 +23,7 @@ async function run(source: string, input = "null\n", args: string[] = []) {
     command: "jq", args: ["-c", ...args, source], stdin: toByteSource(input),
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
   };
   const result = await jqCommand().execute(context);
   return { status: result.exitCode, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };

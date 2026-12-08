@@ -104,7 +104,7 @@ for (const probe of frozen) {
     const signal = AbortSignal.timeout(1500);
     const options = { limits: { maxInputBytes: 65536, maxOutputBytes: 65536, maxValueBytes: 32768, maxResults: 4096, maxSteps: 100000 } };
     const result = route === "direct"
-      ? await createStructuredCommands(options).find(command => command.name === "jq")!.execute({ command: "jq", args: probe.argv, fs, cwd: "/", env: {}, stdin, stdinIsDefault: false, stdout: stdout.sink, stderr: stderr.sink, signal })
+      ? await createStructuredCommands(options).find(command => command.name === "jq")!.execute({ command: "jq", args: probe.argv, fs: fs.fuse!, cwd: "/", env: {}, stdin, stdinIsDefault: false, stdout: stdout.sink, stderr: stderr.sink, signal })
       : await new Shell({ fs: fs.fuse!, cwd: "/", env: {}, limits: { maxOutputBytes: 65536 } }).use(structuredCommands(options)).exec(["jq", ...probe.argv.map(quote)].join(" "), { stdin, stdout: stdout.sink, stderr: stderr.sink, signal });
     const actual = { status: result.exitCode, stdoutHex: stdout.hex(), stderrHex: stderr.hex() };
     const differingFields = (["status", "stdoutHex", "stderrHex"] as const).filter(field => actual[field] !== probe.expected[field]);

@@ -60,7 +60,7 @@ for (const raw of [false, true]) {
     const argumentValues = createCommandArguments(raw ? args.map(value => shellValueFromBytes(Buffer.from(value))) : args);
     const result = await formatPrintf({
       command: "printf", args: argumentValues.args, argumentValues, cwd: "/", env: { LC_ALL: "C" },
-      fs: new MemoryFileSystem(), signal: new AbortController().signal, stdin: toByteSource(""),
+      fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { diagnostics.push(bytes.slice()); } },
     });

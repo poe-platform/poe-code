@@ -54,8 +54,12 @@ for (const command of ["test", "["]) {
   test(`${command} preserves bounded filesystem predicates, negation and short circuiting`, async () => {
     const fs = await fixture({ file: "data" });
     let probes = 0;
-    const stat = fs.stat.bind(fs);
-    fs.stat = async (...args) => { probes++; return stat(...args); };
+    const core = fs.fuse!;
+    const lookup = core.lookup;
+    core.lookup = async (parent, name, options) => {
+      if (["file", "missing"].includes(new TextDecoder().decode(name))) probes++;
+      return lookup(parent, name, options);
+    };
     for (const [operands, expected] of [
       [parentheses(256, ["-f", "file"]), 0],
       [parentheses(256, ["-f", "missing"]), 1],

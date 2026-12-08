@@ -37,7 +37,7 @@ for (const raw of [false, true]) for (const entry of [
   const chunks: Uint8Array[] = [];
   const result = await basicCommands().find(command => command.name === "printf")!.execute({
     command: "printf", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-    fs: new MemoryFileSystem(), signal: new AbortController().signal, stdin: toByteSource(""),
+    fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes) { assert.equal(bytes.length, 0); } },
   });

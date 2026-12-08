@@ -119,7 +119,7 @@ test('JSON consumer closure drains cooperative stdout before invocation cleanup 
   };
   const command = createCsvkitCommands(options).find(item => item.name === 'in2csv')!;
   await assert.rejects(Promise.resolve(command.execute({
-    command: 'in2csv', args: ['-f', 'json'], cwd: '/', env: {}, fs, signal: caller.signal,
+    command: 'in2csv', args: ['-f', 'json'], cwd: '/', env: {}, fs: fs.fuse!, signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() {
       try { yield new TextEncoder().encode('[{"n":2},{"n":3}]'); }
       finally { inputClosed++; }

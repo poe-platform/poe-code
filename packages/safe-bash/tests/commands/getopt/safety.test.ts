@@ -11,7 +11,7 @@ import { createGetoptCommand, createGetoptCommands, getoptCommands, type GetoptC
 async function run(args: readonly string[] = [], options: GetoptCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createGetoptCommand(options).execute({
-    command: "getopt", args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem(),
+    command: "getopt", args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(value) { stdout.push(Uint8Array.from(value)); } },
     stderr: { async write(value) { stderr.push(Uint8Array.from(value)); } }, ...overrides,

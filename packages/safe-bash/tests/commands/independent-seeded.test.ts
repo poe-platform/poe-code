@@ -67,8 +67,9 @@ test("64 deterministic NUL-delimited xargs cases preserve literal argv and empty
     const args = Array.from({ length: 1 + next() % 20 }, () => alphabet[next() % alphabet.length]!);
     const batchSize = 1 + next() % 7;
     const batches: string[][] = [];
+    const fs = await fixture();
     const result = await run("xargs", ["-0", "-n", String(batchSize), "custom"], {
-      stdin: chunks(args.join("\0") + "\0", seed % 9 + 1),
+      fs, stdin: chunks(args.join("\0") + "\0", seed % 9 + 1),
       async execute(context) {
         assert.equal((await collectBytes(context.stdin, { maxBytes: 1 })).length, 0);
         batches.push([...context.args]);
@@ -78,7 +79,7 @@ test("64 deterministic NUL-delimited xargs cases preserve literal argv and empty
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(batches.flat(), args, String(seed));
     assert(batches.every(batch => batch.length <= batchSize));
-    await assert.rejects(result.fs.stat("/work/stolen"), { code: "ENOENT" });
+    await assert.rejects(fs.stat("/work/stolen"), { code: "ENOENT" });
   }
 });
 

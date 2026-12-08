@@ -246,7 +246,7 @@ test("csvjson stress: consumer-owned stdout closure drains a cooperative pending
   const write = async (bytes: Uint8Array) => { writes.push(new TextDecoder().decode(bytes)); };
   const execution = Promise.resolve(definition.execute({
     command: "csvjson", args: ["--stream", "-I", "-y0"], cwd: "/", env: {},
-    fs: new MemoryFileSystem(), signal: caller.signal,
+    fs: new MemoryFileSystem().fuse!, signal: caller.signal,
     stdin: { [Symbol.asyncIterator]: () => ({
       async next() {
         assert.ok(cleanups.length > 0, "cleanup must be registered before input acquisition");

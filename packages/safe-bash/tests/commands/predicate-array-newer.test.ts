@@ -20,13 +20,17 @@ for (const command of ["test", "[", "[["]) {
   test(`${command} -N compares modification and access times and follows symlinks`, async () => {
     const fs = await fixture({ file: "data" });
     await fs.symlink("file", "/work/link");
-    const stat = fs.stat.bind(fs);
-    let atimeMs = 9;
-    fs.stat = async (path, options) => ({ ...await stat(path, options), mtimeMs: 10, atimeMs });
+    const core = fs.fuse!;
+    const lookup = core.lookup;
+    let atimeNs = 9_000_000n;
+    core.lookup = async (...args) => {
+      const entry = await lookup(...args);
+      return { ...entry, attr: { ...entry.attr, mtimeNs: 10_000_000n, atimeNs } };
+    };
     const shell = new Shell({ fs: fs.fuse!, cwd: "/work", commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
     try {
       for (const [access, expected] of [[9, "0"], [10, "1"], [11, "1"]] as const) {
-        atimeMs = access;
+        atimeNs = BigInt(access) * 1_000_000n;
         const result = await shell.exec(["file", "link", "missing", ""].map(value => expression("-N", value)).join("; "));
         assert.equal(result.stdout, `${expected}\n${expected}\n1\n1\n`);
         assert.equal(result.stderr, "");

@@ -85,14 +85,8 @@ test("backup suffix cannot overwrite the source", async () => {
 
 test("backup rename refusal is admitted before modifying any destination", async () => {
   const fs = await fixture({ input: "new", output: "old" });
-  const restricted = new Proxy(fs, {
-    get(target, property) {
-      if (property === "capabilities") return { ...target.capabilities, rename: false };
-      if (property === "capabilitiesFor") return undefined;
-      const member: unknown = Reflect.get(target, property, target);
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
+  const restricted = { ...fs.fuse! };
+  delete restricted.rename;
   const shell = new Shell({ fs: restricted, cwd: "/work" }).use(agentCommands());
   assert.equal((await shell.exec("cp -b input output")).exitCode, 1);
   assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "old");

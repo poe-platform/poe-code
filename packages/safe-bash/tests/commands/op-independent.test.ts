@@ -107,8 +107,9 @@ test("independent op child dispatch masks both streams and preserves parent envi
 test("independent op denial precedes VFS acquisition and child invocation", async () => {
   const fs = createMemoryFileSystem();
   let reads = 0;
-  const readFile = fs.readFile.bind(fs);
-  fs.readFile = async (...args) => { reads++; return readFile(...args); };
+  const core = fs.fuse!;
+  const open = core.open;
+  core.open = async (...args) => { reads++; return open(...args); };
   const backend = backendFixture();
   const shell = new Shell({ fs: fs.fuse! });
   let decisions = 0;

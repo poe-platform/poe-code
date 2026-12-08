@@ -70,7 +70,7 @@ for (const argument of ["", " ", "1 2", "[1,]", '{"x":', "truefalse"]) {
   test(`jq rejects malformed JSON positional argument ${JSON.stringify(argument)} before reading files or stdin`, async () => {
     const fs = new MemoryFileSystem();
     fs.readStream = () => { throw new Error("must not acquire files"); };
-    const result = await run(["-f", "filter.jq", "--jsonargs", argument], unreadable, {}, { fs });
+    const result = await run(["-f", "filter.jq", "--jsonargs", argument], unreadable, {}, { fs: fs.fuse! });
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "jq: invalid JSON text passed to --jsonargs\n");

@@ -10,7 +10,7 @@ import { shellValueFromBytes } from "../../../src/contracts/value.js";
 async function run(args: string[], limits: Partial<FactorLimits>, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createFactorCommand({ limits }).execute({
-    command: "factor", args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem(),
+    command: "factor", args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(value) { stdout.push(Uint8Array.from(value)); } },
     stderr: { async write(value) { stderr.push(Uint8Array.from(value)); } }, ...overrides,

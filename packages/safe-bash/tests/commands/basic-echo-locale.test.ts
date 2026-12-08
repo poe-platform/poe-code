@@ -38,7 +38,7 @@ for (const locale of ["C", "POSIX", "C.UTF-8"]) {
     const chunks: Uint8Array[] = [];
     await basicCommands().find(command => command.name === "echo")!.execute({
       command: "echo", args: argumentValues.args, argumentValues, cwd: "/work", env: { LC_ALL: locale },
-      fs: await fixture(), signal: new AbortController().signal, stdin: toByteSource(""),
+      fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { assert.equal(bytes.length, 0); } },
     });

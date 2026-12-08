@@ -8,7 +8,7 @@ async function format(args: readonly string[], input: string | ByteSource, overr
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const result = await numfmtCommand(limits).execute({
-    command: "numfmt", args, cwd: "/work", env: { LC_ALL: "C" }, fs: new MemoryFileSystem(),
+    command: "numfmt", args, cwd: "/work", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
     stdin: typeof input === "string" ? toByteSource(input) : input,
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },

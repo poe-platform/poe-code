@@ -10,7 +10,7 @@ import { createFactorCommand, createFactorCommands, factorCommands, type FactorC
 async function run(args: string[] = [], input = "12 18", options: FactorCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createFactorCommand(options).execute({
-    command: "factor", args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem(),
+    command: "factor", args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource(input),
     stdout: { async write(value) { stdout.push(Uint8Array.from(value)); } },
     stderr: { async write(value) { stderr.push(Uint8Array.from(value)); } }, ...overrides,

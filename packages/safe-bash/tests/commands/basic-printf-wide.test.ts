@@ -184,7 +184,7 @@ for (const entry of cases) for (const raw of [false, true]) {
     const chunks: Uint8Array[] = [];
     const result = await formatPrintf({
       command: "printf", args: argumentValues.args, argumentValues, cwd: "/work", env: { LC_ALL: "C.UTF-8" },
-      fs: await fixture(), signal: new AbortController().signal, stdin: toByteSource(""),
+      fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { assert.equal(bytes.length, 0); } },
     });
@@ -226,7 +226,7 @@ for (const entry of [
     const chunks: Uint8Array[] = [];
     const result = await formatPrintf({
       command: "printf", args: argumentValues.args, argumentValues, cwd: "/work", env: { LC_ALL: locale },
-      fs: await fixture(), signal: new AbortController().signal, stdin: toByteSource(""),
+      fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { assert.equal(bytes.length, 0); } },
     });
@@ -268,7 +268,7 @@ for (const format of ["%S", "%.0ls", "%" + "l".repeat(8192) + "s"]) {
       const argumentValues = createCommandArguments([format, "a".repeat(8192)]);
       await assert.rejects(formatPrintf({
         command: "printf", args: argumentValues.args, argumentValues, cwd: "/work", env: { LC_ALL: "C.UTF-8" },
-        fs: await fixture(), signal: controller.signal, stdin: toByteSource(""),
+        fs: (await fixture()).fuse!, signal: controller.signal, stdin: toByteSource(""),
         stdout: { async write() { writes++; } },
         stderr: { async write() { writes++; } },
       }), error => Object.is(error, reason));

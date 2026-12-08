@@ -37,7 +37,7 @@ for (const [index, capture] of reference.cases.entries()) {
     } };
     try {
       const result = await command.execute({ command: "csvformat", args: capture.argv,
-        cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal,
         stdin, stdinIsDefault: false,
         stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
         stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } },

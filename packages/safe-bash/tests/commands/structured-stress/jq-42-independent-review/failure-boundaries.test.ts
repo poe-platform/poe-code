@@ -8,7 +8,7 @@ async function execute(overrides: Partial<CommandContext>) {
   const stdout = collector();
   const stderr = collector();
   const command = createStructuredCommands().find(command => command.name === "jq")!;
-  const result = await command.execute({ command: "jq", args: ["-c", "."], fs: new MemoryFileSystem(), cwd: "/", env: {}, stdin: (async function* () { yield Buffer.from("1\n2\n"); })(), stdinIsDefault: false, stdout: stdout.sink, stderr: stderr.sink, signal: AbortSignal.timeout(1500), ...overrides });
+  const result = await command.execute({ command: "jq", args: ["-c", "."], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, stdin: (async function* () { yield Buffer.from("1\n2\n"); })(), stdinIsDefault: false, stdout: stdout.sink, stderr: stderr.sink, signal: AbortSignal.timeout(1500), ...overrides });
   return { status: result.exitCode, stdoutHex: stdout.hex(), stderrHex: stderr.hex() };
 }
 

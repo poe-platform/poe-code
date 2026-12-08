@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { toByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createCurlCommand, type HttpResponse, type NetworkCommandsOptions } from "../../../src/commands/network/index.js";
 
 export function deferred<Value>() {
@@ -34,7 +34,7 @@ export function start(args: readonly string[], options: NetworkCommandsOptions, 
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
     command: "curl", args: ["--max-time", "1.5", ...args], cwd: "/", env: {}, signal: controller.signal,
-    fs: new Proxy({} as FileSystem, { get(_target, property) { assert.fail(`Unexpected VFS access: ${String(property)}`); } }),
+    fs: new Proxy({} as FuseFileSystem, { get(_target, property) { assert.fail(`Unexpected VFS access: ${String(property)}`); } }),
     stdin: toByteSource(""),
     stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
     stderr: { async write(chunk) { stderr.push(chunk.slice()); } },

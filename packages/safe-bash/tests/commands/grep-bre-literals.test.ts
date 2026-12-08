@@ -70,7 +70,7 @@ for (const reason of [false, Object.freeze({ abort: "BRE literal output" })]) te
   const controller = new AbortController();
   let writes = 0;
   const context: CommandContext = {
-    command: "grep", args: ["-o", "a+b"], stdin: toByteSource("a+b a+b\n"), cwd: "/", env: {}, fs, signal: controller.signal,
+    command: "grep", args: ["-o", "a+b"], stdin: toByteSource("a+b a+b\n"), cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
     stdout: { async write(bytes) { if (bytes.length) { assert.deepEqual(bytes, new TextEncoder().encode("a+b")); writes++; controller.abort(reason); } } },
     stderr: { async write() { throw new Error("unexpected cancellation diagnostic"); } },
   };

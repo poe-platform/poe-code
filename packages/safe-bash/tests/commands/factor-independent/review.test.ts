@@ -9,7 +9,7 @@ import { toByteSource, type ByteSource, type ByteSink, type CommandContext } fro
 async function direct(overrides: Partial<CommandContext>, limits: Partial<FactorLimits> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createFactorCommand({ limits }).execute({
-    command: "factor", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem(),
+    command: "factor", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal, stdin: toByteSource("12"),
     stdout: { async write(value) { stdout.push(Uint8Array.from(value)); } },
     stderr: { async write(value) { stderr.push(Uint8Array.from(value)); } }, ...overrides,

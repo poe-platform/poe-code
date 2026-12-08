@@ -92,7 +92,11 @@ describe.each(["direct", "python"] as const)("memory canonical descriptors (%s)"
     await fs.symlink("/missing", "/link");
     await expect(fs.open("/missing", { access: "write" })).rejects.toMatchObject({ code: "ENOENT" });
     await expect(fs.open("/link", { access: "write", creation: "exclusive" })).rejects.toMatchObject({ code: "EEXIST" });
-    await expect(fs.open("/dir", { access: "read" })).rejects.toMatchObject({ code: "EISDIR" });
+    if (transport === "python") {
+      const directory = await fs.open("/dir", { access: "read" });
+      try { await expect(directory.read(new Uint8Array(1), null)).rejects.toMatchObject({ code: "EISDIR" }); }
+      finally { await directory.close(); }
+    } else await expect(fs.open("/dir", { access: "read" })).rejects.toMatchObject({ code: "EISDIR" });
     await expect(fs.open("/new/", { access: "write", creation: "ifMissing" })).rejects.toMatchObject({ code: "ENOENT" });
     const fd = await fs.open("/dir/../link", { access: "write", creation: "ifMissing" });
     await fd.write(bytes("ok"), 3);

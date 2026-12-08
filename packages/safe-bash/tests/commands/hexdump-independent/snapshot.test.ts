@@ -16,7 +16,7 @@ function fixture() {
   const cleanups: InvocationCleanup[] = [];
   let pulls = 0;
   const context: CommandContext = {
-    command: "hexdump", args: ["-C"], fs, cwd: "/", env: { LC_ALL: "C" }, signal: caller.signal,
+    command: "hexdump", args: ["-C"], fs: fs.fuse!, cwd: "/", env: { LC_ALL: "C" }, signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() { pulls++; yield Uint8Array.of(65); } },
     stdout: { async write(bytes) { writes.push(new Uint8Array(bytes)); } },
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },

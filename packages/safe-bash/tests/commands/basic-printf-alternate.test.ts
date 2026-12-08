@@ -84,7 +84,7 @@ for (const [format, args, expected, character, warnings] of [
     const stderr: Uint8Array[] = [];
     const result = await formatPrintf({
       command: "printf", args: argumentValues.args, argumentValues, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" },
-      fs: await fixture(), signal: new AbortController().signal, stdin: toByteSource(""),
+      fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
       stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
     });
@@ -124,7 +124,7 @@ for (const entry of [
     const chunks: Uint8Array[] = [];
     const result = await formatPrintf({
       command: "printf", args: argumentValues.args, argumentValues, cwd: "/work", env: { LC_ALL: "C.UTF-8" },
-      fs: await fixture(), signal: new AbortController().signal, stdin: toByteSource(""),
+      fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { assert.equal(bytes.length, 0); } },
     });

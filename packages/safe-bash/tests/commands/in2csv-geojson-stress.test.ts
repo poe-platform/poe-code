@@ -58,7 +58,7 @@ test('in2csv geojson awaits injected stdout backpressure and registers idempoten
   let returns = 0;
   const input = new TextEncoder().encode(item.stdin);
   const pending = Promise.resolve(command.execute({
-    command: 'in2csv', args: ['-f', 'geojson'], cwd: '/', env: {}, fs: new MemoryFileSystem(),
+    command: 'in2csv', args: ['-f', 'geojson'], cwd: '/', env: {}, fs: new MemoryFileSystem().fuse!,
     signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() {
       assert.ok(cleanups.length > 0, 'cleanup must be registered before input acquisition');
@@ -92,7 +92,7 @@ test('in2csv geojson caller cancellation drains a cooperative pending borrowed i
   const gate = new Promise<void>(resolve => { finishRead = resolve; });
   let returns = 0;
   const pending = Promise.resolve(command.execute({
-    command: 'in2csv', args: ['-f', 'geojson'], cwd: '/', env: {}, fs: new MemoryFileSystem(), signal: caller.signal,
+    command: 'in2csv', args: ['-f', 'geojson'], cwd: '/', env: {}, fs: new MemoryFileSystem().fuse!, signal: caller.signal,
     stdin: { [Symbol.asyncIterator]() {
       assert.ok(cleanups.length > 0);
       return {

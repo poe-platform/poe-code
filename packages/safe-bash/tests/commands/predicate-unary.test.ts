@@ -48,11 +48,15 @@ for (const command of ["test", "["]) {
       assert.equal((await run(command, args(flag, "missing"), { fs, commands: predicateCommands() })).stderr, "");
     }
   });
-  test(`${command} uses reported special-node mode bits`, async () => {
+  test(`${command} uses reported special-node types and mode bits`, async () => {
     const fs = await fixture({ file: "data" });
-    const stat = await fs.stat("/work/file");
+    const core = fs.fuse!;
+    const lookup = core.lookup;
     for (const [flag, mode] of [["-b", 0o060600], ["-p", 0o010600], ["-S", 0o140600]] as const) {
-      fs.stat = async () => ({ ...stat, mode });
+      core.lookup = async (...args) => {
+        const entry = await lookup(...args);
+        return entry.attr.type === "file" ? { ...entry, attr: { ...entry.attr, mode, type: flag === "-p" ? "fifo" : flag === "-S" ? "socket" : "file" } } : entry;
+      };
       assert.equal((await run(command, args(flag, "file"), { fs, commands: predicateCommands() })).exitCode, 0);
     }
   });

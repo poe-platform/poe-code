@@ -62,7 +62,7 @@ async function run(input: string, limits?: Partial<YqLimits>): Promise<{ status:
   const stderr = sink();
   const context: CommandContext = {
     command: "yq", args: [], stdin: toByteSource(input), stdout, stderr, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
   };
   const result = await createYqCommand(limits === undefined ? {} : { limits }).execute(context);
   return { status: result.exitCode, stderr: new TextDecoder().decode(Buffer.concat(stderr.chunks)) };

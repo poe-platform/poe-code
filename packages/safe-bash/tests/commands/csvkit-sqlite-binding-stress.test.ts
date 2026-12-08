@@ -131,7 +131,7 @@ test("bound SQLite output consumer closure finalizes real statement and session 
     writes.push(new TextDecoder().decode(bytes));
   };
   const execution = Promise.resolve(definition.execute({ command: "sql2csv", args: ["--query", "WITH t(x) AS (VALUES(1),(2),(3)) SELECT x FROM t"],
-    cwd: "/", env: {}, fs: new MemoryFileSystem(), signal: caller.signal,
+    cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() { assert.fail("explicit SQL must not acquire stdin"); yield new Uint8Array(); } },
     stdout: { write, ownedOutput: { consumerClosed: consumer.signal, write } },
     stderr: { async write() { assert.fail("output cancellation must not emit diagnostics"); } },

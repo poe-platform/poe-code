@@ -174,7 +174,7 @@ for (const cancellation of ["consumer", "caller"]) test(`csvjson GeoJSON stress:
   const write = async (bytes: Uint8Array) => { writes.push(new TextDecoder().decode(bytes)); };
   const execution = Promise.resolve(definition.execute({
     command: "csvjson", args: ["--stream", "-I", "-y0", "--lat", "lat", "--lon", "lon", "--type", "fill"], cwd: "/", env: {},
-    fs: new MemoryFileSystem(), signal: caller.signal,
+    fs: new MemoryFileSystem().fuse!, signal: caller.signal,
     stdin: { [Symbol.asyncIterator]: () => ({
       async next() {
         assert.ok(cleanups.length > 0, "cleanup must precede input acquisition");

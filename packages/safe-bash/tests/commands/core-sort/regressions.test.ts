@@ -14,7 +14,7 @@ for (const row of native.observations) test(`sort GNU9.7 byte equality: ${row.na
 });
 
 async function context(input: string, stdout: CommandContext["stdout"], signal = new AbortController().signal): Promise<CommandContext> {
-  return { command: "sort", args: [], cwd: "/work", env: { LC_ALL: "C" }, fs: await fixture(), signal, stdin: toByteSource(input), stdout, stderr: { async write() {} } };
+  return { command: "sort", args: [], cwd: "/work", env: { LC_ALL: "C" }, fs: (await fixture()).fuse!, signal, stdin: toByteSource(input), stdout, stderr: { async write() {} } };
 }
 const sort = createStandardCommands().find(command => command.name === "sort")!;
 

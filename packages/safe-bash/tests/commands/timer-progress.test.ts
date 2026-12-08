@@ -11,7 +11,7 @@ import { shellValueFromBytes } from "../../src/contracts/value.js";
 import type { CommandContext } from "../../src/contracts/index.js";
 function captureContext(args: readonly string[], additions: Partial<CommandContext> = {}) {
   const context: CommandContext = { command: "timeout", args, cwd: "/", env: {},
-    fs: createMemoryFileSystem(), signal: new AbortController().signal,
+    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} }, stderr: { async write() {} }, ...additions };
   return { context };

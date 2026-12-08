@@ -114,7 +114,7 @@ for (const reason of [false, Object.freeze({ cancelled: "UTF-8 output" })]) test
   const controller = new AbortController();
   let writes = 0;
   const context: CommandContext = {
-    command: "grep", args: ["-Eo", "."], stdin: toByteSource("é😀\n"), cwd: "/", env: {}, fs, signal: controller.signal,
+    command: "grep", args: ["-Eo", "."], stdin: toByteSource("é😀\n"), cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
     stdout: { async write(bytes) {
       if (!bytes.length) return;
       assert.deepEqual(bytes, new Uint8Array(Buffer.from("é")));

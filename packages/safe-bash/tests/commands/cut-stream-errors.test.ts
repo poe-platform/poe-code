@@ -86,9 +86,10 @@ for (const code of ["EIO", "EFBIG"] as const) {
 }
 
 test("tee defaults allow more than 64 targets", async () => {
+  const fs = await fixture();
   const result = await run("tee", Array.from({ length: 65 }, (_, index) => `target-${index}`), {
-    commands: streamCommands(), stdin: "content\n",
+    commands: streamCommands(), stdin: "content\n", fs,
   });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(new TextDecoder().decode(await result.fs.readFile("/work/target-64")), "content\n");
+  assert.equal(new TextDecoder().decode(await fs.readFile("/work/target-64")), "content\n");
 });

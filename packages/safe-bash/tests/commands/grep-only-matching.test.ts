@@ -95,7 +95,7 @@ for (const reason of [false, Object.freeze({ cancelled: "match output" })]) test
   const controller = new AbortController();
   let writes = 0;
   const context: CommandContext = {
-    command: "grep", args: ["-Fo", "a"], stdin: toByteSource("aaa\n"), cwd: "/", env: {}, fs, signal: controller.signal,
+    command: "grep", args: ["-Fo", "a"], stdin: toByteSource("aaa\n"), cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
     stdout: { async write(bytes) { if (bytes.length) { writes++; controller.abort(reason); } } },
     stderr: { async write() { throw new Error("cancelled invocation emitted a diagnostic"); } },
   };

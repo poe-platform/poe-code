@@ -2,7 +2,7 @@ import { access, readFile } from "node:fs/promises";
 import { posix } from "node:path";
 import { CommandRegistry } from "../src/contracts/command.js";
 import type { CommandDefinition } from "../src/contracts/command.js";
-import type { FileSystem } from "../src/contracts/filesystem.js";
+import type { FileSystem, FileType } from "@poe-code/safe-fs";
 import type { VirtualShellPlugin } from "../src/contracts/plugin.js";
 import type { Engine, Observation } from "./model.js";
 
@@ -23,7 +23,7 @@ export interface Streams {
 
 export interface SnapshotFs {
   list(path: string): Promise<string[]>;
-  type(path: string): Promise<"file" | "directory" | "symlink" | "other">;
+  type(path: string): Promise<FileType | "other">;
   read(path: string): Promise<Uint8Array>;
 }
 
@@ -114,7 +114,7 @@ export async function createHarness(
       return (module[factory] as () => VirtualShellPlugin)();
     }));
     const commands = new CommandRegistry();
-    const shell = new Shell({ fs, commands, cwd: fixtureRoot,
+    const shell = new Shell({ fs: fs.fuse!, commands, cwd: fixtureRoot,
       env: { ...environment, ...env }, limits: { maxOutputBytes, maxCommands: 10000, maxLoopIterations: 10000, pipeHighWaterMark: 4096 } });
     for (const plugin of plugins) shell.use(plugin);
     const initialized = await shell.exec("", { stdin: new Uint8Array() });

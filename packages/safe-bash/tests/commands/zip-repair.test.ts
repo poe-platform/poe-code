@@ -334,9 +334,9 @@ for (const flag of ["-A", "-F", "-FF"]) test(`${flag} cancellation during stage 
   await fs.writeFile("/work/repaired.zip", Buffer.from("preserve destination"));
   const before = await fs.readFile("/work/sample.zip");
   const controller = new AbortController(), reason = new Error("cancel staged repair");
-  const guarded = new Proxy(fs, { get(target, property) {
+  const guarded = new Proxy(fs.fuse!, { get(target, property) {
     const value = Reflect.get(target, property);
-    if (property === "createStagedFile") return async (...args: unknown[]) => {
+    if (property === "createAnonymous") return async (...args: unknown[]) => {
       const stage = await Reflect.apply(value, target, args);
       controller.abort(reason);
       return stage;

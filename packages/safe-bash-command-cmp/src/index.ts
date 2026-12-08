@@ -242,7 +242,6 @@ class Cursor {
         const remaining = this.stat!.size - skip;
         this.size = remaining > 0n ? remaining : 0n;
       }
-      if (limit === 0) { this.skip = 0n; return; }
       const handle = this.handle;
       if (!handle) return;
       let seekable = false;

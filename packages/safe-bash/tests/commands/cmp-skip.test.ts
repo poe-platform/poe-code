@@ -3,6 +3,7 @@ import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { cmpCommand } from "../../src/commands/cmp.js";
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import {
   FsError,
   type ByteSource,
@@ -11,9 +12,8 @@ import {
 } from "../../src/contracts/index.js";
 import { fixture } from "./helpers.js";
 
-for (const retainedOnly of [false, true]) test(`cmp unequal shared regular-file skips preserve the admitted cursor, retainedOnly=${retainedOnly}`, async () => {
+test("cmp unequal shared regular-file skips preserve the admitted cursor", async () => {
   const fs = await fixture({ left: new Uint8Array(100).fill(1) });
-  if (retainedOnly) Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false } });
   const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } });
   const comparator = cmpCommand();
   let position = -1;
@@ -74,7 +74,7 @@ for (const skip of [0, 1, 4095, 4096, 4097, 8192, 8193])
         ],
         cwd: "/work",
         env: { LC_ALL: "C" },
-        fs,
+        fs: fs.fuse!,
         signal: new AbortController().signal,
         stdin: {
           [Symbol.asyncIterator]() {
@@ -239,7 +239,7 @@ for (const reason of [false, 0, null])
         args: ["-n0", "-i9223372036854775807:0", "-", "right"],
         cwd: "/work",
         env: {},
-        fs,
+        fs: fs.fuse!,
         stdin: source,
         signal: controller.signal,
         registerCleanup(close) {
@@ -289,48 +289,42 @@ for (const reason of [false, 0, null])
 
 for (const limit of [0, 1])
   for (const skip of [0, 2])
-    test(`cmp nonregular named stream prefix has positive chunk admission: skip=${skip} limit=${limit}`, async () => {
+    test(`cmp nonregular named stream prefix has positive chunk admission: skip=${skip} limit=${limit}`, async t => {
       const memory = await fixture({ stream: "abc", right: "a" });
       const chunks: number[] = [];
       let pulls = 0;
       let closed = 0;
-      const capabilities = { ...memory.capabilities, retainedRead: false };
-      const fs = new Proxy(memory, {
+      const core = memory.fuse!;
+      const entry = await resolveFusePath(core, "/work/stream");
+      const stream = entry.ino;
+      t.after(entry.forget);
+      const fs = new Proxy(core, {
         get(target, key) {
-          if (key === "capabilities") return capabilities;
-          if (key === "capabilitiesFor") return async () => capabilities;
-          if (key === "stat")
-            return async (path: string) => {
-              const stat = await target.stat(path);
-              return path === "/work/stream" ? { ...stat, type: "character" } : stat;
-            };
-          if (key === "readStream")
-            return (path: string, options: { chunkSize: number }) => {
-              if (path !== "/work/stream") return target.readStream(path, options);
-              chunks.push(options.chunkSize);
-              assert.ok(
-                options.chunkSize > 0 && options.chunkSize <= 4096,
-                "nonregular stream chunk size must be positive"
-              );
-              return {
-                [Symbol.asyncIterator]() {
-                  return {
-                    async next() {
-                      pulls++;
-                      assert.ok(
-                        pulls <= skip + limit,
-                        "read beyond skipped prefix and comparison limit"
-                      );
-                      return { done: false, value: Uint8Array.of(97) };
-                    },
-                    async return() {
-                      closed++;
-                      return { done: true, value: undefined };
-                    }
-                  };
-                }
-              };
-            };
+          if (key === "fileInfo") return async () => ({ seekable: false });
+          if (key === "open") return async (ino: typeof core.root, options: Parameters<typeof core.open>[1]) => {
+            const { special: ignoredSpecial, ...controls } = options ?? {};
+            return target.open(ino, controls);
+          };
+          if (key === "getattr") return async (...args: Parameters<typeof core.getattr>) => {
+            const attr = await target.getattr(...args);
+            return args[0] === stream ? { ...attr, type: "character" as const } : attr;
+          };
+          if (key === "lookup") return async (...args: Parameters<typeof core.lookup>) => {
+            const found = await target.lookup(...args);
+            return found.ino === stream ? { ...found, attr: { ...found.attr, type: "character" as const } } : found;
+          };
+          if (key === "read") return async (...args: Parameters<typeof core.read>) => {
+            if (args[0] !== stream) return target.read(...args);
+            chunks.push(args[3]);
+            assert.ok(args[3] > 0 && args[3] <= 4096, "nonregular read size must be positive");
+            pulls++;
+            assert.ok(pulls <= skip + limit, "read beyond skipped prefix and comparison limit");
+            return Uint8Array.of(97);
+          };
+          if (key === "release") return async (...args: Parameters<typeof core.release>) => {
+            if (args[0] === stream) closed++;
+            return target.release(...args);
+          };
           const value: unknown = Reflect.get(target, key);
           return typeof value === "function" ? value.bind(target) : value;
         }
@@ -356,6 +350,6 @@ for (const limit of [0, 1])
       });
       assert.deepEqual([result.exitCode, errors.map(String)], [0, []]);
       assert.equal(pulls, skip + limit);
-      assert.deepEqual(chunks, skip || limit ? [limit || skip] : []);
-      assert.equal(closed, skip || limit ? 1 : 0);
+      assert.equal(chunks.length, skip + limit);
+      assert.equal(closed, 1);
     });

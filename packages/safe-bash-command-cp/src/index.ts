@@ -1,4 +1,4 @@
-import { resolveFusePath, scopeFuseFileSystem, realpathFusePath, readlinkFusePath, mkdirFusePath, removeFusePath, symlinkFusePath, linkFusePath, setattrFusePath, writeFuseFile, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
+import { resolveFuseParent, resolveFusePath, scopeFuseFileSystem, realpathFusePath, readlinkFusePath, mkdirFusePath, removeFusePath, symlinkFusePath, linkFusePath, writeFuseFile, type FuseDirectoryCreation, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
 import { basename, dirname, FsError, isPathWithin, joinPath, readBytes, writeBytes, commandRuntimeIdentity, type CommandContext, type CommandDefinition, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { codeOf, define, diagnostic, eachOperand, lines, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
 import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
@@ -59,7 +59,6 @@ async function copy(
   retained.add(sourceEntry);
   const sourceStat = sourceEntry.attr;
   const mask = settings.umask;
-  const creationMode = (sourceStat.mode ?? 0o666) & 0o777 & ~(preserve.has("mode") ? 0 : typeof mask === "number" ? mask : 0o022);
   if (top && flags.has("parents")) {
     await admitFilesystemModes(context, "cp", ["parents"]);
     if (!preflight) await mkdirFusePath(context.fs, dirname(target), { recursive: true, signal: context.signal });
@@ -85,14 +84,24 @@ async function copy(
   if (flags.has("n") && await maybeStat(context, target, false)) return 0;
   if (settings.update === "older" && sourceStat.type !== "directory" && targetStat && targetStat.type !== "directory"
     && sourceStat.mtimeNs !== undefined && targetStat.mtimeNs !== undefined && sourceStat.mtimeNs <= targetStat.mtimeNs) return 0;
-  if (!preflight && !preserveLink && targetStat && await compareObservedEntries(context.fs, source, context.fs, target, { signal: context.signal }) === "same") {
+  if (!preflight && !preserveLink && targetStat && await compareObservedEntries(context.fs, source, context.fs, target, { followFinal: !removeDestination && !linkMode, signal: context.signal }) === "same") {
     throw sameFile();
   }
   if (!preflight && sourceStat.type !== "directory" && targetStat && targetStat.type !== "directory"
     && settings.confirmOverwrite && !await settings.confirmOverwrite(displayTarget)) return 0;
   const metadata = settings.sourceMetadata.get(physicalSource) ?? sourceStat;
   if (preserve.has("timestamps") && !settings.sourceMetadata.has(physicalSource)) settings.sourceMetadata.set(physicalSource, metadata);
-  await admitCopyPreservation(context, preserve, sourceStat, target, targetStat);
+  let destinationMetadata = targetStat;
+  let directory = dirname(target);
+  while (!destinationMetadata) {
+    destinationMetadata = await maybeStat(context, directory);
+    if (!destinationMetadata && directory === "/") throw new FsError("ENOENT", { path: target });
+    directory = dirname(directory);
+  }
+  const creationMode = destinationMetadata.permissions === true
+    ? (sourceStat.mode ?? 0o666) & 0o777 & ~(preserve.has("mode") ? 0 : typeof mask === "number" ? mask : 0o022)
+    : undefined;
+  await admitCopyPreservation(context, preserve, sourceStat, target, destinationMetadata, targetStat);
   const previousSource = settings.copiedTargets.get(physicalTarget);
   if (previousSource && compareCopyIdentity(previousSource, sourceEntry) !== "same") {
     throw new PublicDiagnostic(`will not overwrite just-created '${displayTarget}' with '${displaySource}'`);
@@ -139,15 +148,22 @@ async function copy(
     const directoryMode = sourceStat.mode === undefined ? undefined : creationMode;
     const temporaryMode = !targetStat && directoryMode !== undefined && (directoryMode & 0o700) !== 0o700;
     if (temporaryMode && !context.fs.setattr) throw new FsError("ENOTSUP", { syscall: "chmod", path: target });
-    let created = false;
+    let createdDirectory: FuseDirectoryCreation | undefined;
+    let directoryParent: Awaited<ReturnType<typeof resolveFuseParent>> | undefined;
     ancestors.add(physicalSource);
     try {
       if (!targetStat && !preflight) {
-        await mkdirFusePath(context.fs, target, {
-          ...(directoryMode === undefined ? {} : { mode: directoryMode | (temporaryMode ? 0o700 : 0) }),
-          signal: context.signal,
-        });
-        created = true;
+        if (temporaryMode) {
+          directoryParent = await resolveFuseParent(context.fs, target, { signal: context.signal });
+          createdDirectory = await context.fs.mkdir!(directoryParent.ino, directoryParent.name, directoryMode! | 0o700, {
+            restoreMode: directoryMode!, signal: context.signal,
+          });
+          if (!createdDirectory.modeRestore) throw new FsError("ENOTSUP", { path: target, message: "directory creation requires owned mode restoration" });
+        } else {
+          await mkdirFusePath(context.fs, target, {
+            ...(directoryMode === undefined ? {} : { mode: directoryMode }), signal: context.signal,
+          });
+        }
       }
       // Unknown identity must not turn into an asserted filesystem boundary.
       const crossDevice = flags.has("x") && !top
@@ -165,10 +181,15 @@ async function copy(
       }
     } finally {
       ancestors.delete(physicalSource);
-      if (created && temporaryMode) {
-        // Restore the temporary mode even when copying was cancelled.
-        try { await setattrFusePath(context.fs, target, { mode: directoryMode! }); }
-        finally { context.signal.throwIfAborted(); }
+      try { await createdDirectory?.modeRestore?.restore(); }
+      finally {
+        const released = await Promise.allSettled([
+          ...(createdDirectory ? [context.fs.forget(createdDirectory.ino, 1)] : []),
+          ...(directoryParent ? [directoryParent.forget()] : []),
+        ]);
+        context.signal.throwIfAborted();
+        const failure = released.find(result => result.status === "rejected");
+        if (failure?.status === "rejected") await Promise.reject(failure.reason);
       }
     }
   } else if (linkMode) {
@@ -221,7 +242,7 @@ async function copy(
     if (backup && targetStat) await backupCopyTarget(context, source, target, backup, readDirectory, preflight);
     else if (removeDestination && targetStat && !preflight) await removeFusePath(context.fs, target, { recursive: false, signal: context.signal });
     if ((!targetStat || backup || removeDestination) && !preflight) {
-      await writeFuseFile(context.fs, target, new Uint8Array(), { flag: "wx", mode: creationMode, signal: context.signal });
+      await writeFuseFile(context.fs, target, new Uint8Array(), { flag: "wx", ...(creationMode === undefined ? {} : { mode: creationMode }), signal: context.signal });
     }
   } else {
     const exclusive = removeDestination || backup !== undefined;

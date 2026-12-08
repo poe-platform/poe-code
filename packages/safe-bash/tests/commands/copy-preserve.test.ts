@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import { fixture, run } from "./helpers.js";
 
-function view(backing: FileSystem, overrides: Partial<FileSystem>): FileSystem {
+function view(backing: FuseFileSystem, overrides: { [Key in keyof FuseFileSystem]?: FuseFileSystem[Key] | undefined }): FuseFileSystem {
   return new Proxy(backing, { get(target, key) {
     const owner = Object.hasOwn(overrides, key) ? overrides : target;
     const member: unknown = Reflect.get(owner, key);
@@ -80,10 +80,9 @@ for (const existing of [false, true]) for (const preserve of [false, true]) {
     const backing = await fixture({ input: "new\n", ...(existing ? { output: "old\n" } : {}) });
     await backing.chmod("/work/input", 0o600);
     await backing.utimes("/work/input", 1_000, 2_000);
-    const fs = view(backing, {
-      capabilities: { ...backing.capabilities, read: false, copy: false },
-      async writeStream() { assert.fail("attributes-only must not copy content"); },
-      async readFile() { assert.fail("attributes-only must not read content"); },
+    const fs = view(backing.fuse!, {
+      async write() { assert.fail("attributes-only must not copy content"); },
+      async read() { assert.fail("attributes-only must not read content"); },
     });
     const before = existing ? await backing.stat("/work/output") : undefined;
     const result = await run("cp", ["--attributes-only", ...preserve ? ["-p"] : [], "input", "output"], { fs });
@@ -143,7 +142,7 @@ for (const args of [["-Rd", "source", "target"], ["-d", "source/one", "source/tw
 for (const [flag, capability] of [["--preserve=mode", "permissions"], ["-p", "timestamps"]] as const) {
   test(`cp ${flag} rejects unsupported ${capability} before copying`, async () => {
     const backing = await fixture({ input: "new", output: "old" });
-    const fs = view(backing, { capabilities: { ...backing.capabilities, [capability]: false } });
+    const fs = view(backing.fuse!, { setattr: undefined });
     const result = await run("cp", [flag, "input", "output"], { fs });
     assert.equal(result.exitCode, 1, result.stderr);
     assert.ok(result.stderr.includes("ENOTSUP"), result.stderr);
@@ -153,9 +152,10 @@ for (const [flag, capability] of [["--preserve=mode", "permissions"], ["-p", "ti
 
 test("cp -p refuses ownership changes that the filesystem cannot perform", async () => {
   const backing = await fixture({ input: "new", output: "old" });
-  const fs = view(backing, { async stat(path, options) {
-    const stat = await backing.stat(path, options);
-    return path === "/work/input" ? { ...stat, uid: 42 } : stat;
+  const native = backing.fuse!;
+  const fs = view(native, { async lookup(...args) {
+    const entry = await native.lookup(...args);
+    return Buffer.from(args[1]).toString() === "input" ? { ...entry, attr: { ...entry.attr, uid: 42 } } : entry;
   } });
   const result = await run("cp", ["-p", "input", "output"], { fs });
   assert.equal(result.exitCode, 1, result.stderr);
@@ -166,9 +166,10 @@ test("cp -p refuses ownership changes that the filesystem cannot perform", async
 test("cp preservation forwards cancellation from metadata operations", async () => {
   const backing = await fixture({ input: "new" });
   const controller = new AbortController(), reason = new FsError("ENOTSUP");
-  const fs = view(backing, { async chmod(_path, _mode, options) {
-    assert.equal(options?.signal, controller.signal);
+  const fs = view(backing.fuse!, { async setattr(_ino, _changes, _fh, options) {
+    assert.ok(options?.signal);
     controller.abort(reason);
+    assert.equal(options.signal.reason, reason);
     throw reason;
   } });
   await assert.rejects(run("cp", ["--preserve=mode", "input", "output"], { fs, signal: controller.signal }), error => error === reason);
@@ -201,7 +202,7 @@ test("cp -np skips existing targets without changing their metadata", async () =
 test("cp -d rejects unavailable hard links during preflight", async () => {
   const backing = await fixture({ "source/one": "new", "target/one": "old" });
   await backing.link("/work/source/one", "/work/source/two");
-  const fs = view(backing, { capabilities: { ...backing.capabilities, hardlinks: false } });
+  const fs = view(backing.fuse!, { link: undefined });
   const result = await run("cp", ["-d", "source/one", "source/two", "target"], { fs });
   assert.equal(result.exitCode, 1, result.stderr);
   assert.ok(result.stderr.includes("ENOTSUP"), result.stderr);
@@ -263,7 +264,7 @@ test("cp restores temporary directory permissions after child cancellation", asy
   const backing = await fixture({ "source/file": "payload" });
   await backing.chmod("/work/source", 0o550);
   const controller = new AbortController(), reason = new Error("stop copying");
-  const fs = view(backing, { async writeStream() {
+  const fs = view(backing.fuse!, { async create() {
     controller.abort(reason);
     throw reason;
   } });
@@ -356,3 +357,15 @@ for (const symlink of [false, true]) {
     else assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "");
   });
 }
+
+test("cp restores created directory permissions after child cancellation through the shell", async () => {
+  const backing = await fixture({ "source/file": "payload" });
+  await backing.chmod("/work/source", 0o550);
+  const controller = new AbortController(), reason = new Error("stop copying");
+  const fs = view(backing.fuse!, { async create() { controller.abort(reason); throw reason; } });
+  const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
+  try {
+    await assert.rejects(shell.exec("cp -Rd source target", { signal: controller.signal }), error => error === reason);
+    assert.equal((await backing.stat("/work/target")).mode & 0o7777, 0o550);
+  } finally { await shell.dispose(); }
+});

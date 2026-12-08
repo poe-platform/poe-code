@@ -12,12 +12,12 @@ export type CopyOptions = ReturnType<typeof copyOptions> & {
 };
 
 export async function admitCopyPreservation(
-  context: CommandContext, preserve: ReadonlySet<CopyAttribute>, source: FuseStat, target: string, existing?: FuseStat,
+  context: CommandContext, preserve: ReadonlySet<CopyAttribute>, source: FuseStat, target: string, destination: FuseStat, existing?: FuseStat,
 ): Promise<void> {
   const modes: string[] = [];
   if (preserve.has("mode") && source.type !== "symlink") {
     modes.push("mode");
-    if (!context.fs.setattr) throw new FsError("ENOTSUP", { syscall: "chmod", path: target });
+    if (source.mode === undefined || destination.permissions !== true || !context.fs.setattr) throw new FsError("ENOTSUP", { syscall: "chmod", path: target });
   }
   if (preserve.has("timestamps")) {
     modes.push("timestamps");

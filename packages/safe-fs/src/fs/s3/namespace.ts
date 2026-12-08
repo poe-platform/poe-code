@@ -572,6 +572,7 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
     async readlink(ino, forwarded = {}) { inode(ino); forwarded.signal?.throwIfAborted(); throw new FsError('EINVAL'); },
     async mkdir(parent, bytes, permissions, forwarded = {}) {
       forwarded = { ...forwarded };
+      if (forwarded.restoreMode !== undefined) throw new FsError('ENOTSUP');
       const node = inode(parent), name = component(bytes), selected = mode(permissions, 0o777);
       return run(node, forwarded, async () => {
         const created = await nativeMutate(forwarded, value => {

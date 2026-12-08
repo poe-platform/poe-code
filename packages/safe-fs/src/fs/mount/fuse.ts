@@ -1,7 +1,7 @@
 import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
-import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseStat } from "../../contracts/fuse.js";
+import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseModeRestore, FuseMutationOptions, FuseStat } from "../../contracts/fuse.js";
 import { BytePath, fileOffset, type ExactFileStat } from "../../contracts/object.js";
 
 interface Mount {
@@ -115,6 +115,16 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
   let closed = false;
   let destruction: Promise<void> | undefined;
   let cleanupFailure: { reason: unknown } | undefined;
+  const modeRestores = new Set<FuseModeRestore>();
+  const ownModeRestore = (backing: FuseModeRestore): FuseModeRestore => {
+    let restoring: Promise<void> | undefined;
+    const owned: FuseModeRestore = { restore() {
+      return restoring ??= Promise.resolve().then(() => backing.restore()).finally(() => { modeRestores.delete(owned); });
+    } };
+    modeRestores.add(owned);
+    return owned;
+  };
+
   const cleanAcquired = async (action: () => Promise<void>, primary: unknown): Promise<void> => {
     try { await action(); } catch (reason) { if (reason !== primary) cleanupFailure ??= { reason }; }
   };
@@ -437,8 +447,10 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           const acquired = await dispatch(node.mount.core, node.mount.core.mkdir!, options, node.backing!, name, mode, mutationOptions(options, node.mount));
           try {
             const entry = publish(node.mount, acquired.ino, undefined, acquired.attr, true, boundaryOf(node, acquired));
-            return acquired.cleanup ? { ...entry, cleanup: acquired.cleanup } : entry;
+            return { ...entry, ...(acquired.cleanup ? { cleanup: acquired.cleanup } : {}),
+              ...(acquired.modeRestore ? { modeRestore: ownModeRestore(acquired.modeRestore) } : {}) };
           } catch (error) {
+            if (acquired.modeRestore) await cleanAcquired(() => acquired.modeRestore!.restore(), error);
             if (acquired.cleanup) await cleanAcquired(() => acquired.cleanup!.remove(), error);
             await cleanAcquired(() => node.mount.core.forget(acquired.ino, 1), error);
             throw error;
@@ -924,6 +936,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       publicationAbort.abort(new FsError("EBADF"));
       destruction = Promise.resolve().then(async () => {
         await Promise.allSettled([...active]);
+        const restored = await Promise.allSettled([...modeRestores].map(lease => lease.restore()));
         const released = await Promise.allSettled([
           ...[...handles].map(([fh, held]) => release(fh, held)),
           ...[...directories].map(([dh, held]) => releasedir(dh, held)),
@@ -932,7 +945,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         while (retirements.size) await Promise.allSettled([...retirements]);
         nodes.clear(); identities.clear(); synthetic.clear(); mountRoots.clear();
         if (cleanupFailure) throw cleanupFailure.reason;
-        const failure = [...released, ...forgotten].find(result => result.status === "rejected");
+        const failure = [...restored, ...released, ...forgotten].find(result => result.status === "rejected");
         if (failure?.status === "rejected") throw failure.reason;
       });
       return destruction;

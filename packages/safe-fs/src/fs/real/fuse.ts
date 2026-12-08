@@ -1,7 +1,7 @@
 import { getSystemErrorName } from "node:util";
 import { FsError, isErrnoCode, isFsError } from "../../contracts/errors.js";
 import { finishCleanup } from "../../contracts/cleanup.js";
-import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseDirectoryPage, FuseStat, FuseMutationOptions, FuseRevision } from "../../contracts/fuse.js";
+import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseDirectoryPage, FuseStat, FuseMutationOptions, FuseRevision, FuseModeRestore } from "../../contracts/fuse.js";
 import { fuseCommitGuard } from "../fuse-atomic.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
 import { BytePath, fileOffset, encodeFileTimestamp, type ExactFileStat } from "../../contracts/object.js";
@@ -152,6 +152,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
     catch (error) { if (!failed) throw error; rememberCleanup(error); }
   };
   const pending = new Set<Promise<void>>();
+  const modeRestores = new Set<FuseModeRestore>();
   let accepting = true;
   let destroying: Promise<void> | undefined;
   const allocate = (fd: number, stat: NativeRealStat, linkTarget?: Uint8Array): Inode => {
@@ -377,8 +378,35 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
       if (controls.ownCleanup) throw new FsError("ENOTSUP");
       if (controls.expected !== undefined && controls.expected !== null) throw new FsError("ENOTSUP");
       if (!Number.isInteger(mode) || mode < 0 || mode > 0o7777) throw new FsError("EINVAL");
-      return run(directory, controls, async () => acquire(success(await binding.realMkdir(directory.fd, name, mode)), controls),
-        entry => forget(inode(entry.ino), 1, false));
+      const restoreMode = controls.restoreMode;
+      if (restoreMode !== undefined && (!Number.isInteger(restoreMode) || restoreMode < 0 || restoreMode > 0o7777)) throw new FsError("EINVAL");
+      if (restoreMode !== undefined && !binding.realSetattr) throw new FsError("ENOTSUP");
+      return run(directory, controls, async () => {
+        const entry = await acquire(success(await binding.realMkdir(directory.fd, name, mode)), controls);
+        if (restoreMode === undefined) return entry;
+        const node = inode(entry.ino), originalMode = entry.attr.mode;
+        node.references++;
+        let restoring: Promise<void> | undefined;
+        const modeRestore: FuseModeRestore = { restore: () => {
+          if (restoring) return restoring;
+          modeRestores.delete(modeRestore);
+          restoring = Promise.resolve().then(async () => {
+            let failed = false;
+            try {
+              await Promise.allSettled([...node.pending]);
+              const current = snapshot(success(await binding.realGetattr(node.fd)).stat);
+              if (current.mode !== originalMode) throw new FsError("EAGAIN");
+              success(await binding.realSetattr(node.fd, { mode: restoreMode }));
+            } catch (error) { failed = true; throw error; }
+            finally { await settleCleanup(() => forget(node, 1, false), failed); }
+          });
+          pending.add(restoring);
+          void restoring.then(() => pending.delete(restoring!), () => pending.delete(restoring!));
+          return restoring;
+        } };
+        modeRestores.add(modeRestore);
+        return { ...entry, modeRestore };
+      }, entry => forget(inode(entry.ino), 1, false), undefined, restoreMode !== undefined);
     },
     async unlink(parent, input, controls = {}) {
       check();
@@ -636,6 +664,9 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
       return destroying ??= (async () => {
         await Promise.allSettled([...pending]);
         const failures: unknown[] = suppressedCleanup ? [suppressedCleanup.error] : [];
+        for (const restore of modeRestores) {
+          try { await restore.restore(); } catch (error) { failures.push(error); }
+        }
         for (const held of [...liveHandles]) {
           try { await release(held); } catch (error) { failures.push(error); }
         }

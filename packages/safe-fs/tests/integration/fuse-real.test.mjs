@@ -953,3 +953,70 @@ test("native CLI tar refuses unsupported conditional publication without changin
   assert.deepEqual(await readdir(f.root), ["file"]);
   assert.deepEqual(await readFuseFile(core, "/file"), bytes("old"));
 });
+
+test("native mkdir mode restoration survives cancellation and follows its retained inode", async context => {
+  const f = await fixture(context), core = await f.open(), controller = new AbortController();
+  const created = await core.mkdir(core.root, bytes("copy"), 0o750, { restoreMode: 0o550, signal: controller.signal });
+  assert.ok(created.modeRestore);
+  await rename(join(f.root, "copy"), join(f.root, "moved"));
+  await mkdir(join(f.root, "copy"), { mode: 0o700 });
+  await core.forget(created.ino, 1);
+  controller.abort(false);
+  await Promise.all([created.modeRestore.restore(), created.modeRestore.restore()]);
+  assert.equal((await stat(join(f.root, "moved"))).mode & 0o777, 0o550);
+  assert.equal((await stat(join(f.root, "copy"))).mode & 0o777, 0o700);
+});
+
+test("native mkdir mode restoration rejects observed foreign chmod", async context => {
+  const f = await fixture(context), core = await f.open();
+  const created = await core.mkdir(core.root, bytes("copy"), 0o750, { restoreMode: 0o550 });
+  assert.ok(created.modeRestore);
+  await chmod(join(f.root, "copy"), 0o711);
+  await assert.rejects(created.modeRestore.restore(), { code: "EAGAIN" });
+  assert.equal((await stat(join(f.root, "copy"))).mode & 0o777, 0o711);
+});
+
+test("native filesystem destruction restores outstanding modes before closing retained descriptors", async context => {
+  const f = await fixture(context), core = await f.open();
+  for (const name of ["first", "second"]) {
+    const created = await core.mkdir(core.root, bytes(name), 0o750, { restoreMode: 0o550 });
+    assert.ok(created.modeRestore);
+    await core.forget(created.ino, 1);
+  }
+  await core.destroy();
+  for (const name of ["first", "second"]) assert.equal((await stat(join(f.root, name))).mode & 0o777, 0o550);
+});
+
+test("native mkdir validates mode restoration and guarded admission before creation", async context => {
+  const f = await fixture(context), core = await f.open();
+  for (const restoreMode of [-1, 0o10000, 1.5, NaN]) {
+    await assert.rejects(core.mkdir(core.root, bytes("copy"), 0o750, { restoreMode }), { code: "EINVAL" });
+  }
+  await assert.rejects(core.mkdir(core.root, bytes("copy"), 0o750, { restoreMode: 0o550,
+    ancestors: [{ parent: core.root, name: bytes("copy"), ino: core.root }],
+  }), { code: "ENOTSUP" });
+  assert.deepEqual(await readdir(f.root), []);
+});
+
+for (const nested of [false, true]) test(`native Shell cp restores directory mode after child cancellation, nested=${nested}`, async context => {
+  const f = await fixture(context);
+  await mkdir(join(f.root, "source"));
+  await writeFile(join(f.root, "source/file"), "payload");
+  await chmod(join(f.root, "source"), 0o550);
+  if (nested) await mkdir(join(f.root, "output"));
+  const core = await f.open(), controller = new AbortController(), reason = new Error("stop copying");
+  const { Shell } = await import("../../../safe-bash/src/shell/shell.ts");
+  const { createCpCommand } = await import("../../../safe-bash-command-cp/src/index.ts");
+  const shell = new Shell({ fs: { ...core, async create() { controller.abort(reason); throw reason; } } });
+  shell.commands.register(createCpCommand());
+  context.after(() => shell.dispose());
+  const target = nested ? "output/target" : "target";
+  try {
+    await assert.rejects(shell.exec(`cp -R source ${target}`, { signal: controller.signal }), error => error === reason);
+    assert.equal((await stat(join(f.root, target))).mode & 0o777, 0o550);
+    assert.equal((await stat(join(f.root, "source"))).mode & 0o777, 0o550);
+  } finally {
+    await chmod(join(f.root, "source"), 0o750);
+    await chmod(join(f.root, target), 0o750).catch(error => { if (error.code !== "ENOENT") throw error; });
+  }
+});

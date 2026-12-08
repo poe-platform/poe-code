@@ -587,9 +587,23 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
         try { const existing = await acquire(entry, bytes, options); await forget(existing, 1); return fail("EEXIST"); } catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
         const side = await ensureUpper(entry, options); if (!upper.mkdir) return fail("ENOTSUP");
         const created = await upper.mkdir(side.ino, bytes, mode, options);
-        const path = childPath(entry, name); if (state.whiteouts.has(path)) state.opaque.add(path);
-        const result = adoptUpper(entry, bytes, name, created); invalidate();
-        return { ...describe(result, qualify(result, result.upper!, created.attr)), ...(created.cleanup ? { cleanup: keepCleanup(result, created.cleanup) } : {}) };
+        let result: Node | undefined;
+        try {
+          const path = childPath(entry, name); if (state.whiteouts.has(path)) state.opaque.add(path);
+          result = adoptUpper(entry, bytes, name, created); invalidate();
+          let restoring: Promise<void> | undefined;
+          return { ...describe(result, qualify(result, result.upper!, created.attr)),
+            ...(created.cleanup ? { cleanup: keepCleanup(result, created.cleanup) } : {}),
+            ...(created.modeRestore ? { modeRestore: { restore() {
+              return restoring ??= state.mutate({}, async () => { await created.modeRestore!.restore(); invalidate(); });
+            } } } : {}),
+          };
+        } catch (error) {
+          if (created.modeRestore) await cleanupAfterFailure(() => created.modeRestore!.restore());
+          if (created.cleanup) await cleanupAfterFailure(() => created.cleanup!.remove());
+          await cleanupAfterFailure(() => result ? forget(result, 1) : upper.forget(created.ino, 1));
+          throw error;
+        }
       });
     },
     prepareTreeCleanup(parent, input, ino, options = {}) {

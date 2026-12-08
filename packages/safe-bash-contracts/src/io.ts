@@ -5,6 +5,7 @@ import type { ByteSource, CollectOptions } from "@poe-code/safe-fs/runtime-core"
 export { collectBytes, readBytes, toByteSource } from "@poe-code/safe-fs/runtime-core";
 export type { ByteSource, CollectOptions } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "./errors.js";
+import { filesystemOutputBudgets } from "./filesystem-output-budget.js";
 import { addManagedAbortWaiter, managedSignalSymbol, notifyManagedAbortWaiters, removeManagedAbortWaiter } from "./managed-abort.js";
 
 export const outputFailure = Symbol("output failure");
@@ -1034,10 +1035,26 @@ export class InputByteBudget {
 
   async run(context: CommandContext, execute: (context: CommandContext) => Promise<CommandResult>): Promise<CommandResult> {
     const fuse = scopeFuseFileSystem(context.fs, () => this.assertOpen(), context.signal);
-    const cleanup = (): Promise<void> => fuse.destroy();
+    const callbacks: Array<() => void | Promise<void>> = [];
+    let closing: Promise<void> | undefined;
+    const cleanup = (): Promise<void> => closing ??= Promise.resolve().then(async () => {
+      let failure: { reason: unknown } | undefined;
+      for (const close of callbacks.reverse()) {
+        try { await close(); } catch (reason) { failure ??= { reason }; }
+      }
+      try { await fuse.destroy(); } catch (reason) { failure ??= { reason }; }
+      if (failure) throw failure.reason;
+    });
     context.registerCleanup?.(cleanup);
+    const registerCleanup: NonNullable<CommandContext["registerCleanup"]> = close => {
+      if (closing) throw new FsError("EBADF");
+      callbacks.push(close);
+    };
+    const outputBudget = context.registerCleanup && filesystemOutputBudgets.get(context.registerCleanup);
+    if (outputBudget) filesystemOutputBudgets.set(registerCleanup, outputBudget);
     const limited: CommandContext = {
       ...context,
+      registerCleanup,
       stdin: this.read(context.stdin, context.signal),
       fs: { ...context.fs, ...fuse, read: async (...args: Parameters<typeof fuse.read>) => {
         this.assertOpen();

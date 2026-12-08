@@ -30,10 +30,11 @@ export function metadata(base: FileSystem, transform: (stat: FuseStat, path: str
   } });
 }
 
-export function trace(base: FileSystem | FuseFileSystem): { fs: FuseFileSystem; calls: { method: string; path: string; signal?: AbortSignal }[] } {
+export function trace(base: FileSystem | FuseFileSystem): { fs: FuseFileSystem; operations: string[]; calls: { method: string; path: string; signal?: AbortSignal }[] } {
   const fs = "getattr" in base ? base : base.fuse!;
   const calls: { method: string; path: string; signal?: AbortSignal }[] = [];
   const paths = new Map<FuseInode, string>([[fs.root, ""]]);
+  const operations: string[] = [];
   const view = wrapped(fs, {
     async lookup(parent, name, options) {
       const path = `${paths.get(parent)}/${new TextDecoder().decode(name)}`;
@@ -47,11 +48,16 @@ export function trace(base: FileSystem | FuseFileSystem): { fs: FuseFileSystem; 
       return fs.opendir(ino, options);
     },
   });
-  return { calls, fs: new Proxy(view, { get(target, property) {
-    if (typeof property === "string" && ["open", "read", "write", "create", "publish", "mkdir", "unlink", "rmdir", "setattr", "rename"].includes(property)) {
-      return () => { throw new Error(`forbidden filesystem operation: ${property}`); };
-    }
-    return Reflect.get(target, property);
+  return { calls, operations, fs: new Proxy(view, { get(target, property) {
+    const value = Reflect.get(target, property);
+    if (typeof value !== "function") return value;
+    return (...args: unknown[]) => {
+      operations.push(String(property));
+      if (!["access", "lookup", "getattr", "getpath", "forget", "opendir", "readdir", "releasedir", "sameInode", "destroy"].includes(String(property))) {
+        throw new Error(`forbidden filesystem operation: ${String(property)}`);
+      }
+      return Reflect.apply(value, target, args);
+    };
   } }) };
 }
 

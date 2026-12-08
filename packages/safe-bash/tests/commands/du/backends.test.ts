@@ -49,7 +49,7 @@ for (const backend of ["memory", "real", "readonly", "mount", "overlay", "s3-moc
       assert.equal(allocated.exitCode, 1); assert.equal(allocated.stdout, "");
       assert.match(allocated.stderr, /allocated bytes unknown/u);
     }
-    assert.ok(checked.calls.every(call => call.method === "lookup" || call.method === "opendir"));
+    assert.ok(checked.operations.every(method => ["access", "lookup", "getattr", "getpath", "forget", "opendir", "readdir", "releasedir", "sameInode", "destroy"].includes(method)));
     assert.ok(checked.calls.every(call => call.signal instanceof AbortSignal));
     if (s3) assert.ok(s3.requests.slice(startS3).every(request => ["headObject", "listObjectsV2"].includes(request.operation)));
     if (dav) assert.ok(dav.requests.slice(startDav).every(request => request.init.method === "PROPFIND"));
@@ -65,7 +65,7 @@ test("real allocation survives readonly/mount/overlay selected-entry wrappers", 
   for (const fs of [createReadOnlyFileSystem(real), createMountFileSystem({ root: real }), createOverlayFileSystem({ lower: real, upper: createMemoryFileSystem() })]) {
     const checked = trace(fs); const result = await shellRun(checked.fs, ["-sB1", "tree"]);
     assert.equal(result.exitCode, expected.exitCode); assert.equal(result.stdout, expected.stdout);
-    assert.ok(checked.calls.every(call => ["lookup", "opendir"].includes(call.method)));
+    assert.ok(checked.operations.every(method => ["access", "lookup", "getattr", "getpath", "forget", "opendir", "readdir", "releasedir", "sameInode", "destroy"].includes(method)));
   }
 });
 

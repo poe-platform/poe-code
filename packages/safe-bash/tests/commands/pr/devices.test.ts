@@ -61,7 +61,12 @@ async function characterFile(): Promise<FuseFileSystem> {
   await fs.writeFile("/device", Uint8Array.of(255, 10, 65, 10));
   const native = fs.fuse!, lookup = native.lookup, open = native.open;
   native.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: { ...entry.attr, type: "character" } }; };
-  native.open = (ino, options) => { const controls = { ...options }; delete controls.special; return open(ino, controls); };
+  native.open = (ino, options) => {
+    assert.equal(options?.special, "character");
+    const controls = { ...options };
+    delete controls.special;
+    return open(ino, controls);
+  };
   return native;
 }
 

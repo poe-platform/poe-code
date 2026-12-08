@@ -177,6 +177,6 @@ test("docx XML engine bounds publication metadata before creating a long output 
       stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} },
     });
     assert.equal(result.exitCode, 4);
-    assert.equal((await volume.readdir("/work")).some(entry => entry.name === `${directory}/review.docx`.slice("/work/".length)), false);
+    assert.deepEqual(await volume.readdir(directory), []);
   } finally { await shell.dispose(); }
 });

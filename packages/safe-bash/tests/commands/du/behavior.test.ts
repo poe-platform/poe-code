@@ -210,7 +210,7 @@ test("apparent directories contribute zero, final symlinks contribute their own 
   const result = await shellRun(checked.fs, ["-bc", "tree", "link", "broken"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "5\ttree/sub\n8\ttree\n4\tlink\n6\tbroken\n18\ttotal\n");
-  assert.ok(checked.calls.every(call => call.method === "lookup" || call.method === "opendir"));
+  assert.ok(checked.operations.every(method => ["access", "lookup", "getattr", "getpath", "forget", "opendir", "readdir", "releasedir", "sameInode", "destroy"].includes(method)));
   assert.ok(checked.calls.every(call => call.signal instanceof AbortSignal));
 });
 

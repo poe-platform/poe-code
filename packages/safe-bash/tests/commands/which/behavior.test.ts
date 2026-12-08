@@ -134,6 +134,21 @@ test("nonregular metadata never accesses and mode does not replace native access
   assert.ok(calls.every(call => call.startsWith("lookup ")));
 });
 
+test("native executable lookup does not inspect file mode getters", async () => {
+  const { fs, calls } = await controlled();
+  const lookup = fs.lookup;
+  fs.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    return entry.attr.type === "file" ? { ...entry, attr: { ...entry.attr,
+      get mode(): number { throw new Error("mode must not replace native access"); },
+    } } : entry;
+  };
+  const result = await run(["p"], {}, { fs });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "/a/p\n");
+  assert.deepEqual(calls, ["lookup /a/p", "lookup /a/p", "access /a/p"]);
+});
+
 test("six typed miss classes at either operation continue; nothing arbitrary is swallowed", async () => {
   const codes: readonly ErrnoCode[] = ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP", "ENAMETOOLONG"];
   for (const code of codes) for (const operation of ["lookup", "access"] as const) {

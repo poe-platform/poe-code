@@ -75,6 +75,23 @@ describe("content-addressed check cache", () => {
     expect(after.get("other")).toBe(before.get("other"));
   });
 
+  it.each(["build", "test:unit"])("includes declared build environment in %s dependency fingerprints", event => {
+    const state = fixture();
+    state.fileSystem.writeFileSync("/repo/turbo.json", JSON.stringify({ tasks: {
+      build: {}, "beta#build": { env: ["NATIVE_HEADERS"] }
+    } }));
+    const keys = (environment: Record<string, string>) => createTaskFingerprints(state.plan, {
+      files: [...state.files, "turbo.json"], fileSystem: state.fileSystem, environment, runtime: "node-test", event
+    });
+    const before = keys({ NATIVE_HEADERS: "/first" });
+    for (const environment of [{ NATIVE_HEADERS: "/second" }, {}]) {
+      const after = keys(environment);
+      expect(after.get("beta")).not.toBe(before.get("beta"));
+      expect(after.get("alpha")).not.toBe(before.get("alpha"));
+      expect(after.get("other")).toBe(before.get("other"));
+    }
+  });
+
   it("avoids caching declared root inputs when the Node glob matcher is unavailable", () => {
     const state = fixture();
     state.fileSystem.writeFileSync("/repo/turbo.json", JSON.stringify({tasks: {

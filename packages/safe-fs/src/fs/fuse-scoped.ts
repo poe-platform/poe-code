@@ -1,4 +1,5 @@
 import { registerFuseIdentity, resolveFuseIdentity } from "./fuse-identity.js";
+import { inheritFuseRuntimeIdentity } from "./fuse-runtime-identity.js";
 import type { FsOptions } from "../contracts/filesystem.js";
 import type { FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseAncestorBinding, FuseOpenOptions, FuseStat, FuseModeRestore } from "../contracts/fuse.js";
 import { FsError } from "../contracts/errors.js";
@@ -535,5 +536,6 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     assertOpen(controls);
     return compare ? dispatch(compare, controls, ino, other, controls) : ino === other ? true : undefined;
   })));
+  inheritFuseRuntimeIdentity(scoped, fuse);
   return scoped;
 }

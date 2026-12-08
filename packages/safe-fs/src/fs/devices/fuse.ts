@@ -1,4 +1,5 @@
 import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "../fuse-identity.js";
+import { inheritFuseRuntimeIdentity } from "../fuse-runtime-identity.js";
 import { FsError } from "../../contracts/errors.js";
 import type { FuseAppendResult, FuseAttributes, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, ResolvedFusePath, FuseEntry, FuseFileHandle, FuseFileInfo, FuseFileSystem, FuseInode, FuseReadiness, FuseStat, FuseModeRestore, FuseMutationOptions } from "../../contracts/fuse.js";
 import type { ExactFileStat, OpenFileObjectOptions } from "../../contracts/object.js";
@@ -973,5 +974,6 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     if (left.backing === undefined || right.backing === undefined) return left === right;
     return compareFuseInodes(backing!, left.backing, backing!, right.backing, options);
   }, other), ino);
+  if (backing) inheritFuseRuntimeIdentity(core, backing);
   return core;
 }

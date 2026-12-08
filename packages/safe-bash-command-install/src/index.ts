@@ -4,7 +4,7 @@ import { scopeFuseFileSystem, resolveFusePath, statFusePath, accessFusePath, mkd
   renameFusePath, removeFusePath, setattrFusePath, readFuseFileStream, iterateFuseDirectory,
   type FuseStat, type FuseInode, type ResolvedFusePath, type FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
 import { openFileOutput } from "safe-bash-contracts/filesystem-output";
-import type { CommandFileDescriptor } from "safe-bash-contracts/filesystem-descriptor";
+import { openCommandFile, type CommandFileDescriptor } from "safe-bash-contracts/filesystem-descriptor";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { builtInDirectContextExecutors, isDefaultCommandOptions, codeOf, output, pathOf } from "safe-bash-io-engine/internal";
 import { helpText, parseArguments, type InstallArguments } from "./arguments.js";
@@ -335,10 +335,12 @@ async function installFile(operation: Operation, sourceDisplay: string, destinat
     })();
     const targetOutput = await openFileOutput(context, destination, { flag: "wx", mode: 0o600 });
     createdOutput = true;
+    let strippedOutput: CommandFileDescriptor | undefined;
     try {
       for await (const bytes of contentStream) await targetOutput.sink.write(bytes);
       if (args.debug) await output(context, "copy offload: unsupported, reflink: unsupported, sparse detection: no\n");
       if (args.strip) {
+        await targetOutput.finish();
         let status: number;
         try { status = await settings.strip!(destination, args.stripProgram, context); context.signal.throwIfAborted(); }
         catch (error) {
@@ -347,15 +349,19 @@ async function installFile(operation: Operation, sourceDisplay: string, destinat
         }
         context.signal.throwIfAborted();
         if (status !== 0) { await removeFusePath(context.fs, destination); throw new InstallError("strip process terminated abnormally"); }
+        strippedOutput = await openCommandFile(context, destination, { flag: "r", access: "write", noFollow: true });
       }
+      const descriptor = strippedOutput ?? targetOutput.descriptor;
       if (args.preserve) {
         if (timestampStat.atimeNs === undefined || timestampStat.mtimeNs === undefined) throw new InstallError("cannot preserve timestamps: Operation not supported");
-        try { await targetOutput.descriptor.setattr({ atimeNs: timestampStat.atimeNs, mtimeNs: timestampStat.mtimeNs }, fsOptions); }
+        try { await descriptor.setattr({ atimeNs: timestampStat.atimeNs, mtimeNs: timestampStat.mtimeNs }, fsOptions); }
         catch (error) { throw failure(`preserving times for ${quote(destinationDisplay)}`, error); }
       }
-      await attributes(operation, destination, destinationDisplay, modes.file, source, undefined, false, targetOutput.descriptor);
+      await attributes(operation, destination, destinationDisplay, modes.file, source, undefined, false, descriptor);
       await targetOutput.finish();
+      await strippedOutput?.release();
     } catch (error) {
+      try { await strippedOutput?.release(); } catch { /* Preserve the primary failure. */ }
       try { await targetOutput.abort(error); } catch { /* Preserve the primary failure. */ }
       throw error;
     }

@@ -167,14 +167,15 @@ test("missing capabilities never fabricate ownership or strip success", async ()
     assert.match(result.stderr, /Operation not supported/u);
     await assert.rejects(fs.stat("/target"), { code: "ENOENT" });
   }
-  const host = { ...fs.fuse!, setattr: undefined };
+  const host = { ...fs.fuse! };
+  delete host.setattr;
   assert.equal((await run(["source", "target"], host)).exitCode, 1);
   await assert.rejects(fs.stat("/target"), { code: "ENOENT" });
 });
 
 test("exclusive output admission rejects a replacement race without overwriting the racer", async () => {
-  const fs = await seed();
-  const host = { ...fs.fuse!, async create(...args: Parameters<NonNullable<typeof fs.fuse.create>>) {
+  const fs = await seed(), core = fs.fuse!;
+  const host = { ...core, async create(...args: Parameters<NonNullable<typeof core.create>>) {
     await fs.writeFile("/target", Uint8Array.of(77));
     return fs.fuse!.create!(...args);
   } };
@@ -222,8 +223,8 @@ test("just-created destinations reject repeated sources except numbered backup m
 });
 
 test("directory-only preserve-timestamps does not require an unused timestamp capability", async () => {
-  const fs = await seed();
-  assert.equal((await run(["-dp", "dir"], { ...fs.fuse!, async setattr(...args: Parameters<NonNullable<typeof fs.fuse.setattr>>) {
+  const fs = await seed(), core = fs.fuse!;
+  assert.equal((await run(["-dp", "dir"], { ...core, async setattr(...args: Parameters<NonNullable<typeof core.setattr>>) {
     assert.equal(args[1].atimeNs, undefined); assert.equal(args[1].mtimeNs, undefined); return fs.fuse!.setattr!(...args);
   } })).exitCode, 0);
 });
@@ -342,3 +343,37 @@ for (const reason of [null, false, 0, "", Number.NaN]) {
     await assert.rejects(fs.stat("/target"), { code: "ENOENT" });
   });
 }
+
+for (const replace of [false, true]) test(`strip sees finished bytes and applies metadata to its ${replace ? "replacement" : "original"} output`, async () => {
+  const fs = await seed(), core = fs.fuse!;
+  let outputHandle: unknown, flushed = false, released = false, copyFlushed = false, copyReleased = false;
+  const host = { ...core,
+    async create(...args: Parameters<NonNullable<typeof core.create>>) {
+      const entry = await core.create!(...args); outputHandle = entry.fh; return entry;
+    },
+    async flush(...args: Parameters<NonNullable<typeof core.flush>>) {
+      if (args[1] === outputHandle) flushed = true;
+      await core.flush?.(...args);
+    },
+    async release(...args: Parameters<typeof core.release>) {
+      if (args[1] === outputHandle) released = true;
+      await core.release(...args);
+    },
+  };
+  const stripped = Uint8Array.of(7, 8, 9);
+  const result = await run(["-sp", "-m640", "source", "target"], host, { async strip(path) {
+    copyFlushed = flushed; copyReleased = released;
+    assert.deepEqual(await fs.readFile(path), await fs.readFile("/source"));
+    if (replace) await fs.rm(path);
+    await fs.writeFile(path, stripped, { mode: 0o600 });
+    return 0;
+  } });
+  assert.equal(result.exitCode, 0, result.stderr);
+  const stat = await fs.stat("/target");
+  assert.equal(stat.mode & 0o7777, 0o640);
+  assert.equal(stat.atimeMs, 1000);
+  assert.equal(stat.mtimeMs, 2000);
+  assert.deepEqual(await fs.readFile("/target"), stripped);
+  assert.equal(copyFlushed, true, "copy must flush before strip");
+  assert.equal(copyReleased, true, "copy handle must close before strip");
+});

@@ -1,6 +1,7 @@
+import type { FileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentCommands, MemoryFileSystem, MountFileSystem, OverlayFileSystem, ReadOnlyFileSystem, Shell, type FileSystem } from "../../../../src/index.js";
+import { agentCommands, MemoryFileSystem, MountFileSystem, OverlayFileSystem, ReadOnlyFileSystem, Shell } from "../../../../src/index.js";
 import { atomicMockBinding } from "../atomic-webdav-profile/atomic-mock.js";
 import { snapshotTree, withFixture, type FixtureProfileOptions } from "../fixtures.js";
 import { withRmdirFixture } from "../profiles/rmdir-fixtures.js";
@@ -132,7 +133,7 @@ for (const wrapper of ["readonly-mount", "webdav-upper", "webdav-lower"] as cons
       for (const command of ["rmdir", "rm -d"]) {
         const result = await execute(wrapped, `${command} ${path}`);
         assert.equal(result.exitCode, 1);
-        assert.match(result.stderr, wrapper === "readonly-mount" ? /EROFS/ : wrapper === "webdav-upper" ? /ENOTSUP/ : /not empty|ENOTEMPTY/i);
+        assert.match(result.stderr, wrapper === "readonly-mount" ? /EROFS/ : /ENOTEMPTY/);
         if (wrapper === "readonly-mount") assert.deepEqual(await wrapped.readFile(`${path}/child`), bytes);
         else await assert.rejects(wrapped.readFile(`${path}/child`), { code: "ENOTSUP" });
         assert.deepEqual(await fs.readFile("/work/target/child"), bytes);
@@ -149,10 +150,11 @@ for (const mounted of [false, true]) {
       assert.ok(s3);
       await fs.mkdir("/work/target");
       const marker = { Bucket: "adapter-tools", Key: "isolated/work/target/" };
+      const markerRevision = (await s3.headObject(marker)).ETag;
       const originalDelete = s3.deleteObject.bind(s3);
       let calls = 0;
       s3.deleteObject = async (input, options) => {
-        assert.deepEqual(input, marker);
+        assert.deepEqual(input, { ...marker, IfMatch: markerRevision });
         assert.ok(options?.abortSignal);
         calls++;
         await s3.putObject({ ...marker, Key: `${marker.Key}late`, Body: bytes }, options);

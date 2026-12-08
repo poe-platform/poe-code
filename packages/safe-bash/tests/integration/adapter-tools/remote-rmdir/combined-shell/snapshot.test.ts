@@ -12,12 +12,13 @@ for (const mounted of [false, true]) {
         await fs.mkdir("/work/empty");
         assert.equal(fs.capabilities.snapshotRmdir, true);
         const marker = { Bucket: "adapter-tools", Key: "isolated/work/empty/" };
+        const deletion = { ...marker, IfMatch: (await s3.headObject(marker)).ETag };
         const child = { Bucket: marker.Bucket, Key: `${marker.Key}nested/late.bin` };
         const bytes = new Uint8Array([0, 128, 255, 10]);
         const originalDelete = s3.deleteObject.bind(s3);
         let injected = 0;
         s3.deleteObject = async (input, options) => {
-          assert.deepEqual(input, marker);
+          assert.deepEqual(input, deletion);
           assert.ok(options?.abortSignal, "actual Shell signal reaches the transport");
           injected++;
           await s3.putObject({ ...child, Body: bytes }, options);
@@ -32,7 +33,7 @@ for (const mounted of [false, true]) {
           success(mounted ? await mountedShell.exec(`${command} ${path}`) : await exec(`${command} ${path}`), "");
           if (mounted) assertWorkflowCommands(mountedShell.commands);
           assert.equal(injected, 1);
-          assert.deepEqual(s3.requests.slice(start).filter(request => request.operation === "deleteObject").map(request => request.input), [marker]);
+          assert.deepEqual(s3.requests.slice(start).filter(request => request.operation === "deleteObject").map(request => request.input), [deletion]);
           await assert.rejects(s3.headObject(marker), { code: "NoSuchKey" });
           assert.deepEqual(await fs.readFile("/work/empty/nested/late.bin"), bytes);
           assert.deepEqual(await mountedFs.readFile("/remote/work/empty/nested/late.bin"), bytes);
@@ -55,14 +56,16 @@ test("actual aggregate S3 Shell removes quiescent explicit markers with rmdir an
   await withFixture("s3", async ({ fs, s3, exec, dispatched }) => {
     assert.ok(s3);
     const start = s3.requests.length;
-    success(await exec("mkdir first second && rmdir first && rm -d second && test ! -e first && test ! -e second"), "");
+    success(await exec("mkdir first second"), "");
+    const markers = await Promise.all(["first", "second"].map(async name => {
+      const marker = { Bucket: "adapter-tools", Key: `isolated/work/${name}/` };
+      return { ...marker, IfMatch: (await s3.headObject(marker)).ETag };
+    }));
+    success(await exec("rmdir first && rm -d second && test ! -e first && test ! -e second"), "");
     assert.equal(fs.capabilities.snapshotRmdir, true);
     assert.ok(dispatched.includes("rmdir"));
     assert.ok(dispatched.includes("rm"));
-    assert.deepEqual(s3.requests.slice(start).filter(request => request.operation === "deleteObject").map(request => request.input), [
-      { Bucket: "adapter-tools", Key: "isolated/work/first/" },
-      { Bucket: "adapter-tools", Key: "isolated/work/second/" },
-    ]);
+    assert.deepEqual(s3.requests.slice(start).filter(request => request.operation === "deleteObject").map(request => request.input), markers);
   });
 });
 

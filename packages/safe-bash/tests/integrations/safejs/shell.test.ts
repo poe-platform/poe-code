@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeSafeJsShellModule } from "../../../src/integrations/safejs/index.js";
 import type { SafeJsShellOptions, ShellExecutionOptions, ShellHostOperation } from "../../../src/integrations/safejs/index.js";
-import { StubFileSystem } from "./stub-filesystem.js";
+import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 
 function setup() {
-  const fs = new StubFileSystem();
+  const fs = new MemoryFileSystem().fuse!;
   const controller = new AbortController();
   const policies: { operation: ShellHostOperation; policy: string }[] = [];
   const options: SafeJsShellOptions = {

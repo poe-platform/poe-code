@@ -18,13 +18,11 @@ for (const nonempty of [false, true]) {
       }
       const before = await snapshotTree(fs, "/");
       const backingBefore = [...dav.files].map(([name, value]) => [name, value === null ? null : [...value]]);
-      let diagnostic = "";
       await assert.rejects(fs.rmdir(path), reason => {
         assert.ok(reason instanceof FsError);
         assert.equal(reason.code, code);
         assert.equal(reason.path, path);
         assert.equal(reason.syscall, "rmdir");
-        diagnostic = reason.message;
         return true;
       });
       const unchanged = async () => {
@@ -37,7 +35,8 @@ for (const nonempty of [false, true]) {
         const result = await exec(`${command} ${path}`);
         assert.equal(result.exitCode, 1);
         assert.equal(result.stdout, "");
-        const expected = nonempty ? diagnostic : new FsError("ENOTSUP", { syscall: "rmdir", path }).message;
+        // Native removal requires atomic-empty support before inspecting children.
+        const expected = new FsError("ENOTSUP").message;
         assert.equal(result.stderr, `${command === "rmdir" ? "rmdir" : "rm"}: ${expected}\n`);
         await unchanged();
       }

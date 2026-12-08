@@ -66,33 +66,46 @@ test("special permission bits are recorded but not restored, including verbose v
   } finally { await shell.dispose(); }
 });
 
-test("unknown hardlink identity and unsupported hardlink publication are not converted to copies", async () => {
+test("native hardlink identity survives absent display metadata and unsupported publication refuses", async () => {
   const { fs, shell } = await fixture(); await shell.dispose();
   await fs.writeFile("/work/file", binary); await fs.link!("/work/file", "/work/hard");
-  const unknown = wrapped(fs, { async lstat(path, options) {
-    const stat = await fs.lstat(path, options);
-    const { identityScope: ignoredScope, ...rest } = stat; return rest;
-  } });
+  const unknown = wrapped(fs, {
+    async lookup(...args) {
+      const entry = await fs.fuse!.lookup(...args);
+      const { identityDomain: ignoredDomain, ino: ignoredIno, dev: ignoredDev, ...attr } = entry.attr;
+      return { ...entry, attr };
+    },
+    async getattr(...args) {
+      const { identityDomain: ignoredDomain, ino: ignoredIno, dev: ignoredDev, ...attr } = await fs.fuse!.getattr(...args);
+      return attr;
+    },
+  });
   const created = await direct(["cf", "archive", "file", "hard"], unknown);
-  assert.equal(created.exitCode, 2, created.stderr);
-  await assert.rejects(fs.lstat("/work/archive"), { code: "ENOENT" });
-  const noLinks = wrapped(fs, { capabilities: { ...fs.capabilities, hardlinks: false } });
+  assert.equal(created.exitCode, 0, created.stderr);
+  assert.equal((await direct(["tf", "archive"], fs)).stdout, "file\nhard\n");
+  const noLinks = wrapped(fs, { link: undefined });
   const extracted = await direct(["xf", "-", "-C", "/out"], noLinks, { stdin: source(archive(member("file", binary), member("hard", new Uint8Array(), "1", "file"))) });
   assert.equal(extracted.exitCode, 2, extracted.stderr);
   await assert.rejects(fs.lstat("/out/hard"), { code: "ENOENT" });
 });
 
-test("unknown backing identity cannot justify replacing an existing archive or named-input destination", async () => {
+test("missing native revision cannot justify replacing an existing archive or named-input destination", async () => {
   const { fs, shell } = await fixture(); await shell.dispose();
   await fs.writeFile("/work/file", binary);
   await fs.writeFile("/work/existing", Buffer.from("preserve"));
   await fs.writeFile("/work/input", archive(member("file", binary)));
   await fs.writeFile("/out/file", Buffer.from("preserve"));
-  const unknown = wrapped(fs, { async lstat(path, options) {
-    const { identityScope: ignoredScope, ...stat } = await fs.lstat(path, options); return stat;
-  }, async stat(path, options) {
-    const { identityScope: ignoredScope, ...stat } = await fs.stat(path, options); return stat;
-  } });
+  const unknown = wrapped(fs, {
+    async lookup(...args) {
+      const entry = await fs.fuse!.lookup(...args);
+      const { revision: ignoredRevision, ...attr } = entry.attr;
+      return { ...entry, attr };
+    },
+    async getattr(...args) {
+      const { revision: ignoredRevision, ...attr } = await fs.fuse!.getattr(...args);
+      return attr;
+    },
+  });
   const created = await direct(["cf", "existing", "file"], unknown);
   assert.equal(created.exitCode, 2, created.stderr);
   assert.equal(Buffer.from(await fs.readFile("/work/existing")).toString(), "preserve");

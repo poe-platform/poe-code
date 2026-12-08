@@ -216,11 +216,11 @@ test("creation avoids self-inclusion and rejects explicit output payload aliases
   } finally { await shell.dispose(); }
 });
 
-test("non-streaming adapters use retained source reads and incremental append writes", async () => {
+test("native archive operations use retained reads and atomic publication", async () => {
   const { fs, shell } = await fixture();
   await shell.dispose();
   await fs.writeFile("/work/data", binary);
-  const adapter = wrapped(fs, { readStream: undefined, writeStream: undefined } as unknown as Partial<typeof fs>);
+  const adapter = wrapped(fs, { create: undefined, write: undefined, append: undefined });
   const created = await direct(["-cf", "-", "data"], adapter);
   assert.equal(created.exitCode, 0, created.stderr);
   const extracted = await direct(["-xf", "-", "-C", "/out"], adapter, { stdin: source(created.stdoutBytes, 29) });

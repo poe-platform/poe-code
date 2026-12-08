@@ -78,8 +78,8 @@ test("B02 explicit 64 MiB entry limit rejects plus one while uncapped defaults a
     await fs.writeFile("/output/data", Buffer.from("old destination"));
     const original = await fs.stat("/output/data");
     let publications = 0;
-    const publish = fs.publishStagedFile!.bind(fs);
-    fs.publishStagedFile = async (...args) => { await publish(...args); publications++; };
+    const publish = fs.fuse!.publish!.bind(fs.fuse!);
+    fs.fuse!.publish = async (...args) => { const entry = await publish(...args); publications++; return entry; };
     const bytes = declaredHeader("data", 67_108_864 + Number(over));
     const failure = new Error("independent boundary control reached body read");
     const reported: unknown[] = [];
@@ -154,8 +154,8 @@ test("B04 late body, padding and gated gzip trailer failures retain exact commit
     const release = gate();
     const inputClosed = gate();
     const timer = setTimeout(() => controller.abort(new Error("late-effects deadline")), 5000);
-    const publish = fs.publishStagedFile!.bind(fs);
-    fs.publishStagedFile = async (staging, path, options) => { await publish(staging, path, options); if (path === "/output/later") published.resolve(); };
+    const publish = fs.fuse!.publish!.bind(fs.fuse!);
+    fs.fuse!.publish = async (parent, name, input, options) => { const entry = await publish(parent, name, input, options); if (new TextDecoder().decode(name) === "later") published.resolve(); return entry; };
     const compressed = gzipSync(full);
     compressed[compressed.length - 8] = compressed[compressed.length - 8]! ^ 1;
     const input = kind === "gzip trailer" ? (async function* () {
@@ -242,38 +242,35 @@ test("B05 blocked compressed extraction bounds source pulls, resumes, or aborts 
         finally { returnClosed.resolve(); }
       },
     }; } };
-    const create = fs.createStagedFile!.bind(fs);
-    let stagedPath: string | undefined;
-    fs.createStagedFile = async (...args) => {
-      // Admission must precede consuming the member body. This catches a
-      // collectBytes-before-staging regression even without a writer facet.
-      if (stagedPath === undefined) assert.ok(sourceBytes <= maximumBlockedSourceBytes, `source read-ahead ${sourceBytes} exceeds fixed ${maximumBlockedSourceBytes}`);
-      const staging = await create(...args);
-      if (stagedPath !== undefined) return staging;
-      stagedPath = staging.file.path;
-      const writer = staging.writer;
-      assert.ok(writer, "extraction requires a retained staged writer");
-      return { ...staging, writer: {
-        async write(chunk, options) {
-          writerSignal = options?.signal;
-          assert.ok(writerSignal);
-          try {
-            if (committed === 0) {
-              assert.ok(chunk.length >= 7);
-              await writer.write(chunk.subarray(0, 7), options);
-              committed = 7; writes++;
-              entered.resolve();
-              await waitForRelease(release.promise, writerSignal);
-              await writer.write(chunk.subarray(7), options);
-              committed += chunk.length - 7; writes++;
-            } else {
-              await writer.write(chunk, options);
-              committed += chunk.length; writes++;
-            }
-          } catch (error) { writerReason = error; writerClosed.resolve(); throw error; }
-        },
-        async finish(options) { try { return await writer.finish(options); } finally { writerClosed.resolve(); } },
-      } };
+    const publish = fs.fuse!.publish!.bind(fs.fuse!);
+    let admitted = false;
+    let privatePrefix: Uint8Array | undefined;
+    fs.fuse!.publish = async (parent, name, content, options) => {
+      if (admitted) return publish(parent, name, content, options);
+      admitted = true;
+      assert.ok(sourceBytes <= maximumBlockedSourceBytes, `source read-ahead ${sourceBytes} exceeds fixed ${maximumBlockedSourceBytes}`);
+      writerSignal = options.signal;
+      assert.ok(writerSignal);
+      const measured = async function* () {
+        for await (const chunk of content) {
+          if (committed === 0) {
+            assert.ok(chunk.length >= 7);
+            privatePrefix = chunk.slice(0, 7);
+            committed = 7; writes++;
+            yield privatePrefix;
+            entered.resolve();
+            await waitForRelease(release.promise, writerSignal!);
+            committed += chunk.length - 7; writes++;
+            yield chunk.subarray(7);
+          } else {
+            committed += chunk.length; writes++;
+            yield chunk;
+          }
+        }
+      };
+      try { return await publish(parent, name, measured(), options); }
+      catch (error) { writerReason = error; throw error; }
+      finally { writerClosed.resolve(); }
     };
     const running = tar(fs, ["-xzf", "-", "-C", "/output"], { stdin: input, signal: controller.signal }, { limits: { chunkSize: 512 } });
     void running.catch(() => {});
@@ -285,7 +282,8 @@ test("B05 blocked compressed extraction bounds source pulls, resumes, or aborts 
       assert.equal(committed, 7);
       assert.equal(writes, 1);
       await absent(fs, "/output/data");
-      assert.deepEqual(Buffer.from(await fs.readFile(stagedPath!)), payload.subarray(0, 7));
+      assert.deepEqual(Buffer.from(privatePrefix!), payload.subarray(0, 7));
+      assert.deepEqual(await names(fs), []);
       assert.ok(blockedBytes <= maximumBlockedSourceBytes, `source read-ahead ${blockedBytes} exceeds fixed ${maximumBlockedSourceBytes}`);
       assert.ok(blockedPulls <= maximumBlockedSourceBytes / sourceChunkBytes);
       await absent(fs, "/output/later");

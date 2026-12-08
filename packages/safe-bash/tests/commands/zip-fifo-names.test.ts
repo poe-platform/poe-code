@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { settings } from "../../src/commands/archive/internal.js";
 import { makeZipEntry, readZipArchive, writeZipArchive } from "../../src/commands/archive/zip-format.js";
-import type { ByteSource, ReadStreamOptions } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { ByteSource } from "../../src/contracts/index.js";
+import { FsError, type FileSystem, type FuseFileHandle, type FuseInode, type FuseStat, type ReadStreamOptions } from "@poe-code/safe-fs/runtime-core";
 import { archiveBytes, execute, fixture, modified } from "./zip-standard-flags.helpers.js";
+import { wrapped } from "./archive/helpers.js";
 import { archiveCommands, Shell } from "../../src/index.js";
 
 async function entries(fs: FileSystem) {
@@ -32,15 +33,47 @@ test("regex switch uses bounded existing bracket glob selection", async () => {
 });
 
 function fifoView(fs: FileSystem, produce: (options: ReadStreamOptions) => ByteSource, enabled = true): FileSystem {
-  return new Proxy(fs, { get(target, property) {
-    if (property === "readStream") return enabled ? (path: string, options: ReadStreamOptions) => path === "/work/pipe" ? produce(options) : fs.readStream!(path, options) : undefined;
-    if (property === "stat" || property === "lstat") return async (path: string, options: unknown) => {
-      const stat = await Reflect.apply(Reflect.get(target, property), target, [path, options]);
-      return path === "/work/pipe" ? { ...stat, type: "character", mode: 0o010600, size: 0 } : stat;
-    };
-    const value: unknown = Reflect.get(target, property);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const core = fs.fuse!;
+  const pipes = new Set<FuseInode>();
+  const readers = new Map<FuseFileHandle, { iterator?: AsyncIterator<Uint8Array>; pending?: Uint8Array }>();
+  const project = (attr: FuseStat): FuseStat => ({ ...attr, type: "fifo", mode: 0o010600, size: 0n });
+  return wrapped(fs, {
+    async lookup(...args) {
+      const entry = await core.lookup(...args);
+      if (new TextDecoder().decode(args[1]) === "pipe") pipes.add(entry.ino);
+      return pipes.has(entry.ino) ? { ...entry, attr: project(entry.attr) } : entry;
+    },
+    async getattr(...args) { const attr = await core.getattr(...args); return pipes.has(args[0]) ? project(attr) : attr; },
+    async open(ino, options) {
+      if (pipes.has(ino)) {
+        if (!enabled || options?.special !== "fifo") throw new FsError("ENOTSUP");
+        const { special: ignoredSpecial, ...controls } = options;
+        const fh = await core.open(ino, controls);
+        readers.set(fh, {});
+        return fh;
+      }
+      return core.open(ino, options);
+    },
+    async read(ino, fh, offset, size, options) {
+      const reader = readers.get(fh);
+      if (!reader) return core.read(ino, fh, offset, size, options);
+      reader.iterator ??= produce({ ...options, chunkSize: size })[Symbol.asyncIterator]();
+      if (!reader.pending) {
+        const next = await reader.iterator.next();
+        if (next.done) return new Uint8Array();
+        reader.pending = next.value;
+      }
+      const chunk = reader.pending.subarray(0, size);
+      if (reader.pending.length > size) reader.pending = reader.pending.subarray(size);
+      else delete reader.pending;
+      return chunk;
+    },
+    async release(ino, fh) {
+      const reader = readers.get(fh);
+      readers.delete(fh);
+      try { await reader?.iterator?.return?.(); } finally { await core.release(ino, fh); }
+    },
+  });
 }
 
 test("FIFO explicit VFS source archives bytes despite zero stat size", async () => {
@@ -57,7 +90,7 @@ test("FIFO missing explicit reader refuses without opening ordinary stream", asy
   const fs = await fixture();
   await fs.writeFile("/work/pipe", Buffer.from("secret"));
   const result = await execute("zip", fifoView(fs, async function* () {}, false), ["-qFI", "out.zip", "pipe"]);
-  assert.match(result.stdout.toString() + result.stderr, /explicit.*FIFO.*stream/i);
+  assert.match(result.stdout.toString() + result.stderr, /not supported/i);
   assert.notEqual(result.exitCode, 0);
   await assert.rejects(fs.stat("/work/out.zip"), { code: "ENOENT" });
 });
@@ -188,13 +221,11 @@ for (const flag of ["-qFIFS", "-qFIDF"]) {
     await fs.writeFile("/work/pipe", new Uint8Array());
     let opens = 0;
     const base = fifoView(fs, async function* () { opens++; yield Buffer.from("changed"); });
-    const view = new Proxy(base, { get(target, property) {
-      if (property === "stat" || property === "lstat") return async (path: string, options: unknown) => {
-        const stat = await Reflect.apply(Reflect.get(target, property), target, [path, options]);
-        return path === "/work/pipe" ? { ...stat, mtimeMs: modified.getTime() } : stat;
-      };
-      return Reflect.get(target, property);
-    } });
+    const stamp = (attr: FuseStat): FuseStat => attr.type === "fifo" ? { ...attr, mtimeNs: BigInt(modified.getTime()) * 1_000_000n } : attr;
+    const view = wrapped(base, {
+      async lookup(...args) { const entry = await base.fuse!.lookup(...args); return { ...entry, attr: stamp(entry.attr) }; },
+      async getattr(...args) { return stamp(await base.fuse!.getattr(...args)); },
+    });
     const args = flag.endsWith("DF") ? [flag, "sample.zip", "pipe", "-O", "out.zip"] : [flag, "sample.zip", "pipe"];
     const result = await execute("zip", view, args);
     assert.equal(result.exitCode, 0, result.stdout.toString() + result.stderr);
@@ -302,16 +333,15 @@ test("regex active cancellation at bounded matcher yield prevents publication", 
   await assert.rejects(fs.stat("/work/out.zip"), { code: "ENOENT" });
 });
 
-test("FIFO empty-chunk producer hits work budget and retires", async () => {
+test("FIFO zero-byte native read is EOF and retires its producer", async () => {
   const fs = await fixture();
   await fs.writeFile("/work/pipe", new Uint8Array());
   let closed = false;
   const view = fifoView(fs, async function* () { try { while (true) yield new Uint8Array(); } finally { closed = true; } });
   const result = await execute("zip", view, ["-qFI", "out.zip", "pipe"], { limits: { maxPatternSteps: 64 } });
-  assert.notEqual(result.exitCode, 0);
-  assert.match(result.stdout.toString() + result.stderr, /work limit/);
+  assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(closed, true);
-  await assert.rejects(fs.stat("/work/out.zip"), { code: "ENOENT" });
+  assert.equal((await entries(fs))[0]!.size, 0);
 });
 
 test("FIFO reader receives owned cancellation signal and chunk size", async () => {
@@ -342,17 +372,10 @@ test("DOS active source cancellation closes retained handle before settlement", 
   const controller = new AbortController();
   const reason = new Error("cancel DOS input");
   let closed = false;
-  const view = new Proxy(fs, { get(target, property) {
-    if (property === "openReadFile") return async (path: string) => {
-      const handle = await fs.openReadFile!(path);
-      return { ...handle,
-        async read() { controller.abort(reason); throw reason; },
-        async close() { closed = true; await handle.close(); },
-      };
-    };
-    const value: unknown = Reflect.get(target, property);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+  const view = wrapped(fs, {
+    async read() { controller.abort(reason); throw reason; },
+    async release(...args) { closed = true; await fs.fuse!.release(...args); },
+  });
   await assert.rejects(execute("zip", view, ["-qk", "out.zip", "binary"], {}, { signal: controller.signal }), error => error === reason);
   assert.equal(closed, true);
   await assert.rejects(fs.stat("/work/out.zip"), { code: "ENOENT" });
@@ -361,7 +384,7 @@ test("DOS active source cancellation closes retained handle before settlement", 
 test("FIFO and DOS options share actual Shell and SDK dispatch", async () => {
   const fs = await fixture();
   await fs.writeFile("/work/pipe", new Uint8Array());
-  const shell = new Shell({ fs: fifoView(fs, async function* () { yield Buffer.from("shell producer"); }), cwd: "/work" }).use(archiveCommands());
+  const shell = new Shell({ fs: fifoView(fs, async function* () { yield Buffer.from("shell producer"); }).fuse!, cwd: "/work" }).use(archiveCommands());
   try {
     const result = await shell.exec("zip -q --fifo --DOS-names --regex out.zip pipe; unzip -p out.zip PIPE");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -373,45 +396,45 @@ test("FIFO disabled never reads a provider's file-typed FIFO mode", async () => 
   const fs = await fixture();
   await fs.writeFile("/work/pipe", new Uint8Array());
   const base = fifoView(fs, async function* () { assert.fail("disabled FIFO must not open"); yield new Uint8Array(); });
-  const view = new Proxy(base, { get(target, property) {
-    if (property === "stat" || property === "lstat") return async (path: string, options: unknown) => {
-      const stat = await Reflect.apply(Reflect.get(target, property), target, [path, options]);
-      return path === "/work/pipe" ? { ...stat, type: "file" } : stat;
-    };
-    return Reflect.get(target, property);
-  } });
+  const view = wrapped(base, {
+    async lookup(...args) {
+      const entry = await base.fuse!.lookup(...args);
+      return entry.attr.type === "fifo" ? { ...entry, attr: { ...entry.attr, type: "file" } } : entry;
+    },
+    async getattr(...args) {
+      const attr = await base.fuse!.getattr(...args);
+      return attr.type === "fifo" ? { ...attr, type: "file" } : attr;
+    },
+  });
   const result = await execute("zip", view, ["-qFI-", "out.zip", "pipe", "binary"]);
   assert.equal(result.exitCode, 0, result.stdout.toString() + result.stderr);
   assert.deepEqual((await entries(fs)).map(entry => entry.name), ["binary"]);
 });
 
-for (const capability of [false, undefined]) {
-  test(`FIFO requires explicit streaming capability: ${capability}`, async () => {
-    const fs = await fixture();
-    await fs.writeFile("/work/pipe", new Uint8Array());
-    const base = fifoView(fs, async function* () { assert.fail("must not open unsupported FIFO"); yield new Uint8Array(); });
-    const view = new Proxy(base, { get(target, property) {
-      if (property === "capabilitiesFor") return (path: string) => path === "/work/pipe" ? { ...fs.capabilities, streamingRead: capability } : fs.capabilities;
-      return Reflect.get(target, property);
-    } });
-    const result = await execute("zip", view, ["-qFI", "out.zip", "pipe"]);
-    assert.notEqual(result.exitCode, 0);
-    assert.match(result.stdout.toString() + result.stderr, /explicit FIFO byte stream/);
-    await assert.rejects(fs.stat("/work/out.zip"), { code: "ENOENT" });
-  });
-}
+test("FIFO requires native special-file read admission", async () => {
+  const fs = await fixture();
+  await fs.writeFile("/work/pipe", new Uint8Array());
+  const view = fifoView(fs, async function* () { assert.fail("must not open unsupported FIFO"); yield new Uint8Array(); }, false);
+  const result = await execute("zip", view, ["-qFI", "out.zip", "pipe"]);
+  assert.notEqual(result.exitCode, 0);
+  assert.match(result.stdout.toString() + result.stderr, /not supported/);
+  await assert.rejects(fs.stat("/work/out.zip"), { code: "ENOENT" });
+});
 
 test("FIFO flag never opts into neighboring character devices", async () => {
   const fs = await fixture();
   await fs.writeFile("/work/pipe", new Uint8Array());
   const base = fifoView(fs, async function* () { assert.fail("character device must not open"); yield new Uint8Array(); });
-  const view = new Proxy(base, { get(target, property) {
-    if (property === "stat" || property === "lstat") return async (path: string, options: unknown) => {
-      const stat = await Reflect.apply(Reflect.get(target, property), target, [path, options]);
-      return path === "/work/pipe" ? { ...stat, mode: 0o020600 } : stat;
-    };
-    return Reflect.get(target, property);
-  } });
+  const view = wrapped(base, {
+    async lookup(...args) {
+      const entry = await base.fuse!.lookup(...args);
+      return entry.attr.type === "fifo" ? { ...entry, attr: { ...entry.attr, type: "character", mode: 0o020600 } } : entry;
+    },
+    async getattr(...args) {
+      const attr = await base.fuse!.getattr(...args);
+      return attr.type === "fifo" ? { ...attr, type: "character", mode: 0o020600 } : attr;
+    },
+  });
   assert.equal((await execute("zip", view, ["-qFI", "out.zip", "pipe", "binary"])).exitCode, 0);
   assert.deepEqual((await entries(fs)).map(entry => entry.name), ["binary"]);
 });
@@ -486,13 +509,11 @@ test("FIFO metadata change after EOF refuses publication", async () => {
     yield Buffer.from("producer");
     changed = true;
   });
-  const view = new Proxy(base, { get(target, property) {
-    if (property === "stat" || property === "lstat") return async (path: string, options: unknown) => {
-      const stat = await Reflect.apply(Reflect.get(target, property), target, [path, options]);
-      return path === "/work/pipe" ? { ...stat, mtimeMs: modified.getTime() + (changed ? 1000 : 0) } : stat;
-    };
-    return Reflect.get(target, property);
-  } });
+  const stamp = (attr: FuseStat): FuseStat => attr.type === "fifo" ? { ...attr, mtimeNs: BigInt(modified.getTime() + (changed ? 1000 : 0)) * 1_000_000n } : attr;
+  const view = wrapped(base, {
+    async lookup(...args) { const entry = await base.fuse!.lookup(...args); return { ...entry, attr: stamp(entry.attr) }; },
+    async getattr(...args) { return stamp(await base.fuse!.getattr(...args)); },
+  });
   const result = await execute("zip", view, ["-qFI", "sample.zip", "pipe"]);
   assert.notEqual(result.exitCode, 0);
   assert.match(result.stdout.toString() + result.stderr, /source changed while reading/);

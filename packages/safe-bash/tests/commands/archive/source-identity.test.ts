@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FileSystem } from "../../../src/index.js";
+import { createMemoryFileSystem } from "../../../src/index.js";
+import { FsError, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { archive, direct, wrapped } from "./helpers.js";
 
 for (const mode of ["c", "r", "u"]) {
-  for (const attack of ["stream", "acquisition", "retained"]) {
+  for (const attack of ["acquisition", "retained"]) {
     test(`tar ${mode} binds source bytes to checked identity during ${attack} ancestor swap`, async () => {
       const fs = createMemoryFileSystem();
       await fs.mkdir("/work/sub", { recursive: true });
@@ -27,57 +28,50 @@ for (const mode of ["c", "r", "u"]) {
           await fs.rename("/work/original", "/work/sub");
         }
       };
+      const retained = await resolveFusePath(fs.fuse!, "/work/sub/a");
       const view = wrapped(fs, {
-        readStream(path, options) {
-          if (path !== "/work/sub/a" || attack !== "stream") return fs.readStream!(path, options);
-          return { async *[Symbol.asyncIterator]() {
-            yield await swap(() => fs.readFile(path));
-          } };
+        async open(ino, options) {
+          return ino === retained.ino && attack === "acquisition"
+            ? swap(() => fs.fuse!.open(ino, options)) : fs.fuse!.open(ino, options);
         },
-        async openReadFile(path, options) {
-          if (path !== "/work/sub/a") return fs.openReadFile!(path, options);
-          const handle = attack === "acquisition"
-            ? await swap(() => fs.openReadFile!(path, options)) : await fs.openReadFile!(path, options);
-          return { stat: handle.stat.bind(handle), async close() { closes++; await handle.close(); },
-            read(position, size, readOptions) {
-              reads++;
-              return attack === "retained" ? swap(() => handle.read(position, size, readOptions)) : handle.read(position, size, readOptions);
-            } };
+        async read(ino, fh, offset, size, options) {
+          if (ino !== retained.ino) return fs.fuse!.read(ino, fh, offset, size, options);
+          reads++;
+          return attack === "retained" ? swap(() => fs.fuse!.read(ino, fh, offset, size, options)) : fs.fuse!.read(ino, fh, offset, size, options);
         },
+        async release(ino, fh) { if (ino === retained.ino) closes++; await fs.fuse!.release(ino, fh); },
       });
       const result = await direct([`${mode}f`, "archive.tar", "sub/a"], view);
       const bytes = await fs.readFile("/work/archive.tar").catch(() => new Uint8Array());
       assert.equal(Buffer.from(bytes).includes(secret), false, "archive disclosed swapped source bytes");
       assert.equal(closes, 1);
-      if (attack === "acquisition") {
-        assert.equal(reads, 0, "mismatched retained object must never supply payload");
-        assert.equal(swaps, 1);
-        assert.equal(result.exitCode, 2);
-        assert.match(result.stderr, /source changed/u);
-      } else {
-        assert.equal(result.exitCode, 0, result.stderr);
-        assert.equal(Buffer.from(bytes).includes(safe), true);
-        assert.equal(swaps > 0, attack === "retained");
-      }
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(Buffer.from(bytes).includes(safe), true);
+      assert.ok(reads > 0);
+      assert.ok(swaps > 0);
+      await retained.forget();
     });
   }
 }
 
-for (const missing of ["handle", "identity"]) {
-  test(`tar checks pathname sources when source ${missing} is unavailable`, async () => {
+for (const missing of ["handle", "display identity"]) {
+  test(`tar source admission with unavailable ${missing}`, async () => {
     const fs = createMemoryFileSystem();
     await fs.mkdir("/work");
     await fs.writeFile("/work/a", Buffer.from("safe"));
-    const view = wrapped(fs, missing === "handle" ? { openReadFile: undefined } as unknown as Partial<FileSystem> : {
-      async lstat(path, options) {
-        const { identityScope: ignoredScope, ...stat } = await fs.lstat(path, options);
+    const view = wrapped(fs, missing === "handle" ? { async open() { throw new FsError("ENOTSUP"); } } : {
+      async getattr(...args) {
+        const { identityDomain: ignoredDomain, dev: ignoredDev, ino: ignoredIno, ...stat } = await fs.fuse!.getattr(...args);
         return stat;
       },
     });
     const result = await direct(["cf", "archive.tar", "a"], view);
-    assert.equal(result.exitCode, 0, result.stderr);
-    const extracted = await direct(["xOf", "archive.tar"], fs);
-    assert.equal(extracted.exitCode, 0, extracted.stderr);
-    assert.equal(extracted.stdout, "safe");
+    assert.equal(result.exitCode, missing === "handle" ? 2 : 0, result.stderr);
+    if (missing === "handle") await assert.rejects(fs.stat("/work/archive.tar"), { code: "ENOENT" });
+    else {
+      const extracted = await direct(["xOf", "archive.tar"], fs);
+      assert.equal(extracted.exitCode, 0, extracted.stderr);
+      assert.equal(extracted.stdout, "safe");
+    }
   });
 }

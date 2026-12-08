@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { RealFileSystem } from "../../../src/fs/real/index.js";
-import { archive, binary, checksum, direct, directory, fixture, header, member, record, source, wrapped } from "./helpers.js";
+import { archive, binary, checksum, direct, fixture, header, member, record, source, wrapped } from "./helpers.js";
 
 const malformed: readonly [string, () => Uint8Array, RegExp][] = [
   ["empty", () => new Uint8Array(), /truncated/u],
@@ -215,23 +212,17 @@ test("source short/long reads and post-read replacement cannot silently succeed"
   await shell.dispose();
   await fs.writeFile("/work/file", binary);
   for (const bytes of [binary.subarray(0, -1), Buffer.concat([binary, Uint8Array.of(1)])]) {
-    const adapter = wrapped(fs, { async openReadFile(path, options) {
-      const handle = await fs.openReadFile!(path, options);
-      return { stat: handle.stat.bind(handle), close: handle.close.bind(handle),
-        async read(position, size) { return bytes.subarray(position, position + size); } };
+    const adapter = wrapped(fs, { async read(_ino, _fh, offset, size) {
+      return bytes.subarray(Number(offset), Number(offset) + size);
     } });
     const result = await direct(["cf", "-", "file"], adapter);
     assert.equal(result.exitCode, 2, result.stderr);
     assert.match(result.stderr, /source (grew|shrank)/u);
   }
-  const adapter = wrapped(fs, { async openReadFile(path, options) {
-    const handle = await fs.openReadFile!(path, options);
-    return { stat: handle.stat.bind(handle), close: handle.close.bind(handle),
-      async read(position, size, readOptions) {
-        const bytes = await handle.read(position, size, readOptions);
-        if (!bytes.length) { await fs.rm(path); await fs.writeFile(path, binary); }
-        return bytes;
-      } };
+  const adapter = wrapped(fs, { async read(ino, fh, offset, size, options) {
+    const bytes = await fs.fuse!.read(ino, fh, offset, size, options);
+    if (!bytes.length) { await fs.rm("/work/file"); await fs.writeFile("/work/file", binary); }
+    return bytes;
   } });
   assert.equal((await direct(["cf", "-", "file"], adapter)).exitCode, 2);
 });
@@ -247,43 +238,19 @@ test("input archive pathname and inode aliases cannot be overwritten during extr
   } finally { await shell.dispose(); }
 });
 
-test("RealFS extracts within its trusted root and rejects escaping symlinks", async () => {
-  const temporary = await mkdtemp(join(directory, ".native-real-"));
-  try {
-    await mkdir(join(temporary, "root"));
-    await mkdir(join(temporary, "outside"));
-    await writeFile(join(temporary, "outside/keep"), binary);
-    const { fs, shell } = await fixture({}, new RealFileSystem({ root: join(temporary, "root") }));
-    try {
-      await symlink(join(temporary, "outside"), join(temporary, "root/out/link"));
-      const result = await shell.exec("tar xf - -C /out", { stdin: archive(member("link/keep", Buffer.from("wrong"))) });
-      assert.equal(result.exitCode, 2, result.stderr);
-      assert.deepEqual(await readFile(join(temporary, "outside/keep")), Buffer.from(binary));
-      await fs.writeFile("/work/file", binary);
-      const roundtrip = await shell.exec("tar czf archive file; tar xzf archive -C /out");
-      assert.equal(roundtrip.exitCode, 0, roundtrip.stderr);
-      assert.equal(roundtrip.stderr, "");
-      assert.deepEqual(await fs.readFile("/out/file"), binary);
-      assert.deepEqual((await fs.readdir("/out")).map(entry => entry.name).sort(), ["file", "link"]);
-      assert.deepEqual(await readFile(join(temporary, "outside/keep")), Buffer.from(binary));
-      assert.notEqual(fs.capabilities.atomicFileStaging, true);
-    } finally { await shell.dispose(); }
-  } finally { await rm(temporary, { recursive: true, force: true }); }
-});
-
 test("concurrent parent symlink swap cannot redirect extraction", async () => {
   const { fs, shell } = await fixture();
   await shell.dispose();
   await fs.mkdir("/out/sub");
   await fs.mkdir("/private");
   let swapped = false;
-  const originalLstat = fs.lstat.bind(fs);
-  fs.lstat = async (path, options) => {
-    const stat = await originalLstat(path, options);
-    if (path === "/out/sub" && !swapped) {
+  const originalLstat = fs.fuse!.lookup.bind(fs.fuse!);
+  fs.fuse!.lookup = async (parent, name, options) => {
+    const stat = await originalLstat(parent, name, options);
+    if (new TextDecoder().decode(name) === "sub" && !swapped) {
       swapped = true;
-      await fs.rmdir!(path);
-      await fs.symlink!("../private", path);
+      await fs.rmdir!("/out/sub");
+      await fs.symlink!("../private", "/out/sub");
     }
     return stat;
   };
@@ -299,14 +266,14 @@ for (const [name, type, target] of [["directory", "5", ""], ["symlink", "2", "..
     await shell.dispose();
     await fs.mkdir("/out/sub");
     await fs.mkdir("/private");
-    const original = fs.lstat.bind(fs);
+    const original = fs.fuse!.lookup.bind(fs.fuse!);
     let swapped = false;
-    fs.lstat = async (path, options) => {
-      const stat = await original(path, options);
-      if (path === "/out/sub" && !swapped) {
+    fs.fuse!.lookup = async (parent, name, options) => {
+      const stat = await original(parent, name, options);
+      if (new TextDecoder().decode(name) === "sub" && !swapped) {
         swapped = true;
-        await fs.rmdir!(path);
-        await fs.symlink!("../private", path);
+        await fs.rmdir!("/out/sub");
+        await fs.symlink!("../private", "/out/sub");
       }
       return stat;
     };
@@ -323,9 +290,9 @@ test("staged publication refuses a final symlink swapped before publication", as
   const { fs, shell } = await fixture();
   await shell.dispose();
   await fs.writeFile("/private", binary, { mode: 0o600 });
-  const view = wrapped(fs, { async publishStagedFile(staging, path, options) {
-    await fs.symlink!("/private", path);
-    return fs.publishStagedFile!(staging, path, options);
+  const view = wrapped(fs, { async publish(parent, name, input, options) {
+    await fs.fuse!.symlink!(parent, name, new TextEncoder().encode("/private"));
+    return fs.fuse!.publish!(parent, name, input, options);
   } });
   const input = source(archive(member("file", binary)));
   const before = await fs.stat("/private");

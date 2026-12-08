@@ -81,11 +81,17 @@ test("tar compare detects mode and timestamp changes and refuses unknown metadat
   assert.equal(result.exitCode, 1);
   assert.match(result.stdout, /Mode differs/);
   assert.match(result.stdout, /Mod time differs/);
-  const unknown = wrapped(fs, { async lstat(path, options) {
-    const stat = await fs.lstat(path, options);
-    const { uid: ignoredUid, gid: ignoredGid, ...rest } = stat;
-    return rest;
-  } });
+  const unknown = wrapped(fs, {
+    async lookup(...args) {
+      const entry = await fs.fuse!.lookup(...args);
+      const { uid: ignoredUid, gid: ignoredGid, ...attr } = entry.attr;
+      return { ...entry, attr };
+    },
+    async getattr(...args) {
+      const { uid: ignoredUid, gid: ignoredGid, ...attr } = await fs.fuse!.getattr(...args);
+      return attr;
+    },
+  });
   assert.equal((await direct(["-df", "archive.tar"], unknown)).exitCode, 2);
 });
 

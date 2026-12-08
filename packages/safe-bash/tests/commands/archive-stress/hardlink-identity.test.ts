@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { FsError } from "@poe-code/safe-fs/runtime-core";
+import { wrapped } from "../archive/helpers.js";
 import { archive, digest, member } from "./fixtures.js";
 import { absent, fixture, source, success, tar } from "./helpers.js";
 
@@ -50,23 +51,17 @@ test("H01 plain/gzip backward hardlink chains preserve inode, nlink and write al
   }
 });
 
-test("H02 missing hardlink method or false capability explicitly rejects without copy fallback", async () => {
+test("H02 missing hardlink method or native refusal explicitly rejects without copy fallback", async () => {
   for (const missingMethod of [true, false]) {
     const fs = await fixture();
     await fs.writeFile("/output/b", Buffer.from("keep"));
     let linkCalls = 0;
-    const restrict = (fs: FileSystem): FileSystem => new Proxy(fs, { get(target, key) {
-      if (key === "confineExtraction") return async (...args: Parameters<NonNullable<FileSystem["confineExtraction"]>>) => restrict(await target.confineExtraction!(...args));
-      if (key === "capabilities") return { ...target.capabilities, hardlinks: missingMethod };
-      if (key === "link") return missingMethod ? undefined : async () => { linkCalls++; throw new Error("unsupported link must not be called"); };
-      const value: unknown = Reflect.get(target, key);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
+    const restricted = wrapped(fs, { link: missingMethod ? undefined : async () => { linkCalls++; throw new FsError("ENOTSUP"); } });
     const bytes = missingMethod ? chain : gzipSync(chain);
-    const result = await tar(restrict(fs), [missingMethod ? "-xf" : "-xzf", "-", "-C", "/output"], { stdin: source(bytes) }, { limits });
+    const result = await tar(restricted, [missingMethod ? "-xf" : "-xzf", "-", "-C", "/output"], { stdin: source(bytes) }, { limits });
     assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /filesystem does not support hardlinks/);
-    assert.equal(linkCalls, 0);
+    assert.match(result.stderr, /hardlinks|not supported/);
+    assert.equal(linkCalls, missingMethod ? 0 : 1);
     assert.deepEqual(Buffer.from(await fs.readFile("/output/a")), payload);
     assert.equal((await fs.stat("/output/a")).nlink, 1);
     assert.equal(Buffer.from(await fs.readFile("/output/b")).toString(), "keep");

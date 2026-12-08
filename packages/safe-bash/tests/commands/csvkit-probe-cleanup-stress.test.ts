@@ -17,30 +17,31 @@ const bindings = {
 };
 const command = "csvlook -I -y 0 -H --max-rows 0 /input.csv";
 
-for (const backend of ["s3", "webdav"] as const) test(`csvlook zero-row named probe on ${backend} uses bounded reads without descriptors`, async () => {
+for (const backend of ["s3", "webdav"] as const) test(`csvlook zero-row named probe on ${backend} opens and releases a native reader without reading contents`, async () => {
   const client = new MockS3Client({ buckets: ["bucket"] });
   const dav = new MockDav();
   const fs = backend === "s3"
     ? new S3FileSystem({ bucket: "bucket", transport: client })
     : new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: dav.fetch });
   await fs.writeFile("/changed table.csv", new TextEncoder().encode("ChangedGamma,12\r\nChangedDelta,14\r\n"));
-  assert.equal(fs.capabilities.open, false);
-  const readStream = fs.readStream!.bind(fs);
-  let probes = 0;
-  Object.assign(fs, {
-    open() { assert.fail("read-only probe must not acquire unsupported descriptors"); },
-    readFile() { assert.fail("probe must not collect the whole file"); },
-    readStream(path: string, options: Parameters<typeof readStream>[1]) {
-      assert.equal(options?.endExclusive, 1);
+  const core = fs.fuse!;
+  let probes = 0, releases = 0;
+  const native = {
+    ...core,
+    async open(...args: Parameters<typeof core.open>) {
+      assert.equal(args[1]?.access, "read");
       probes++;
-      return readStream(path, options);
-    }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+      return core.open(...args);
+    },
+    async read() { assert.fail("zero-row probe must not read file contents"); },
+    async release(...args: Parameters<typeof core.release>) { releases++; await core.release(...args); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec('csvlook --snifflimit 0 --no-inference --max-rows 0 --no-header-row "changed table.csv"');
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout: "||\n|  |\n", stderr: "" });
     assert.equal(probes, 1);
+    assert.equal(releases, 1);
     const missing = await shell.exec(command);
     assert.equal(missing.exitCode, 1);
     assert.match(missing.stderr, /FileNotFoundError/);
@@ -53,21 +54,19 @@ for (const backend of ["s3", "webdav"] as const) test(`csvlook zero-row named pr
 for (const synchronous of [false, true]) test(`csvlook probe ${synchronous ? "synchronous" : "asynchronous"} close failure is reported once without rejecting shell.exec`, async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.csv", new TextEncoder().encode("a\nx\n"));
-  const open = fs.open.bind(fs);
+  const core = fs.fuse!;
   let closes = 0;
-  Object.assign(fs, {
-    async open(...args: Parameters<typeof open>) {
-      const descriptor = await open(...args);
-      return { ...descriptor, close() {
-        closes++;
-        const failure = new FsError("EACCES", { path: "/input.csv" });
-        if (synchronous) throw failure;
-        return descriptor.close().then(() => { throw failure; });
-      } };
+  const native = {
+    ...core,
+    release(...args: Parameters<typeof core.release>) {
+      closes++;
+      const failure = new FsError("EACCES", { path: "/input.csv" });
+      if (synchronous) throw failure;
+      return core.release(...args).then(() => { throw failure; });
     },
-    readStream() { assert.fail("zero-row probe must not read file contents"); }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+    async read() { assert.fail("zero-row probe must not read file contents"); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec(command, {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("named probe must not acquire borrowed stdin"); yield new Uint8Array(); } }
@@ -81,44 +80,48 @@ for (const synchronous of [false, true]) test(`csvlook probe ${synchronous ? "sy
   assert.equal(closes, 1, "disposal must not retry failed close");
 });
 
-test("csvlook respects path-specific read capabilities and reports denied bounded probes", async () => {
+test("csvlook reports denied native reader admission without content reads or unmatched releases", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.csv", new TextEncoder().encode("a\nx\n"));
   let closes = 0;
-  Object.assign(fs, {
-    capabilitiesFor: async () => ({ ...fs.capabilities, open: false }),
-    open() { assert.fail("path-specific capabilities must override aggregate capabilities"); },
-    readStream() { return { [Symbol.asyncIterator]() { return {
-      async next(): Promise<IteratorResult<Uint8Array>> { throw new FsError("EACCES", { path: "/input.csv" }); },
-      async return() { closes++; return { done: true as const, value: undefined }; }
-    }; } }; }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+  const native = {
+    ...fs.fuse!,
+    async open() { throw new FsError("EACCES", { path: "/input.csv" }); },
+    async read() { assert.fail("failed admission must not read contents"); },
+    async release() { closes++; }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec(command);
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
       status: 1, stdout: "", stderr: "PermissionError: [Errno 13] Permission denied: '/input.csv'\n"
     });
-    assert.equal(closes, 1);
+    assert.equal(closes, 0);
   } finally { await shell.dispose(); }
-  assert.equal(closes, 1);
+  assert.equal(closes, 0);
 });
 
-test("csvlook cancellation drains a pending bounded probe and closes its iterator once", async () => {
+test("csvlook cancellation drains a pending native open and releases its handle once", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.csv", new TextEncoder().encode("a\nx\n"));
   let announce!: () => void, release!: () => void;
   const started = new Promise<void>(resolve => { announce = resolve; });
   const pending = new Promise<void>(resolve => { release = resolve; });
   let closes = 0;
-  Object.assign(fs, {
-    capabilitiesFor: async () => ({ ...fs.capabilities, open: false }),
-    readStream() { return { [Symbol.asyncIterator]() { return {
-      async next() { announce(); await pending; return { done: false as const, value: new Uint8Array([97]) }; },
-      async return() { closes++; release(); return { done: true as const, value: undefined }; }
-    }; } }; }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+  const core = fs.fuse!;
+  const native = {
+    ...core,
+    async open(...args: Parameters<typeof core.open>) {
+      const handle = await core.open(...args);
+      const signal = args[1]?.signal;
+      signal?.addEventListener("abort", release, { once: true });
+      announce();
+      try { await pending; return handle; }
+      finally { signal?.removeEventListener("abort", release); }
+    },
+    async release(...args: Parameters<typeof core.release>) { closes++; await core.release(...args); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
   const caller = new AbortController();
   const reason = new Error("cancel bounded probe");
   const execution = assert.rejects(shell.exec(command, { signal: caller.signal }), failure => failure === reason);
@@ -131,20 +134,26 @@ test("csvlook cancellation drains a pending bounded probe and closes its iterato
   assert.equal(closes, 1);
 });
 
-test("csvlook uses read access when a filesystem has neither descriptors nor streaming", async () => {
+test("csvlook refuses an unsupported native open without falling back to access or reads", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.csv", new Uint8Array());
-  const access = fs.access.bind(fs);
   let probes = 0;
-  Object.assign(fs, {
-    open: undefined, readStream: undefined,
-    readFile() { assert.fail("access probe must not collect input"); },
-    async access(...args: Parameters<typeof access>) { probes++; assert.equal(args[1], 4); await access(...args); }
-  });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+  const core = fs.fuse!;
+  const native = {
+    ...core,
+    async open() { probes++; throw new FsError("ENOTSUP"); },
+    async access(...args: Parameters<typeof core.access>) {
+      assert.equal(args[1], 1, "only directory traversal may use access");
+      await core.access(...args);
+    },
+    async read() { assert.fail("refused probe must not read contents"); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec(command);
-    assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout: "||\n|  |\n", stderr: "" });
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /not supported/i);
     assert.equal(probes, 1);
   } finally { await shell.dispose(); }
 });
@@ -152,7 +161,7 @@ test("csvlook uses read access when a filesystem has neither descriptors nor str
 test("csvlook cancellation drains an admitted probe and its failed close before public settlement", async () => {
   const fs = new MemoryFileSystem();
   await fs.writeFile("/input.csv", new TextEncoder().encode("a\nx\n"));
-  const open = fs.open.bind(fs);
+  const core = fs.fuse!;
   let announceOpen!: () => void, releaseOpen!: () => void;
   const opening = new Promise<void>(resolve => { releaseOpen = resolve; });
   const opened = new Promise<void>(resolve => { announceOpen = resolve; });
@@ -160,19 +169,24 @@ test("csvlook cancellation drains an admitted probe and its failed close before 
   const closing = new Promise<void>(resolve => { releaseClose = resolve; });
   const closeStarted = new Promise<void>(resolve => { announceClose = resolve; });
   let closes = 0;
-  Object.assign(fs, { async open(...args: Parameters<typeof open>) {
-    const descriptor = await open(...args);
-    announceOpen();
-    await opening;
-    return { ...descriptor, async close() {
+  const closeFailure = new Error("secondary canceled probe close failure");
+  const native = {
+    ...core,
+    async open(...args: Parameters<typeof core.open>) {
+      const handle = await core.open(...args);
+      announceOpen();
+      await opening;
+      return handle;
+    },
+    async release(...args: Parameters<typeof core.release>) {
       closes++;
       announceClose();
       await closing;
-      await descriptor.close();
-      throw new Error("secondary canceled probe close failure");
-    } };
-  } });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+      await core.release(...args);
+      throw closeFailure;
+    }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(bindings));
   const caller = new AbortController();
   const reason = new Error("cancel admitted probe");
   let settled = false;
@@ -190,6 +204,10 @@ test("csvlook cancellation drains an admitted probe and its failed close before 
     releaseClose();
     await rejection;
     assert.equal(closes, 1);
-  } finally { releaseOpen(); releaseClose(); await rejection; await shell.dispose(); }
+  } finally {
+    releaseOpen(); releaseClose(); await rejection;
+    // Native destruction reports cleanup failures suppressed by caller cancellation.
+    await assert.rejects(shell.dispose(), failure => failure === closeFailure);
+  }
   assert.equal(closes, 1, "disposal does not repeat canceled close");
 });

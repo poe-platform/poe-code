@@ -69,8 +69,8 @@ test("csvjoin user: stdin may be joined to an explicitly named file", async () =
 
 test("csvjoin user: version and argument rejection do not acquire input streams", async () => {
   const fs = new MemoryFileSystem();
-  Object.assign(fs, { readStream() { assert.fail("early argv result must not open files"); } });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const native = { ...fs.fuse!, open() { assert.fail("early argv result must not open files"); } };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   const stdin = { async *[Symbol.asyncIterator]() { assert.fail("early argv result must not open stdin"); yield encode(""); } };
   try {
     const version = await shell.exec("csvjoin -V absent.csv", { stdin });
@@ -138,16 +138,22 @@ test("csvjoin user: dispose drains the registered cooperative named source befor
   let enter!: () => void;
   const entered = new Promise<void>(resolve => { enter = resolve; });
   let release!: () => void;
-  const pending = new Promise<IteratorResult<Uint8Array>>(resolve => { release = () => { resolve({ done: true, value: undefined }); }; });
+  const pending = new Promise<Uint8Array>(resolve => { release = () => { resolve(new Uint8Array()); }; });
   let returned = 0;
-  Object.assign(fs, { readStream(path: string) {
-    assert.equal(path, "/pending");
-    return { [Symbol.asyncIterator]: () => ({
-      next: () => { enter(); return pending; },
-      async return() { returned++; release(); return { done: true as const, value: undefined }; }
-    }) };
-  } });
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await fs.writeFile("/pending", new Uint8Array());
+  const core = fs.fuse!;
+  const native = {
+    ...core,
+    async read(...args: Parameters<typeof core.read>) {
+      const signal = args[4]?.signal;
+      signal?.addEventListener("abort", release, { once: true });
+      enter();
+      try { return await pending; }
+      finally { signal?.removeEventListener("abort", release); }
+    },
+    async release(...args: Parameters<typeof core.release>) { returned++; await core.release(...args); }
+  };
+  const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   const execution = shell.exec("csvjoin -I -y0 pending");
   const rejection = assert.rejects(execution);
   try {

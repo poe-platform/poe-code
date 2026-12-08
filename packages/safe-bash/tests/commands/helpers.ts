@@ -1,6 +1,6 @@
 import { createNodeRegexProvider } from "../../src/commands/regex-execution/client.js";
 import { CommandRegistry, toByteSource, type ByteSource, type CommandContext, type CommandDefinition, type CommandHandler } from "../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FileSystem, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 
 let standardCommandsPromise: Promise<typeof import("../../src/commands/index.js")> | undefined;
@@ -17,7 +17,7 @@ export async function fixture(files: Record<string, string | Uint8Array> = {}): 
 }
 
 export interface RunOptions {
-  readonly fs?: FileSystem;
+  readonly fs?: FileSystem | FuseFileSystem;
   readonly stdin?: string | Uint8Array | ByteSource;
   readonly env?: Record<string, string>;
   readonly cwd?: string;
@@ -35,7 +35,7 @@ export async function run(command: string, args: readonly string[] = [], options
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command, args, cwd: options.cwd ?? "/work", env: options.env ?? {}, fs: fs.fuse!,
+    command, args, cwd: options.cwd ?? "/work", env: options.env ?? {}, fs: "getattr" in fs ? fs : fs.fuse!,
     signal: options.signal ?? new AbortController().signal,
     ...(options.onInternalError === undefined ? {} : { onInternalError: options.onInternalError }),
     stdin: typeof options.stdin === "string" || options.stdin instanceof Uint8Array || options.stdin === undefined

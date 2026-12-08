@@ -5,7 +5,7 @@ import { createDuCommand } from "safe-bash-command-du/du";
 import { createSearchCommands } from "../../src/commands/search/index.js";
 import { createChmodCommand } from "../../src/commands/metadata/chmod.js";
 import { createDiffPatchCommands } from "../../src/commands/diff-patch/index.js";
-import { createNodeRegexProvider } from "../../src/node.js";
+import { createNodeRegexProvider } from "../../src/commands/regex-execution/client.js";
 import { createTarCommand } from "../../src/commands/archive/index.js";
 import { MoveBudget, moveAcrossDevices } from "../../src/commands/move.js";
 import { fixture, run } from "./helpers.js";
@@ -20,94 +20,84 @@ const routes = [
 ];
 
 for (const route of routes) for (const honors of [true, false]) {
-  test(`${route.name} admits directory size before provider work (honors=${honors})`, async () => {
+  test(`${route.name} bounds native directory pages before provider work (honors=${honors})`, async () => {
     const fs = await fixture(Object.fromEntries(Array.from({ length: 64 }, (_, index) => [`sub/${index}`, "x\n"])));
     await fs.mkdir("/work/other");
-    // Exercise the collected-listing fallback; streaming admission is covered below.
-    if (route.name === "diff") Object.defineProperty(fs, "iterateDirectory", { value: undefined });
-    const read = fs.readdir.bind(fs);
-    const calls: (number | undefined)[] = [];
-    fs.readdir = async (path, options) => {
-      calls.push(options?.maxEntries);
-      assert.equal(options?.maxEntries, route.cap);
-      return read(path, honors ? options : undefined);
+    const core = fs.fuse!, read = core.readdir, release = core.releasedir;
+    const calls: number[] = [];
+    let closed = 0;
+    core.readdir = async (...args) => {
+      calls.push(args[3]);
+      assert.equal(args[3], route.cap + 1);
+      return read(args[0], args[1], args[2], honors ? args[3] : 64, args[4]);
     };
+    core.releasedir = async (...args) => { closed++; return release(...args); };
+    let result;
     try {
-      const result = await run(route.name, route.args, { fs, commands: route.commands });
-      assert.notEqual(result.exitCode, 0);
-      assert.match(result.stderr, /limit exceeded/u);
+      result = await run(route.name, route.args, { fs, commands: route.commands });
     } catch (error) {
       assert.equal(route.name, "tree");
-      assert.equal((error as { code?: string }).code, "EFBIG");
+      assert.equal((error as { code?: string }).code, honors ? "EFBIG" : "EIO");
     }
-    assert.deepEqual(calls, [route.cap]);
+    if (result) {
+      assert.notEqual(result.exitCode, 0);
+      assert.match(result.stderr, honors ? /limit exceeded|EFBIG/u : /EIO|input\/output/u);
+    }
+    assert.deepEqual(calls, [route.cap + 1]);
+    assert.equal(closed, 1);
   });
 }
 
-test("diff admits matching collected directory names once", async () => {
+test("diff admits matching native directory names once and releases both handles", async () => {
   const fs = await fixture({ "sub/a": "x\n", "sub/b": "x\n", "other/a": "x\n", "other/b": "x\n" });
-  Object.defineProperty(fs, "iterateDirectory", { value: undefined });
-  const read = fs.readdir.bind(fs);
-  const caps: (number | undefined)[] = [];
-  fs.readdir = async (path, options) => { caps.push(options?.maxEntries); return read(path, options); };
-  assert.equal((await run("diff", ["sub", "other"], { fs, commands: createDiffPatchCommands({ maxFiles: 3 }) })).exitCode, 0);
-  assert.deepEqual(caps, [2, 2]);
-});
-
-test("diff stops and closes an over-limit directory iterator before inspecting children", async () => {
-  const fs = await fixture({ "sub/a": "x\n", "sub/b": "x\n", "sub/c": "x\n", "other/a": "x\n" });
-  const lstat = fs.lstat.bind(fs), stat = fs.stat.bind(fs);
-  const paths: string[] = [];
-  let yielded = 0, closed = 0;
-  fs.readdir = async () => assert.fail("diff collected an iterator-backed directory");
-  fs.lstat = async (path, options) => { paths.push(path); return lstat(path, options); };
-  fs.stat = async (path, options) => { paths.push(path); return stat(path, options); };
-  fs.iterateDirectory = async function* (path) {
-    assert.equal(path, "/work/sub");
-    try {
-      for (const name of ["a", "b", "c", "d"]) { yielded++; yield { name, type: "file" }; }
-      assert.fail("diff exhausted the over-limit iterator");
-    } finally { closed++; }
-  };
-  const result = await run("diff", ["sub", "other"], { fs, commands: createDiffPatchCommands({ maxFiles: 3 }) });
-  assert.equal(result.exitCode, 2);
-  assert.match(result.stderr, /limit exceeded/u);
-  assert.equal(result.stdout, "");
-  assert.equal(yielded, 3);
-  assert.equal(closed, 1);
-  assert.ok(paths.length > 0);
-  assert.ok(paths.every(path => !path.startsWith("/work/sub/") && !path.startsWith("/work/other/")), JSON.stringify(paths));
-});
-
-test("diff admits matching streamed directory names once and closes both iterators", async () => {
-  const fs = await fixture({ "sub/a": "x\n", "sub/b": "x\n", "other/a": "x\n", "other/b": "x\n" });
-  const iterate = fs.iterateDirectory.bind(fs), counts: number[] = [];
+  const core = fs.fuse!, read = core.readdir, release = core.releasedir;
+  const caps: number[] = [], counts: number[] = [];
   let closed = 0;
-  fs.readdir = async () => assert.fail("diff collected an iterator-backed directory");
-  fs.iterateDirectory = async function* (path, options) {
-    let count = 0;
-    try { for await (const entry of iterate(path, options)) { count++; yield entry; } }
-    finally { counts.push(count); closed++; }
+  core.readdir = async (...args) => {
+    caps.push(args[3]);
+    const page = await read(...args);
+    counts.push(page.entries.length);
+    return page;
   };
+  core.releasedir = async (...args) => { closed++; return release(...args); };
   const result = await run("diff", ["sub", "other"], { fs, commands: createDiffPatchCommands({ maxFiles: 3 }) });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
+  assert.deepEqual(caps, [3, 3]);
   assert.deepEqual(counts, [2, 2]);
   assert.equal(closed, 2);
 });
 
-test("cross-device move traverses directories without a default quota", async () => {
+test("diff stops and releases an over-limit native directory before inspecting children", async () => {
+  const fs = await fixture({ "sub/a": "x\n", "sub/b": "x\n", "sub/c": "x\n", "other/a": "x\n" });
+  const core = fs.fuse!, lookup = core.lookup, read = core.readdir, release = core.releasedir;
+  const names: string[] = [];
+  let yielded = 0, closed = 0;
+  core.lookup = async (...args) => { names.push(new TextDecoder().decode(args[1])); return lookup(...args); };
+  core.readdir = async (...args) => { const page = await read(...args); yielded += page.entries.length; return page; };
+  core.releasedir = async (...args) => { closed++; return release(...args); };
+  const result = await run("diff", ["sub", "other"], { fs, commands: createDiffPatchCommands({ maxFiles: 3 }) });
+  assert.equal(result.exitCode, 2);
+  assert.match(result.stderr, /limit exceeded|EFBIG/u);
+  assert.equal(result.stdout, "");
+  assert.equal(yielded, 3);
+  assert.equal(closed, 1);
+  assert.ok(names.length > 0);
+  assert.ok(names.every(name => !["a", "b", "c"].includes(name)), JSON.stringify(names));
+});
+
+test("cross-device move traverses native directories without a default quota", async () => {
   const fs = await fixture({ "sub/a": "x", "sub/nested/b": "y" });
   const controller = new AbortController();
   const { context } = await run("true", [], { fs, signal: controller.signal });
-  const read = fs.readdir.bind(fs);
+  const core = fs.fuse!, read = core.readdir;
   const budget = new MoveBudget(context.signal);
   const paths: string[] = [];
-  fs.readdir = async (path, options) => {
-    assert.equal(options?.maxEntries, undefined);
-    assert.equal(options?.signal, context.signal);
-    paths.push(path);
-    return read(path, options);
+  core.readdir = async (...args) => {
+    assert.equal(args[3], 128);
+    assert.equal(args[4]?.signal, context.signal);
+    paths.push(new TextDecoder().decode((await core.getpath!(args[0])).bytes()));
+    return read(...args);
   };
   assert.equal(await moveAcrossDevices(context, "/work/sub", "/work/dest", false, budget), true);
   assert.deepEqual(paths, ["/work/sub", "/work/sub/nested"]);
@@ -119,22 +109,25 @@ test("cross-device move traverses directories without a default quota", async ()
   await assert.rejects(budget.step(), error => error === reason);
 });
 
-test("cross-device move cancels directory traversal before publication", async () => {
+test("cross-device move cancels native directory traversal before publication", async () => {
   const fs = await fixture({ "sub/nested/a": "x" });
   const controller = new AbortController();
   const { context } = await run("true", [], { fs, signal: controller.signal });
-  const read = fs.readdir.bind(fs);
+  const core = fs.fuse!, read = core.readdir, release = core.releasedir;
   const reason = new Error("stop directory traversal");
   const paths: string[] = [];
-  fs.readdir = async (path, options) => {
-    assert.equal(options?.signal, controller.signal);
-    paths.push(path);
-    const entries = await read(path, options);
+  let closed = 0;
+  core.readdir = async (...args) => {
+    assert.equal(args[4]?.signal, controller.signal);
+    paths.push(new TextDecoder().decode((await core.getpath!(args[0])).bytes()));
+    const page = await read(...args);
     controller.abort(reason);
-    return entries;
+    return page;
   };
+  core.releasedir = async (...args) => { closed++; return release(...args); };
   await assert.rejects(moveAcrossDevices(context, "/work/sub", "/work/dest", false, new MoveBudget(controller.signal)), error => error === reason);
   assert.deepEqual(paths, ["/work/sub"]);
+  assert.equal(closed, 1);
   assert.deepEqual(await fs.readFile("/work/sub/nested/a"), new TextEncoder().encode("x"));
   await assert.rejects(fs.lstat("/work/dest"), { code: "ENOENT" });
 });
@@ -150,13 +143,13 @@ for (const route of routes.filter(route => route.name !== "diff")) {
 for (const create of [createTreeCommand, createDuCommand]) {
   test(`${create.name} derives the cap from total entries when the per-directory limit is infinite`, async () => {
     const fs = await fixture({ "sub/a": "x", "sub/b": "x" });
-    const read = fs.readdir.bind(fs);
-    const caps: (number | undefined)[] = [];
-    fs.readdir = async (path, options) => { caps.push(options?.maxEntries); return read(path, options); };
+    const core = fs.fuse!, read = core.readdir;
+    const caps: number[] = [];
+    core.readdir = async (...args) => { caps.push(args[3]); return read(...args); };
     const command = create({ limits: { maxEntries: 3 } });
     const args = command.name === "du" ? ["--apparent-size", "sub"] : ["sub"];
     assert.equal((await run(command.name, args, { fs, commands: [command] })).exitCode, 0);
-    assert.deepEqual(caps, [2]);
+    assert.deepEqual(caps, [3]);
   });
 }
 
@@ -169,8 +162,8 @@ for (const route of [
   test(`${route.name} admits an empty directory with zero entries remaining`, async () => {
     const fs = await fixture();
     await fs.mkdir("/work/sub");
-    const read = fs.readdir.bind(fs);
-    fs.readdir = async (path, options) => { assert.equal(options?.maxEntries, 0); return read(path, options); };
+    const core = fs.fuse!, read = core.readdir;
+    core.readdir = async (...args) => { assert.equal(args[3], 1); return read(...args); };
     const args = route.name === "rg" ? ["--files", "sub"] : route.name === "chmod" ? ["-R", "755", "sub"] : route.name === "du" ? ["--apparent-size", "sub"] : ["sub"];
     const result = await run(route.name, args, { fs, commands: route.commands });
     assert.equal(result.exitCode, route.name === "rg" ? 1 : 0, result.stderr);

@@ -1,4 +1,4 @@
-import type { FuseEntry, FuseRevision, FuseStat, FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseTreeCleanup } from "../../contracts/fuse.js";
+import type { FuseEntry, FuseRevision, FuseStat, FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseTreeCleanup, FuseModeRestore } from "../../contracts/fuse.js";
 import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 import { BytePath, fileOffset } from "../../contracts/object.js";
 import type { ExtractionOptions } from "../../contracts/filesystem.js";
@@ -782,6 +782,7 @@ export class MemoryFileSystem implements FileSystem {
     const directories = new Map<FuseDirectoryHandle, { ino: FuseInode; inode: Inode; generation: number }>();
     const pending = new Set<Promise<void>>();
     const treeCleanups = new Map<FuseTreeCleanup, MemoryNode>();
+    const modeRestores = new Set<FuseModeRestore>();
     const publicationAbort = new AbortController();
     let suppressedCleanup: { reason: unknown } | undefined;
     const revisions = new WeakMap<FuseRevision, { node: MemoryNode; ino: number; revision: number }>();
@@ -934,6 +935,9 @@ export class MemoryFileSystem implements FileSystem {
           handles.clear();
           directories.clear();
           let failure = suppressedCleanup;
+          for (const restore of modeRestores) {
+            try { await restore.restore(); } catch (reason) { failure ??= { reason }; }
+          }
           for (const cleanup of treeCleanups.keys()) {
             try { await cleanup.remove(); }
             catch (reason) { failure ??= { reason }; }
@@ -1016,11 +1020,47 @@ export class MemoryFileSystem implements FileSystem {
         checkExpected(target.node, options.expected, "mkdir");
         if (options.ownCleanup !== undefined && typeof options.ownCleanup !== "boolean") return fail("EINVAL", "mkdir");
         const permissions = this.mode(mode, 0o777, "mkdir", target.name);
+        const restoreMode = options.restoreMode === undefined ? undefined : this.mode(options.restoreMode, 0, "mkdir", target.name);
+        const ancestors = restoreMode === undefined ? [] : (options.ancestors ?? []).map(binding => ({
+          parent: inode(binding.parent, "mkdir").node as DirectoryNode, name: component(binding.name, "mkdir"),
+          node: inode(binding.ino, "mkdir").node,
+        }));
+        const guard = (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
         if (target.node) return fail("EEXIST", "mkdir");
         const node = this.addDirectoryNode(target.parent, target.name, permissions, "mkdir", target.name);
         this.directoryLocations.set(node, { parent: target.parent, name: target.name });
         const entry = retain(node);
-        return options.ownCleanup ? { ...entry, cleanup: treeCleanup({ ...target, node }, node) } : entry;
+        let modeRestore: FuseModeRestore | undefined;
+        if (restoreMode !== undefined) {
+          const held = new Set<MemoryNode>([node, ...ancestors.flatMap(binding => [binding.parent, binding.node])]);
+          for (const retained of held) retained.references++;
+          const originalMode = node.mode;
+          let restoring: Promise<void> | undefined;
+          modeRestore = { restore: () => {
+            if (restoring) return restoring;
+            modeRestores.delete(modeRestore!);
+            restoring = Promise.resolve().then(() => {
+              guard?.();
+              for (const binding of ancestors) {
+                if (!binding.parent.nlink || binding.parent.entries.get(binding.name) !== binding.node) fail("EAGAIN", "restoreMode");
+                this.permission(binding.parent, 1, "restoreMode", binding.name);
+              }
+              if (node.mode !== originalMode) fail("EAGAIN", "restoreMode");
+              memoryCaches.get(this.ledger)!.clearWrites();
+              node.mode = (node.mode & ~0o7777) | restoreMode;
+              node.ctimeMs = Date.now();
+              node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
+            }).finally(() => {
+              for (const retained of held) { retained.references--; this.releaseNode(retained); }
+            });
+            pending.add(restoring);
+            void restoring.then(() => pending.delete(restoring!), () => pending.delete(restoring!));
+            return restoring;
+          } };
+          modeRestores.add(modeRestore);
+        }
+        return { ...entry, ...(options.ownCleanup ? { cleanup: treeCleanup({ ...target, node }, node) } : {}),
+          ...(modeRestore ? { modeRestore } : {}) };
       },
       unlink: async (parent, bytes, options = {}) => {
         const target = location(parent, bytes, "unlink", options);

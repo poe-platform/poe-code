@@ -214,7 +214,7 @@ export function createWorkerKillAfterPolicy(registry: () => CommandRegistry, con
           const operation = (async () => {
             try {
               const operationSignal = message.signalScope === undefined ? signal : scopeFor(message.signalScope).signal;
-              if (!["forget", "release", "releasedir", "destroy", "cleanup.close"].includes(message.operation)) operationSignal.throwIfAborted();
+              if (!["forget", "release", "releasedir", "destroy", "cleanup.close", "modeRestore.restore"].includes(message.operation)) operationSignal.throwIfAborted();
               let value: unknown;
               if (message.operation === "dispositions") {
                 dispositions = new Map(message.args[0] as [number, "ignore" | "trap"][]);

@@ -1,4 +1,4 @@
-import { BytePath, FsError, type FuseFileSystem, type FuseTreeCleanup, type PathLimits } from "@poe-code/safe-fs";
+import { BytePath, FsError, type FuseFileSystem, type FuseTreeCleanup, type FuseModeRestore, type PathLimits } from "@poe-code/safe-fs";
 import { scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { ByteSource } from "../contracts/index.js";
 import { filesystemOptionsIndex } from "./protocol.js";
@@ -12,17 +12,17 @@ class Tokens {
   private readonly values = new Map<number, object>();
   private readonly ids = new WeakMap<object, number>();
   constructor(private readonly host: boolean, private readonly call?: Call) {}
-  token(value: object, cleanup = false): unknown {
+  token(value: object, capability?: "cleanup" | "modeRestore"): unknown {
     let id = this.ids.get(value);
     if (id === undefined) { id = this.values.size + 1; this.ids.set(value, id); this.values.set(id, value); }
-    return { fuseToken: id, cleanup };
+    return { fuseToken: id, ...(capability ? { [capability]: true } : {}) };
   }
   encode(value: unknown, field?: string): unknown {
     if (value === null || typeof value !== "object") return value;
     if (value instanceof Uint8Array) return value;
     if (value instanceof BytePath) return { fusePath: value.bytes() };
     if (this.ids.has(value)) return this.token(value);
-    if (this.host && field && ["ino", "fh", "boundary", "revision", "identityDomain", "cleanup"].includes(field)) return this.token(value, field === "cleanup");
+    if (this.host && field && ["ino", "fh", "boundary", "revision", "identityDomain", "cleanup", "modeRestore"].includes(field)) return this.token(value, field === "cleanup" || field === "modeRestore" ? field : undefined);
     if (Array.isArray(value)) return value.map(item => this.encode(item));
     return { fuseRecord: Object.entries(value).map(([key, item]) => [key, this.encode(item, key)]) };
   }
@@ -36,7 +36,9 @@ class Tokens {
       let token = this.values.get(id);
       if (!token) {
         if (this.host) throw new FsError("EBADF");
-        token = "cleanup" in value && value.cleanup ? {
+        token = "modeRestore" in value && value.modeRestore ? {
+          restore: async () => { await this.call!("modeRestore.restore", [{ fuseToken: id }]); },
+        } : "cleanup" in value && value.cleanup ? {
           remove: async (options?: { signal?: AbortSignal }) => { await this.call!("cleanup.remove", [{ fuseToken: id }, {}], options?.signal); },
           close: async () => { await this.call!("cleanup.close", [{ fuseToken: id }]); },
         } : Object.freeze({});
@@ -66,6 +68,10 @@ export function createFilesystemHost(backing: FuseFileSystem, signal: AbortSigna
     close,
     async invoke(operation: string, wire: unknown[], operationSignal?: AbortSignal, source?: (id: number) => ByteSource): Promise<unknown> {
       const args = tokens.decode(wire) as unknown[];
+      if (operation === "modeRestore.restore") {
+        await (args[0] as FuseModeRestore).restore();
+        return;
+      }
       if (operation === "cleanup.close" || operation === "cleanup.remove") {
         const cleanup = args[0] as FuseTreeCleanup;
         if (operation === "cleanup.close") await cleanup.close();
@@ -92,7 +98,7 @@ export function createFilesystemHost(backing: FuseFileSystem, signal: AbortSigna
       try {
         const result: unknown = await Reflect.apply(fs[method] as (...args: unknown[]) => unknown, fs, args);
         if (acquisition) handles.add((method === "open" || method === "opendir" ? result : (result as { fh: object }).fh) as object);
-        if (method === "open" || method === "opendir" || method === "prepareTreeCleanup") return tokens.token(result as object, method === "prepareTreeCleanup");
+        if (method === "open" || method === "opendir" || method === "prepareTreeCleanup") return tokens.token(result as object, method === "prepareTreeCleanup" ? "cleanup" : undefined);
         return tokens.encode(result);
       } finally {
         if (acquisition) acquiring--;
@@ -136,6 +142,7 @@ export function createFilesystemClient(data: FilesystemData, call: Call,
           if (method === "open") cleanup.push(fs.release(args[0] as never, receipt as never));
           else if (method === "opendir") cleanup.push(fs.releasedir(args[0] as never, receipt as never));
           else if ("ino" in receipt) {
+            if ("modeRestore" in receipt) await Promise.allSettled([(receipt.modeRestore as FuseModeRestore).restore()]);
             if ("fh" in receipt) cleanup.push(fs.release(receipt.ino as never, receipt.fh as never));
             if ("cleanup" in receipt) cleanup.push((receipt.cleanup as FuseTreeCleanup).close());
             cleanup.push(fs.forget(receipt.ino as never, 1));

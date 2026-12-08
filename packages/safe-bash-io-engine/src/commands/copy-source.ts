@@ -5,16 +5,18 @@ import { openFileOutput, type FileOutput } from "safe-bash-contracts/filesystem-
 /** The caller retains expected.ino for the duration of the copy. Reads never
  * reopen a path that another writer can rename or replace after inspection. */
 export async function copyCheckedSource(context: CommandContext, source: string, target: string,
-  expected: FuseEntry, exclusive: boolean, mode = expected.attr.mode === undefined ? undefined : expected.attr.mode & 0o7777): Promise<void> {
+  expected: FuseEntry, exclusive: boolean, mode?: number): Promise<void> {
   let reader: FuseFileHandle | undefined;
   let destination: FileOutput | undefined;
   let closing: Promise<void> | undefined;
   let work: Promise<void> | undefined;
   let accepting = true;
+  const outputAdmission = new AbortController();
   let acquired!: () => void;
   const acquisitionSettled = new Promise<void>(resolve => { acquired = resolve; });
   const close = (): Promise<void> => {
     accepting = false;
+    if (!destination) outputAdmission.abort(new FsError("EBADF", { path: target }));
     return closing ??= (async () => {
       await acquisitionSettled;
       await work?.catch(() => undefined);
@@ -38,7 +40,14 @@ export async function copyCheckedSource(context: CommandContext, source: string,
     work = (async () => {
       const retained = await context.fs.getattr(expected.ino, reader, { signal: context.signal });
       check();
-      destination = await openFileOutput(context, target, {
+      const maximum = context.inputBudget?.maxBytes ?? Infinity;
+      if (maximum !== Infinity && retained.size > BigInt(maximum)) {
+        context.inputBudget?.check(Number(retained.size));
+        throw new FsError("EFBIG", { path: source, message: "copy source exceeds input budget" });
+      }
+      destination = await openFileOutput({ ...context, signal: AbortSignal.any([context.signal, outputAdmission.signal]),
+        cleanupFailurePrioritySignal: context.signal,
+      }, target, {
         flag: exclusive ? "wx" : "w", ...(mode === undefined ? {} : { mode }),
       });
       check();
@@ -53,7 +62,6 @@ export async function copyCheckedSource(context: CommandContext, source: string,
         }
         if (BigInt(chunk.byteLength) > retained.size - position) throw new FsError("EBUSY", { path: source, message: "copy source size changed" });
         position += BigInt(chunk.byteLength);
-        const maximum = context.inputBudget?.maxBytes ?? Infinity;
         if (maximum !== Infinity && position > BigInt(maximum)) throw new FsError("EFBIG", { path: source, message: "copy source exceeds input budget" });
         // The read operation has a bounded numeric allocation; only its cumulative
         // admission counter crosses from the exact file offset to the byte ledger.

@@ -84,22 +84,27 @@ test("scoped anonymous files preserve explicit modes and budget admission", asyn
   } finally { await core.destroy(); await backing.destroy(); }
 });
 
-test("creation masks supply defaults without overriding explicit file modes", async () => {
+for (const permissions of [false, true, undefined]) test(`creation masks respect native permissions=${permissions} without overriding explicit modes`, async () => {
   const memory = new MemoryFileSystem();
-  const core = scopeFuseFileSystem(memory.fuse!, () => {}, new AbortController().signal,
-    { creationMask: 0o077 });
+  const backing = memory.fuse!;
+  const core = scopeFuseFileSystem({ ...backing,
+    async getattr(...args) {
+      const { permissions: ignored, ...attr } = await backing.getattr(...args);
+      return permissions === undefined ? attr : { ...attr, permissions };
+    },
+  }, () => {}, new AbortController().signal, { creationMask: 0o077 });
   try {
     for (const mode of [undefined, 0o640, 0o755]) {
       const options = { flag: "wx" as const, ...(mode === undefined ? {} : { mode }) };
       const created = await core.create!(core.root, new TextEncoder().encode(`create-${mode}`), options);
-      assert.equal(created.attr.mode! & 0o777, mode ?? 0o600);
+      assert.equal(created.attr.mode! & 0o777, mode ?? (permissions === false ? 0o666 : 0o600));
       assert.deepEqual(options, { flag: "wx", ...(mode === undefined ? {} : { mode }) });
       await core.release(created.ino, created.fh);
       await core.forget(created.ino, 1);
       const published = await core.publish!(core.root, new TextEncoder().encode(`publish-${mode}`),
         (async function* () { yield Uint8Array.of(1); })(),
         { expected: null, ...(mode === undefined ? {} : { mode }) });
-      assert.equal(published.attr.mode! & 0o777, mode ?? 0o600);
+      assert.equal(published.attr.mode! & 0o777, mode ?? (permissions === false ? 0o666 : 0o600));
       await core.forget(published.ino, 1);
     }
   } finally { await core.destroy(); }
@@ -455,3 +460,83 @@ for (const operation of ["lookup", "open"] as const) {
     assert.equal(host.calls.filter(call => call === cleanup).length, 1);
   });
 }
+
+for (const earlyRestore of [false, true]) test(`scoped mkdir owns mode restoration after cancellation: explicit=${earlyRestore}`, async () => {
+  const memory = new MemoryFileSystem(), backing = memory.fuse!;
+  const controller = new AbortController();
+  const events: string[] = [];
+  const mkdir = backing.mkdir!, forget = backing.forget;
+  backing.mkdir = async (...args) => {
+    assert.equal(args[3]?.restoreMode, 0o500);
+    const entry = await mkdir(...args);
+    return { ...entry, modeRestore: { async restore() { events.push("restore"); } } };
+  };
+  backing.forget = async (...args) => { events.push("forget"); await forget(...args); };
+  const core = scopeFuseFileSystem(backing, () => {}, controller.signal);
+  try {
+    const entry = await core.mkdir!(core.root, new TextEncoder().encode("dir"), 0o700, { restoreMode: 0o500 });
+    controller.abort("cancelled");
+    await assert.rejects(core.setattr!(entry.ino, { mode: 0o777 }), reason => reason === "cancelled");
+    if (earlyRestore) { await entry.modeRestore!.restore(); await entry.modeRestore!.restore(); }
+    await core.destroy();
+    assert.deepEqual(events, ["restore", "forget"]);
+  } finally { await core.destroy(); await backing.destroy(); }
+});
+
+test("scoped destroy restores a late mkdir before forgetting its receipt", async () => {
+  const memory = new MemoryFileSystem(), backing = memory.fuse!;
+  const events: string[] = [];
+  let enter!: () => void, resume!: () => void;
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  const mkdir = backing.mkdir!, forget = backing.forget;
+  backing.mkdir = async (...args) => {
+    const entry = await mkdir(...args);
+    enter(); await gate;
+    return { ...entry, modeRestore: { async restore() { events.push("restore"); throw false; } } };
+  };
+  backing.forget = async (...args) => { events.push("forget"); await forget(...args); };
+  const core = scopeFuseFileSystem(backing, () => {}, new AbortController().signal);
+  const pending = core.mkdir!(core.root, new TextEncoder().encode("dir"), 0o700, { restoreMode: 0o500 });
+  await entered;
+  const closing = core.destroy();
+  resume();
+  await assert.rejects(pending, { code: "EBADF" });
+  await assert.rejects(closing, reason => reason === false);
+  assert.deepEqual(events, ["restore", "forget"]);
+  await backing.destroy();
+});
+
+test("scoped mode restoration cannot acquire mutation authority outside writable roots", async () => {
+  const memory = new MemoryFileSystem(), backing = memory.fuse!;
+  const allowed = await backing.mkdir!(backing.root, new TextEncoder().encode("allowed"), 0o700);
+  const core = scopeFuseFileSystem(backing, () => {}, new AbortController().signal, { writableRoots: [{ ino: allowed.ino, ancestors: [] }] });
+  try {
+    await assert.rejects(core.mkdir!(core.root, new TextEncoder().encode("outside"), 0o700, { restoreMode: 0o500 }), { code: "EACCES" });
+    await assert.rejects(backing.lookup(backing.root, new TextEncoder().encode("outside")), { code: "ENOENT" });
+  } finally { await core.destroy(); await backing.forget(allowed.ino, 1); await backing.destroy(); }
+});
+
+test("scoped destroy waits for an in-flight mode restoration without replaying a failed lease", async () => {
+  const memory = new MemoryFileSystem(), backing = memory.fuse!;
+  let resume!: () => void;
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  let restorations = 0;
+  const mkdir = backing.mkdir!;
+  backing.mkdir = async (...args) => ({ ...await mkdir(...args), modeRestore: { async restore() {
+    restorations++; await gate; throw false;
+  } } });
+  const core = scopeFuseFileSystem(backing, () => {}, new AbortController().signal);
+  const entry = await core.mkdir!(core.root, new TextEncoder().encode("dir"), 0o700, { restoreMode: 0o500 });
+  const restoring = entry.modeRestore!.restore();
+  assert.equal(entry.modeRestore!.restore(), restoring);
+  let closed = false;
+  const closing = core.destroy().finally(() => { closed = true; });
+  await Promise.resolve();
+  assert.equal(closed, false);
+  resume();
+  await assert.rejects(restoring, reason => reason === false);
+  await assert.rejects(closing, reason => reason === false);
+  assert.equal(restorations, 1);
+  await backing.destroy();
+});

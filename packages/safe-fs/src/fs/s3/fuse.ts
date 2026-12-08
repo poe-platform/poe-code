@@ -251,7 +251,7 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
     async open(ino, controls = {}) { const node = inode(ino), access = controls.access ?? 'read'; if (!['read', 'write', 'readwrite'].includes(access)) throw new FsError('EINVAL'); return run(node, controls, () => acquire(node, access, controls), undefined, false, async fh => { const held = handles.get(fh)!; handles.delete(fh); node.opens--; await held.iterator?.return?.(); retire(node); }); },
     async create(parent, input, controls) {
       controls = { ...controls }; writable();
-      if (controls.ancestors?.length || controls.ownCleanup || controls.expected !== undefined) throw new FsError('ENOTSUP');
+      if (controls.restoreMode !== undefined || controls.ancestors?.length || controls.ownCleanup || controls.expected !== undefined) throw new FsError('ENOTSUP');
       const node = inode(parent), key = childKey(node, name(input)), access = controls.access ?? 'write';
       if (!['w', 'wx', 'a', 'ax'].includes(controls.flag) || !['read', 'write', 'readwrite'].includes(access)) throw new FsError('EINVAL');
       if (controls.mode !== undefined && (!Number.isInteger(controls.mode) || controls.mode < 0 || controls.mode > 0o7777)) throw new FsError('EINVAL');
@@ -368,7 +368,7 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
     }); retire(held.node); },
     async readlink(ino, controls = {}) { inode(ino); controls.signal?.throwIfAborted(); throw new FsError('EINVAL'); },
     async mkdir(parent, input, mode, controls = {}) { writable(); const node = inode(parent), key = childKey(node, name(input));
-      if (controls.ancestors?.length || controls.ownCleanup || controls.expected !== undefined && controls.expected !== null) throw new FsError('ENOTSUP');
+      if (controls.restoreMode !== undefined || controls.ancestors?.length || controls.ownCleanup || controls.expected !== undefined && controls.expected !== null) throw new FsError('ENOTSUP');
       if (!Number.isInteger(mode) || mode < 0 || mode > 0o7777) throw new FsError('EINVAL');
       return run(node, controls, async () => {
         try { await lookup(key, controls); throw new FsError('EEXIST'); } catch (error) { if (!(error instanceof FsError) || error.code !== 'ENOENT') throw error; }

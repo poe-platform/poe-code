@@ -154,3 +154,35 @@ test("worker filesystem retires native leases when its invocation signal aborts"
   assert.equal(releases, 1);
   await assert.rejects(client.getattr(client.root), { code: "EBADF" });
 });
+
+for (const rejected of [false, true]) test(`worker mkdir retains mode restoration through cancellation: rejected=${rejected}`, async () => {
+  const memory = createMemoryFileSystem(), backing = memory.fuse!;
+  const events: string[] = [];
+  const mkdir = backing.mkdir!, forget = backing.forget;
+  backing.mkdir = async (...args) => {
+    assert.equal(args[3]?.restoreMode, 0o500);
+    const entry = await mkdir(...args);
+    return { ...entry, modeRestore: { async restore() { events.push("restore"); } } };
+  };
+  backing.forget = async (...args) => { events.push("forget"); await forget(...args); };
+  const host = createFilesystemHost(backing);
+  const reason = false;
+  const client = createFilesystemClient(structuredClone(host.data), async (operation, args, signal, receive) => {
+    const value = structuredClone(await host.invoke(operation, structuredClone(args), signal));
+    receive?.(value);
+    if (operation === "mkdir" && rejected) throw reason;
+    return value;
+  });
+  try {
+    const creating = client.mkdir!(client.root, new TextEncoder().encode("dir"), 0o700, { restoreMode: 0o500 });
+    if (rejected) await assert.rejects(creating, error => error === reason);
+    else {
+      const entry = await creating;
+      await entry.modeRestore!.restore();
+      await entry.modeRestore!.restore();
+      await client.forget(entry.ino, 1);
+    }
+    await host.close();
+    assert.deepEqual(events, ["restore", "forget"]);
+  } finally { await host.close(); await backing.destroy(); }
+});

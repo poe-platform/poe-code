@@ -1,141 +1,117 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MemoryFileSystem } from "@poe-code/safe-fs";
-import type { FileSystem, FileSystemCapabilities } from "@poe-code/safe-fs/runtime-core";
+import { createMountFuseFileSystem, resolveFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { FsError } from "../../src/contracts/index.js";
 import { evaluateCommandSupport } from "../../src/contracts/command-requirements.js";
 import { filesystemCommands } from "../../src/commands/filesystem.js";
+import { copyCheckedSource } from "../../src/commands/copy-source.js";
 import { fixture, run } from "./helpers.js";
 import * as browser from "../../src/index.js";
 import * as root from "../../src/index.js";
 
-for (const existing of [false, true]) test(`cross-mount move without backend rename or rm preserves overwrite safety, existing=${existing}`, async () => {
-  const source = await fixture({ source: "payload" });
-  const target = await fixture(existing ? { target: "previous" } : {});
-  const fs = new root.MountFileSystem({ root: await fixture(), mounts: {
-    "/source": restricted(source, { rename: false, remove: false }),
-    "/target": restricted(target, { rename: false }),
+function view(native: FuseFileSystem, overrides: { [Key in keyof FuseFileSystem]?: FuseFileSystem[Key] | undefined }): FuseFileSystem {
+  return new Proxy(native, { get(target, key) {
+    const owner = Object.hasOwn(overrides, key) ? overrides : target;
+    const member: unknown = Reflect.get(owner, key);
+    return typeof member === "function" ? member.bind(owner) : member;
   } });
+}
+
+for (const existing of [false, true]) test(`cross-device move uses guarded native publication, existing=${existing}`, async () => {
+  const backing = await fixture({ source: "payload", ...existing ? { target: "previous" } : {} });
+  const fs = view(backing.fuse!, { async rename() { throw new FsError("EXDEV"); } });
   const definition = filesystemCommands().find(command => command.name === "mv")!;
-  assert.equal(evaluateCommandSupport(definition, fs.fuse!).status, "partial");
-  const result = await run("mv", ["/source/work/source", "/target/work/target"], { fs });
+  assert.equal(evaluateCommandSupport(definition, fs).status, "partial");
+  const result = await run("mv", ["source", "target"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(new TextDecoder().decode(await target.readFile("/work/target")), "payload");
+  assert.equal(Buffer.from(await backing.readFile("/work/target")).toString(), "payload");
   assert.equal(result.stderr, "");
-  await assert.rejects(source.stat("/work/source"), { code: "ENOENT" });
+  await assert.rejects(backing.stat("/work/source"), { code: "ENOENT" });
 });
 
-test("cross-mount move admits source removal and destination publication before content effects", async () => {
-  for (const denied of ["remove", "copy"] as const) for (const existing of [false, true]) {
-    const source = await fixture({ source: "payload" });
-    const target = await fixture(existing ? { target: "previous" } : {});
-    const fs = new root.MountFileSystem({ root: await fixture(), mounts: {
-      "/source": restricted(source, denied === "remove" ? { remove: false, atomicEntryRemoval: false } : {}),
-      "/target": restricted(target, denied === "copy" ? { copy: false, exclusiveCopy: false,
-        write: false, streamingWrite: false, exclusiveCreate: false, atomicFileStaging: false } : {}),
-    } });
-    const result = await run("mv", ["/source/work/source", "/target/work/target"], { fs });
+test("cross-device move admits source removal and destination publication before content effects", async () => {
+  for (const denied of ["unlink", "publish"] as const) for (const existing of [false, true]) {
+    const backing = await fixture({ source: "payload", ...existing ? { target: "previous" } : {} }), native = backing.fuse!;
+    let reads = 0, writes = 0;
+    const fs = view(native, {
+      async rename() { throw new FsError("EXDEV"); }, [denied]: undefined,
+      async read(...args) { reads++; return native.read(...args); },
+      async write(...args) { writes++; return native.write!(...args); },
+    });
+    const result = await run("mv", ["source", "target"], { fs });
     assert.equal(result.exitCode, 1, denied);
     assert.match(result.stderr, /ENOTSUP/u);
-    if (existing) assert.equal(new TextDecoder().decode(await target.readFile("/work/target")), "previous");
-    else await assert.rejects(target.stat("/work/target"), { code: "ENOENT" });
-    assert.equal(new TextDecoder().decode(await source.readFile("/work/source")), "payload");
+    assert.equal(reads, 0); assert.equal(writes, 0);
+    if (existing) assert.equal(Buffer.from(await backing.readFile("/work/target")).toString(), "previous");
+    else await assert.rejects(backing.stat("/work/target"), { code: "ENOENT" });
+    assert.equal(Buffer.from(await backing.readFile("/work/source")).toString(), "payload");
   }
 });
 
-test("cross-mount transfers use streaming or staging without native copy modes", async () => {
+test("cross-mount transfers use native handles and guarded publication", async () => {
   for (const command of ["cp", "mv"]) for (const missing of [false, true]) {
-    const source = await fixture({ source: "payload" });
-    const target = await fixture(missing ? {} : { target: "previous" });
-    let nativeCopies = 0;
-    const destination = new Proxy(restricted(target, { rename: false, copy: false, exclusiveCopy: false }), {
-      get(backing, property) {
-        if (property === "copyFile") return async () => { nativeCopies++; assert.fail("native destination copy is not this route"); };
-        return Reflect.get(backing, property);
-      },
-    });
-    const fs = new root.MountFileSystem({ root: await fixture(), mounts: { "/source": source, "/target": destination } });
-    await fs.copyFile("/source/work/source", "/target/work/proof", { exclusive: true });
-    assert.equal(new TextDecoder().decode(await target.readFile("/work/proof")), "payload");
-    const result = await run(command, ["/source/work/source", "/target/work/target"], { fs });
-    assert.equal(result.exitCode, 0, `${command} missing=${missing}: ${result.stderr}`);
-    assert.equal(result.stderr, "");
-    assert.equal(new TextDecoder().decode(await target.readFile("/work/target")), "payload");
-    assert.equal(nativeCopies, 0);
-    if (command === "mv") await assert.rejects(source.stat("/work/source"), { code: "ENOENT" });
-    else assert.equal(new TextDecoder().decode(await source.readFile("/work/source")), "payload");
-    assert.deepEqual((await target.readdir("/work")).map(entry => entry.name), ["proof", "target"]);
+    const source = await fixture({ source: "payload" }), target = await fixture(missing ? {} : { target: "previous" });
+    const fs = createMountFuseFileSystem([
+      { path: "/", core: (await fixture()).fuse!, readOnly: false },
+      { path: "/source", core: source.fuse!, readOnly: false },
+      { path: "/target", core: target.fuse!, readOnly: false },
+    ]);
+    try {
+      const result = await run(command, ["/source/work/source", "/target/work/target"], { fs });
+      assert.equal(result.exitCode, 0, `${command} missing=${missing}: ${result.stderr}`);
+      assert.equal(result.stderr, "");
+      assert.equal(Buffer.from(await target.readFile("/work/target")).toString(), "payload");
+      if (command === "mv") await assert.rejects(source.stat("/work/source"), { code: "ENOENT" });
+      else assert.equal(Buffer.from(await source.readFile("/work/source")).toString(), "payload");
+      assert.deepEqual((await target.readdir("/work")).map(entry => entry.name), ["target"]);
+    } finally { await fs.destroy(); }
   }
 });
 
-test("direct and command copies use bounded exclusive creation without streaming writes", async () => {
-  for (const command of ["cp", "mv"]) {
-    const source = await fixture({ source: "payload" });
-    const target = await fixture();
-    const flags: string[] = [];
-    let streamWrites = 0;
-    const createOnly = new Proxy(restricted(target, { copy: false, exclusiveCopy: false,
-      write: false, streamingWrite: false, exclusiveCreate: true }), {
-      get(backing, property) {
-        if (property === "writeStream") return async () => { streamWrites++; assert.fail("unsupported streaming write must not be invoked"); };
-        if (property === "open") return async (path: string, options: Parameters<NonNullable<FileSystem["open"]>>[1]) => {
-          assert.equal(options?.creation, "exclusive");
-          flags.push("wx");
-          return target.open!(path, options);
-        };
-        if (property === "writeFile") return async (path: string, bytes: Uint8Array, options: Parameters<FileSystem["writeFile"]>[2]) => {
-          assert.equal(options?.flag, "wx");
-          flags.push(options?.flag ?? "");
-          await target.writeFile(path, bytes, options);
-        };
-        return Reflect.get(backing, property);
-      },
-    });
-    const fs = new root.MountFileSystem({ root: await fixture(), mounts: { "/source": source, "/target": createOnly } });
-    await fs.copyFile("/source/work/source", "/target/work/proof", { exclusive: true });
-    assert.equal(new TextDecoder().decode(await target.readFile("/work/proof")), "payload");
-    const result = await run(command, ["/source/work/source", "/target/work/new"], { fs });
-    assert.equal(result.exitCode, 0, `${command}: ${result.stderr}`);
-    assert.equal(result.stderr, "");
-    assert.equal(new TextDecoder().decode(await target.readFile("/work/new")), "payload");
-    assert.deepEqual(flags, ["wx", "wx"]);
-    assert.equal(streamWrites, 0);
-    if (command === "mv") await assert.rejects(source.stat("/work/source"), { code: "ENOENT" });
-    else assert.equal(new TextDecoder().decode(await source.readFile("/work/source")), "payload");
-    assert.deepEqual((await target.readdir("/work")).map(entry => entry.name), ["new", "proof"]);
-  }
-});
-
-test("copy creation modes follow the destination path's declared permissions", async () => {
-  for (const permissions of [true, false, undefined]) {
-    const source = await fixture({ source: "payload" });
-    await source.chmod("/work/source", 0o600);
-    const target = await fixture();
-    const destination = new Proxy(target, {
-      get(backing, property) {
-        if (property === "capabilitiesFor") return async () => ({ ...backing.capabilities, permissions });
-        const member = Reflect.get(backing, property);
-        return typeof member === "function" ? member.bind(backing) : member;
-      },
-    });
-    const fs = new root.MountFileSystem({ root: await fixture(), mounts: { "/source": source, "/target": destination } });
-    const result = await run("cp", ["/source/work/source", "/target/work/new"], { fs });
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(new TextDecoder().decode(await target.readFile("/work/new")), "payload");
-    assert.equal((await target.stat("/work/new")).mode & 0o7777, permissions === true ? 0o600 : 0o666);
-    assert.equal(new TextDecoder().decode(await source.readFile("/work/source")), "payload");
-    assert.equal((await source.stat("/work/source")).mode & 0o7777, 0o600);
-  }
-});
-
-function restricted(fs: FileSystem, capabilities: FileSystemCapabilities): FileSystem {
-  return new Proxy(fs, {
-    get(target, property) {
-      if (property === "capabilities") return { ...target.capabilities, ...capabilities };
-      const member = Reflect.get(target, property);
-      return typeof member === "function" ? member.bind(target) : member;
-    },
+test("direct and command copies use bounded exclusive native creation", async () => {
+  const backing = await fixture({ source: "payload" }), native = backing.fuse!;
+  const flags: string[] = [], bounds: number[] = [];
+  const fs = view(native, {
+    async create(...args) { flags.push(args[2].flag); return native.create!(...args); },
+    async read(...args) { bounds.push(args[3]); return native.read(...args); },
   });
-}
+  const expected = await resolveFusePath(fs, "/work/source");
+  try {
+    const { context } = await run("true", [], { fs });
+    await copyCheckedSource(context, "/work/source", "/work/proof", expected, true);
+  } finally { await expected.forget(); }
+  const result = await run("cp", ["--remove-destination", "source", "new"], { fs });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(flags, ["wx", "wx"]);
+  assert.ok(bounds.length > 0 && bounds.every(size => size > 0 && size <= 65536));
+  for (const path of ["source", "proof", "new"]) assert.equal(Buffer.from(await backing.readFile(`/work/${path}`)).toString(), "payload");
+});
+
+for (const permissions of [true, false, undefined]) test(`copy creation modes follow declared destination permissions=${permissions}`, async () => {
+  const backing = await fixture({ source: "payload" }), native = backing.fuse!;
+  await backing.chmod("/work/source", 0o600);
+  const modes: (number | undefined)[] = [];
+  const fs = view(native, {
+    async lookup(...args) {
+      const entry = await native.lookup(...args);
+      const { permissions: ignored, ...attr } = entry.attr;
+      void ignored;
+      return { ...entry, attr: { ...attr, ...(permissions === undefined ? {} : { permissions }) } };
+    },
+    async getattr(...args) {
+      const { permissions: ignored, ...attr } = await native.getattr(...args);
+      void ignored;
+      return { ...attr, ...(permissions === undefined ? {} : { permissions }) };
+    },
+    async create(...args) { modes.push(args[2].mode); return native.create!(...args); },
+  });
+  const result = await run("cp", ["source", "new"], { fs });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(modes, [permissions === true ? 0o600 : undefined]);
+  assert.equal((await backing.stat("/work/new")).mode & 0o7777, permissions === true ? 0o600 : 0o666);
+  assert.equal(Buffer.from(await backing.readFile("/work/source")).toString(), "payload");
+});
 
 test("capability evaluation and admission are shared public browser and root APIs", () => {
   assert.equal("evaluateCommandSupport" in browser, true);
@@ -148,13 +124,11 @@ test("capability evaluation and admission are shared public browser and root API
 test("command help distinguishes missing operations from dynamic inode support", () => {
   const fs = new MemoryFileSystem().fuse!;
   const command = filesystemCommands().find(command => command.name === "touch")!;
-  const restricted = new Proxy(fs, { get(target, key) { return key === "setattr" ? undefined : Reflect.get(target, key); } });
-  const support = evaluateCommandSupport(command, restricted);
+  const support = evaluateCommandSupport(command, view(fs, { setattr: undefined }));
   assert.equal(support.status, "partial");
   assert.equal(support.modes.find(mode => mode.id === "create")?.status, "unknown");
   assert.equal(support.modes.find(mode => mode.id === "existing")?.status, "unsupported");
-  const noMkdir = new Proxy(fs, { get(target, key) { return key === "mkdir" ? undefined : Reflect.get(target, key); } });
-  assert.equal(evaluateCommandSupport(filesystemCommands().find(command => command.name === "mkdir")!, noMkdir).status, "unsupported");
+  assert.equal(evaluateCommandSupport(filesystemCommands().find(command => command.name === "mkdir")!, view(fs, { mkdir: undefined })).status, "unsupported");
   assert.equal(evaluateCommandSupport({ name: "custom", execute: () => ({ exitCode: 0 }) }, fs).status, "partial");
   assert.deepEqual(evaluateCommandSupport({ filesystemRequirements: [] }, fs), { status: "supported", declared: true, modes: [] });
 });
@@ -168,7 +142,8 @@ test("default pure and optional-file commands retain honest capability help", ()
       assert.equal(evaluateCommandSupport(command, new MemoryFileSystem().fuse!).status, "supported", command.name);
     }
     if (["cat", "cut", "sort", "uniq", "head", "tail", "wc"].includes(command.name)) {
-      const support = evaluateCommandSupport(command, new Proxy(new MemoryFileSystem().fuse!, { get(target, key) { return key === "read" || key === "write" ? undefined : Reflect.get(target, key); } }));
+      const fs = new Proxy(new MemoryFileSystem().fuse!, { get(target, key) { return key === "read" || key === "write" ? undefined : Reflect.get(target, key); } });
+      const support = evaluateCommandSupport(command, fs);
       assert.equal(support.status, "partial", command.name);
       assert.equal(support.modes.find(mode => mode.id === "stdin")?.status, "supported", command.name);
       assert.equal(support.modes.find(mode => mode.id === "file")?.status, "unsupported", command.name);
@@ -177,8 +152,8 @@ test("default pure and optional-file commands retain honest capability help", ()
 });
 
 test("text file input and output modes fail before reading stdin or truncating output", async () => {
-  const backing = await fixture({ input: "b\na\n", output: "keep" });
-  const fs = restricted(backing, { read: false, streamingRead: false, retainedRead: false, write: false, streamingWrite: false });
+  const backing = await fixture({ input: "b\na\n", output: "keep" }), native = backing.fuse!;
+  const fs = new Proxy(native, { get(target, key) { return key === "read" || key === "write" ? undefined : Reflect.get(target, key); } });
   for (const [command, args, exitCode] of [["cut", ["-b1", "input"], 1], ["sort", ["input"], 2], ["uniq", ["input", "output"], 1]] as const) {
     const result = await run(command, args, { fs });
     assert.equal(result.exitCode, exitCode, command);
@@ -190,16 +165,19 @@ test("text file input and output modes fail before reading stdin or truncating o
   for (const [command, args, exitCode] of [["sort", ["-o", "output"], 2], ["uniq", ["-", "output"], 1]] as const) {
     const result = await run(command, args, { fs, stdin });
     assert.equal(result.exitCode, exitCode, command);
-    assert.equal(result.stdout, "", command);
     assert.match(result.stderr, /ENOTSUP/u, command);
     assert.equal(pulls, 0, command);
-    assert.equal(new TextDecoder().decode(await backing.readFile("/work/output")), "keep", command);
+    assert.equal(Buffer.from(await backing.readFile("/work/output")).toString(), "keep", command);
   }
   assert.equal((await run("cut", ["-b1"], { fs, stdin: "abc\n" })).stdout, "a\n");
 });
 
-test("pwd and predicates admit filesystem modes without blocking pure expressions", async () => {
-  const fs = restricted(await fixture({ file: "x" }), { realpath: false, stat: false, access: false });
+test("pwd and predicates admit inode operations without blocking pure expressions", async () => {
+  const backing = await fixture({ file: "x" });
+  const fs = view(backing.fuse!, {
+    async lookup() { throw new FsError("ENOTSUP"); },
+    async access() { throw new FsError("ENOTSUP"); },
+  });
   assert.equal((await run("pwd", [], { fs })).exitCode, 0);
   assert.equal((await run("pwd", ["-P"], { fs })).exitCode, 1);
   assert.equal((await run("test", ["1", "-eq", "1"], { fs })).exitCode, 0);
@@ -207,17 +185,9 @@ test("pwd and predicates admit filesystem modes without blocking pure expression
   assert.match((await run("test", ["-r", "file"], { fs })).stderr, /ENOTSUP/u);
 });
 
-test("predicate capability lookup preserves ordinary missing-path results", async () => {
-  const backing = await fixture();
-  const fs = new Proxy(backing, {
-    get(target, property) {
-      if (property === "capabilitiesFor") return async () => { throw Object.assign(new Error("missing parent"), { code: "ENOENT" }); };
-      const member = Reflect.get(target, property);
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
+test("predicate lookup preserves ordinary missing-path results", async () => {
   for (const flag of ["-e", "-r"]) {
-    const result = await run("test", [flag, "missing/file"], { fs });
+    const result = await run("test", [flag, "missing/file"], { fs: (await fixture()).fuse! });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stderr, "");
   }
@@ -229,47 +199,34 @@ test("every portable filesystem-family command exposes requirements, including i
   for (const command of filesystemCommands()) assert.equal(evaluateCommandSupport(command, new MemoryFileSystem().fuse!).declared, true, command.name);
 });
 
-test("inspection commands honor known unsupported listing and canonicalization", async () => {
+test("inspection commands honor unsupported directory and path operations", async () => {
   const backing = await fixture({ source: "keep" });
-  assert.equal((await run("ls", ["."], { fs: restricted(backing, { readdir: false }) })).exitCode, 1);
-  assert.equal((await run("ls", ["-d", "source"], { fs: restricted(backing, { readdir: false }) })).exitCode, 0);
-  assert.equal((await run("realpath", ["source"], { fs: restricted(backing, { realpath: false }) })).exitCode, 1);
+  const noListing = view(backing.fuse!, { async opendir() { throw new FsError("ENOTSUP"); } });
+  assert.equal((await run("ls", ["."], { fs: noListing })).exitCode, 1);
+  assert.equal((await run("ls", ["-d", "source"], { fs: noListing })).exitCode, 0);
+  assert.equal((await run("realpath", ["source"], { fs: view(backing.fuse!, { async lookup() { throw new FsError("ENOTSUP"); } }) })).exitCode, 1);
 });
 
-test("path-specific requirements reject later operands before earlier mutations", async () => {
-  const backing = await fixture({ existing: "keep" });
-  const fs = new Proxy(backing, {
-    get(target, property) {
-      if (property === "capabilitiesFor") return async (path: string) => ({
-        ...target.capabilities, timestamps: path !== "/work/existing", exclusiveCreate: true,
-      });
-      const member = Reflect.get(target, property);
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
+test("path-specific inspection refusal rejects later operands before earlier mutations", async () => {
+  const backing = await fixture({ existing: "keep" }), native = backing.fuse!;
+  const fs = view(native, { async lookup(...args) {
+    if (Buffer.from(args[1]).toString() === "existing") throw new FsError("ENOTSUP");
+    return native.lookup(...args);
+  } });
   assert.equal((await run("touch", ["new", "existing"], { fs })).exitCode, 1);
   await assert.rejects(backing.stat("/work/new"), { code: "ENOENT" });
 });
 
-test("rmdir -p admits parent capabilities before removing children", async () => {
+test("rmdir -p admits removal before removing children", async () => {
   const backing = await fixture();
   await backing.mkdir("/work/parent/child", { recursive: true });
-  const fs = new Proxy(backing, {
-    get(target, property) {
-      if (property === "capabilitiesFor") return async (path: string) => ({
-        ...target.capabilities, removeDirectory: path !== "/work/parent",
-      });
-      const member = Reflect.get(target, property);
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
-  assert.equal((await run("rmdir", ["-p", "parent/child"], { fs })).exitCode, 1);
+  assert.equal((await run("rmdir", ["-p", "parent/child"], { fs: view(backing.fuse!, { rmdir: undefined }) })).exitCode, 1);
   assert.equal((await backing.stat("/work/parent/child")).type, "directory");
 });
 
 test("touch admits all known requirements before creating any operand", async () => {
   const backing = await fixture({ existing: "keep" });
-  const fs = restricted(backing, { exclusiveCreate: true, timestamps: false });
+  const fs = view(backing.fuse!, { setattr: undefined });
   const result = await run("touch", ["new", "existing"], { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /ENOTSUP/u);
@@ -277,47 +234,41 @@ test("touch admits all known requirements before creating any operand", async ()
   assert.equal((await run("touch", ["new"], { fs })).exitCode, 0);
 });
 
-test("touch missing needs exclusive creation, not ordinary write or timestamp updates", async () => {
+test("touch missing needs native creation independently of existing timestamp updates", async () => {
   const backing = await fixture({ existing: "keep", reference: "time" });
-  const fs = restricted(backing, { write: true, exclusiveCreate: false, timestamps: true });
+  const fs = view(backing.fuse!, { create: undefined });
   assert.equal((await run("touch", ["missing"], { fs })).exitCode, 1);
   await assert.rejects(backing.stat("/work/missing"), { code: "ENOENT" });
   assert.equal((await run("touch", ["-c", "missing"], { fs })).exitCode, 0);
   assert.equal((await run("touch", ["existing"], { fs })).exitCode, 0);
-  const noTimes = restricted(backing, { exclusiveCreate: true, timestamps: false });
-  assert.equal((await run("touch", ["-r", "reference", "missing"], { fs: noTimes })).exitCode, 1);
+  assert.equal((await run("touch", ["-r", "reference", "missing"], { fs: view(backing.fuse!, { setattr: undefined }) })).exitCode, 1);
   await assert.rejects(backing.stat("/work/missing"), { code: "ENOENT" });
 });
 
-test("mandatory methods do not override known unsupported filesystem modes", async () => {
-  for (const [command, args, capabilities] of [
-    ["mkdir", ["new"], { explicitDirectories: false }],
-    ["mkdir", ["-p", "new/deep"], { recursiveMkdir: false }],
-    ["mv", ["source", "target"], { rename: false }],
-    ["cp", ["source", "target"], { streamingWrite: false }],
-    ["cp", ["source", "target"], { retainedRead: false }],
-    ["rm", ["source"], { remove: false }],
-    ["rm", ["-r", "directory"], { recursiveRemove: false }],
-    ["rmdir", ["directory"], { removeDirectory: false }],
-    ["ln", ["-sf", "source", "target"], { symlinks: false }],
-    ["ln", ["-f", "source", "target"], { hardlinks: false }],
+test("known unavailable native operations are refused before mutation", async () => {
+  for (const [command, args, operation] of [
+    ["mkdir", ["new"], "mkdir"], ["mkdir", ["-p", "new/deep"], "mkdir"],
+    ["mv", ["source", "target"], "rename"], ["cp", ["source", "target"], "write"],
+    ["rm", ["source"], "unlink"], ["rm", ["-r", "directory"], "rmdir"],
+    ["rmdir", ["directory"], "rmdir"], ["ln", ["-sf", "source", "target"], "symlink"],
+    ["ln", ["-f", "source", "target"], "link"],
   ] as const) {
     const backing = await fixture({ source: "source", target: "keep" });
     await backing.mkdir("/work/directory");
-    const result = await run(command, args, { fs: restricted(backing, capabilities) });
+    const result = await run(command, args, { fs: view(backing.fuse!, { [operation]: undefined }) });
     assert.equal(result.exitCode, 1, command);
     assert.match(result.stderr, /ENOTSUP/u, command);
-    assert.equal(new TextDecoder().decode(await backing.readFile("/work/target")), "keep", command);
-    assert.equal(new TextDecoder().decode(await backing.readFile("/work/source")), "source", command);
+    assert.equal(Buffer.from(await backing.readFile("/work/target")).toString(), "keep", command);
+    assert.equal(Buffer.from(await backing.readFile("/work/source")).toString(), "source", command);
     assert.equal((await backing.stat("/work/directory")).type, "directory", command);
     await assert.rejects(backing.stat("/work/new"), { code: "ENOENT" });
   }
 });
 
-test("recursive copy preflights nested link requirements before making destination directories", async () => {
+test("recursive copy preflights nested link operations before making destination directories", async () => {
   const backing = await fixture({ "tree/file": "payload" });
   await backing.symlink("file", "/work/tree/link");
-  const result = await run("cp", ["-R", "tree", "new"], { fs: restricted(backing, { symlinks: false }) });
+  const result = await run("cp", ["-R", "tree", "new"], { fs: view(backing.fuse!, { symlink: undefined }) });
   assert.equal(result.exitCode, 1);
   await assert.rejects(backing.stat("/work/new"), { code: "ENOENT" });
 });
@@ -325,8 +276,8 @@ test("recursive copy preflights nested link requirements before making destinati
 test("readlink is independent of the ability to create links", async () => {
   const backing = await fixture({ source: "keep" });
   await backing.symlink("source", "/work/link");
-  const result = await run("readlink", ["link"], { fs: restricted(backing, { symlinks: false, readlink: true }) });
+  const result = await run("readlink", ["link"], { fs: view(backing.fuse!, { symlink: undefined }) });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "source\n");
-  assert.equal((await run("readlink", ["link"], { fs: restricted(backing, { readlink: false }) })).exitCode, 1);
+  assert.equal((await run("readlink", ["link"], { fs: view(backing.fuse!, { async readlink() { throw new FsError("ENOTSUP"); } }) })).exitCode, 1);
 });

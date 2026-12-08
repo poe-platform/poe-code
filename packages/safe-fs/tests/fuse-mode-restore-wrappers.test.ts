@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
+import { OverlayFileSystem } from "../src/fs/overlay/index.js";
+import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
+import { S3FileSystem } from "../src/fs/s3/filesystem.js";
+import { MockS3Client } from "../src/fs/s3/mock.js";
+import { createS3NamespaceFileSystem } from "../src/fs/s3/namespace.js";
+import { WebDavFileSystem } from "../src/fs/webdav/webdav.js";
+import { MockDav } from "./migration/fs/webdav/mock.js";
+
+const bytes = (value: string) => new TextEncoder().encode(value);
+
+for (const wrapper of ["devices", "mount", "overlay", "quota"] as const) for (const explicit of [false, true]) {
+  test(`${wrapper} owns and drains mkdir mode restoration after cancellation, explicit=${explicit}`, async () => {
+    const memory = new MemoryFileSystem(), lower = new MemoryFileSystem(), backing = memory.fuse!;
+    const fs = wrapper === "devices" ? createDeviceFuseFileSystem(backing)
+      : wrapper === "mount" ? createMountFuseFileSystem([{ path: "/", core: backing, readOnly: false }])
+      : wrapper === "overlay" ? new OverlayFileSystem({ upper: memory, lower }).fuse!
+      : withFileSystemQuota(memory, { maxBytes: 100 }).fuse!;
+    const controller = new AbortController();
+    try {
+      const directory = await fs.mkdir!(fs.root, bytes("owned"), 0o750, { restoreMode: 0o550, signal: controller.signal });
+      assert.ok(directory.modeRestore);
+      controller.abort(new Error("cancelled"));
+      if (explicit) {
+        const first = directory.modeRestore.restore();
+        assert.equal(directory.modeRestore.restore(), first);
+        await first;
+      }
+      await fs.destroy();
+      await directory.modeRestore.restore();
+      assert.equal((await memory.stat("/owned")).mode & 0o7777, 0o550);
+    } finally { await fs.destroy(); await backing.destroy(); await lower.fuse!.destroy(); }
+  });
+}
+
+test("readonly mkdir cannot grant mode restoration authority", async () => {
+  const memory = new MemoryFileSystem(), fs = new ReadOnlyFileSystem(memory).fuse!;
+  try {
+    await assert.rejects(fs.mkdir!(fs.root, bytes("owned"), 0o750, { restoreMode: 0o550 }), { code: "EROFS" });
+    await assert.rejects(memory.stat("/owned"), { code: "ENOENT" });
+  } finally { await fs.destroy(); await memory.fuse!.destroy(); }
+});
+
+for (const provider of ["s3", "namespace", "webdav"] as const) {
+  test(`${provider} rejects unsupported mkdir restoration before creation`, async () => {
+    const client = new MockS3Client({ buckets: ["bucket"] });
+    const owner = provider === "s3" ? new S3FileSystem({ transport: client, bucket: "bucket" })
+      : provider === "namespace" ? await createS3NamespaceFileSystem({ client, bucket: "bucket", key: "manifest" })
+      : new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: new MockDav().fetch });
+    const fs = owner.fuse!;
+    try {
+      await assert.rejects(fs.mkdir!(fs.root, bytes("owned"), 0o755, { restoreMode: 0o550 }), { code: "ENOTSUP" });
+      await assert.rejects(owner.stat("/owned"), { code: "ENOENT" });
+    } finally { await fs.destroy(); }
+  });
+}

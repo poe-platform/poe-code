@@ -42,7 +42,7 @@ function retainSignal(signal: AbortSignal | undefined): { id: number; release():
 }
 
 function call(operation: string, args: unknown[] = [], signal?: AbortSignal, receive?: (value: unknown) => void): Promise<unknown> {
-  cancellation.signal.throwIfAborted();
+  if (operation !== "modeRestore.restore") cancellation.signal.throwIfAborted();
   const scope = retainSignal(signal);
   const id = ++sequence;
   return new Promise((resolve, reject) => {

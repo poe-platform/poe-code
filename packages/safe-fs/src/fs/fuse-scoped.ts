@@ -1,5 +1,5 @@
 import type { FsOptions } from "../contracts/filesystem.js";
-import type { FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseAncestorBinding, FuseOpenOptions, FuseStat } from "../contracts/fuse.js";
+import type { FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseAncestorBinding, FuseOpenOptions, FuseStat, FuseModeRestore } from "../contracts/fuse.js";
 import { FsError } from "../contracts/errors.js";
 import { fuseAtomicInspections } from "./fuse-atomic.js";
 
@@ -62,6 +62,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
   const directories = new Map<FuseDirectoryHandle, { ino: FuseInode; pending: Set<Promise<unknown>>; queue: Promise<void>; cursor?: { offset: bigint; anchor: bigint; distance: bigint; power: bigint } }>();
   const opens = new Map<FuseInode, number>();
   const pending = new Set<Promise<unknown>>();
+  const modeRestores = new Set<FuseModeRestore>();
   let cleanupFailure: { reason: unknown } | undefined;
   const recordCleanupFailure = (reason: unknown): void => { cleanupFailure ??= { reason }; };
   const publications = new Set<AbortController>();
@@ -199,6 +200,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
         await Promise.allSettled([...pending]);
         await Promise.all([...handles].map(([fh, held]) => release(held.ino, fh).catch(recordCleanupFailure)));
         await Promise.all([...directories].map(([dh, held]) => releaseDirectory(held.ino, dh).catch(recordCleanupFailure)));
+        await Promise.all([...modeRestores].map(lease => lease.restore().catch(recordCleanupFailure)));
         await Promise.all([...lookups].map(([ino, count]) => forget(ino, count).catch(recordCleanupFailure)));
         if (cleanupFailure) throw cleanupFailure.reason;
       });
@@ -251,9 +253,18 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       assertInode(parent);
       if (!fuse.mkdir) throw new FsError("ENOTSUP");
       const entry = retainEntry(await dispatch(fuse.mkdir!, controls, parent, name, creationOptions({ ...controls, mode }, true).mode, writeOptions(parent, { ...controls, ...creationOptions({ ...controls, mode }, true) })));
-      inheritWriteAuthority(entry, parent, name); return entry;
+      inheritWriteAuthority(entry, parent, name);
+      if (!entry.modeRestore) return entry;
+      const backing = entry.modeRestore;
+      let restoring: Promise<void> | undefined;
+      const modeRestore: FuseModeRestore = { restore() {
+        return restoring ??= Promise.resolve().then(() => backing.restore()).finally(() => { modeRestores.delete(modeRestore); });
+      } };
+      modeRestores.add(modeRestore);
+      return { ...entry, modeRestore };
     }), async entry => {
-      const results = await Promise.allSettled([entry.cleanup?.remove(), forget(entry.ino, 1)]);
+      const restored = await Promise.allSettled([entry.modeRestore?.restore()]);
+      const results = [...restored, ...await Promise.allSettled([entry.cleanup?.remove(), forget(entry.ino, 1)])];
       const failure = results.find(result => result.status === "rejected");
       if (failure?.status === "rejected") throw failure.reason;
     }, true),

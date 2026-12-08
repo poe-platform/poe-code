@@ -36,10 +36,23 @@ export interface FuseEntryMutationOptions extends FuseMutationOptions {
 export interface FuseMkdirOptions extends FuseEntryMutationOptions {
   /** Acquire caller-owned cleanup atomically with creation, or reject ENOTSUP. */
   readonly ownCleanup?: boolean;
+  /** Acquire restoration of this final mode with creation, or reject before
+   * creating the directory. Restoration survives the creation signal. */
+  readonly restoreMode?: number;
+}
+
+/** One-shot restoration of a newly created directory's mode. The exact inode
+ * remains retained; a replacement pathname never gains this authority. Restore
+ * rejects observed foreign mode changes and revalidates admitted confinement.
+ * It drains concurrent callers and retires ownership even on failure. Filesystem
+ * destruction restores outstanding receipts before releasing their inodes. */
+export interface FuseModeRestore {
+  restore(): Promise<void>;
 }
 
 export interface FuseDirectoryCreation extends FuseEntry {
   readonly cleanup?: FuseTreeCleanup;
+  readonly modeRestore?: FuseModeRestore;
 }
 
 export interface FuseCreateOptions extends FuseEntryMutationOptions {

@@ -1,10 +1,60 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMountFuseFileSystem, FsError } from "@poe-code/safe-fs/runtime-core";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output";
 import type { CommandContext } from "safe-bash-contracts";
 import { toByteSource } from "safe-bash-contracts";
 import { createTarCommand } from "./index.js";
+import { headerBytes } from "./format.js";
+
+for (const mounted of [false, true]) for (const unavailable of ["method", "admission"] as const) {
+  test(`tar rejects unsupported extraction before directory effects: mounted=${mounted}, unavailable=${unavailable}`, async () => {
+    const backing = createMemoryFileSystem(), outer = createMemoryFileSystem();
+    const core = backing.fuse!;
+    let mutations = 0, archiveLookups = 0, retained = 0;
+    const target: CommandContext["fs"] = { ...core,
+      async lookup(...args: Parameters<typeof core.lookup>) {
+        if (new TextDecoder().decode(args[1]) === "archive.tar") archiveLookups++;
+        const entry = await core.lookup(...args);
+        retained++;
+        return unavailable === "admission" ? { ...entry, attr: { ...entry.attr, atomicPublication: false } } : entry;
+      },
+      async forget(...args: Parameters<typeof core.forget>) { retained -= args[1]; await core.forget(...args); },
+      async getattr(...args: Parameters<typeof core.getattr>) {
+        const attr = await core.getattr(...args);
+        return unavailable === "admission" ? { ...attr, atomicPublication: false } : attr;
+      },
+      async mkdir(...args: Parameters<NonNullable<typeof core.mkdir>>) { mutations++; return core.mkdir!(...args); },
+      async publish() { mutations++; throw new FsError("ENOTSUP"); },
+    };
+    if (unavailable === "method") delete target.publish;
+    const fs = mounted ? createMountFuseFileSystem([
+      { path: "/", core: outer.fuse!, readOnly: false }, { path: "/host", core: target, readOnly: false },
+    ]) : target;
+    const entry = { name: "package/", type: "5", linkname: "", size: 0, mode: 0o755, uid: 0, gid: 0, mtime: 0 };
+    const archive = Buffer.concat([headerBytes(entry), headerBytes({ ...entry, name: "package/file", type: "0", size: 7 }),
+      Buffer.from("payload"), new Uint8Array(505), new Uint8Array(1024)]);
+    await backing.writeFile("/archive.tar", archive);
+    try {
+      for (const args of [["xf", "-"], ["xf", "archive.tar"], ["xf", "-", "--one-top-level=top"], ["tf", "-"], ["xOf", "-"]]) {
+        let stdout = "", stderr = "";
+        const result = await createTarCommand().execute({ command: "tar", args, fs, cwd: mounted ? "/host" : "/", env: {},
+          stdin: toByteSource(archive), signal: new AbortController().signal,
+          stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
+          stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
+        });
+        assert.equal(result.exitCode, args[0] === "xf" ? 2 : 0, stderr);
+        if (args[0] === "tf") assert.equal(stdout, "package/\npackage/file\n");
+        if (args[0] === "xOf") assert.equal(stdout, "payload");
+        assert.deepEqual((await backing.readdir("/")).map(entry => entry.name), ["archive.tar"]);
+        assert.equal(mutations, 0);
+        assert.equal(archiveLookups, 0);
+        assert.equal(retained, 0);
+      }
+    } finally { if (mounted) await fs.destroy(); await core.destroy(); await outer.fuse!.destroy(); }
+  });
+}
 
 test("tar creates and reads an archive through the inode filesystem", async () => {
   const backing = createMemoryFileSystem();

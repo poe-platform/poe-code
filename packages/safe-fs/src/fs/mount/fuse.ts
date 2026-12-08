@@ -197,7 +197,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     const node = existing ?? allocate(mount, attr.type, backing, route, domain === "self" ? undefined : domain);
     if (node.references === Number.MAX_SAFE_INTEGER || acquired && node.backingReferences === Number.MAX_SAFE_INTEGER) fail("ENOSPC");
     node.references++; if (acquired) node.backingReferences++;
-    return { ino: node.token, attr: { ...attr, treeRemoval: attr.treeRemoval === true && !mount.readOnly && !route, ...(mount.readOnly ? {treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) }, boundary: node.boundary.token };
+    return { ino: node.token, attr: { ...attr, treeRemoval: attr.treeRemoval === true && !mount.readOnly && !route, ...(!mount.core.publish ? {atomicPublication:false} : {}), ...(mount.readOnly ? {treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) }, boundary: node.boundary.token };
   };
   const boundaryOf = (parent: Node, entry: FuseEntry): Node | "self" => {
     if (entry.boundary === undefined) return parent.boundary;
@@ -713,7 +713,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           options.signal?.throwIfAborted();
           const attr = node.backing === undefined ? virtualStat : await dispatch(node.mount.core, node.mount.core.getattr!, options, node.backing, held?.backing, options);
           options.signal?.throwIfAborted();
-          return { ...attr, treeRemoval: (attr as FuseStat).treeRemoval === true && !node.mount.readOnly && !node.route, ...(node.mount.readOnly ? {treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) };
+          return { ...attr, treeRemoval: (attr as FuseStat).treeRemoval === true && !node.mount.readOnly && !node.route, ...(!node.mount.core.publish ? {atomicPublication:false} : {}), ...(node.mount.readOnly ? {treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) };
         }, node, held);
       });
     },

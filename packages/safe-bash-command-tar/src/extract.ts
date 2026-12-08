@@ -209,13 +209,24 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
   const published = new Map<string, FuseEntry>();
   const directories = new Map<string, { root: string; entry: ReadEntry }>();
   let archivePath: string | undefined;
-  let archiveStat: FuseEntry | undefined;
-  if (options.mode === "x" && !options.toStdout && options.archive !== "-") {
-    archivePath = await operation(context, () => realpathFusePath(context.fs, vfsPath(context.cwd, options.archive), { signal: context.signal }));
-    archiveStat = await resolveFusePath(context.fs, archivePath!, { signal: context.signal });
-  }
-  if (options.mode === "x" && !options.toStdout) await checkRoot(context, options.cwd);
+  let archiveStat: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
+  let failed = false;
   try {
+    if (options.mode === "x" && !options.toStdout && !visitor) {
+      if (!context.fs.publish) fail("filesystem does not support atomic file publication");
+      for (const root of new Set([options.cwd, ...options.operands.map(operand => operand.cwd)])) {
+        const directory = await resolveFusePath(context.fs, root, { signal: context.signal, followFinal: false });
+        let failed = false;
+        try { if (directory.attr.atomicPublication !== true) fail("filesystem does not support atomic file publication"); }
+        catch (error) { failed = true; throw error; }
+        finally { await directory.forget().catch(error => { if (!failed) throw error; }); }
+      }
+    }
+    if (options.mode === "x" && !options.toStdout && options.archive !== "-") {
+      archivePath = await operation(context, () => realpathFusePath(context.fs, vfsPath(context.cwd, options.archive), { signal: context.signal }));
+      archiveStat = await resolveFusePath(context.fs, archivePath!, { signal: context.signal });
+    }
+    if (options.mode === "x" && !options.toStdout) await checkRoot(context, options.cwd);
     while (true) {
       let block: Uint8Array;
       if (options.ignoreZeros) {
@@ -435,7 +446,11 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
     }
     if (keptExisting) fail("Exiting with failure status due to previous errors");
     if (options.totals) await budget.output(`Total bytes read: ${reader.position}\n`, true);
-  } finally {
-    await reader.close();
+  } catch (error) { failed = true; throw error; }
+  finally {
+    await Promise.allSettled([archiveStat?.forget(), reader.close()]).then(results => {
+      const cleanup = results.find(result => result.status === "rejected");
+      if (!failed && cleanup?.status === "rejected") throw cleanup.reason;
+    });
   }
 }

@@ -7,6 +7,22 @@ const bytes = (value: string) => new TextEncoder().encode(value);
 const text = (value: Uint8Array) => new TextDecoder().decode(value);
 const code = (expected: string) => (error: unknown) => (error as { code?: string })?.code === expected;
 const source = (path: string, core: FuseFileSystem) => ({ path, core, readOnly: false });
+
+test("mounted publication admission follows the available native publication method", async () => {
+  const backing = new MemoryFileSystem();
+  await backing.mkdir("/dir");
+  const delegate = { ...backing.fuse! };
+  delete delegate.publish;
+  const core = createMountFuseFileSystem([source("/", delegate)]);
+  try {
+    assert.equal((await core.getattr(core.root)).atomicPublication, false);
+    const directory = await core.lookup(core.root, bytes("dir"));
+    assert.equal(directory.attr.atomicPublication, false);
+    assert.equal((await core.getattr(directory.ino)).atomicPublication, false);
+    await core.forget(directory.ino, 1);
+  } finally { await core.destroy(); await backing.fuse!.destroy(); }
+});
+
 function deferred() { let resolve!: () => void; const promise = new Promise<void>(done => { resolve = done; }); return { promise, resolve }; }
 function listing(total = 96) {
   const base = new MemoryFileSystem().fuse!, high = 0x8000000000000000n;

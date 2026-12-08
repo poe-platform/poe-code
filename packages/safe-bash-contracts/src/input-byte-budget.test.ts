@@ -178,3 +178,32 @@ test("native input cleanup preserves a falsy initiating failure", async () => {
     throw false;
   }), error => error === false);
 });
+
+for (const registered of [false, true]) test(`input budget drains nested filesystem owners before closing (registered ${registered})`, async () => {
+  const fs = createMemoryFileSystem();
+  await fs.writeFile("/in", Uint8Array.of(65));
+  const callbacks: Array<() => void | Promise<void>> = [];
+  let entered!: () => void;
+  let finish!: () => void;
+  const acquired = new Promise<void>(resolve => { entered = resolve; });
+  const released = new Promise<void>(resolve => { finish = resolve; });
+  let cleaned = 0;
+  const work = new InputByteBudget().run({
+    command: "probe", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
+    ...(registered ? { registerCleanup: (close: () => void | Promise<void>) => { callbacks.push(close); } } : {}),
+  }, async limited => {
+    const child = scopeFuseFileSystem(limited.fs, () => {}, limited.signal);
+    limited.registerCleanup?.(async () => { await child.destroy(); cleaned++; });
+    const handle = await openFuseFile(child, "/in", { flag: "r" });
+    limited.registerCleanup?.(async () => { await handle.release(); cleaned++; });
+    entered();
+    await released;
+    return { exitCode: 0 };
+  });
+  await acquired;
+  try { if (registered) await Promise.all(callbacks.map(close => close())); }
+  finally { finish(); await work; }
+  assert.equal(cleaned, 2);
+  assert.deepEqual(await fs.readFile("/in"), Uint8Array.of(65));
+});

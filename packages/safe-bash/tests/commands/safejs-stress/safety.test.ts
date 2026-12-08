@@ -19,7 +19,7 @@ for (const mode of ["inline", "file", "stdin"] as const) {
     });
     const input = mode === "stdin" ? { async *[Symbol.asyncIterator]() { for (const byte of Buffer.from(source)) yield Uint8Array.of(byte); } } : "guest data";
     const argv = mode === "inline" ? ["--eval", source, "--", ...args] : mode === "file" ? ["--", "-script", ...args] : ["-", ...args];
-    const result = await execute(argv, { runtime }, input, { fs });
+    const result = await execute(argv, { runtime }, input, { fs: fs.fuse! });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["-script"]);
   });
@@ -35,7 +35,7 @@ for (const mode of ["inline", "file", "stdin"] as const) {
     const runtime = contractRuntime(async received => { calls++; assert.equal(received, "é😀"); });
     const argv = mode === "inline" ? ["-e", source] : [mode === "file" ? "source" : "-"];
     for (const maxSourceBytes of [8, 9]) {
-      const result = await execute(argv, { runtime, limits: { maxSourceBytes } }, source, { fs });
+      const result = await execute(argv, { runtime, limits: { maxSourceBytes } }, source, { fs: fs.fuse! });
       assert.equal(result.exitCode, maxSourceBytes === 9 ? 0 : 124, result.stderr);
     }
     assert.equal(calls, 1);

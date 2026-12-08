@@ -103,15 +103,17 @@ test("fixture: abandoned pending reads settle on completion without unhandled la
   assert.equal(closed, 1);
 });
 
-test("fixture: pending buffered source loading propagates cancellation and observes late failure", { timeout: 2000 }, async () => {
+test("fixture: pending native source loading propagates cancellation and observes late failure", { timeout: 2000 }, async () => {
   const entered = deferred();
   const blocked = deferred<Uint8Array>();
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
-  Object.defineProperty(fs, "readStream", { value: undefined });
+  await fs.writeFile("/work/source.ajs", new TextEncoder().encode("return 1"));
+  const core = fs.fuse!;
   let hostSignal: AbortSignal | undefined;
-  fs.readFile = async (_path, options) => {
-    assert.equal(options?.maxBytes, 16);
+  core.read = async (_ino, _handle, offset, size, options) => {
+    assert.equal(offset, 0n);
+    assert.equal(size, 65536);
     hostSignal = options?.signal;
     entered.resolve();
     return blocked.promise;
@@ -119,7 +121,7 @@ test("fixture: pending buffered source loading propagates cancellation and obser
   const controller = new AbortController();
   const reason = new Error("cancel buffered source");
   let ran = false;
-  const task = execute(["source.ajs"], { runtime: contractRuntime(async () => { ran = true; }), limits: { maxSourceBytes: 16 } }, "", { fs, signal: controller.signal });
+  const task = execute(["source.ajs"], { runtime: contractRuntime(async () => { ran = true; }), limits: { maxSourceBytes: 16 } }, "", { fs: core, signal: controller.signal });
   const rejected = assert.rejects(task, error => error === reason);
   await entered.promise;
   assert(hostSignal);

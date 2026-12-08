@@ -20,62 +20,57 @@ describe("compiled retained output descriptors", { skip: selected === undefined 
     await assert.rejects(fs.stat("/out"), { code: "ENOENT" });
   });
 
-  for (const open of [false, undefined]) test(`nonaffirmative open retains the public streaming route: ${String(open)}`, async context => {
+  test("unavailable native creation refuses output without another writer", async context => {
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     const backing = createMemoryFileSystem();
-    const { open: originalOpen, ...capabilities } = backing.capabilities;
-    assert.equal(originalOpen, true);
-    let streams = 0;
-    const fs = new Proxy(backing, { get(target, key) {
-      if (key === "capabilities") return { ...capabilities, randomAccessWrite: false, ...(open === undefined ? {} : { open }) };
-      if (key === "open") return () => assert.fail("canonical open was not authorized");
-      if (key === "writeStream") return (...args: Parameters<NonNullable<typeof target.writeStream>>) => { streams++; return target.writeStream!(...args); };
+    const fs = new Proxy(backing.fuse!, { get(target, key) {
+      if (key === "create") return undefined;
+      if (key === "write" || key === "append" || key === "publish") return () => assert.fail("creation refusal cannot select another writer");
       const value: unknown = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
     } });
     const shell = new published.Shell({ fs }).use(published.agentCommands());
     context.after(() => shell.dispose());
-    const actual = await shell.exec("printf ab >out", { limits: { maxOutputBytes: 2 } });
-    assert.equal(actual.exitCode, 0, actual.stderr);
-    assert.equal(actual.stderr, "");
-    assert.equal(streams, 1);
-    assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(97, 98));
+    const actual = await shell.exec("printf ab >out");
+    assert.equal(actual.exitCode, 1);
+    assert.equal(actual.stdout, "");
+    await assert.rejects(backing.stat("/out"), { code: "ENOENT" });
   });
 
-  test("public redirections resolve each path's open capability", async context => {
+  test("public redirections acquire existing and newly created native files", async context => {
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem } = await import("poe-code/safe-fs");
     const backing = createMemoryFileSystem();
-    const opened: string[] = [];
-    const streamed: string[] = [];
-    const fs = new Proxy(backing, { get(target, key) {
-      if (key === "capabilities") return { ...target.capabilities, open: false };
-      if (key === "capabilitiesFor") return async (path: string) => ({ ...target.capabilities, open: path === "/canonical", randomAccessWrite: false });
-      if (key === "open") return (...args: Parameters<NonNullable<typeof target.open>>) => { opened.push(args[0]); return target.open!(...args); };
-      if (key === "writeStream") return (...args: Parameters<NonNullable<typeof target.writeStream>>) => { streamed.push(args[0]); return target.writeStream!(...args); };
+    await backing.writeFile("/existing", Uint8Array.of(9));
+    const core = backing.fuse!, existing = await core.lookup(core.root, new TextEncoder().encode("existing"));
+    const opened: unknown[] = [], created: string[] = [];
+    const fs = new Proxy(core, { get(target, key) {
+      if (key === "open") return (...args: Parameters<typeof core.open>) => { opened.push(args[0]); return target.open(...args); };
+      if (key === "create") return (...args: Parameters<NonNullable<typeof core.create>>) => { created.push(new TextDecoder().decode(args[1])); return target.create!(...args); };
       const value: unknown = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
     } });
     const shell = new published.Shell({ fs }).use(published.agentCommands());
-    context.after(() => shell.dispose());
-    const actual = await shell.exec("printf a >canonical; printf b >legacy");
+    context.after(async () => { await shell.dispose(); await core.forget(existing.ino, 1); });
+    const actual = await shell.exec("printf a >existing; printf b >created");
     assert.equal(actual.exitCode, 0, actual.stderr);
     assert.equal(actual.stderr, "");
-    assert.deepEqual(opened, ["/canonical"]);
-    assert.deepEqual(streamed, ["/legacy"]);
-    assert.deepEqual(await backing.readFile("/canonical"), Uint8Array.of(97));
-    assert.deepEqual(await backing.readFile("/legacy"), Uint8Array.of(98));
+    assert.deepEqual(opened, [existing.ino]);
+    assert.deepEqual(created, ["created"]);
+    assert.deepEqual(await backing.readFile("/existing"), Uint8Array.of(97));
+    assert.deepEqual(await backing.readFile("/created"), Uint8Array.of(98));
   });
 
-  test("a rejected canonical open cannot fall back to another public writer", async context => {
+  test("a rejected native open cannot fall back to another public writer", async context => {
     const published = await import("poe-code/safe-bash");
     const { createMemoryFileSystem, FsError } = await import("poe-code/safe-fs");
     const backing = createMemoryFileSystem();
+    await backing.writeFile("/out", Uint8Array.of(9));
     let opens = 0;
-    const fs = new Proxy(backing, { get(target, key) {
+    const fs = new Proxy(backing.fuse!, { get(target, key) {
       if (key === "open") return async () => { opens++; throw new FsError("ENOTSUP"); };
-      if (key === "writeStream" || key === "writeFile" || key === "appendFile") return () => assert.fail("canonical open failure must not select a fallback");
+      if (key === "create" || key === "write" || key === "append" || key === "publish") return () => assert.fail("native open failure must not select a fallback");
       const value: unknown = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
     } });
@@ -85,7 +80,7 @@ describe("compiled retained output descriptors", { skip: selected === undefined 
     assert.equal(actual.exitCode, 1);
     assert.equal(opens, 1);
     assert.deepEqual(actual.stdoutBytes, new Uint8Array());
-    await assert.rejects(backing.stat("/out"), { code: "ENOENT" });
+    assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(9));
   });
 
   for (const writer of ["printf b", "bash -c 'printf b'", "sh -c 'printf b'"]) test(`public counted output survives forwarding through ${writer}`, async context => {

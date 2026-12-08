@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
@@ -19,7 +20,7 @@ for (const mode of ["inline", "file", "stdin"] as const) {
     await fs.writeFile("/work/source.ajs", Buffer.from(source));
     const argv = mode === "inline" ? ["-p", "-e", source, "--", ...args] : ["-p", mode === "stdin" ? "-" : "source.ajs", ...args];
     const stdin = mode === "stdin" ? { async *[Symbol.asyncIterator]() { for (const byte of Buffer.from(source)) yield Uint8Array.of(byte); } } : "guest é😀";
-    const result = await execute(argv, { runtime: await localRuntime() }, stdin, { fs });
+    const result = await execute(argv, { runtime: await localRuntime() }, stdin, { fs: fs.fuse! });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout.toString()), args);
     assert.equal(Buffer.from(await fs.readFile("/work/observed")).toString(), `/work:virtual:${mode === "stdin" ? "" : "guest é😀"}`);
@@ -46,7 +47,7 @@ for (const source of [
     assert.notEqual(result.exitCode, 0);
     assert.equal(result.stdout.length, 0);
     assert.notEqual(result.stderr, "");
-    assert.deepEqual(await result.context.fs.readdir("/work"), []);
+    assert.deepEqual(await readFuseDirectory(result.context.fs, "/work"), []);
   });
 }
 
@@ -88,10 +89,11 @@ test("actual engine: pending guest VFS read receives cancellation and blocks sub
   const entered = deferred();
   const blocked = deferred<Uint8Array>();
   let hostSignal: AbortSignal | undefined;
-  fs.readFile = async (_path, options) => { hostSignal = options?.signal; entered.resolve(); return blocked.promise; };
+  await fs.writeFile("/work/pending", new TextEncoder().encode("blocked"));
+  fs.fuse!.read = async (_ino, _handle, _offset, _size, options) => { hostSignal = options?.signal; entered.resolve(); return blocked.promise; };
   const controller = new AbortController();
   const reason = new Error("independent VFS cancellation");
-  const task = execute(["-e", 'import { readFile, writeFile } from "fs"; await writeFile("before", "kept"); await readFile("pending", "utf8"); await writeFile("after", "wrong");'], { runtime }, "", { fs, signal: controller.signal });
+  const task = execute(["-e", 'import { readFile, writeFile } from "fs"; await writeFile("before", "kept"); await readFile("pending", "utf8"); await writeFile("after", "wrong");'], { runtime }, "", { fs: fs.fuse!, signal: controller.signal });
   const rejected = assert.rejects(task, error => error === reason);
   await entered.promise;
   assert(hostSignal);
@@ -101,7 +103,7 @@ test("actual engine: pending guest VFS read receives cancellation and blocks sub
   assert.equal(hostSignal.aborted, true);
   blocked.reject(new Error("late VFS rejection"));
   await delay(10);
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["before"]);
+  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["pending", "before"]);
 });
 
 test("actual engine: asynchronous sink backpressure delays later virtual writes", { skip: localSkip, timeout: 2000 }, async () => {
@@ -110,7 +112,7 @@ test("actual engine: asynchronous sink backpressure delays later virtual writes"
   const fs = new MemoryFileSystem();
   await fs.mkdir("/work");
   const output: Uint8Array[] = [];
-  const task = execute(["-e", 'import { writeBytes } from "stdio"; import { writeFile } from "fs"; await writeBytes([0, 255, 128]); await writeFile("after", "written");'], { runtime: await localRuntime() }, "", { fs, stdout: { async write(bytes) { entered.resolve(); await released.promise; output.push(bytes.slice()); } } });
+  const task = execute(["-e", 'import { writeBytes } from "stdio"; import { writeFile } from "fs"; await writeBytes([0, 255, 128]); await writeFile("after", "written");'], { runtime: await localRuntime() }, "", { fs: fs.fuse!, stdout: { async write(bytes) { entered.resolve(); await released.promise; output.push(bytes.slice()); } } });
   await entered.promise;
   await setImmediate();
   await assert.rejects(fs.lstat("/work/after"), { code: "ENOENT" });

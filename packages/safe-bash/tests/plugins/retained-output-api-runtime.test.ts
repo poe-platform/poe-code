@@ -13,7 +13,7 @@ describe("compiled workspace retained output API", { skip: selected === undefine
     const shell = new Shell({ fs: fs.fuse! });
     context.after(() => shell.dispose());
     shell.register({ name: "retained", async execute(invocation) {
-      const output = await openFileOutput(invocation, "/out", { flag: "w", descriptor: true });
+      const output = await openFileOutput(invocation, "/out", { flag: "w" });
       await output.sink.write(Uint8Array.of(97));
       await fs.rename("/out", "/moved");
       await output.sink.write(Uint8Array.of(98));
@@ -30,27 +30,24 @@ describe("compiled workspace retained output API", { skip: selected === undefine
   });
 
   for (const reason of [false, 0, "", null]) {
-    for (const method of ["stat", "read", "write", "truncate", "sync", "data-sync", "position"] as const) {
+    for (const method of ["getattr", "read", "write", "setattr", "fsync", "data-sync", "seekEnd"] as const) {
       test(`closed workspace descriptor preserves operation cancellation: ${method} ${String(reason)}`, async () => {
         const { createMemoryFileSystem } = await import("@poe-code/safe-fs/core");
         const { openFileOutput } = await import("@poe-platform/safe-bash/contracts/filesystem-output");
-        const output = await openFileOutput({ fs: createMemoryFileSystem(), signal: new AbortController().signal }, "/out", { flag: "w", descriptor: true });
+        const output = await openFileOutput({ fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal }, "/out", { flag: "w" });
         const descriptor = output.descriptor;
         assert.ok(descriptor);
         await output.finish();
         const options = { signal: AbortSignal.abort(reason) };
         const operation = () => {
           switch (method) {
-            case "stat": return descriptor.stat(options);
-            case "read": return descriptor.read(new Uint8Array(1), null, options);
-            case "write": return descriptor.write(Uint8Array.of(97), null, options);
-            case "truncate": return descriptor.truncate(0, options);
-            case "sync": return descriptor.sync(false, options);
-            case "data-sync": return descriptor.sync(true, options);
-            case "position": {
-              assert.ok(descriptor.getPosition);
-              return descriptor.getPosition(options);
-            }
+            case "getattr": return descriptor.getattr(options);
+            case "read": return descriptor.read(0n, 1, options);
+            case "write": return descriptor.write(0n, Uint8Array.of(97), options);
+            case "setattr": return descriptor.setattr({ size: 0n }, options);
+            case "fsync": return descriptor.fsync(false, options);
+            case "data-sync": return descriptor.fsync(true, options);
+            case "seekEnd": return descriptor.seekEnd(options);
           }
         };
         await assert.rejects(operation, actual => Object.is(actual, reason));

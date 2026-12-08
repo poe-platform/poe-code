@@ -6,7 +6,7 @@ import { createPythonCommands, type PythonWorkerEndpoint } from '../../../src/co
 import { registerYieldCheckpoint } from '../../../src/contracts/yield.js';
 
 function context(signal = new AbortController().signal): CommandContext {
-  return { command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: new MemoryFileSystem(), signal,
+  return { command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: new MemoryFileSystem().fuse!, signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} } };
 }
 

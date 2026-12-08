@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { FileSystem } from "poe-code/safe-fs";
+import type { FuseFileSystem } from "poe-code/safe-fs";
 import type { ShellOptions } from "poe-code/safe-bash";
 
 type PublicExtension = NonNullable<ShellOptions["extensions"]>[number];
@@ -15,40 +15,66 @@ async function fixture(readiness: "ready" | "blocked" | "unknown", inspect: (inv
   const backing = filesystem.createMemoryFileSystem();
   await backing.writeFile("/device", new Uint8Array());
   const resource = { opens: 0, closes: 0, reads: 0, writes: 0, probes: 0 };
-  const metadata = { type: "character" as const, size: 0, mode: 0o020666, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 };
-  const replacements: Partial<FileSystem> = {
-    async stat(path, options) {
-      if (path === "/device") { options?.signal?.throwIfAborted(); return metadata; }
-      return backing.stat(path, options);
+  const errors: unknown[] = [];
+  const core = backing.fuse!;
+  const entry = await core.lookup(core.root, new TextEncoder().encode("device"));
+  const device = new Set([entry.ino]);
+  const metadata = { ...entry.attr, type: "character" as const, mode: 0o020666 };
+  await core.forget(entry.ino, 1);
+  const replacements: Partial<FuseFileSystem> = {
+    async lookup(...args) {
+      const entry = await core.lookup(...args);
+      if (args[0] === core.root && new TextDecoder().decode(args[1]) === "device") {
+        device.add(entry.ino);
+        return { ...entry, attr: metadata };
+      }
+      return entry;
     },
-    async open(path, options) {
-      if (path !== "/device") return backing.open!(path, options);
-      resource.opens++;
-      return filesystem.openFileDescriptor(path, options, {
-        positionedRead: false, positionedWrite: false, truncate: false,
-        readObservation: true, openTruncate: true, synchronization: "none",
-      }, async () => ({
-        resource,
-        async probeRead(retained) { assert.equal(retained, resource); retained.probes++; return readiness; },
-        async stat() { return metadata; },
-        async read(retained) { retained.reads++; return 0; },
-        async write(retained, bytes) { retained.writes++; return bytes.length; },
-        async truncate() { assert.fail("Open admission must not invoke ftruncate"); },
-        async sync() { assert.fail("Synchronization is not advertised"); },
-        async close(retained) { retained.closes++; },
-      }));
+    async getattr(...args) { return device.has(args[0]) ? metadata : core.getattr(...args); },
+    async open(...args) {
+      if (device.has(args[0])) {
+        resource.opens++;
+        const { special, ...options } = args[1]!;
+        assert.equal(special, "character");
+        return core.open(args[0], options);
+      }
+      return core.open(...args);
+    },
+    async fileInfo(...args) { return device.has(args[0]) ? { seekable: false } : core.fileInfo!(...args); },
+    async probeRead(...args) {
+      if (!device.has(args[0])) return core.probeRead!(...args);
+      resource.probes++;
+      return readiness;
+    },
+    async read(...args) {
+      if (!device.has(args[0])) return core.read(...args);
+      resource.reads++;
+      return new Uint8Array();
+    },
+    async write(...args) {
+      if (!device.has(args[0])) return core.write!(...args);
+      resource.writes++;
+      return args[3].length;
+    },
+    async setattr(...args) {
+      if (device.has(args[0])) assert.fail("Open admission must not invoke truncate");
+      return core.setattr!(...args);
+    },
+    async release(...args) {
+      if (device.has(args[0])) resource.closes++;
+      await core.release(...args);
     },
   };
-  const fs = new Proxy(backing, { get(target, key) {
+  const fs = new Proxy(core, { get(target, key) {
     if (Object.hasOwn(replacements, key)) return Reflect.get(replacements, key);
     const member: unknown = Reflect.get(target, key, target);
     return typeof member === "function" ? member.bind(target) : member;
   } });
-  const shell = new published.Shell({ fs, extensions: [{
+  const shell = new published.Shell({ fs, onInternalError(error) { errors.push(error); }, extensions: [{
     name: "public-provider-observer", runtimeIdentity: published.commandRuntimeIdentity,
     create: () => ({ builtins: [{ name: "inspectfd", execute: inspect }] }),
   }] }).use(published.agentCommands());
-  return { fs, shell, resource };
+  return { fs: backing, shell, resource, errors };
 }
 
 describe("compiled provider observation through retained redirections", { skip: selected === undefined ? "Requires a current public build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
@@ -83,6 +109,7 @@ describe("compiled provider observation through retained redirections", { skip: 
           const source = access === "read" ? "inspectfd 3<device 4<&3 3<&-" : "inspectfd 3>device 4>&3 3>&-";
           if (entry !== "inline") await subject.fs.writeFile("/program.sh", Buffer.from(source));
           const result = await subject.shell.exec(entry === "inline" ? source : `${entry} /program.sh`);
+          assert.deepEqual(subject.errors, []);
           assert.equal(result.exitCode, 0, result.stderr);
           assert.equal(result.stdout, "");
           assert.equal(result.stderr, "");
@@ -116,6 +143,7 @@ describe("compiled provider observation through retained redirections", { skip: 
       const source = "inspectfd 3<device";
       if (entry !== "inline") await subject.fs.writeFile("/program.sh", Buffer.from(source));
       const result = await subject.shell.exec(entry === "inline" ? source : `${entry} /program.sh`);
+      assert.deepEqual(subject.errors, []);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");

@@ -113,7 +113,7 @@ for (const backend of ["memory", "real"] as const) {
   test(`${backend} defaults preserve byte pipes and VFS publication`, async () => {
     const directory = backend === "real" ? await mkdtemp(fileURLToPath(new URL("./author-real-", import.meta.url))) : undefined;
     const fs = directory ? await createRealFileSystem({ root: directory }) : createMemoryFileSystem();
-    const core = directory ? await openRealFuseFileSystem(directory) : fs.fuse!;
+    const core = "fuse" in fs ? fs.fuse! : await openRealFuseFileSystem(directory!);
     const shell = new Shell({ fs: core, env: { LC_ALL: "C" } }).use(agentCommands());
     try {
       const report = await shell.exec("printf 'old\\tline\\nnew\\tline\\n' > log; tac log | expand -4 | fold -bw8 > report; cat report");
@@ -148,7 +148,7 @@ test("registry-only fallback dispatches all four without an invocation stub", as
       command: "env", args: [fixture.name, ...fixture.args], stdin: toByteSource(fixture.input), stdinIsDefault: false,
       stdout: { async write(chunk) { output.push(chunk.slice()); } },
       stderr: { async write(chunk) { errors.push(chunk.slice()); } },
-      fs: createMemoryFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
+      fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
     };
     assert.equal((await commands.get("env")!.execute(context)).exitCode, 0);
     assert.equal(Buffer.concat(output).toString(), fixture.output);
